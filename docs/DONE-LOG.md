@@ -6,7 +6,7 @@ History, newest first. The PR that completes a dispatch adds its entry naming it
 ## 2026-11-28 — M4 · S6 — Errands from Reminders (`m4/s6-reminders`)
 
 - **Result:** Added Reminders errands to the stay plan, including list setup, due-date and undated placement, completion, quick add, and opening reminders.
-- **Verification:** Ran against a1ba3a7 (NOT pushed: no upstream branch). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. check-drift.sh passed its registry and report fixture checks; BrightLightsLibrary tests reported one known issue while exiting successfully.
+- **Verification:** Ran against 6966048 (pushed to origin/m4/s6-reminders). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. check-drift.sh passed its registry and report fixture checks; BrightLightsLibrary tests reported one known issue while exiting successfully.
 - **Owed:** M4 S6's device gate, in [device-passes.md](device-passes.md).
 
 ## 2026-11-27 — M4 · S5 — The stay plan (`m4/s5-stay-plan`)
