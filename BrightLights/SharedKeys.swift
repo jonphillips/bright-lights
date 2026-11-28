@@ -23,3 +23,9 @@ extension SharedKey where Self == AppStorageKey<String>.Default {
     Self[.appStorage("brightLightsCheckerRegistrationError"), default: ""]
   }
 }
+
+extension SharedKey where Self == AppStorageKey<String>.Default {
+  static var remindersListID: Self {
+    Self[.appStorage("brightLightsRemindersListID"), default: ""]
+  }
+}

@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-11-28 — M4 · S6 — Errands from Reminders (`m4/s6-reminders`)
+
+- **Result:** Added Reminders errands to the stay plan, including list setup, due-date and undated placement, completion, quick add, and opening reminders.
+- **Verification:** Ran against 6966048 (pushed to origin/m4/s6-reminders). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. check-drift.sh passed its registry and report fixture checks; BrightLightsLibrary tests reported one known issue while exiting successfully.
+- **Owed:** M4 S6's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-11-27 — M4 · S5 — The stay plan (`m4/s5-stay-plan`)
 
 - **Result:** Added the synced stayPlanItems table with one pin per place and stay, the stay plan projection (days with booked listings and pinned places, This stay, On only now, and Didn't get to on an ended stay), Add to stay from place details, Went from a plan item, and Move to next stay. The architect's review fixes keep a move from overwriting pins already in the next stay, make changing a pin's stay move it, and keep a chosen day inside its stay.

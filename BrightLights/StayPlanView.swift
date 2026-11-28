@@ -3,9 +3,13 @@ import Dependencies
 import SQLiteData
 import Sharing
 import SwiftUI
+#if os(iOS)
+  import UIKit
+#endif
 
 struct StayPlanView: View {
   let initialStay: Stay
+  @Environment(\.scenePhase) private var scenePhase
   @FetchAll(Stay.order(by: \.arrivesOn)) private var stays: [Stay]
   @FetchAll private var places: [Place]
   @FetchAll private var planItems: [StayPlanItem]
@@ -16,6 +20,7 @@ struct StayPlanView: View {
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.date.now) private var dateNow
   @Shared(.currentPersonID) private var currentPersonIDString
+  @State private var errandsModel = StayErrandsModel()
   @State private var editingPin: StayPlanPlace?
   @State private var visitingPlace: StayPlanPlace?
   @State private var showingMoveConfirmation = false
@@ -24,6 +29,13 @@ struct StayPlanView: View {
   init(stay: Stay) { initialStay = stay }
 
   private var stay: Stay { stays.first(where: { $0.id == initialStay.id }) ?? initialStay }
+  private var quickAddDefaultDueDate: Date {
+    let calendar = Calendar.newYork
+    let today = calendar.startOfDay(for: dateNow)
+    let days = stay.dayRange(calendar: calendar)
+    return days.contains(today) ? today : days.lowerBound
+  }
+
   private func makeProjection() -> StayPlanProjection {
     StayPlanProjection(
       stay: stay, stays: stays, places: places, planItems: planItems, visits: visits,
@@ -35,7 +47,9 @@ struct StayPlanView: View {
     let projection = makeProjection()
     List {
       ForEach(projection.days) { day in
+        let dayErrands = errandsModel.errands(on: day.date, during: stay, among: stays, now: dateNow)
         Section(dayTitle(day.date)) {
+          ForEach(dayErrands) { errand in errandRow(errand) }
           ForEach(day.bookings) { item in
             NavigationLink { ListingDetailView(item: item) } label: {
               VStack(alignment: .leading, spacing: 3) {
@@ -46,16 +60,27 @@ struct StayPlanView: View {
             }
           }
           ForEach(day.places) { planned in placeRow(planned) }
-          if day.bookings.isEmpty && day.places.isEmpty {
+          if day.bookings.isEmpty && day.places.isEmpty && dayErrands.isEmpty {
             Text("Nothing planned").font(.subheadline).foregroundStyle(.secondary)
           }
         }
       }
       Section("This stay") {
-        if projection.thisStay.isEmpty {
+        let undatedErrands = errandsModel.undatedErrands(for: stay, among: stays, now: dateNow)
+        ForEach(undatedErrands) { errand in errandRow(errand) }
+        if projection.thisStay.isEmpty && undatedErrands.isEmpty {
           Text("No places pinned yet").foregroundStyle(.secondary)
         } else {
           ForEach(projection.thisStay) { planned in placeRow(planned) }
+        }
+        if errandsModel.access != .unavailable {
+          if errandsModel.shouldOfferSetup {
+            Button("Set up errands", systemImage: "checklist") {
+              Task { await errandsModel.setupButtonTapped() }
+            }
+          } else {
+            Button("Add errand", systemImage: "plus") { errandsModel.addButtonTapped() }
+          }
         }
       }
       if !projection.onOnlyNow.isEmpty {
@@ -92,6 +117,20 @@ struct StayPlanView: View {
       }
     }
     .navigationTitle("Plan · \(stayTitle(stay))")
+    .task(id: errandsModel.selectedListID) { await errandsModel.task() }
+    .onChange(of: scenePhase) { _, phase in
+      if phase == .active { Task { await errandsModel.task() } }
+    }
+    .sheet(item: $errandsModel.destination) { destination in
+      switch destination {
+      case .remindersListPicker:
+        RemindersListPicker(lists: errandsModel.lists) { errandsModel.listSelected($0) }
+      case .quickAdd:
+        QuickAddErrandView(initialDueDate: quickAddDefaultDueDate) { title, dueDate in
+          Task { await errandsModel.errandAdded(title: title, dueDate: dueDate) }
+        }
+      }
+    }
     .sheet(item: $editingPin) { planned in
       NavigationStack {
         AddPlaceToStayView(place: planned.place, editing: stay, day: planned.item.day, meal: planned.item.meal)
@@ -117,9 +156,43 @@ struct StayPlanView: View {
     } message: {
       Text("The original plan stays as history. Places already visited during this stay won't move.")
     }
-    .alert("Stay plan", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-      Button("OK", role: .cancel) { errorMessage = nil }
-    } message: { Text(errorMessage ?? "") }
+    .alert("Stay plan", isPresented: Binding(
+      get: { errandsModel.errorMessage != nil || errorMessage != nil },
+      set: { if !$0 { errandsModel.errorMessage = nil; errorMessage = nil } }
+    )) {
+      Button("OK", role: .cancel) { errandsModel.errorMessage = nil; errorMessage = nil }
+    } message: { Text(errandsModel.errorMessage ?? errorMessage ?? "") }
+  }
+
+  @ViewBuilder
+  private func errandRow(_ errand: StayErrand) -> some View {
+    HStack(spacing: 10) {
+      Button {
+        Task {
+          await errandsModel.errandCompleted(errand)
+        }
+      } label: {
+        Image(systemName: "circle").foregroundStyle(.secondary)
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Complete \(errand.title)")
+      Button(errand.title) { openReminder(errand) }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .contextMenu {
+      Button("Open in Reminders", systemImage: "arrow.up.forward.app") { openReminder(errand) }
+      Button("Complete", systemImage: "checkmark") {
+        Task { await errandsModel.errandCompleted(errand) }
+      }
+    }
+  }
+
+  private func openReminder(_ errand: StayErrand) {
+    guard let url = URL(string: "x-apple-reminderkit://REMCDReminder/\(errand.id)") else { return }
+    #if os(iOS)
+      UIApplication.shared.open(url)
+    #endif
   }
 
   @ViewBuilder
@@ -197,6 +270,75 @@ struct StayPlanView: View {
   private func dayTitle(_ date: Date) -> String {
     if Calendar.newYork.isDateInToday(date) { return "Today · \(nyWeekdayDate(date))" }
     return nyWeekdayDate(date)
+  }
+}
+
+private struct RemindersListPicker: View {
+  let lists: [RemindersList]
+  let select: (String) -> Void
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    NavigationStack {
+      List(lists) { list in
+        Button(list.title) {
+          select(list.id)
+          dismiss()
+        }
+      }
+      .navigationTitle("Choose Reminders List")
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+      }
+      .overlay {
+        if lists.isEmpty {
+          ContentUnavailableView(
+            "No Reminders Lists", systemImage: "checklist",
+            description: Text("Create a list in Reminders, then try again.")
+          )
+        }
+      }
+    }
+  }
+}
+
+private struct QuickAddErrandView: View {
+  let initialDueDate: Date
+  let save: (String, Date?) -> Void
+  @Environment(\.dismiss) private var dismiss
+  @State private var title = ""
+  @State private var hasDueDate = false
+  @State private var dueDate: Date
+
+  init(initialDueDate: Date, save: @escaping (String, Date?) -> Void) {
+    self.initialDueDate = initialDueDate
+    self.save = save
+    _dueDate = State(initialValue: initialDueDate)
+  }
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        TextField("Title", text: $title)
+        Toggle("Due date", isOn: $hasDueDate)
+        if hasDueDate {
+          DatePicker("Date", selection: $dueDate, displayedComponents: .date)
+            .environment(\.calendar, .newYork)
+            .environment(\.timeZone, Calendar.newYork.timeZone)
+        }
+      }
+      .navigationTitle("Add Errand")
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Add") {
+            save(title.trimmingCharacters(in: .whitespacesAndNewlines), hasDueDate ? dueDate : nil)
+            dismiss()
+          }
+          .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+      }
+    }
   }
 }
 

@@ -1,5 +1,6 @@
 import Foundation
 import BrightLightsSchema
+import CustomDump
 import Testing
 
 @Suite
@@ -12,6 +13,52 @@ struct StayPlanProjectionTests {
 
   private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 0) -> Date {
     ny.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
+  }
+
+  @Test func datedErrandsBelongToEachStayDayIncludingArrivalAndDeparture() {
+    let stayID = UUID()
+    let stay = StayDayRange(stayID: stayID, days: date(2027, 3, 12)...date(2027, 3, 14))
+    let stays = [stay]
+
+    expectNoDifference(ErrandPlacement.stayIDs(dueDate: date(2027, 3, 12, 18), among: stays, now: date(2027, 3, 10), calendar: ny), [stayID])
+    expectNoDifference(ErrandPlacement.stayIDs(dueDate: date(2027, 3, 14, 18), among: stays, now: date(2027, 3, 10), calendar: ny), [stayID])
+    expectNoDifference(ErrandPlacement.stayIDs(dueDate: date(2027, 3, 11), among: stays, now: date(2027, 3, 10), calendar: ny), [])
+    expectNoDifference(ErrandPlacement.stayIDs(dueDate: date(2027, 3, 15), among: stays, now: date(2027, 3, 10), calendar: ny), [])
+  }
+
+  @Test func undatedErrandsPreferCurrentStayOrOnlyTheNextStay() {
+    let past = StayDayRange(stayID: UUID(), days: date(2027, 3, 1)...date(2027, 3, 3))
+    let current = StayDayRange(stayID: UUID(), days: date(2027, 3, 10)...date(2027, 3, 12))
+    let next = StayDayRange(stayID: UUID(), days: date(2027, 3, 20)...date(2027, 3, 22))
+    let later = StayDayRange(stayID: UUID(), days: date(2027, 4, 1)...date(2027, 4, 3))
+    let stays = [later, next, past, current]
+
+    expectNoDifference(
+      ErrandPlacement.stayIDs(dueDate: nil, among: stays, now: date(2027, 3, 11), calendar: ny),
+      [current.stayID]
+    )
+    expectNoDifference(
+      ErrandPlacement.stayIDs(dueDate: nil, among: [past, later, next], now: date(2027, 3, 15), calendar: ny),
+      [next.stayID]
+    )
+    expectNoDifference(
+      ErrandPlacement.stayIDs(dueDate: nil, among: [past], now: date(2027, 3, 15), calendar: ny),
+      []
+    )
+  }
+
+  @Test func dateOnlyReminderComponentsUseNewYorkRegardlessOfTheirTimeZone() {
+    var components = DateComponents(year: 2027, month: 3, day: 12)
+    components.timeZone = TimeZone(secondsFromGMT: 0)
+    let dueDate = ErrandPlacement.dateOnly(from: components)
+    let stayID = UUID()
+    let stay = StayDayRange(stayID: stayID, days: date(2027, 3, 12)...date(2027, 3, 14))
+
+    expectNoDifference(dueDate, date(2027, 3, 12))
+    expectNoDifference(
+      ErrandPlacement.stayIDs(dueDate: dueDate, among: [stay], now: date(2027, 3, 10), calendar: ny),
+      [stayID]
+    )
   }
 
   @Test func projectionPlacesBookingsAndPinnedPlacesIntoDaysAndHidesMissingPlaces() {
