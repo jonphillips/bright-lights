@@ -2,8 +2,8 @@
 
 *Architect, 2026-11-24. Arc: from an app that only follows listings to one that also holds the places Jon and Wendy
 care about, on a map and a check sheet, and lays each stay out as its days plus a "this stay" list, with errands
-from Reminders. Decisions: [ADR-0007](../decisions/0007-places-and-the-check-sheet.md) and
-[ADR-0008](../decisions/0008-the-stay-plan.md). The repo is public, so every fixture uses invented places, people
+from Reminders. Decisions: [ADR-0007](../../decisions/0007-places-and-the-check-sheet.md) and
+[ADR-0008](../../decisions/0008-the-stay-plan.md). The repo is public, so every fixture uses invented places, people
 and notes.*
 
 ## Slice ledger
@@ -13,7 +13,7 @@ and notes.*
 - [x] **S3** — The map and its filters
 - [x] **S4** — Seasons
 - [x] **S5** — The stay plan
-- [ ] **S6** — Errands from Reminders
+- [x] **S6** — Errands from Reminders
 
 Each slice is one dispatch, in this order. S1 and S2 are expanded below. The architect expands each later slice
 here before dispatching it. The goals and pinned decisions already written for S3 to S6 are part of this plan.
