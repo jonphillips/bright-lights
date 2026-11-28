@@ -1,3 +1,4 @@
+import BrightLightsSchema
 import Dependencies
 import EventKit
 import Foundation
@@ -131,13 +132,13 @@ extension RemindersClient: DependencyKey {
     )
   }
 
-  static var testValue = RemindersClient(
-    access: { unimplemented("RemindersClient.access") },
-    requestAccess: { unimplemented("RemindersClient.requestAccess") },
-    lists: { unimplemented("RemindersClient.lists") },
-    fetch: { _ in unimplemented("RemindersClient.fetch") },
-    complete: { _ in unimplemented("RemindersClient.complete") },
-    add: { _, _, _ in unimplemented("RemindersClient.add") }
+  static let testValue = RemindersClient(
+    access: { fatalError("Unexpected RemindersClient.access call in a test.") },
+    requestAccess: { fatalError("Unexpected RemindersClient.requestAccess call in a test.") },
+    lists: { fatalError("Unexpected RemindersClient.lists call in a test.") },
+    fetch: { _ in fatalError("Unexpected RemindersClient.fetch call in a test.") },
+    complete: { _ in fatalError("Unexpected RemindersClient.complete call in a test.") },
+    add: { _, _, _ in fatalError("Unexpected RemindersClient.add call in a test.") }
   )
 }
 
