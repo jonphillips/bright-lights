@@ -59,6 +59,7 @@ targets:
         UIBackgroundModes:
           - remote-notification
         CFBundleDisplayName: Bright Lights
+        NSRemindersFullAccessUsageDescription: Show errands from your chosen shared Reminders list in each stay plan.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # HTTPS only, no custom crypto: exempt. Answers App Store Connect's export
