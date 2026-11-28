@@ -21,12 +21,17 @@ final class StayErrandsModel {
 
   func task() async {
     access = remindersClient.access()
-    guard access == .authorized, !selectedListID.isEmpty else {
+    let listID = selectedListID
+    guard access == .authorized, !listID.isEmpty else {
       errands = []
       return
     }
-    do { errands = try await remindersClient.fetch(selectedListID) }
-    catch { errorMessage = error.localizedDescription }
+    do {
+      let fetchedErrands = try await remindersClient.fetch(listID)
+      guard selectedListID == listID else { return }
+      errands = fetchedErrands
+    }
+    catch { handle(error, listID: listID) }
   }
 
   func setupButtonTapped() async {
@@ -54,10 +59,11 @@ final class StayErrandsModel {
   }
 
   func errandAdded(title: String, dueDate: Date?) async {
+    let listID = selectedListID
     do {
-      try await remindersClient.add(title, dueDate, selectedListID)
+      try await remindersClient.add(title, dueDate, listID)
       await task()
-    } catch { errorMessage = error.localizedDescription }
+    } catch { handle(error, listID: listID) }
   }
 
   func errandCompleted(_ errand: StayErrand) async {
@@ -67,32 +73,46 @@ final class StayErrandsModel {
     } catch { errorMessage = error.localizedDescription }
   }
 
-  func errands(on day: Date, during stay: Stay) -> [StayErrand] {
+  func errands(on day: Date, during stay: Stay, among stays: [Stay], now: Date) -> [StayErrand] {
     let date = Self.newYorkCalendar.startOfDay(for: day)
+    let ranges = Self.dayRanges(for: stays)
     return errands.filter { errand in
       guard let dueDate = errand.dueDate else { return false }
       return Self.newYorkCalendar.startOfDay(for: dueDate) == date
-        && stay.dayRange(calendar: Self.newYorkCalendar).contains(date)
+        && ErrandPlacement.stayIDs(
+          dueDate: dueDate, among: ranges, now: now, calendar: Self.newYorkCalendar
+        ).contains(stay.id)
     }
   }
 
   func undatedErrands(for stay: Stay, among stays: [Stay], now: Date) -> [StayErrand] {
-    guard Self.preferredStay(in: stays, now: now)?.id == stay.id else { return [] }
+    let ranges = Self.dayRanges(for: stays)
+    guard ErrandPlacement.stayIDs(dueDate: nil, among: ranges, now: now, calendar: Self.newYorkCalendar)
+      .contains(stay.id)
+    else { return [] }
     return errands.filter { $0.dueDate == nil }
   }
 
-  private static func preferredStay(in stays: [Stay], now: Date) -> Stay? {
-    let today = newYorkCalendar.startOfDay(for: now)
-    if let current = stays.first(where: { $0.dayRange(calendar: newYorkCalendar).contains(today) }) { return current }
-    return stays.filter { newYorkCalendar.startOfDay(for: $0.arrivesOn) > today }
-      .sorted { $0.arrivesOn < $1.arrivesOn }.first
+  private static func dayRanges(for stays: [Stay]) -> [StayDayRange] {
+    stays.map { StayDayRange(stayID: $0.id, days: $0.dayRange(calendar: newYorkCalendar)) }
   }
 
-  private static var newYorkCalendar: Calendar {
+  private func handle(_ error: Error, listID: String? = nil) {
+    if let clientError = error as? RemindersClientError, clientError == .listNotFound {
+      guard listID.map({ selectedListID == $0 }) ?? true else { return }
+      $remindersListID.withLock { $0 = "" }
+      errands = []
+      errorMessage = clientError.localizedDescription
+    } else {
+      errorMessage = error.localizedDescription
+    }
+  }
+
+  private static let newYorkCalendar: Calendar = {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "America/New_York")!
     return calendar
-  }
+  }()
 
   enum Destination: Identifiable, Equatable {
     case remindersListPicker

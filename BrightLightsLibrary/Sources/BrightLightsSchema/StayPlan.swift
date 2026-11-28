@@ -238,9 +238,9 @@ public struct StayPlanProjection: Sendable {
 }
 
 private extension Calendar {
-  static var newYork: Calendar {
+  static let newYork: Calendar = {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "America/New_York")!
     return calendar
-  }
+  }()
 }

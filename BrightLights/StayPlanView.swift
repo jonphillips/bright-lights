@@ -29,6 +29,13 @@ struct StayPlanView: View {
   init(stay: Stay) { initialStay = stay }
 
   private var stay: Stay { stays.first(where: { $0.id == initialStay.id }) ?? initialStay }
+  private var quickAddDefaultDueDate: Date {
+    let calendar = Calendar.newYork
+    let today = calendar.startOfDay(for: dateNow)
+    let days = stay.dayRange(calendar: calendar)
+    return days.contains(today) ? today : days.lowerBound
+  }
+
   private func makeProjection() -> StayPlanProjection {
     StayPlanProjection(
       stay: stay, stays: stays, places: places, planItems: planItems, visits: visits,
@@ -40,8 +47,9 @@ struct StayPlanView: View {
     let projection = makeProjection()
     List {
       ForEach(projection.days) { day in
+        let dayErrands = errandsModel.errands(on: day.date, during: stay, among: stays, now: dateNow)
         Section(dayTitle(day.date)) {
-          ForEach(errandsModel.errands(on: day.date, during: stay)) { errand in errandRow(errand) }
+          ForEach(dayErrands) { errand in errandRow(errand) }
           ForEach(day.bookings) { item in
             NavigationLink { ListingDetailView(item: item) } label: {
               VStack(alignment: .leading, spacing: 3) {
@@ -52,14 +60,15 @@ struct StayPlanView: View {
             }
           }
           ForEach(day.places) { planned in placeRow(planned) }
-          if day.bookings.isEmpty && day.places.isEmpty && errandsModel.errands(on: day.date, during: stay).isEmpty {
+          if day.bookings.isEmpty && day.places.isEmpty && dayErrands.isEmpty {
             Text("Nothing planned").font(.subheadline).foregroundStyle(.secondary)
           }
         }
       }
       Section("This stay") {
-        ForEach(errandsModel.undatedErrands(for: stay, among: stays, now: dateNow)) { errand in errandRow(errand) }
-        if projection.thisStay.isEmpty && errandsModel.undatedErrands(for: stay, among: stays, now: dateNow).isEmpty {
+        let undatedErrands = errandsModel.undatedErrands(for: stay, among: stays, now: dateNow)
+        ForEach(undatedErrands) { errand in errandRow(errand) }
+        if projection.thisStay.isEmpty && undatedErrands.isEmpty {
           Text("No places pinned yet").foregroundStyle(.secondary)
         } else {
           ForEach(projection.thisStay) { planned in placeRow(planned) }
@@ -117,7 +126,7 @@ struct StayPlanView: View {
       case .remindersListPicker:
         RemindersListPicker(lists: errandsModel.lists) { errandsModel.listSelected($0) }
       case .quickAdd:
-        QuickAddErrandView { title, dueDate in
+        QuickAddErrandView(initialDueDate: quickAddDefaultDueDate) { title, dueDate in
           Task { await errandsModel.errandAdded(title: title, dueDate: dueDate) }
         }
       }
@@ -294,11 +303,18 @@ private struct RemindersListPicker: View {
 }
 
 private struct QuickAddErrandView: View {
+  let initialDueDate: Date
   let save: (String, Date?) -> Void
   @Environment(\.dismiss) private var dismiss
   @State private var title = ""
   @State private var hasDueDate = false
-  @State private var dueDate = Date.now
+  @State private var dueDate: Date
+
+  init(initialDueDate: Date, save: @escaping (String, Date?) -> Void) {
+    self.initialDueDate = initialDueDate
+    self.save = save
+    _dueDate = State(initialValue: initialDueDate)
+  }
 
   var body: some View {
     NavigationStack {
@@ -307,6 +323,8 @@ private struct QuickAddErrandView: View {
         Toggle("Due date", isOn: $hasDueDate)
         if hasDueDate {
           DatePicker("Date", selection: $dueDate, displayedComponents: .date)
+            .environment(\.calendar, .newYork)
+            .environment(\.timeZone, Calendar.newYork.timeZone)
         }
       }
       .navigationTitle("Add Errand")

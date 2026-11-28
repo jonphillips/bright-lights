@@ -16,6 +16,7 @@ let package = Package(
     .package(path: "../../jon-platform/Vendor/sqlite-data"),
     .package(path: "../../jon-platform/packages/WebExtractorKit"),
     .package(path: "../../jon-platform/packages/MapPlacesKit"),
+    .package(url: "https://github.com/pointfreeco/swift-custom-dump", from: "1.3.3"),
     .package(url: "https://github.com/pointfreeco/swift-dependencies", from: "1.0.0")
   ],
   targets: [
@@ -85,6 +86,7 @@ let package = Package(
       dependencies: [
         "BrightLightsSchema", "BrightLightsExtraction",
         .product(name: "SQLiteData", package: "sqlite-data"),
+        .product(name: "CustomDump", package: "swift-custom-dump"),
         .product(name: "DependenciesTestSupport", package: "swift-dependencies")
       ]
     ),

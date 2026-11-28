@@ -7,6 +7,16 @@ struct RemindersList: Equatable, Identifiable, Sendable {
   let title: String
 }
 
+enum RemindersClientError: Error, Equatable, LocalizedError {
+  case listNotFound
+
+  var errorDescription: String? {
+    switch self {
+    case .listNotFound: "The selected Reminders list is no longer available. Choose a list again."
+    }
+  }
+}
+
 struct StayErrand: Equatable, Identifiable, Sendable {
   let id: String
   let title: String
@@ -34,7 +44,7 @@ private final class RemindersEventStore: @unchecked Sendable {
 }
 
 extension RemindersClient: DependencyKey {
-  static let liveValue: RemindersClient = {
+  static var liveValue: RemindersClient {
     let box = RemindersEventStore()
     return RemindersClient(
       access: {
@@ -67,16 +77,18 @@ extension RemindersClient: DependencyKey {
       },
       fetch: { listID in
         #if os(iOS)
-          guard let calendar = box.store.calendar(withIdentifier: listID) else { return [] }
+          guard let list = box.store.calendar(withIdentifier: listID) else {
+            throw RemindersClientError.listNotFound
+          }
           let predicate = box.store.predicateForIncompleteReminders(
-            withDueDateStarting: nil, ending: nil, calendars: [calendar]
+            withDueDateStarting: nil, ending: nil, calendars: [list]
           )
           let errands = await withCheckedContinuation { continuation in
             box.store.fetchReminders(matching: predicate) { reminders in
               let values = (reminders ?? []).compactMap { reminder -> StayErrand? in
                 let id = reminder.calendarItemIdentifier
                 guard !id.isEmpty else { return nil }
-                let dueDate = reminder.dueDateComponents.flatMap { Calendar.current.date(from: $0) }
+                let dueDate = reminder.dueDateComponents.flatMap(ErrandPlacement.dateOnly(from:))
                 return StayErrand(id: id, title: reminder.title ?? "Untitled errand", dueDate: dueDate)
               }
               continuation.resume(returning: values)
@@ -104,28 +116,28 @@ extension RemindersClient: DependencyKey {
       },
       add: { title, dueDate, listID in
         #if os(iOS)
-          guard let calendar = box.store.calendar(withIdentifier: listID) else { return }
+          guard let calendar = box.store.calendar(withIdentifier: listID) else {
+            throw RemindersClientError.listNotFound
+          }
           let reminder = EKReminder(eventStore: box.store)
           reminder.title = title
           reminder.calendar = calendar
           if let dueDate {
-            reminder.dueDateComponents = Calendar.current.dateComponents(
-              [.year, .month, .day], from: dueDate
-            )
+            reminder.dueDateComponents = ErrandPlacement.dateOnlyComponents(from: dueDate)
           }
           try box.store.save(reminder, commit: true)
         #endif
       }
     )
-  }()
+  }
 
-  static let testValue = RemindersClient(
-    access: { .notDetermined },
-    requestAccess: { true },
-    lists: { [] },
-    fetch: { _ in [] },
-    complete: { _ in },
-    add: { _, _, _ in }
+  static var testValue = RemindersClient(
+    access: { unimplemented("RemindersClient.access") },
+    requestAccess: { unimplemented("RemindersClient.requestAccess") },
+    lists: { unimplemented("RemindersClient.lists") },
+    fetch: { _ in unimplemented("RemindersClient.fetch") },
+    complete: { _ in unimplemented("RemindersClient.complete") },
+    add: { _, _, _ in unimplemented("RemindersClient.add") }
   )
 }
 
