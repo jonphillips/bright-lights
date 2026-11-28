@@ -133,12 +133,12 @@ extension RemindersClient: DependencyKey {
   }
 
   static let testValue = RemindersClient(
-    access: { fatalError("Unexpected RemindersClient.access call in a test.") },
-    requestAccess: { fatalError("Unexpected RemindersClient.requestAccess call in a test.") },
-    lists: { fatalError("Unexpected RemindersClient.lists call in a test.") },
-    fetch: { _ in fatalError("Unexpected RemindersClient.fetch call in a test.") },
-    complete: { _ in fatalError("Unexpected RemindersClient.complete call in a test.") },
-    add: { _, _, _ in fatalError("Unexpected RemindersClient.add call in a test.") }
+    access: { unimplemented("RemindersClient.access", placeholder: .denied) },
+    requestAccess: { unimplemented("RemindersClient.requestAccess", placeholder: false) },
+    lists: { unimplemented("RemindersClient.lists", placeholder: []) },
+    fetch: { _ in unimplemented("RemindersClient.fetch", placeholder: []) },
+    complete: { _ in unimplemented("RemindersClient.complete") },
+    add: { _, _, _ in unimplemented("RemindersClient.add") }
   )
 }
 
