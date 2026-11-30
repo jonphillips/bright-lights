@@ -47,7 +47,7 @@ let package = Package(
     .target(
       name: "BrightLightsPlaces",
       dependencies: [
-        "BrightLightsSchema",
+        "BrightLightsSchema", "BrightLightsExtraction",
         .product(name: "MapPlacesKit", package: "MapPlacesKit")
       ]
     ),
@@ -65,7 +65,9 @@ let package = Package(
       name: "BrightLightsExtractionTests",
       dependencies: [
         "BrightLightsExtraction",
+        "BrightLightsPlaces",
         .product(name: "LLMClientKit", package: "LLMClientKit"),
+        .product(name: "MapPlacesKit", package: "MapPlacesKit"),
         .product(name: "Dependencies", package: "swift-dependencies")
       ],
       resources: [.copy("Fixtures")]
@@ -96,7 +98,11 @@ let package = Package(
     ),
     .testTarget(
       name: "BrightLightsPlacesTests",
-      dependencies: ["BrightLightsPlaces", "BrightLightsSchema"]
+      dependencies: [
+        "BrightLightsPlaces", "BrightLightsSchema", "BrightLightsExtraction",
+        .product(name: "MapPlacesKit", package: "MapPlacesKit"),
+        .product(name: "Dependencies", package: "swift-dependencies")
+      ]
     )
   ]
 )

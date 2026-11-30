@@ -83,6 +83,8 @@ targets:
       - package: BrightLightsLibrary
         product: BrightLightsPlaces
       - package: BrightLightsLibrary
+        product: BrightLightsExtraction
+      - package: BrightLightsLibrary
         product: BrightLightsChecking
       - package: sqlite-data
         product: SQLiteData
