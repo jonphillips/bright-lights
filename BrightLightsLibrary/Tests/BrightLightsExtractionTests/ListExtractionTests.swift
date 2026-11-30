@@ -1,0 +1,130 @@
+import BrightLightsPlaces
+import CustomDump
+import Dependencies
+import DependenciesTestSupport
+import Foundation
+import LLMClientKit
+import MapPlacesKit
+import Testing
+@testable import BrightLightsExtraction
+
+@Suite struct ListExtractionTests {
+  @Test("ItemList keeps printed entries, ranks, publisher and image URLs")
+  func itemList() async throws {
+    let html = #"<html><script type="application/ld+json">{"@type":"ItemList","name":"Invented Places","publisher":{"@type":"Organization","name":"Example Press"},"itemListElement":[{"@type":"ListItem","position":1,"item":{"@type":"Restaurant","name":"The Sample Cafe","description":"An invented neighborhood cafe.","image":"https://example.com/cafe.jpg"}},{"@type":"ListItem","position":2,"item":{"name":"Corner Noodles"}},{"@type":"ListItem","position":4,"item":{"name":"Sample Ramen"}},{"@type":"ListItem","position":4,"item":{"name":"Sample Tacos"}},{"@type":"ListItem","position":6,"item":{"name":"Sample Bakery"}},{"@type":"ListItem","position":7}]}</script></html>"#
+    let result = try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+    #expect(result.rung == .itemList)
+    #expect(result.title == "Invented Places")
+    #expect(result.publisher == "Example Press")
+    expectNoDifference(result.entries.map(\.name), ["The Sample Cafe", "Corner Noodles", "Sample Ramen", "Sample Tacos", "Sample Bakery"])
+    expectNoDifference(result.entries.map(\.rank), [1, 2, 4, 4, 6])
+    #expect(result.entries[0].imageURL == "https://example.com/cafe.jpg")
+    #expect(result.entries[0].blurb == "An invented neighborhood cafe.")
+    #expect(result.droppedNamelessCount == 1)
+    expectNoDifference(result.repeatedRanks, [4])
+    expectNoDifference(result.skippedRanks, [3, 5])
+    #expect(result.modelCalls == 0)
+  }
+
+  @Test("model chunks keep order, merge boundary duplicates, count missing names and report ranks")
+  func modelChunks() async throws {
+    let html = "<main>" + (1...60).map { rank in
+      "<p>\(rank) · Invented Restaurant \(rank) · Queens · $$ · A made-up detail. \(String(repeating: "x", count: 850))</p>"
+    }.joined() + "</main>"
+    let calls = ListModelCallCounter()
+    let result = try await withDependencies {
+      $0.modelClient = StubModelClient { _ in
+        let index = await calls.next()
+        let rows: [[String: Any]]
+        switch index {
+        case 0: rows = (1...20).map(Self.row)
+        case 1:
+          rows = [Self.row(20)] + (21...40).map(Self.row) + [
+            ["rank": 21, "name": "Another Invented 21", "details": "", "blurb": "", "area": "", "imageURL": ""],
+            ["rank": 22, "details": "", "blurb": "", "area": "", "imageURL": ""]
+          ]
+        default: rows = (41...60).map(Self.row)
+        }
+        let data = try JSONSerialization.data(withJSONObject: ["entries": rows])
+        return ModelResponse(text: String(decoding: data, as: UTF8.self), stopReason: index == 1 ? "max_tokens" : nil,
+          usage: ModelUsage(inputTokens: 10, outputTokens: 20))
+      }
+    } operation: {
+      try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+    }
+    #expect(await calls.count == 3)
+    #expect(result.modelCalls == 3)
+    #expect(result.entries.count == 61)
+    #expect(result.entries.first?.rank == 1)
+    #expect(result.entries.last?.rank == 60)
+    #expect(result.entries.contains { $0.name == "Another Invented 21" })
+    #expect(result.droppedNamelessCount == 1)
+    #expect(result.inputTokens == 30)
+    #expect(result.outputTokens == 60)
+    #expect(result.warnings.contains("Some ranks repeat."))
+    #expect(!result.complete)
+    #expect(result.warnings.contains("Chunk 2 hit the token limit; entries may be missing."))
+    #expect(result.rung == .model)
+  }
+
+  @Test("paragraphs split div entries, read all body articles, extract image attributes, and decode entities")
+  func paragraphsAndImages() {
+    let html = """
+    <html><body>
+    <article><div>Joe&#8217;s Cafe <img src="https://example.com/one.jpg" alt="Cafe"></div></article>
+    <article><div>Corner Noodles <img alt='Noodles' class="photo" src='https://example.com/two.jpg'></div></article>
+    <article><div>Sample Bakery <img class="photo" alt="Bread" src="https://example.com/three.jpg"></div></article>
+    </body></html>
+    """
+    let paragraphs = ListExtraction.paragraphs(.html(html))
+    expectNoDifference(paragraphs, [
+      "Joe’s Cafe Image URL: https://example.com/one.jpg Alt: Cafe",
+      "Corner Noodles Image URL: https://example.com/two.jpg Alt: Noodles",
+      "Sample Bakery Image URL: https://example.com/three.jpg Alt: Bread"
+    ])
+    #expect(ExtractionEngine.decodeEntities("&rsquo;") == "’")
+  }
+
+  @Test("an unranked duplicate is merged only at a chunk boundary")
+  func unrankedBoundaryDuplicate() async throws {
+    let html = "<main>" + (1...60).map { "<div>Made-up item \($0) \(String(repeating: "x", count: 850))</div>" }.joined() + "</main>"
+    let calls = ListModelCallCounter()
+    let result = try await withDependencies {
+      $0.modelClient = StubModelClient { _ in
+        let index = await calls.next()
+        let names = switch index {
+        case 0: ["Opening Cafe", "Boundary Bistro"]
+        case 1: ["Boundary Bistro", "Local Duplicate", "Local Duplicate"]
+        default: ["Closing Diner"]
+        }
+        let rows: [[String: Any]] = names.map { name in
+          ["rank": NSNull(), "name": name, "details": "", "blurb": "", "area": "", "imageURL": ""]
+        }
+        let data = try JSONSerialization.data(withJSONObject: ["entries": rows])
+        return ModelResponse(text: String(decoding: data, as: UTF8.self))
+      }
+    } operation: {
+      try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/unranked")!)
+    }
+    expectNoDifference(result.entries.map(\.name), [
+      "Opening Cafe", "Boundary Bistro", "Local Duplicate", "Local Duplicate", "Closing Diner"
+    ])
+  }
+
+  @Test("chunking respects paragraph boundaries when a paragraph fits")
+  func chunks() {
+    let chunks = ListExtraction.chunks(["first paragraph", "second paragraph", "third paragraph"], limit: 25)
+    #expect(chunks == ["first paragraph", "second paragraph", "third paragraph"])
+    #expect(ListExtraction.chunks(["short", "still short"], limit: 20) == ["short\n\nstill short"])
+  }
+
+  private static func row(_ rank: Int) -> [String: Any] {
+    ["rank": rank, "name": "Invented Restaurant \(rank)", "details": "Queens · $$",
+      "blurb": "A fictional place.", "area": "Queens", "imageURL": ""]
+  }
+}
+
+private actor ListModelCallCounter {
+  private(set) var count = 0
+  func next() -> Int { defer { count += 1 }; return count }
+}

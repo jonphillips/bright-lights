@@ -1,0 +1,261 @@
+import Dependencies
+import Foundation
+import LLMClientKit
+
+/// Reads a published list. Fidelity is review-dependent: original names, details and blurbs survive
+/// for the later review surface; area and image URL are extracted only to support matching/reporting.
+public struct ListExtraction: Sendable {
+  // M5 S2 sizes each request at about 25k characters, with the listing engine's existing 16k reply cap.
+  private static let chunkCharacterLimit = 25_000
+  private static let replyTokenLimit = 16_000
+  @Dependency(\.modelClient) private var modelClient
+
+  public init() {}
+
+  public func extract(_ document: PageDocument, pageURL: URL) async throws -> ListExtractionResult {
+    let metadata = Self.metadata(in: document)
+    if let structured = Self.itemList(in: document), !structured.entries.isEmpty {
+      return Self.result(entries: structured.entries, title: metadata.title ?? structured.title,
+        publisher: metadata.publisher ?? structured.publisher, rung: .itemList,
+        droppedNamelessCount: structured.droppedEntries)
+    }
+
+    let paragraphs = Self.paragraphs(document)
+    let chunks = Self.chunks(paragraphs, limit: Self.chunkCharacterLimit)
+    var entries: [ExtractedListEntry] = []
+    var warnings: [String] = []
+    var inputTokens = 0
+    var outputTokens = 0
+    var droppedNamelessCount = 0
+    var complete = true
+    var previousChunkLastEntry: ExtractedListEntry?
+    for (index, chunk) in chunks.enumerated() {
+      let request = ModelRequest(
+        tier: .frontierPreferred,
+        system: "Read a published ranked or unranked place list. Extract only entries explicitly present in the supplied page text. Preserve each printed name, the exact one-line details, and the publisher's blurb. Rank is an integer only when explicitly shown. Area is a neighborhood or borough stated in the details, for matching only. imageURL is the entry's image URL when present in page links; otherwise empty. Do not invent, merge, or deduplicate entries. Return only JSON matching the schema.",
+        prompt: "Page: \(pageURL.absoluteString)\nChunk \(index + 1) of \(chunks.count):\n\(chunk)",
+        maxTokens: Self.replyTokenLimit,
+        responseFormat: .jsonSchema(name: "place_list_entries", schema: Self.modelSchema())
+      )
+      let response = try await modelClient.complete(request)
+      inputTokens += response.usage?.inputTokens ?? 0
+      outputTokens += response.usage?.outputTokens ?? 0
+      let chunkComplete = response.stopReason != "max_tokens" && response.stopReason != "max_output_tokens"
+      if !chunkComplete { complete = false; warnings.append("Chunk \(index + 1) hit the token limit; entries may be missing.") }
+      guard let rows = Self.modelRows(response.text) else {
+        warnings.append("Chunk \(index + 1) returned unreadable list data.")
+        continue
+      }
+      var chunkEntries: [ExtractedListEntry] = []
+      for row in rows {
+        guard let name = Self.string(row["name"]) else {
+          droppedNamelessCount += 1
+          continue
+        }
+        chunkEntries.append(ExtractedListEntry(rank: row["rank"] as? Int, name: name,
+          details: Self.string(row["details"]), blurb: Self.string(row["blurb"]),
+          area: Self.string(row["area"]), imageURL: Self.string(row["imageURL"])))
+      }
+      if let previousChunkLastEntry, let first = chunkEntries.first,
+        previousChunkLastEntry.rank == first.rank,
+        PlaceNameNormalization.normalized(previousChunkLastEntry.name) == PlaceNameNormalization.normalized(first.name) {
+        chunkEntries.removeFirst()
+      }
+      entries.append(contentsOf: chunkEntries)
+      previousChunkLastEntry = chunkEntries.last
+    }
+    return Self.result(entries: entries, title: metadata.title, publisher: metadata.publisher,
+      rung: .model, warnings: warnings, modelCalls: chunks.count, inputTokens: inputTokens,
+      outputTokens: outputTokens, droppedNamelessCount: droppedNamelessCount, complete: complete)
+  }
+
+  static func chunks(_ paragraphs: [String], limit: Int) -> [String] {
+    var result: [String] = []
+    var current = ""
+    for paragraph in paragraphs where !paragraph.isEmpty {
+      if !current.isEmpty, current.count + paragraph.count + 2 > limit {
+        result.append(current)
+        current = ""
+      }
+      if paragraph.count > limit {
+        if !current.isEmpty { result.append(current); current = "" }
+        var remainder = paragraph[...]
+        while remainder.count > limit {
+          let cut = remainder.index(remainder.startIndex, offsetBy: limit)
+          result.append(String(remainder[..<cut]))
+          remainder = remainder[cut...]
+        }
+        current = String(remainder)
+      } else {
+        current += current.isEmpty ? paragraph : "\n\n" + paragraph
+      }
+    }
+    if !current.isEmpty { result.append(current) }
+    return result
+  }
+
+  private static func result(entries: [ExtractedListEntry], title: String?, publisher: String?, rung: ListExtractionResult.Rung,
+    warnings: [String] = [], modelCalls: Int = 0, inputTokens: Int = 0, outputTokens: Int = 0,
+    droppedNamelessCount: Int = 0, complete: Bool = true
+  ) -> ListExtractionResult {
+    var warnings = warnings
+    let ranks = entries.compactMap(\.rank)
+    let rankCounts = Dictionary(grouping: ranks, by: { $0 })
+    let repeatedRanks = rankCounts.filter { $0.value.count > 1 }.keys.sorted()
+    let orderedRanks = rankCounts.keys.sorted()
+    let skippedRanks = zip(orderedRanks, orderedRanks.dropFirst()).flatMap { current, next in
+      current + 1 < next ? Array((current + 1)..<next) : []
+    }
+    if !repeatedRanks.isEmpty { warnings.append("Some ranks repeat.") }
+    if !skippedRanks.isEmpty { warnings.append("Some ranks are missing.") }
+    return ListExtractionResult(title: title, publisher: publisher, entries: entries, warnings: warnings,
+      rung: rung, modelCalls: modelCalls, inputTokens: inputTokens, outputTokens: outputTokens,
+      droppedNamelessCount: droppedNamelessCount, repeatedRanks: repeatedRanks,
+      skippedRanks: skippedRanks, complete: complete)
+  }
+
+  static func paragraphs(_ document: PageDocument) -> [String] {
+    let pageText = document.rawValue
+    let content = ["main", "body"].lazy.compactMap { tag -> String? in
+      guard let regex = try? NSRegularExpression(pattern: "(?is)<\(tag)\\b[^>]*>(.*?)</\(tag)\\s*>"),
+        let match = regex.firstMatch(in: pageText, range: NSRange(pageText.startIndex..., in: pageText)),
+        let range = Range(match.range(at: 1), in: pageText) else { return nil }
+      return String(pageText[range])
+    }.first ?? pageText
+    let withImages = Self.replacingImages(in: content)
+    let text = withImages
+      .replacingOccurrences(of: "(?i)</(div|article|section|li|p|h[1-6]|tr)\\s*>", with: "\n", options: .regularExpression)
+      .replacingOccurrences(of: "(?i)<(br|/p|/li|/h[1-6]|/tr|/section|/article)[^>]*>", with: "\n", options: .regularExpression)
+      .replacingOccurrences(of: "(?is)<(script|style|noscript)\\b[^>]*>.*?</\\1\\s*>", with: " ", options: .regularExpression)
+      .replacingOccurrences(of: "(?s)<[^>]+>", with: " ", options: .regularExpression)
+    return text.components(separatedBy: .newlines).map {
+      ExtractionEngine.decodeEntities($0)
+        .components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+    }.filter { !$0.isEmpty }
+  }
+
+  private static func replacingImages(in html: String) -> String {
+    guard let regex = try? NSRegularExpression(pattern: #"(?is)<img\b[^>]*>"#) else { return html }
+    var result = html
+    for match in regex.matches(in: html, range: NSRange(html.startIndex..., in: html)).reversed() {
+      guard let range = Range(match.range, in: html) else { continue }
+      let tag = String(html[range])
+      let source = attribute("src", in: tag).map(ExtractionEngine.decodeEntities) ?? ""
+      let alt = attribute("alt", in: tag).map(ExtractionEngine.decodeEntities) ?? ""
+      result.replaceSubrange(range, with: " Image URL: \(source) Alt: \(alt) ")
+    }
+    return result
+  }
+
+  private static func attribute(_ name: String, in tag: String) -> String? {
+    let pattern = #"(?i)\b\#(name)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))"#
+    guard let regex = try? NSRegularExpression(pattern: pattern),
+      let match = regex.firstMatch(in: tag, range: NSRange(tag.startIndex..., in: tag)) else { return nil }
+    for index in 1...3 {
+      if let range = Range(match.range(at: index), in: tag) { return String(tag[range]) }
+    }
+    return nil
+  }
+
+  private static func metadata(in document: PageDocument) -> (title: String?, publisher: String?) {
+    var roots: [Any] = []
+    if case .json = document, let root = try? JSONSerialization.jsonObject(with: Data(document.rawValue.utf8)) { roots.append(root) }
+    if case .html = document,
+      let regex = try? NSRegularExpression(pattern: #"(?is)<script\b[^>]*type=[\"']application/ld\+json[\"'][^>]*>(.*?)</script\s*>"#) {
+      let range = NSRange(document.rawValue.startIndex..., in: document.rawValue)
+      for match in regex.matches(in: document.rawValue, range: range) {
+        guard let scriptRange = Range(match.range(at: 1), in: document.rawValue),
+          let root = try? JSONSerialization.jsonObject(with: Data(document.rawValue[scriptRange].utf8)) else { continue }
+        roots.append(root)
+      }
+    }
+    var fallbackTitle: String?
+    var fallbackPublisher: String?
+    if case .html = document {
+      for tag in ["h1", "title"] where fallbackTitle == nil {
+        fallbackTitle = document.rawValue.range(of: "(?is)<\(tag)[^>]*>(.*?)</\(tag)>", options: .regularExpression)
+          .map { String(document.rawValue[$0]).replacingOccurrences(of: "(?is)</?\(tag)[^>]*>", with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines) }
+      }
+      if let meta = document.rawValue.range(of: #"(?is)<meta\b[^>]*(?:property|name)=["'](?:og:site_name|application-name)["'][^>]*>"#, options: .regularExpression) {
+        let tag = String(document.rawValue[meta])
+        fallbackPublisher = tag.range(of: #"(?i)content=["']([^"']+)["']"#, options: .regularExpression)
+          .map { String(tag[$0]).replacingOccurrences(of: #"(?i)^content=["']|["']$"#, with: "", options: .regularExpression) }
+      }
+    }
+    var found: (String?, String?) = (nil, nil)
+    func visit(_ value: Any) {
+      if let object = value as? [String: Any] {
+        let types = (object["@type"] as? [String]) ?? [object["@type"] as? String ?? ""]
+        if types.contains(where: { $0.hasSuffix("ItemList") }) {
+          found = (string(object["name"]), string((object["publisher"] as? [String: Any])?["name"]) ?? string(object["publisher"]))
+        }
+        object.values.forEach(visit)
+      } else if let array = value as? [Any] { array.forEach(visit) }
+    }
+    roots.forEach(visit)
+    return (found.0 ?? fallbackTitle, found.1 ?? fallbackPublisher)
+  }
+
+  private static func itemList(in document: PageDocument) -> (
+    title: String?, publisher: String?, entries: [ExtractedListEntry], droppedEntries: Int
+  )? {
+    guard case .html = document else { return nil }
+    let pattern = #"(?is)<script\b[^>]*type=[\"']application/ld\+json[\"'][^>]*>(.*?)</script\s*>"#
+    guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+    let range = NSRange(document.rawValue.startIndex..., in: document.rawValue)
+    for match in regex.matches(in: document.rawValue, range: range).reversed() {
+      guard let r = Range(match.range(at: 1), in: document.rawValue),
+        let data = String(document.rawValue[r]).data(using: .utf8),
+        let json = try? JSONSerialization.jsonObject(with: data) else { continue }
+      var result: (String?, String?, [ExtractedListEntry], Int)?
+      func visit(_ value: Any) {
+        if let object = value as? [String: Any] {
+          let types = (object["@type"] as? [String]) ?? [object["@type"] as? String ?? ""]
+          if types.contains(where: { $0.hasSuffix("ItemList") }) {
+            let elements = object["itemListElement"] as? [Any] ?? []
+            var droppedEntries = 0
+            let entries = elements.compactMap { element -> ExtractedListEntry? in
+              let row = element as? [String: Any] ?? [:]
+              let item = row["item"] as? [String: Any] ?? row
+              guard let name = string(item["name"]) else { droppedEntries += 1; return nil }
+              let rank = (row["position"] as? Int) ?? (string(row["position"]).flatMap(Int.init))
+              return ExtractedListEntry(rank: rank, name: name, blurb: string(item["description"]),
+                imageURL: string(item["image"]))
+            }
+            result = (string(object["name"]), string((object["publisher"] as? [String: Any])?["name"]), entries, droppedEntries)
+          }
+          object.values.forEach(visit)
+        } else if let array = value as? [Any] { array.forEach(visit) }
+      }
+      visit(json)
+      if let result { return (result.0, result.1, result.2, result.3) }
+    }
+    return nil
+  }
+
+  private static func modelSchema() -> JSONValue {
+    ["type": "object", "properties": ["entries": ["type": "array", "items": [
+      "type": "object", "properties": [
+        "rank": ["type": ["integer", "null"]], "name": ["type": "string"],
+        "details": ["type": "string"], "blurb": ["type": "string"],
+        "area": ["type": "string"], "imageURL": ["type": "string"]
+      ], "required": ["rank", "name", "details", "blurb", "area", "imageURL"], "additionalProperties": .bool(false)
+    ]]], "required": ["entries"], "additionalProperties": .bool(false)]
+  }
+
+  private static func modelRows(_ text: String) -> [[String: Any]]? {
+    let value = text.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) }
+    if let rows = (value as? [String: Any])?["entries"] as? [[String: Any]] { return rows }
+    guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start <= end,
+      let data = String(text[start...end]).data(using: .utf8),
+      let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    else { return nil }
+    return object["entries"] as? [[String: Any]]
+  }
+
+  private static func string(_ value: Any?) -> String? {
+    guard let text = value as? String else { return nil }
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed.isEmpty ? nil : trimmed
+  }
+}

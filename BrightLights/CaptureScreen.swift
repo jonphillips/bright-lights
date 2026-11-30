@@ -123,6 +123,18 @@ struct CaptureScreen: View {
         }
         .accessibilityLabel(router.inspectorPresented ? "Hide sources due" : "Show sources due")
       }
+      #if DEBUG
+      ToolbarItem(placement: .primaryAction) {
+        Menu {
+          Button(model.isReadingList ? "Reading…" : "Read as list (test)") {
+            Task { await model.readCurrentPageAsList() }
+          }
+          .disabled(model.isReadingList || model.page.url == nil)
+        } label: {
+          Label("List tools", systemImage: "list.number")
+        }
+      }
+      #endif
     }
     .inspector(isPresented: $router.inspectorPresented) {
       NavigationStack {
@@ -187,6 +199,16 @@ struct CaptureScreen: View {
         .navigationTitle("Captured listings")
       }
     }
+    #if DEBUG
+    .sheet(item: $model.listReadReport) { report in
+      ListReadReportView(report: report)
+    }
+    .alert("Couldn't read list", isPresented: Binding(
+      get: { model.listReadError != nil }, set: { if !$0 { model.listReadError = nil } }
+    )) {
+      Button("OK", role: .cancel) { model.listReadError = nil }
+    } message: { Text(model.listReadError ?? "") }
+    #endif
     .sheet(item: screenSheet) { route in
       NavigationStack {
         ScreenList(

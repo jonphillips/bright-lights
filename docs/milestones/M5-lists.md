@@ -9,7 +9,7 @@ The repo is public, so every fixture is an invented list, and no list's real tex
 ## Slice ledger
 
 - [x] **S1** — Room to read
-- [ ] **S2** — Reading a list
+- [x] **S2** — Reading a list
 - [ ] **S3** — Lists
 - [ ] **S4** — Lists on the map
 

@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-11-30 — Reading a list (`m5/s2-reading-a-list`)
+
+- **Result:** Added ItemList and model extraction, Apple Maps matching, and a DEBUG-only Capture report; this slice writes no data.
+- **Verification:** Ran against cc45479 (pushed to origin/m5/s2-reading-a-list). Passed: ./scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator CODE_SIGNING_ALLOWED=NO build. Failed: none.
+- **Owed:** M5 S2's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-11-30 — M5 S1 · Room to read (`m5/s1-room-to-read`)
 
 - **Result:** Capture keeps the Due panel choice across tab changes, defaults it open on regular width once, and closes it on compact width. Sidebar collapse now happens only when a page opens from the empty browser; page-to-page navigation preserves the user’s choice. The WebPage setup exposes no AutoFill-specific switch, and the Times suggestions remain to be observed on Jon’s iPad.

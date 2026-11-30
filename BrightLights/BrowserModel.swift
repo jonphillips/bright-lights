@@ -1,4 +1,6 @@
 import BrightLightsChecking
+import BrightLightsExtraction
+import BrightLightsPlaces
 import BrightLightsSchema
 import Dependencies
 import Foundation
@@ -20,6 +22,9 @@ final class BrowserModel {
   var captureError: String?
   var errorMessage: String?
   var isReading = false
+  var listReadReport: ListReadReport?
+  var isReadingList = false
+  var listReadError: String?
 
   func open(_ source: Source) {
     currentRoundsSource = source
@@ -81,6 +86,25 @@ final class BrowserModel {
   func navigationStarted() {
     report = nil
     captureError = nil
+    listReadReport = nil
+    listReadError = nil
+  }
+
+  func readCurrentPageAsList() async {
+    guard let url = page.url, let html = await page.currentDOM(), !html.isEmpty else { return }
+    isReadingList = true
+    listReadError = nil
+    defer { isReadingList = false }
+    let start = Date.now
+    do {
+      let extraction = try await ListExtraction().extract(.html(html), pageURL: url)
+      let matches = try await ListMatching().match(extraction.entries)
+      guard page.url == url else { return }
+      listReadReport = ListReadReport(extraction: extraction, matches: matches, elapsed: Date.now.timeIntervalSince(start))
+    } catch {
+      guard page.url == url else { return }
+      listReadError = error.localizedDescription
+    }
   }
 
   private func runCapture(source: Source, url: URL, html: String) async {
