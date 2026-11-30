@@ -40,17 +40,20 @@ struct AppRouterTests {
     #expect(router.columnVisibility == .all)
   }
 
-  @Test func capturePathsLeaveSidebarAloneOnCompactWidth() {
+  @Test(arguments: CompactCapturePath.allCases)
+  func capturePathsLeaveSidebarAloneOnCompactWidth(_ path: CompactCapturePath) {
     let router = AppRouter(browserModel: BrowserModel())
     router.setRegularWidth(false)
 
-    router.capture(source())
-    #expect(router.columnVisibility == .all)
+    switch path {
+    case .source:
+      router.capture(source())
+    case .ticketURL:
+      router.capture(ticketURL)
+    case .emptyPageNavigation:
+      router.pageDidNavigate(from: nil, to: pageURL)
+    }
 
-    router.capture(ticketURL)
-    #expect(router.columnVisibility == .all)
-
-    router.pageDidNavigate(from: nil, to: pageURL)
     #expect(router.columnVisibility == .all)
   }
 
@@ -73,7 +76,9 @@ struct AppRouterTests {
     router.setRegularWidth(true)
     #expect(router.inspectorPresented)
 
-    router.inspectorPresented = false
+    router.setRegularWidth(false)
+    #expect(!router.inspectorPresented)
+
     router.setRegularWidth(true)
     #expect(!router.inspectorPresented)
   }
@@ -94,4 +99,10 @@ struct AppRouterTests {
       listingURL: "https://example.com", registeredHosts: "[\"example.com\"]", cadence: "monthly"
     )
   }
+}
+
+private enum CompactCapturePath: CaseIterable, Sendable {
+  case source
+  case ticketURL
+  case emptyPageNavigation
 }
