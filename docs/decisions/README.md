@@ -9,12 +9,16 @@ jon-platform `docs/adr/`.
 | [0002](0002-shared-data-model.md) | One shared household; listings are synced rows, upserted only when they change; what's deleted, and when (Amendment 1) | accepted |
 | [0003](0003-the-mac-checks-the-sources.md) | The app's Mac build on the always-on mini checks automated sources | accepted |
 | [0004](0004-one-extraction-engine.md) | One extraction engine, deterministic first, with a model as the last resort | accepted |
-| [0005](0005-rounds-and-browser-capture.md) | Rounds: a due-list of sources, captured in the in-app browser while Jon reads; the Capture tab (Amendment 2); fixing a source from the app (Amendment 3); room to read and logging in (Amendment 4, proposed) | accepted |
+| [0005](0005-rounds-and-browser-capture.md) | Rounds: a due-list of sources, captured in the in-app browser while Jon reads; the Capture tab (Amendment 2); fixing a source from the app (Amendment 3); room to read and logging in (Amendment 4) | accepted |
 | [0006](0006-screening-and-the-taste-record.md) | Screening: new listings are kept or cleared, and a taste record outlives them | accepted |
 | [0007](0007-places-and-the-check-sheet.md) | Places: a map and an ideas list, with one shared standing per place (the check sheet) and an optional season | accepted |
 | [0008](0008-the-stay-plan.md) | The stay plan: a list and the days, with errands from a shared Reminders list | accepted |
 | [0009](0009-production-and-wendy.md) | Production starts empty; registry writes gated by version; a shared household survives; Wendy joins through a share; one store per environment (Amendment 1) | accepted |
 | [0010](0010-taste-suggests-jon-decides.md) | Taste: counts sort a screen, the model suggests keep or clear with a reason, and only a tap decides; taste notes; the suggestion kept beside the decision | proposed |
-| [0011](0011-place-lists.md) | Place lists: a published list we follow, every entry a place, the check mark is the place's standing, and our score on it | proposed |
+| [0011](0011-place-lists.md) | Place lists: a published list we follow, every entry a place, the check mark is the place's standing, and our score on it | accepted |
+| [0012](0012-place-pictures.md) | Place pictures: Galavant's image tiers, from a list, the website, a chat or Photos, processed by a lifted `ImagingKit` | proposed |
+| [0013](0013-facets-and-labels.md) | Facets and labels: facets are rows, a label belongs to one or none, and the model only suggests against our vocabulary | proposed |
+| [0014](0014-chat-stages-places.md) | Chat stages places: an MCP helper on the mini reads our vocabulary and stages labeled places for review | proposed |
+| [0015](0015-place-lenses.md) | Place lenses: a saved query with shelves, beside the lists | proposed |
 
 Status changes to **accepted** when Jon merges the plan PR that proposes it.

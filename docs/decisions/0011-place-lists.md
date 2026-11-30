@@ -1,6 +1,6 @@
 # ADR-0011: Place lists — a published list we follow, every entry a place, and our score on it
 
-*Status: proposed — 2026-11-30. Summary: A **place list** is a list someone else publishes, like the New York Times'
+*Status: accepted — 2026-11-30 (PR #57). Summary: A **place list** is a list someone else publishes, like the New York Times'
 100 best restaurants. Jon imports it from the in-app browser. Every entry becomes, or links to, an ordinary
 ADR-0007 place, so the map and the check sheet stay one pool. The list keeps its own layer: ranks, what the list
 said, and a **score**, "31 of 100", that is ours together. An entry's check mark is its place's standing, never a
@@ -103,7 +103,7 @@ What exists already:
 - **The repo is public,** so no list's text is ever committed. Fixtures are invented lists, as every fixture is.
 - **A place's delete also deletes its entries.** A re-import then offers it again as new, so the delete dialog's
   Not for us stays the better choice (ADR-0007 D9).
-- **Opening hours and booking windows come next.** They're what turn a list into "which of these can we eat at this
+- **Opening hours and booking windows come in M9**, after pictures, labels, chat staging and lenses. They're what turn a list into "which of these can we eat at this
   stay, and when must we book". They need their own decision, which `open-questions.md` sketches.
 - **Galavant could use the same layer.** The shape is recorded in jon-platform's `SEAM-LEDGER.md`, and nothing is
   lifted until a second app wants it.
