@@ -59,6 +59,8 @@ What exists:
    - **The result reports labels against the vocabulary:** which matched, which are new, and the closest existing
      label for each new one ("new: Szechuan; did you mean Sichuan?"). The model can correct itself and stage again
      before Jon ever sees it.
+   - **`image_url` is the place's own picture or nothing:** the image on the place's website or on the published
+     page the chat read, never a generated, stock or search-result image (jon-platform ADR-0007 Amendment 2-D4).
    - The tool isn't read-only, so ChatGPT asks first. That's the second checkpoint (ADR-0007 D3).
 5. **The inbox is Bright Lights' iCloud Drive container, through `ChatAccessKit`,** as for Galavant, so a set
    staged on the mini reaches the iPad and iPhone. Staged sets are Jon's: Wendy sees the places once they're
@@ -77,6 +79,9 @@ What exists:
    `get_vocabulary` first, use an existing label whenever one fits, and give a reason for each place. Their first
    512 characters stand alone and name every tool (jon-platform ADR-0007; Yes Chef ADR-0060 Amendment 2-D6), and
    they end with Yes Chef's fallback: if a call fails or times out, print the `BL-PLACES` text for Jon to paste.
+
+This ADR is the first instance of jon-platform ADR-0007 Amendment 2 (proposed alongside): the vocabulary tool,
+the label check, and new labels needing a tap. Yes Chef adopts the same rules in its ADR-0060 Amendment 6.
 
 ## Considered and rejected
 
