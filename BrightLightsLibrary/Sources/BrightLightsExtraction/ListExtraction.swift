@@ -15,8 +15,10 @@ public struct ListExtraction: Sendable {
   public func extract(_ document: PageDocument, pageURL: URL) async throws -> ListExtractionResult {
     let metadata = Self.metadata(in: document)
     if let structured = Self.itemList(in: document), !structured.entries.isEmpty {
+      let warnings = structured.droppedEntries > 0
+        ? ["Dropped \(structured.droppedEntries) ItemList entries with no name."] : []
       return Self.result(entries: structured.entries, title: metadata.title ?? structured.title,
-        publisher: metadata.publisher ?? structured.publisher, rung: .itemList)
+        publisher: metadata.publisher ?? structured.publisher, rung: .itemList, warnings: warnings)
     }
 
     let paragraphs = Self.paragraphs(document)
@@ -165,7 +167,9 @@ public struct ListExtraction: Sendable {
     return (found.0 ?? fallbackTitle, found.1 ?? fallbackPublisher)
   }
 
-  private static func itemList(in document: PageDocument) -> (title: String?, publisher: String?, entries: [ExtractedListEntry])? {
+  private static func itemList(in document: PageDocument) -> (
+    title: String?, publisher: String?, entries: [ExtractedListEntry], droppedEntries: Int
+  )? {
     guard case .html = document else { return nil }
     let pattern = #"(?is)<script\b[^>]*type=[\"']application/ld\+json[\"'][^>]*>(.*?)</script\s*>"#
     guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
@@ -174,27 +178,28 @@ public struct ListExtraction: Sendable {
       guard let r = Range(match.range(at: 1), in: document.rawValue),
         let data = String(document.rawValue[r]).data(using: .utf8),
         let json = try? JSONSerialization.jsonObject(with: data) else { continue }
-      var result: (String?, String?, [ExtractedListEntry])?
+      var result: (String?, String?, [ExtractedListEntry], Int)?
       func visit(_ value: Any) {
         if let object = value as? [String: Any] {
           let types = (object["@type"] as? [String]) ?? [object["@type"] as? String ?? ""]
           if types.contains(where: { $0.hasSuffix("ItemList") }) {
             let elements = object["itemListElement"] as? [Any] ?? []
+            var droppedEntries = 0
             let entries = elements.compactMap { element -> ExtractedListEntry? in
               let row = element as? [String: Any] ?? [:]
               let item = row["item"] as? [String: Any] ?? row
-              guard let name = string(item["name"]) else { return nil }
+              guard let name = string(item["name"]) else { droppedEntries += 1; return nil }
               let rank = (row["position"] as? Int) ?? (string(row["position"]).flatMap(Int.init))
               return ExtractedListEntry(rank: rank, name: name, blurb: string(item["description"]),
                 imageURL: string(item["image"]))
             }
-            result = (string(object["name"]), string((object["publisher"] as? [String: Any])?["name"]), entries)
+            result = (string(object["name"]), string((object["publisher"] as? [String: Any])?["name"]), entries, droppedEntries)
           }
           object.values.forEach(visit)
         } else if let array = value as? [Any] { array.forEach(visit) }
       }
       visit(json)
-      if let result { return (result.0, result.1, result.2) }
+      if let result { return (result.0, result.1, result.2, result.3) }
     }
     return nil
   }

@@ -9,7 +9,7 @@ import Testing
 @Suite struct ListExtractionTests {
   @Test("ItemList keeps printed entries, ranks, publisher and image URLs")
   func itemList() async throws {
-    let html = #"<html><script type="application/ld+json">{"@type":"ItemList","name":"Invented Places","publisher":{"@type":"Organization","name":"Example Press"},"itemListElement":[{"@type":"ListItem","position":1,"item":{"@type":"Restaurant","name":"The Sample Cafe","description":"An invented neighborhood cafe.","image":"https://example.com/cafe.jpg"}},{"@type":"ListItem","item":{"name":"Corner Noodles"}}]}</script></html>"#
+    let html = #"<html><script type="application/ld+json">{"@type":"ItemList","name":"Invented Places","publisher":{"@type":"Organization","name":"Example Press"},"itemListElement":[{"@type":"ListItem","position":1,"item":{"@type":"Restaurant","name":"The Sample Cafe","description":"An invented neighborhood cafe.","image":"https://example.com/cafe.jpg"}},{"@type":"ListItem","item":{"name":"Corner Noodles"}},{"@type":"ListItem","position":3}]}</script></html>"#
     let result = try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
     #expect(result.rung == .itemList)
     #expect(result.title == "Invented Places")
@@ -18,6 +18,7 @@ import Testing
     #expect(result.entries.map(\.rank) == [1, nil])
     #expect(result.entries[0].imageURL == "https://example.com/cafe.jpg")
     #expect(result.entries[0].blurb == "An invented neighborhood cafe.")
+    #expect(result.warnings.contains("Dropped 1 ItemList entries with no name."))
     #expect(result.modelCalls == 0)
   }
 
