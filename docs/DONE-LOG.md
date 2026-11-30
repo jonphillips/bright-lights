@@ -6,7 +6,7 @@ History, newest first. The PR that completes a dispatch adds its entry naming it
 ## 2026-11-30 — Reading a list (`m5/s2-reading-a-list`)
 
 - **Result:** Added ItemList and model extraction, Apple Maps matching, and a DEBUG-only Capture report; this slice writes no data.
-- **Verification:** Ran against fee492b (pushed to origin/m5/s2-reading-a-list). Passed: swiftlint lint --strict; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator CODE_SIGNING_ALLOWED=NO build; swift test --package-path BrightLightsLibrary. Failed: none.
+- **Verification:** Ran against bfc8701 (pushed to origin/m5/s2-reading-a-list). Passed: swiftlint lint --strict; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator CODE_SIGNING_ALLOWED=NO build; swift test --package-path BrightLightsLibrary. Failed: none.
 - **Owed:** M5 S2's device gate, in [device-passes.md](device-passes.md).
 
 ## 2026-11-30 — M5 S1 · Room to read (`m5/s1-room-to-read`)
