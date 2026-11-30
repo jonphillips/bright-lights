@@ -16,6 +16,7 @@
 - [M2 — Wendy joins](milestones/archive/M2-wendy-joins.md)
 - [M3 — Taste](milestones/archive/M3-taste.md)
 - [M4 — Places and the stay plan](milestones/archive/M4-places.md)
+- [M5 — Lists](milestones/M5-lists.md)
 - [Product brainstorm](BRAINSTORM.md)
 - [Event source survey](sources/SURVEY.md)
 - [Source survey data](sources/survey.json)

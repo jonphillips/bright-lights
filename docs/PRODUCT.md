@@ -64,6 +64,9 @@ Sources seeded from the survey; automated checks on the Mac; the extraction engi
 - **Places:** a map and an ideas list of anything worth going to, with a shared check sheet (to try, tried, not
   for us), seasonal places like the Christmas windows, and a food filter for lunch or dinner
   ([ADR-0007](decisions/0007-places-and-the-check-sheet.md)).
+- **Lists (M5):** a published list such as the Times' 100 best restaurants, imported from the in-app browser.
+  Every entry is a place, and the list keeps its ranks and our shared score on it, "31 of 100"
+  ([ADR-0011](decisions/0011-place-lists.md)).
 - **The stay plan:** each stay's days and a "this stay" list, holding booked shows, pinned places and errands from
   a shared Reminders list ([ADR-0008](decisions/0008-the-stay-plan.md)).
 
