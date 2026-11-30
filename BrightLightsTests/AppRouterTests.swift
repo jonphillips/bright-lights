@@ -101,7 +101,7 @@ struct AppRouterTests {
   }
 }
 
-private enum CompactCapturePath: CaseIterable, Sendable {
+enum CompactCapturePath: CaseIterable, Sendable {
   case source
   case ticketURL
   case emptyPageNavigation
