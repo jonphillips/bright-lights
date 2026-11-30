@@ -5,6 +5,10 @@
 browser, which captures the listings on every page Jon views on that source's site through the same extraction
 engine. Looking is capturing.*
 
+*Amended 2026-11-30 (Amendment 4, below): on iPad and Mac the browser gets the width while a page is open, and
+logging in to a site stays in the page, with Passwords' AutoFill where WebKit offers it. The app still never
+handles credentials.*
+
 *Amended 2026-11-20 (Amendment 3, below): Jon can fix a source's start page from the Capture tab, and flag a
 source that isn't working, without a registry change. The registry never overwrites either one.*
 
@@ -187,3 +191,32 @@ wrong never leaves Due.
 - The registry stays the source of truth for everything else. A start page Jon sets is a quick fix until the
   registry catches up, and a flag is a to-do for the architect.
 - Three synced columns on `Source`, added to the Development schema.
+
+## Amendment 4 — room to read, and logging in (2026-11-30)
+
+### Context
+
+Jon's screenshot of the Times' restaurant list in the Capture tab (ADR-0011) showed the browser on an iPad in
+landscape getting half the screen. The app's sidebar took a quarter and the Due panel another quarter. Amendment 2
+said Jon could hide the sidebar by hand, and in practice that's a step every time. The Due panel opens on every
+regular-width layout, and it stays open after Jon picks a source, though a round only needs it between sources. Jon
+also found no Passwords help when he logged in to the Times.
+
+### Decision
+
+1. **A page gets the width.** On iPad and Mac, opening a page in the Capture tab collapses the app's sidebar, and
+   picking a source from the Due panel hides the panel, as it already does on iPhone. The empty page still shows
+   the list. **Next** and the sidebar and panel buttons work as before, and Jon's last choice of panel holds until
+   he picks another source.
+2. **The app never handles credentials** (decision 2 holds). A login happens in the page, and the persistent
+   website data store keeps it, so it's once per device and site.
+3. **Passwords' AutoFill is used where WebKit offers it.** M5 S1 finds out whether the web view offers AutoFill on a
+   login form, with the on-screen keyboard and with a hardware keyboard, and enables it if a WebKit setting does.
+   If WebKit doesn't offer it, logging in means copying from the Passwords app, once per device. The app doesn't
+   fill a form itself, because that would mean holding the credential.
+
+### Consequences
+
+- M5 S1 builds it, with a device pass on the iPad.
+- Amendment 2's note about hiding the sidebar by hand no longer applies.
+

@@ -2,8 +2,23 @@
 
 *Candidates, not commitments. The executor never reads this file.*
 
-- **Editorial signal.** How does a critic's pick attach to a listing? And which editorial sources are usable at all
-  (NYT paywall, usage rights)?
+- **Editorial signal.** How does a critic's pick attach to a listing? For places, ADR-0011's lists answer it: a
+  list Jon reads under his own subscription is imported from the in-app browser. Listings are still open.
+- **Opening hours and booking windows, after M5.** What turns a list into "which of these can we eat at during this
+  stay, and when must we book". The direction from 2026-11-30, for its own ADR:
+  - **Days open** need opening hours on a place, a permanent column. Galavant's `WeeklyHours`, stored as JSON text,
+    is the model. Lists are the point where meals alone fall short, as the Places entry below foresaw.
+  - **Booking windows** reuse Galavant ADR-0056's `BookingWindowRule` (days ahead, monthly, fixed date, any time;
+    `GalavantSchema/BookingWindow.swift`): the model reads the rule with its source and quote, and code works out
+    the date. A to-try food place with a rule, pinned to a stay's day, gives a deadline in Coming up beside ticket
+    on-sales, and a local reminder on Jon's iPhone. Two apps would then carry the rule, so lifting it into
+    jon-platform is that milestone's first slice (`SEAM-LEDGER.md` has the row).
+  - **Filling them in** runs on the Mac mini at night (ADR-0003), only for places that are to try and food, with a
+    source link and quote on each finding. A booking release time is the costly mistake, so a finding is accepted
+    with a tap at first, as in Galavant ADR-0056 D6.
+  - **A list's best filter** comes from both: "open while we're here, and bookable in time".
+- **Lists due for a re-import.** The Times updates its list monthly. Should a list show in Capture's Due panel when
+  its last import is over a month old, the way a manual source does? Decide after a few months of M5.
 - **After M3: may the model pre-select or clear?** ADR-0010 D1 keeps every decision a person's tap. Once S3's
   agreement numbers in Settings → Taste cover a few weeks, Jon decides whether likely keeps may start selected, and
   whether likely clears may ever be cleared without Done. Revisit nightly ranking on the Mac (D8) at the same time.

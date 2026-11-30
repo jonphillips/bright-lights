@@ -1,0 +1,109 @@
+# ADR-0011: Place lists — a published list we follow, every entry a place, and our score on it
+
+*Status: proposed — 2026-11-30. Summary: A **place list** is a list someone else publishes, like the New York Times'
+100 best restaurants. Jon imports it from the in-app browser. Every entry becomes, or links to, an ordinary
+ADR-0007 place, so the map and the check sheet stay one pool. The list keeps its own layer: ranks, what the list
+said, and a **score**, "31 of 100", that is ours together. An entry's check mark is its place's standing, never a
+second flag. Lists change (the Times updates its list monthly), so a re-import shows what's new and what left.
+Lists get their own screen.*
+
+## Context
+
+Jon asked on 2026-11-30 to point a model at a published list, starting with the Times' "100 Best Restaurants in New
+York City", and have its restaurants land in Bright Lights. He then asked to keep the list itself as a layer, with a
+check mark for "been to this one" and a sense of how they're doing on it, on its own tab. He settled two things:
+
+- **The score is ours together.** One score per list for the household, not one each.
+- **The in-app browser reads the Times under his subscription.** His screenshot of the page in the Capture tab
+  showed it loading, logged in.
+
+The same screenshot showed three facts about the list:
+
+- **It changes.** The page says "Updated monthly!", and entries carry a NEW badge.
+- **Each entry has a rank, a name, and a line of details:** "100 · Kabab King · Pakistani, Indian · $ · Queens",
+  then a blurb.
+- **The browser is cramped on iPad.** The app's sidebar and the Due panel take half the width. Logging in also had
+  no help from Passwords. Both are about the browser, so ADR-0005 Amendment 4 covers them.
+
+What exists already:
+
+- **ADR-0007 rejected named lists** that Jon and Wendy would make themselves, because filters covered the asks. A
+  published list is a different thing. It comes from outside, it's ranked, it changes on its own schedule, and it's
+  scored. That rejection stands for lists of our own.
+- **Places** (ADR-0007) have one shared standing. "Tried", with any verdict or none, already means "we've been".
+- **Galavant ADR-0015** keeps what an outside source said about a place (a Michelin star, a World's 50 Best rank) as a
+  sibling record, in the source's own terms, and never lets it become the place's own data. List entries take the
+  same posture.
+- **The extraction engine** (ADR-0004) already turns a page into records with a model as its last rung, and
+  `MapPlacesKit` (M4 S1) already searches Apple Maps.
+
+## Decision
+
+1. **A place list is a published list we follow.** It has a title, a publisher, its page URL and when it was last
+   imported. It's household data like a place: Wendy sees and scores it too (ADR-0002). A list's page URL
+   identifies it, so importing the same page again updates that list rather than adding a second.
+2. **Every entry is a place.** Importing links each entry to the existing place with the same Apple Maps identity,
+   or adds a new place. A new place starts as **to try, someday**, so a hundred imports sit below Jon and Wendy's own
+   high and normal picks instead of burying them. They can raise any of them. A place can be on several lists.
+3. **The check mark is the place's standing.** An entry counts as **been** when its place is tried, with any verdict
+   or none. There's no check column on the entry, so a list and the map can never disagree, and a place on two
+   lists is checked on both at once.
+   - **Checking an entry** does what Log visit does on a to-try place (ADR-0007 D3): the place becomes tried, and the
+     verdict sheet follows, which can be skipped. A visit is optional, as "we've been, a while ago" is.
+   - **Unchecking** is a standing change in the place's detail, never a separate list action.
+   - **Not for us** isn't been. It's shown on the entry and counted on its own.
+4. **The score is ours, and it's computed.** "**31 of 100** · 6 our places · 2 not for us" is worked out from the
+   current entries and their places' standings. It's never stored, so it can't drift.
+5. **Lists change, and re-importing shows how.** A re-import of a list's page compares what it reads with the
+   current entries:
+   - A new entry goes through the same review as a first import, and records the day it was first seen.
+   - An entry that's gone gets the day it **left**. It moves to *Formerly on the list* and stops counting toward the
+     score. Its place is untouched.
+   - An entry that comes back loses its left day.
+   - Ranks and what the list says are updated to the latest reading.
+6. **Importing happens in the in-app browser, from Jon's own session.** **Import as list** is an explicit action
+   in the Capture tab, never passive capture. Reading a subscription page that Jon is logged in to isn't working
+   around a paywall: the browser shows him what his subscription allows, and the app never sees his credentials
+   (ADR-0005 D2). Nothing automated ever fetches a list. The Mac doesn't check them.
+7. **Reading the page follows ADR-0004's ladder.** A schema.org `ItemList` on the page comes first. If there isn't
+   one, the model reads the page's text with a list-entry schema, in chunks small enough to stay under its token
+   limit. An entry needs a name. Rank, the details line and the blurb are kept when present.
+8. **Nothing is written until Jon reviews it.** Matching a printed name to an Apple Maps place is where meaning can
+   be lost quietly (jon-platform `semantic-fidelity.md`), so this boundary is **review-dependent**. The review lists
+   every entry with its rank, the name as printed, the details line, and the place it matched, with an address.
+   Uncertain or missing matches are flagged and can be fixed by search. Each row has a **Been** toggle, so the
+   first import is also the first round of check marks. **Import** then writes the list, its entries and any new
+   places in one transaction.
+9. **An entry keeps what the list said, in the list's words.** The name as printed, the details line and the blurb
+   live on the entry and are shown there. They aren't copied into the place's own fields: the place's kind comes
+   from Apple Maps as for any capture, and a hand edit to the place never touches the entry.
+10. **Lists get their own screen.** **Lists** is a sidebar row on iPad and Mac, after Places. On iPhone it's an
+    eighth tab, so it sits under More, since a list isn't an on-the-go screen. Places shows which lists a place is
+    on ("NYT 100 · #14") and gains an **On a list** filter.
+
+## Considered and rejected
+
+- **A check column per entry.** It could say "been" while the place says "to try". One fact, the standing, answers
+  both.
+- **Screening entries, keeping only some as places.** Proposed earlier on 2026-11-30, and Jon chose otherwise. A
+  score needs every entry to have a place, and "to try, someday" keeps the volume out of the way.
+- **A score for each of us.** Jon chose one shared score, and a per-person score would need a per-person standing,
+  which ADR-0007 rejected.
+- **One list per edition** ("2026", "2027"). The Times' list is updated monthly, not yearly. One list that records
+  when entries arrive and leave covers both kinds.
+- **Copying the list's cuisine, price or borough into place columns.** That would turn one publisher's words into
+  the place's own facts. Galavant ADR-0015 keeps an outside source in its own terms for the same reason.
+- **Having the Mac mini fetch lists.** The Times needs Jon's login, and PRODUCT.md rules out logins for automated
+  fetching.
+
+## Consequences
+
+- **Two new synced tables, `placeLists` and `placeListEntries`.** Both are permanent once deployed to Production.
+  The M5 plan pins their columns.
+- **The repo is public,** so no list's text is ever committed. Fixtures are invented lists, as every fixture is.
+- **A place's delete also deletes its entries.** A re-import then offers it again as new, so the delete dialog's
+  Not for us stays the better choice (ADR-0007 D9).
+- **Opening hours and booking windows come next.** They're what turn a list into "which of these can we eat at this
+  stay, and when must we book". They need their own decision, which `open-questions.md` sketches.
+- **Galavant could use the same layer.** The shape is recorded in jon-platform's `SEAM-LEDGER.md`, and nothing is
+  lifted until a second app wants it.
