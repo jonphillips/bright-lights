@@ -18,7 +18,6 @@ struct CaptureScreen: View {
   @FetchAll private var tasteRecords: [TasteRecord]
   @FetchAll private var tasteNotes: [TasteNote]
   @FetchAll private var people: [Person]
-  @State private var inspectorPresented = false
   @State private var showingReport = false
   @State private var showingFlagPrompt = false
   @State private var flagNote = ""
@@ -36,6 +35,7 @@ struct CaptureScreen: View {
 
   var body: some View {
     @Bindable var model = model
+    @Bindable var router = router
     let newProjection = NewProjection(
       listings: listings, sources: sources, reactions: reactions,
       tasteRecordIDs: Set(tasteRecords.map(\.id)), now: .now
@@ -112,19 +112,19 @@ struct CaptureScreen: View {
         }
       },
       home: { _ in
-        RoundsList(onSelect: selectSource)
+        RoundsList(onSelect: router.selectSource)
       }
     )
     .navigationTitle("Capture")
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
-        Button { inspectorPresented.toggle() } label: {
+        Button { router.inspectorPresented.toggle() } label: {
           Label("Sources due", systemImage: "sidebar.trailing")
         }
-        .accessibilityLabel(inspectorPresented ? "Hide sources due" : "Show sources due")
+        .accessibilityLabel(router.inspectorPresented ? "Hide sources due" : "Show sources due")
       }
     }
-    .inspector(isPresented: $inspectorPresented) {
+    .inspector(isPresented: $router.inspectorPresented) {
       NavigationStack {
         if let route = screenRoute {
           ScreenList(
@@ -134,20 +134,20 @@ struct CaptureScreen: View {
           )
             .id(route.id)
         } else {
-          RoundsList(onSelect: selectSource)
+          RoundsList(onSelect: router.selectSource)
         }
       }
         .inspectorColumnWidth(min: 300, ideal: 360, max: 440)
     }
-    .onChange(of: inspectorPresented) { _, isPresented in
+    .onChange(of: router.inspectorPresented) { _, isPresented in
       if !isPresented { screenRoute = nil }
     }
     .onChange(of: horizontalSizeClass, initial: true) { _, sizeClass in
       screenRoute = nil
-      inspectorPresented = sizeClass != .compact
+      router.setRegularWidth(sizeClass != .compact)
     }
-    .onChange(of: model.page.url) { _, _ in
-      router.pageDidNavigate(to: model.page.url)
+    .onChange(of: model.page.url) { oldURL, newURL in
+      router.pageDidNavigate(from: oldURL, to: newURL)
       model.navigationStarted()
       sourceFixes.clearConfirmation()
       passiveCaptureTask?.cancel()
@@ -221,14 +221,13 @@ struct CaptureScreen: View {
   }
 
   private func selectSource(_ source: Source) {
-    router.capture(source)
-    inspectorPresented = false
+    router.selectSource(source)
   }
 
   private func openScreen(_ source: Source, then next: Source?, from projection: NewProjection) {
     let rows = projection.groups.first { $0.source.id == source.id }?.listings ?? []
     screenRoute = CaptureScreenRoute(source: source, listings: rows, nextSource: next)
-    if horizontalSizeClass != .compact { inspectorPresented = true }
+    if horizontalSizeClass != .compact { router.showScreeningPanel() }
   }
 
   private func finishScreen(_ route: CaptureScreenRoute) {

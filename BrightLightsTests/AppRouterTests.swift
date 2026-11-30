@@ -1,13 +1,12 @@
-import Foundation
 import BrightLightsSchema
+import Foundation
 import Testing
 @testable import BrightLights
 
 @MainActor
 struct AppRouterTests {
   @Test func openingSourceCollapsesSidebarOnRegularWidth() {
-    let router = AppRouter(browserModel: BrowserModel())
-    router.setRegularWidth(true)
+    let router = regularRouter()
 
     router.capture(source())
 
@@ -16,32 +15,76 @@ struct AppRouterTests {
   }
 
   @Test func openingTicketURLCollapsesSidebarOnRegularWidth() {
-    let router = AppRouter(browserModel: BrowserModel())
-    router.setRegularWidth(true)
+    let router = regularRouter()
 
-    router.capture(URL(string: "https://example.com/tickets")!)
+    router.capture(ticketURL)
 
     #expect(router.selection == .capture)
     #expect(router.columnVisibility == .detailOnly)
   }
 
-  @Test func followingBrowserLinkCollapsesSidebarOnRegularWidth() {
-    let router = AppRouter(browserModel: BrowserModel())
-    router.setRegularWidth(true)
+  @Test func followingLinkFromEmptyPageCollapsesSidebarOnRegularWidth() {
+    let router = regularRouter()
 
-    router.pageDidNavigate(to: URL(string: "https://example.com/next")!)
+    router.pageDidNavigate(from: nil, to: pageURL)
 
     #expect(router.columnVisibility == .detailOnly)
   }
 
-  @Test func captureLeavesSidebarChoiceAloneOnCompactWidth() {
+  @Test func followingLinkBetweenPagesLeavesSidebarChoiceAlone() {
+    let router = regularRouter()
+    router.columnVisibility = .all
+
+    router.pageDidNavigate(from: pageURL, to: ticketURL)
+
+    #expect(router.columnVisibility == .all)
+  }
+
+  @Test func capturePathsLeaveSidebarAloneOnCompactWidth() {
     let router = AppRouter(browserModel: BrowserModel())
     router.setRegularWidth(false)
 
     router.capture(source())
-
-    #expect(router.selection == .capture)
     #expect(router.columnVisibility == .all)
+
+    router.capture(ticketURL)
+    #expect(router.columnVisibility == .all)
+
+    router.pageDidNavigate(from: nil, to: pageURL)
+    #expect(router.columnVisibility == .all)
+  }
+
+  @Test func sourceSelectionHidesPanelAndScreeningShowsIt() {
+    let router = regularRouter()
+
+    router.selectSource(source())
+    #expect(!router.inspectorPresented)
+
+    router.showScreeningPanel()
+    #expect(router.inspectorPresented)
+
+    router.capture(ticketURL)
+    #expect(router.inspectorPresented)
+  }
+
+  @Test func duePanelDefaultIsSetOnlyOnceOnRegularWidth() {
+    let router = AppRouter(browserModel: BrowserModel())
+
+    router.setRegularWidth(true)
+    #expect(router.inspectorPresented)
+
+    router.inspectorPresented = false
+    router.setRegularWidth(true)
+    #expect(!router.inspectorPresented)
+  }
+
+  private var pageURL: URL { URL(string: "https://example.com/next")! }
+  private var ticketURL: URL { URL(string: "https://example.com/tickets")! }
+
+  private func regularRouter() -> AppRouter {
+    let router = AppRouter(browserModel: BrowserModel())
+    router.setRegularWidth(true)
+    return router
   }
 
   private func source() -> Source {
