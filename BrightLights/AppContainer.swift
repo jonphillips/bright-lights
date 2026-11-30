@@ -79,7 +79,7 @@ struct AppContainer: View {
           }
         }
       } else {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $router.columnVisibility) {
           List(AppScreen.allCases, selection: $router.selection) { screen in
             HStack {
               Label(screen.title, systemImage: screen.symbol)
@@ -105,6 +105,9 @@ struct AppContainer: View {
       else { router.selection = defaultScreen }
     }
     .onChange(of: router.selection) { _, value in storedSelection = value?.rawValue ?? "" }
+    .onChange(of: horizontalSizeClass, initial: true) { _, sizeClass in
+      router.setRegularWidth(sizeClass != .compact)
+    }
   }
 
   @ViewBuilder

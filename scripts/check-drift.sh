@@ -47,13 +47,20 @@ scripts/install-bright-lights -n
 "${qr[@]}" swiftlint lint --strict
 env -u BRIGHT_LIGHTS_LIVE_MODEL_TEST "${qr[@]}" swift test --package-path BrightLightsLibrary
 scripts/tests/check-report.sh
+test_source_count="$(find BrightLightsTests -type f -name '*.swift' | wc -l | tr -d ' ')"
+if [[ "$test_source_count" -eq 0 ]]; then
+  echo "check-drift.sh: BrightLightsTests has no Swift source to compile." >&2
+  exit 1
+fi
+"${qr[@]}" xcodebuild -project BrightLights.xcodeproj -scheme BrightLights \
+  -destination 'generic/platform=iOS Simulator' -onlyUsePackageVersionsFromResolvedFile build-for-testing
 "${qr[@]}" xcodebuild -project BrightLights.xcodeproj -scheme BrightLights \
   -destination 'generic/platform=iOS Simulator' -onlyUsePackageVersionsFromResolvedFile build
 "${qr[@]}" xcodebuild -project BrightLights.xcodeproj -scheme BrightLights \
   -destination 'generic/platform=macOS' -onlyUsePackageVersionsFromResolvedFile \
   CODE_SIGNING_ALLOWED=NO build
 
-echo "check-drift.sh: registry, SwiftLint, BrightLightsLibrary tests, check-report fixture and iOS/macOS builds passed."
+echo "check-drift.sh: registry, SwiftLint, BrightLightsLibrary tests, check-report fixture, app test bundle and iOS/macOS builds passed."
 
 check_handoff="${JON_PLATFORM:-$HOME/code/jon-platform}/scripts/check-handoff"
 if [[ -x "$check_handoff" ]]; then

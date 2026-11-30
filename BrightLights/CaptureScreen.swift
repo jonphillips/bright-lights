@@ -51,7 +51,7 @@ struct CaptureScreen: View {
             if currentNewCount > 0, let current = model.currentRoundsSource {
               openScreen(current, then: next, from: newProjection)
             } else if let next {
-              router.capture(next)
+              selectSource(next)
             }
           } label: {
             Text(currentNewCount > 0 ? "Review \(currentNewCount)" : next == nil ? "Round done" : "Next")
@@ -147,6 +147,7 @@ struct CaptureScreen: View {
       inspectorPresented = sizeClass != .compact
     }
     .onChange(of: model.page.url) { _, _ in
+      router.pageDidNavigate(to: model.page.url)
       model.navigationStarted()
       sourceFixes.clearConfirmation()
       passiveCaptureTask?.cancel()
@@ -221,7 +222,7 @@ struct CaptureScreen: View {
 
   private func selectSource(_ source: Source) {
     router.capture(source)
-    if horizontalSizeClass == .compact { inspectorPresented = false }
+    inspectorPresented = false
   }
 
   private func openScreen(_ source: Source, then next: Source?, from projection: NewProjection) {
@@ -232,7 +233,7 @@ struct CaptureScreen: View {
 
   private func finishScreen(_ route: CaptureScreenRoute) {
     screenRoute = nil
-    if let next = route.nextSource { router.capture(next) }
+    if let next = route.nextSource { selectSource(next) }
   }
 
   private func sourcesForActions(_ url: URL?) -> [Source] {
