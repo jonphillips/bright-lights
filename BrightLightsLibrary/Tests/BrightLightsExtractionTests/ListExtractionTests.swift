@@ -61,7 +61,6 @@ import Testing
     #expect(result.droppedNamelessCount == 1)
     #expect(result.inputTokens == 30)
     #expect(result.outputTokens == 60)
-    #expect(result.droppedNamelessCount == 1)
     #expect(result.warnings.contains("Some ranks repeat."))
     #expect(!result.complete)
     #expect(result.warnings.contains("Chunk 2 hit the token limit; entries may be missing."))
