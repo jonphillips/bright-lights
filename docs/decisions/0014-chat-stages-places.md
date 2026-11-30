@@ -74,7 +74,9 @@ What exists:
 7. **Paste is the fallback.** The same `BL-PLACES` text pasted into **From Chat → Paste** goes through the same
    decoder and the same review (ADR-0007 D6). A chat that can't reach the mini still works.
 8. **The contract travels with the server.** The server's instructions carry the contract and its rules: call
-   `get_vocabulary` first, use an existing label whenever one fits, and give a reason for each place.
+   `get_vocabulary` first, use an existing label whenever one fits, and give a reason for each place. Their first
+   512 characters stand alone and name every tool (jon-platform ADR-0007; Yes Chef ADR-0060 Amendment 2-D6), and
+   they end with Yes Chef's fallback: if a call fails or times out, print the `BL-PLACES` text for Jon to paste.
 
 ## Considered and rejected
 
