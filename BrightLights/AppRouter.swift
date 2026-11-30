@@ -1,12 +1,17 @@
 import BrightLightsSchema
 import Foundation
 import Observation
+import SwiftUI
 
 /// App-level selection and cross-screen browser handoff.
 @MainActor
 @Observable
 final class AppRouter {
   var selection: AppScreen? = .comingUp
+  var columnVisibility: NavigationSplitViewVisibility = .all
+  var inspectorPresented = false
+  private(set) var isRegularWidth = false
+  private var hasSetInitialInspectorVisibility = false
 
   @ObservationIgnored private let browserModel: BrowserModel
 
@@ -14,13 +19,47 @@ final class AppRouter {
     self.browserModel = browserModel
   }
 
+  func setRegularWidth(_ isRegularWidth: Bool) {
+    guard self.isRegularWidth != isRegularWidth else { return }
+    self.isRegularWidth = isRegularWidth
+    if isRegularWidth {
+      if !hasSetInitialInspectorVisibility {
+        inspectorPresented = true
+        hasSetInitialInspectorVisibility = true
+      }
+    } else {
+      inspectorPresented = false
+    }
+  }
+
   func capture(_ source: Source) {
     selection = .capture
+    showPageAtFullWidth()
     browserModel.open(source)
   }
 
   func capture(_ url: URL) {
     selection = .capture
+    showPageAtFullWidth()
     browserModel.open(url)
+  }
+
+  func selectSource(_ source: Source) {
+    inspectorPresented = false
+    capture(source)
+  }
+
+  func showScreeningPanel() {
+    inspectorPresented = true
+  }
+
+  func pageDidNavigate(from oldURL: URL?, to newURL: URL?) {
+    guard oldURL == nil, newURL != nil else { return }
+    showPageAtFullWidth()
+  }
+
+  private func showPageAtFullWidth() {
+    guard isRegularWidth else { return }
+    columnVisibility = .detailOnly
   }
 }

@@ -108,7 +108,8 @@ targets:
           CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: BrightLights/BrightLights-macOS-Production.entitlements
     supportedDestinations: [iOS, macOS]
     scheme:
-      testTargets: []
+      testTargets:
+        - BrightLightsTests
       preActions:
         - name: Write build stamp metadata
           settingsTarget: BrightLights
@@ -118,3 +119,15 @@ targets:
             mkdir -p "$DERIVED_FILE_DIR"
             /usr/bin/plutil -create xml1 "$stamp_plist"
             "$SRCROOT/scripts/write-build-stamp" "$stamp_plist" "$SRCROOT"
+  BrightLightsTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "27.0"
+    sources:
+      - BrightLightsTests
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.jonphillips.BrightLightsTests
+    dependencies:
+      - target: BrightLights

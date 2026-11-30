@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-11-30 — M5 S1 · Room to read (`m5/s1-room-to-read`)
+
+- **Result:** Capture keeps the Due panel choice across tab changes, defaults it open on regular width once, and closes it on compact width. Sidebar collapse now happens only when a page opens from the empty browser; page-to-page navigation preserves the user’s choice. The WebPage setup exposes no AutoFill-specific switch, and the Times suggestions remain to be observed on Jon’s iPad.
+- **Verification:** Ran against 894febd (pushed to origin/m5/s1-room-to-read). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,name=iPad Pro 11-inch (M5) -onlyUsePackageVersionsFromResolvedFile test; ./scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. Seven AppRouter tests passed on the iPad simulator. The package suites, strict lint, app test bundle build, and iOS and macOS builds passed. AutoFill keyboard behavior is a device check.
+- **Owed:** M5 S1's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-11-28 — M4 · S6 — Errands from Reminders (`m4/s6-reminders`)
 
 - **Result:** Added Reminders errands to the stay plan, including list setup, due-date and undated placement, completion, quick add, and opening reminders.
