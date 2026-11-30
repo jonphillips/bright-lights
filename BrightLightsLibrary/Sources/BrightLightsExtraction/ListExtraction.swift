@@ -15,10 +15,9 @@ public struct ListExtraction: Sendable {
   public func extract(_ document: PageDocument, pageURL: URL) async throws -> ListExtractionResult {
     let metadata = Self.metadata(in: document)
     if let structured = Self.itemList(in: document), !structured.entries.isEmpty {
-      let warnings = structured.droppedEntries > 0
-        ? ["Dropped \(structured.droppedEntries) ItemList entries with no name."] : []
       return Self.result(entries: structured.entries, title: metadata.title ?? structured.title,
-        publisher: metadata.publisher ?? structured.publisher, rung: .itemList, warnings: warnings)
+        publisher: metadata.publisher ?? structured.publisher, rung: .itemList,
+        droppedNamelessCount: structured.droppedEntries)
     }
 
     let paragraphs = Self.paragraphs(document)
@@ -27,7 +26,9 @@ public struct ListExtraction: Sendable {
     var warnings: [String] = []
     var inputTokens = 0
     var outputTokens = 0
+    var droppedNamelessCount = 0
     var complete = true
+    var previousChunkLastEntry: ExtractedListEntry?
     for (index, chunk) in chunks.enumerated() {
       let request = ModelRequest(
         tier: .frontierPreferred,
@@ -45,25 +46,27 @@ public struct ListExtraction: Sendable {
         warnings.append("Chunk \(index + 1) returned unreadable list data.")
         continue
       }
+      var chunkEntries: [ExtractedListEntry] = []
       for row in rows {
         guard let name = Self.string(row["name"]) else {
-          warnings.append("Dropped one list entry with no name.")
+          droppedNamelessCount += 1
           continue
         }
-        entries.append(ExtractedListEntry(rank: row["rank"] as? Int, name: name,
+        chunkEntries.append(ExtractedListEntry(rank: row["rank"] as? Int, name: name,
           details: Self.string(row["details"]), blurb: Self.string(row["blurb"]),
           area: Self.string(row["area"]), imageURL: Self.string(row["imageURL"])))
       }
-    }
-    // Chunk overlap is intentionally reconciled only for the same printed rank and normalized name.
-    var seen = Set<String>()
-    entries = entries.filter { entry in
-      guard let rank = entry.rank else { return true }
-      return seen.insert("\(rank)|\(entry.name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current))").inserted
+      if let previousChunkLastEntry, let first = chunkEntries.first,
+        previousChunkLastEntry.rank == first.rank,
+        PlaceNameNormalization.normalized(previousChunkLastEntry.name) == PlaceNameNormalization.normalized(first.name) {
+        chunkEntries.removeFirst()
+      }
+      entries.append(contentsOf: chunkEntries)
+      previousChunkLastEntry = chunkEntries.last
     }
     return Self.result(entries: entries, title: metadata.title, publisher: metadata.publisher,
       rung: .model, warnings: warnings, modelCalls: chunks.count, inputTokens: inputTokens,
-      outputTokens: outputTokens, complete: complete)
+      outputTokens: outputTokens, droppedNamelessCount: droppedNamelessCount, complete: complete)
   }
 
   static func chunks(_ paragraphs: [String], limit: Int) -> [String] {
@@ -92,40 +95,66 @@ public struct ListExtraction: Sendable {
   }
 
   private static func result(entries: [ExtractedListEntry], title: String?, publisher: String?, rung: ListExtractionResult.Rung,
-    warnings: [String] = [], modelCalls: Int = 0, inputTokens: Int = 0, outputTokens: Int = 0, complete: Bool = true
+    warnings: [String] = [], modelCalls: Int = 0, inputTokens: Int = 0, outputTokens: Int = 0,
+    droppedNamelessCount: Int = 0, complete: Bool = true
   ) -> ListExtractionResult {
     var warnings = warnings
     let ranks = entries.compactMap(\.rank)
-    if Set(ranks).count != ranks.count { warnings.append("Some ranks repeat.") }
-    if let maxRank = ranks.max(), Set(ranks).count != maxRank - (ranks.min() ?? maxRank) + 1 {
-      warnings.append("Some ranks are missing.")
+    let rankCounts = Dictionary(grouping: ranks, by: { $0 })
+    let repeatedRanks = rankCounts.filter { $0.value.count > 1 }.keys.sorted()
+    let orderedRanks = rankCounts.keys.sorted()
+    let skippedRanks = zip(orderedRanks, orderedRanks.dropFirst()).flatMap { current, next in
+      current + 1 < next ? Array((current + 1)..<next) : []
     }
+    if !repeatedRanks.isEmpty { warnings.append("Some ranks repeat.") }
+    if !skippedRanks.isEmpty { warnings.append("Some ranks are missing.") }
     return ListExtractionResult(title: title, publisher: publisher, entries: entries, warnings: warnings,
-      rung: rung, modelCalls: modelCalls, inputTokens: inputTokens, outputTokens: outputTokens, complete: complete)
+      rung: rung, modelCalls: modelCalls, inputTokens: inputTokens, outputTokens: outputTokens,
+      droppedNamelessCount: droppedNamelessCount, repeatedRanks: repeatedRanks,
+      skippedRanks: skippedRanks, complete: complete)
   }
 
-  private static func paragraphs(_ document: PageDocument) -> [String] {
+  static func paragraphs(_ document: PageDocument) -> [String] {
     let pageText = document.rawValue
-    let content = ["main", "article"].lazy.compactMap { tag -> String? in
+    let content = ["main", "body"].lazy.compactMap { tag -> String? in
       guard let regex = try? NSRegularExpression(pattern: "(?is)<\(tag)\\b[^>]*>(.*?)</\(tag)\\s*>"),
         let match = regex.firstMatch(in: pageText, range: NSRange(pageText.startIndex..., in: pageText)),
         let range = Range(match.range(at: 1), in: pageText) else { return nil }
       return String(pageText[range])
     }.first ?? pageText
-    let withImages = content.replacingOccurrences(
-      of: #"(?is)<img\b[^>]*(?:src=[\"']([^\"']+)[\"'])?[^>]*(?:alt=[\"']([^\"']*)[\"'])?[^>]*>"#,
-      with: " Image URL: $1 Alt: $2 ", options: .regularExpression
-    )
+    let withImages = Self.replacingImages(in: content)
     let text = withImages
-      .replacingOccurrences(of: "(?i)</div\\s*>", with: "\\n", options: .regularExpression)
+      .replacingOccurrences(of: "(?i)</(div|article|section|li|p|h[1-6]|tr)\\s*>", with: "\n", options: .regularExpression)
       .replacingOccurrences(of: "(?i)<(br|/p|/li|/h[1-6]|/tr|/section|/article)[^>]*>", with: "\n", options: .regularExpression)
       .replacingOccurrences(of: "(?is)<(script|style|noscript)\\b[^>]*>.*?</\\1\\s*>", with: " ", options: .regularExpression)
       .replacingOccurrences(of: "(?s)<[^>]+>", with: " ", options: .regularExpression)
     return text.components(separatedBy: .newlines).map {
-      $0.replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&nbsp;", with: " ")
-        .replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&#39;", with: "'")
+      ExtractionEngine.decodeEntities($0)
         .components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
     }.filter { !$0.isEmpty }
+  }
+
+  private static func replacingImages(in html: String) -> String {
+    guard let regex = try? NSRegularExpression(pattern: #"(?is)<img\b[^>]*>"#) else { return html }
+    var result = html
+    for match in regex.matches(in: html, range: NSRange(html.startIndex..., in: html)).reversed() {
+      guard let range = Range(match.range, in: html) else { continue }
+      let tag = String(html[range])
+      let source = attribute("src", in: tag).map(ExtractionEngine.decodeEntities) ?? ""
+      let alt = attribute("alt", in: tag).map(ExtractionEngine.decodeEntities) ?? ""
+      result.replaceSubrange(range, with: " Image URL: \(source) Alt: \(alt) ")
+    }
+    return result
+  }
+
+  private static func attribute(_ name: String, in tag: String) -> String? {
+    let pattern = #"(?i)\b\#(name)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))"#
+    guard let regex = try? NSRegularExpression(pattern: pattern),
+      let match = regex.firstMatch(in: tag, range: NSRange(tag.startIndex..., in: tag)) else { return nil }
+    for index in 1...3 {
+      if let range = Range(match.range(at: index), in: tag) { return String(tag[range]) }
+    }
+    return nil
   }
 
   private static func metadata(in document: PageDocument) -> (title: String?, publisher: String?) {

@@ -407,10 +407,13 @@ public struct ExtractionEngine: Sendable {
     return normalize(decodeEntities(stripped))
   }
 
-  private static func decodeEntities(_ value: String) -> String {
+  static func decodeEntities(_ value: String) -> String {
     let named = value.replacingOccurrences(of: "&amp;", with: "&")
-      .replacingOccurrences(of: "&#8217;", with: "’").replacingOccurrences(of: "&nbsp;", with: " ")
-      .replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&#39;", with: "'")
+      .replacingOccurrences(of: "&rsquo;", with: "’").replacingOccurrences(of: "&lsquo;", with: "‘")
+      .replacingOccurrences(of: "&ldquo;", with: "“").replacingOccurrences(of: "&rdquo;", with: "”")
+      .replacingOccurrences(of: "&mdash;", with: "—").replacingOccurrences(of: "&ndash;", with: "–")
+      .replacingOccurrences(of: "&nbsp;", with: " ").replacingOccurrences(of: "&quot;", with: "\"")
+      .replacingOccurrences(of: "&apos;", with: "'").replacingOccurrences(of: "&#39;", with: "'")
     guard let regex = try? NSRegularExpression(pattern: #"&#(?:([0-9]+)|[xX]([0-9a-fA-F]+));"#) else { return named }
     var decoded = named
     for match in regex.matches(in: named, range: NSRange(named.startIndex..., in: named)).reversed() {

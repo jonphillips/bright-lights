@@ -30,11 +30,15 @@ public struct ListExtractionResult: Sendable, Equatable {
   public var modelCalls: Int
   public var inputTokens: Int
   public var outputTokens: Int
+  public var droppedNamelessCount: Int
+  public var repeatedRanks: [Int]
+  public var skippedRanks: [Int]
   public var complete: Bool
 
   public init(title: String? = nil, publisher: String? = nil, entries: [ExtractedListEntry],
     warnings: [String] = [], rung: Rung, modelCalls: Int = 0, inputTokens: Int = 0,
-    outputTokens: Int = 0, complete: Bool = true) {
+    outputTokens: Int = 0, droppedNamelessCount: Int = 0, repeatedRanks: [Int] = [],
+    skippedRanks: [Int] = [], complete: Bool = true) {
     self.title = title
     self.publisher = publisher
     self.entries = entries
@@ -43,6 +47,9 @@ public struct ListExtractionResult: Sendable, Equatable {
     self.modelCalls = modelCalls
     self.inputTokens = inputTokens
     self.outputTokens = outputTokens
+    self.droppedNamelessCount = droppedNamelessCount
+    self.repeatedRanks = repeatedRanks
+    self.skippedRanks = skippedRanks
     self.complete = complete
   }
 }

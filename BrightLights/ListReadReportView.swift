@@ -9,7 +9,8 @@ struct ListReadReport: Identifiable, Codable, Sendable {
     var address: String?
   }
 
-  struct Entry: Codable, Sendable {
+  struct Entry: Codable, Sendable, Identifiable {
+    var id = UUID()
     var rank: Int?
     var name: String
     var details: String?
@@ -27,11 +28,14 @@ struct ListReadReport: Identifiable, Codable, Sendable {
   var warnings: [String]
   var missingRankCount: Int
   var repeatedRanks: [Int]
+  var skippedRanks: [Int]
+  var droppedNamelessCount: Int
   var detailsCount: Int
   var blurbCount: Int
   var matchedCount: Int
   var uncertainCount: Int
   var notFoundCount: Int
+  var searchFailedCount: Int
   var modelCalls: Int
   var inputTokens: Int
   var outputTokens: Int
@@ -44,8 +48,9 @@ struct ListReadReport: Identifiable, Codable, Sendable {
     rung = extraction.rung.rawValue
     warnings = extraction.warnings
     missingRankCount = extraction.entries.filter { $0.rank == nil }.count
-    let ranks = extraction.entries.compactMap(\.rank)
-    repeatedRanks = Dictionary(grouping: ranks, by: { $0 }).filter { $0.value.count > 1 }.keys.sorted()
+    repeatedRanks = extraction.repeatedRanks
+    skippedRanks = extraction.skippedRanks
+    droppedNamelessCount = extraction.droppedNamelessCount
     detailsCount = extraction.entries.filter { $0.details != nil }.count
     blurbCount = extraction.entries.filter { $0.blurb != nil }.count
     modelCalls = extraction.modelCalls
@@ -55,6 +60,7 @@ struct ListReadReport: Identifiable, Codable, Sendable {
     var matched = 0
     var uncertain = 0
     var notFound = 0
+    var searchFailed = 0
     entries = extraction.entries.enumerated().map { index, entry in
       let match = matches.indices.contains(index) ? matches[index] : .notFound
       let state = match.outcome
@@ -66,6 +72,8 @@ struct ListReadReport: Identifiable, Codable, Sendable {
         uncertain += 1
       case .notFound:
         notFound += 1
+      case .searchFailed:
+        searchFailed += 1
       }
       return Entry(rank: entry.rank, name: entry.name, details: entry.details, blurb: entry.blurb,
         imageURL: entry.imageURL, match: state, candidates: candidates)
@@ -73,6 +81,7 @@ struct ListReadReport: Identifiable, Codable, Sendable {
     matchedCount = matched
     uncertainCount = uncertain
     notFoundCount = notFound
+    searchFailedCount = searchFailed
   }
 
   var json: String {
@@ -98,8 +107,10 @@ struct ListReadReportView: View {
           LabeledContent("Ranked", value: "\(report.entries.count - report.missingRankCount)")
           LabeledContent("Missing rank", value: "\(report.missingRankCount)")
           LabeledContent("Repeated ranks", value: report.repeatedRanks.map(String.init).joined(separator: ", ").ifEmpty("None"))
+          LabeledContent("Skipped ranks", value: report.skippedRanks.map(String.init).joined(separator: ", ").ifEmpty("None"))
+          LabeledContent("Dropped nameless", value: "\(report.droppedNamelessCount)")
           LabeledContent("Details / blurbs", value: "\(report.detailsCount) / \(report.blurbCount)")
-          LabeledContent("Matched / uncertain / not found", value: "\(report.matchedCount) / \(report.uncertainCount) / \(report.notFoundCount)")
+          LabeledContent("Matched / uncertain / missing / failed", value: "\(report.matchedCount) / \(report.uncertainCount) / \(report.notFoundCount) / \(report.searchFailedCount)")
           LabeledContent("Model calls", value: "\(report.modelCalls)")
           LabeledContent("Tokens in / out", value: "\(report.inputTokens) / \(report.outputTokens)")
           LabeledContent("Time", value: report.elapsedSeconds.formatted(.number.precision(.fractionLength(1))) + " s")
@@ -108,7 +119,7 @@ struct ListReadReportView: View {
           Section("Warnings") { ForEach(report.warnings, id: \.self) { Text($0) } }
         }
         Section("Entries") {
-          ForEach(Array(report.entries.enumerated()), id: \.offset) { _, entry in
+          ForEach(report.entries) { entry in
             VStack(alignment: .leading, spacing: 4) {
               Text("\(entry.rank.map { "\($0). " } ?? "")\(entry.name)").font(.headline)
               if let details = entry.details { Text(details).font(.subheadline).foregroundStyle(.secondary) }

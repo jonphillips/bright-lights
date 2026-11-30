@@ -435,9 +435,7 @@ private struct PlaceCheckSheetRowView: View {
 
 private struct AddPlaceView: View {
   @Environment(\.dismiss) private var dismiss
-  @State private var model = MapPlaceSearchModel(regions: [
-    MapPlaceRegion(centerLatitude: 40.73, centerLongitude: -73.96, latitudeDelta: 0.35, longitudeDelta: 0.35)
-  ], biased: true)
+  @State private var model = MapPlaceSearchModel(regions: [PlaceSearchRegions.newYork], biased: true)
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.uuid) private var uuid
   @Dependency(\.date.now) private var dateNow

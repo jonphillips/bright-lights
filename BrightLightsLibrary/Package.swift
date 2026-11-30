@@ -66,9 +66,8 @@ let package = Package(
       dependencies: [
         "BrightLightsExtraction",
         "BrightLightsPlaces",
-        .product(name: "LLMClientKit", package: "LLMClientKit"),
-        .product(name: "MapPlacesKit", package: "MapPlacesKit"),
-        .product(name: "Dependencies", package: "swift-dependencies")
+        .product(name: "DependenciesTestSupport", package: "swift-dependencies"),
+        .product(name: "CustomDump", package: "swift-custom-dump")
       ],
       resources: [.copy("Fixtures")]
     ),
@@ -77,7 +76,6 @@ let package = Package(
       dependencies: [
         "BrightLightsChecking", "BrightLightsSchema", "BrightLightsExtraction",
         .product(name: "SQLiteData", package: "sqlite-data"),
-        .product(name: "Dependencies", package: "swift-dependencies"),
         .product(name: "DependenciesTestSupport", package: "swift-dependencies"),
         .product(name: "LLMClientKit", package: "LLMClientKit")
       ],
@@ -100,8 +98,8 @@ let package = Package(
       name: "BrightLightsPlacesTests",
       dependencies: [
         "BrightLightsPlaces", "BrightLightsSchema", "BrightLightsExtraction",
-        .product(name: "MapPlacesKit", package: "MapPlacesKit"),
-        .product(name: "Dependencies", package: "swift-dependencies")
+        .product(name: "DependenciesTestSupport", package: "swift-dependencies"),
+        .product(name: "CustomDump", package: "swift-custom-dump")
       ]
     )
   ]

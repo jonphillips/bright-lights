@@ -7,6 +7,7 @@ public enum ListMatch: Sendable, Equatable {
   case matched(MapPlace)
   case uncertain([MapPlace])
   case notFound
+  case searchFailed
 
   public struct Candidate: Sendable, Equatable {
     public var name: String
@@ -18,6 +19,7 @@ public enum ListMatch: Sendable, Equatable {
     case .matched: "Matched"
     case .uncertain: "Uncertain"
     case .notFound: "Not found"
+    case .searchFailed: "Search failed"
     }
   }
 
@@ -29,6 +31,7 @@ public enum ListMatch: Sendable, Equatable {
     case let .matched(place): [candidate(place)]
     case let .uncertain(places): places.map(candidate)
     case .notFound: []
+    case .searchFailed: []
     }
   }
 }
@@ -43,9 +46,7 @@ public struct ListMatching: Sendable {
   public init() {}
 
   public func match(_ entries: [ExtractedListEntry]) async throws -> [ListMatch] {
-    let region = MapPlaceRegion(centerLatitude: 40.73, centerLongitude: -73.96,
-      latitudeDelta: 0.35, longitudeDelta: 0.35)
-    let scope = MapPlaceSearchScope.biasedRegions([region])
+    let scope = MapPlaceSearchScope.biasedRegions([PlaceSearchRegions.newYork])
     var results = Array<ListMatch?>(repeating: nil, count: entries.count)
     try await withThrowingTaskGroup(of: (Int, ListMatch).self) { group in
       var next = 0
@@ -53,13 +54,19 @@ public struct ListMatching: Sendable {
         let entry = entries[index]
         let query = [entry.name, entry.area].compactMap { $0 }.joined(separator: ", ")
         group.addTask {
-          let candidates = Array(try await searchClient.search(query, scope).prefix(3))
-          guard let best = candidates.first else { return (index, .notFound) }
-          let expected = Self.normalized(entry.name)
-          let found = Self.normalized(best.name)
-          let isMatch = !found.isEmpty && !expected.isEmpty
-            && (found == expected || found.contains(expected) || expected.contains(found))
-          return (index, isMatch ? .matched(best) : .uncertain(candidates))
+          do {
+            let candidates = Array(try await searchClient.search(query, scope).prefix(3))
+            guard let best = candidates.first else { return (index, .notFound) }
+            let expected = PlaceNameNormalization.normalized(entry.name)
+            let found = PlaceNameNormalization.normalized(best.name)
+            let isMatch = !found.isEmpty && !expected.isEmpty
+              && (found == expected || found.contains(expected) || expected.contains(found))
+            return (index, isMatch ? .matched(best) : .uncertain(candidates))
+          } catch is CancellationError {
+            throw CancellationError()
+          } catch {
+            return (index, .searchFailed)
+          }
         }
       }
       while next < min(Self.maxConcurrentSearches, entries.count) { add(next); next += 1 }
@@ -71,11 +78,4 @@ public struct ListMatching: Sendable {
     return results.map { $0 ?? .notFound }
   }
 
-  private static func normalized(_ value: String) -> String {
-    var folded = value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-      .trimmingCharacters(in: .whitespacesAndNewlines)
-    if folded.hasPrefix("the ") { folded.removeFirst(4) }
-    return folded.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }
-      .map(String.init).joined()
-  }
 }
