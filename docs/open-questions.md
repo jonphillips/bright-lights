@@ -4,7 +4,7 @@
 
 - **Editorial signal.** How does a critic's pick attach to a listing? For places, ADR-0011's lists answer it: a
   list Jon reads under his own subscription is imported from the in-app browser. Listings are still open.
-- **Opening hours and booking windows, after M5.** What turns a list into "which of these can we eat at during this
+- **Opening hours and booking windows (M9).** What turns a list into "which of these can we eat at during this
   stay, and when must we book". The direction from 2026-11-30, for its own ADR:
   - **Days open** need opening hours on a place, a permanent column. Galavant's `WeeklyHours`, stored as JSON text,
     is the model. Lists are the point where meals alone fall short, as the Places entry below foresaw.

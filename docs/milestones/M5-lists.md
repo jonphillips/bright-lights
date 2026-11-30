@@ -17,6 +17,10 @@ Each slice is one dispatch, in this order. S1 and S2 are expanded below. The arc
 before dispatching them, and S2's report on the real Times page can amend the schema below before S3 starts. The
 goals and pinned decisions already written for S3 and S4 are part of this plan.
 
+**Amended 2026-11-30 for what follows M5** (ADR-0012 to ADR-0015): S2 reads each entry's photo URL, S3's review
+is built for incoming places from any door, and the screens S3 and S4 build show any set of places with a score,
+so lenses (M8) reuse them.
+
 **Merges:** S3 adds synced tables, so Jon merges it. The architect merges the rest on approve.
 
 ## The schema, pinned now
@@ -122,7 +126,8 @@ well that went on the Times' real page. There's no schema, and nothing is saved.
 - **`ListExtraction`** in `BrightLightsExtraction`, pure like the listing engine: `(document, pageURL) →
   ListExtractionResult`, holding the list's title and publisher when found, its entries, warnings, the rung used,
   and model usage. An entry is `ExtractedListEntry`: `rank: Int?`, `name`, `details: String?`, `blurb: String?`,
-  `area: String?` (a neighborhood or borough, when the details give one, used only for matching).
+  `area: String?` (a neighborhood or borough, when the details give one, used only for matching), and
+  `imageURL: String?` (the entry's photo, read but not saved until M6 gives places pictures, ADR-0012).
 - **The ladder** (ADR-0011 D7): a schema.org `ItemList` whose items have names; otherwise the model rung, through
   `LLMClientKit` structured output with a fixed entry schema.
   - The model reads the page's main text, split into chunks of about 25,000 characters on paragraph boundaries,
@@ -184,6 +189,10 @@ Re-importing shows what's new and what left. Branch `m5/s3-lists`.
 - **Schema:** both tables, exactly as pinned above.
 - **Import as list** is in the Capture tab's toolbar menu on any page (ADR-0011 D6). It reads and matches as S2
   does, then opens the review.
+- **The review is for incoming places from any door,** not only lists. It's built over an `IncomingPlaces` batch
+  whose origin is a list (now) or a chat (M7, ADR-0014 D6), and whose rows carry a name, an area, a match, Been,
+  and optional fields a later door fills: a reason, labels, a picture. S3 shows only what a list provides, and
+  the list's rank and details are its own fields on the row.
 - **The review** (ADR-0011 D8) lists every entry in rank order: rank, name as listed, details line, and the match
   with its address. A place that already exists shows its standing. Uncertain and not-found rows come first and can
   be fixed by picking a candidate or searching. A not-found entry can also be skipped. Each row has a **Been**
@@ -199,8 +208,11 @@ Re-importing shows what's new and what left. Branch `m5/s3-lists`.
   score ring and "31 of 100". A list's screen shows its entries in rank order, each with a check mark for been, the
   verdict when there is one, and the details line. Tapping the check mark on an unchecked entry runs ADR-0011 D3.
   Tapping the row opens the place. *Formerly on the list* is a section at the end. Filters: **All** and **Not yet**.
-- **The score** is a pure projection in `BrightLightsPlaces`: been (tried), our places, not for us, and the current
-  entry count. Formerly-listed entries don't count.
+- **The score** is a pure projection in `BrightLightsPlaces` over any set of places: been (tried), our places, not
+  for us, and the count. For a list, the set is its current entries, so formerly-listed entries don't count. M8's
+  lenses pass their own set.
+- **The list screen is a view over a set of places** plus what's list-specific (rank, as-listed fields, Formerly
+  on the list), so a lens can show the same rows, filters and score without the list parts.
 
 ## S4 — Lists on the map
 

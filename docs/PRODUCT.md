@@ -57,7 +57,7 @@ Sources seeded from the survey; automated checks on the Mac; the extraction engi
   ([ADR-0010](decisions/0010-taste-suggests-jon-decides.md)).
 - **Editorial picks** attached to listings (The New Yorker Goings On RSS first).
 - **Getting home:** travel-time estimates from the apartment.
-- **Chat access** through jon-platform's `MCPServerKit` / `ChatAccessKit`.
+- **Chat access** through jon-platform's `MCPServerKit` / `ChatAccessKit`: chat staging is M7 (ADR-0014).
 - **Calendar constraints** from the shared Apple Calendar (Galavant ADR-0034).
 - **Inviting Wendy**, TestFlight, and the CloudKit Production schema.
 - **Safari share extension** as a second way to capture.
@@ -67,6 +67,14 @@ Sources seeded from the survey; automated checks on the Mac; the extraction engi
 - **Lists (M5):** a published list such as the Times' 100 best restaurants, imported from the in-app browser.
   Every entry is a place, and the list keeps its ranks and our shared score on it, "31 of 100"
   ([ADR-0011](decisions/0011-place-lists.md)).
+- **Pictures and labels (M6):** places get pictures, as Galavant's ideas do, and labels: facets such as Neighborhood
+  and Cuisine, plus loose labels such as "takeout" ([ADR-0012](decisions/0012-place-pictures.md),
+  [ADR-0013](decisions/0013-facets-and-labels.md)).
+- **Chat staging (M7):** a chat reads our labels and stages places for review, with labels from our own vocabulary
+  ([ADR-0014](decisions/0014-chat-stages-places.md)).
+- **Lenses (M8):** saved ways of browsing places, such as "Chinese takeout", with shelves and a score
+  ([ADR-0015](decisions/0015-place-lenses.md)).
+- **Opening hours and booking windows (M9):** see `open-questions.md`.
 - **The stay plan:** each stay's days and a "this stay" list, holding booked shows, pinned places and errands from
   a shared Reminders list ([ADR-0008](decisions/0008-the-stay-plan.md)).
 
