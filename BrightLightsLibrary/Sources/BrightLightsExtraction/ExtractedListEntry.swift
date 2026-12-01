@@ -7,15 +7,17 @@ public struct ExtractedListEntry: Codable, Sendable, Equatable {
   public var details: String?
   public var blurb: String?
   public var area: String?
+  public var address: String?
   public var imageURL: String?
 
   public init(rank: Int? = nil, name: String, details: String? = nil, blurb: String? = nil,
-    area: String? = nil, imageURL: String? = nil) {
+    area: String? = nil, address: String? = nil, imageURL: String? = nil) {
     self.rank = rank
     self.name = name
     self.details = details
     self.blurb = blurb
     self.area = area
+    self.address = address
     self.imageURL = imageURL
   }
 }

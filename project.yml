@@ -133,3 +133,5 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.jonphillips.BrightLightsTests
     dependencies:
       - target: BrightLights
+      - package: swift-dependencies
+        product: DependenciesTestSupport

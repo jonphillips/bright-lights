@@ -4,15 +4,27 @@ import BrightLightsPlaces
 import BrightLightsSchema
 import Dependencies
 import Foundation
+import LLMClientKit
 import Observation
 import SQLiteData
 import WebExtractorKit
 import WebKit
 
+enum ListReadState {
+  case idle
+  case reading(id: UUID, documentURL: URL, progress: String, task: Task<Void, Never>)
+  case finished(documentURL: URL, report: ListReadReport)
+  case failed(String)
+  case discarded(id: UUID, task: Task<Void, Never>)
+}
+
 @MainActor
 @Observable
 final class BrowserModel {
   @ObservationIgnored @Dependency(\.defaultDatabase) private var database
+  @ObservationIgnored @Dependency(\.apiKeyStore) private var apiKeyStore
+  @ObservationIgnored @Dependency(\.uuid) private var uuid
+  @ObservationIgnored @Dependency(\.continuousClock) private var clock
   let page = WebPage.browser(contentMode: .desktop)
   private let captureEngine = BrowserCapture()
   var currentRoundsSource: Source?
@@ -22,20 +34,42 @@ final class BrowserModel {
   var captureError: String?
   var errorMessage: String?
   var isReading = false
-  var listReadReport: ListReadReport?
-  var isReadingList = false
-  var listReadError: String?
+  private(set) var listReadState: ListReadState = .idle
+
+  var isReadingList: Bool {
+    if case .reading = listReadState { return true }
+    return false
+  }
+  var listReadReport: ListReadReport? {
+    guard case let .finished(_, report) = listReadState else { return nil }
+    return report
+  }
+  var listReadProgress: String? {
+    guard case let .reading(_, _, progress, _) = listReadState else { return nil }
+    return progress
+  }
+  var listReadError: String? {
+    guard case let .failed(message) = listReadState else { return nil }
+    return message
+  }
+  var listReadDiscardedMessage: String? {
+    guard case .discarded = listReadState else { return nil }
+    return "List read discarded because the page changed."
+  }
 
   func open(_ source: Source) {
     currentRoundsSource = source
-    navigationStarted()
-    guard let url = URL(string: source.pageURL) else { return }
+    guard let url = URL(string: source.pageURL) else {
+      navigationStarted(to: nil)
+      return
+    }
+    navigationStarted(to: url)
     page.load(URLRequest(url: url))
   }
 
   func open(_ url: URL) {
     currentRoundsSource = nil
-    navigationStarted()
+    navigationStarted(to: url)
     page.load(URLRequest(url: url))
   }
 
@@ -83,28 +117,124 @@ final class BrowserModel {
     Task { await runCapture(source: source, url: url, html: html) }
   }
 
-  func navigationStarted() {
+  func navigationStarted(to url: URL?) {
     report = nil
     captureError = nil
-    listReadReport = nil
-    listReadError = nil
+    switch listReadState {
+    case let .reading(id, documentURL, _, task) where Self.documentURL(url) != documentURL:
+      task.cancel()
+      showDiscardedRead(id: id)
+    case let .finished(documentURL, _) where Self.documentURL(url) != documentURL:
+      listReadState = .idle
+    case .failed:
+      listReadState = .idle
+    default:
+      break
+    }
   }
 
-  func readCurrentPageAsList() async {
-    guard let url = page.url, let html = await page.currentDOM(), !html.isEmpty else { return }
-    isReadingList = true
-    listReadError = nil
-    defer { isReadingList = false }
-    let start = Date.now
-    do {
-      let extraction = try await ListExtraction().extract(.html(html), pageURL: url)
-      let matches = try await ListMatching().match(extraction.entries)
-      guard page.url == url else { return }
-      listReadReport = ListReadReport(extraction: extraction, matches: matches, elapsed: Date.now.timeIntervalSince(start))
-    } catch {
-      guard page.url == url else { return }
-      listReadError = error.localizedDescription
+  func readCurrentPageAsList() {
+    cancelListReadTask()
+    guard let url = page.url else { return }
+    guard FrontierResolver().resolve(isConfigured: { apiKeyStore.key($0) != nil }) != nil else {
+      listReadState = .failed("Reading a list needs an API key. Add one in Settings → Model.")
+      return
     }
+    startListRead(at: url) { [page, weak self] id in
+      guard let self else { throw CancellationError() }
+      guard let html = await page.currentDOM(), !html.isEmpty else { throw ListReadError.emptyPage }
+      await self.updateListReadProgress("Reading the page…", id: id)
+      let readingStart = Date.now
+      let extraction = try await ListExtraction().extract(.html(html), pageURL: url) { completed, total in
+        await self.updateListReadProgress("Reading the page: chunk \(completed) of \(total)", id: id)
+      }
+      let readingElapsed = Date.now.timeIntervalSince(readingStart)
+      await self.updateListReadProgress("Matching 0 of \(extraction.entries.count)", id: id)
+      let matchingStart = Date.now
+      let matching = try await ListMatching().match(extraction.entries) { completed, total in
+        await self.updateListReadProgress("Matching \(completed) of \(total)", id: id)
+      }
+      let matchingElapsed = Date.now.timeIntervalSince(matchingStart)
+      return ListReadReport(extraction: extraction, matching: matching,
+        readingElapsed: readingElapsed, matchingElapsed: matchingElapsed)
+    }
+  }
+
+  func startListRead(at url: URL,
+    operation: @escaping @Sendable (UUID) async throws -> ListReadReport
+  ) {
+    cancelListReadTask()
+    let id = uuid()
+    let documentURL = Self.documentURL(url) ?? url
+    let task = Task { @MainActor [weak self] in
+      do {
+        let report = try await operation(id)
+        guard !Task.isCancelled else { return }
+        self?.finishListRead(report, documentURL: documentURL, id: id)
+      } catch is CancellationError {
+        return
+      } catch {
+        guard !Task.isCancelled else { return }
+        self?.failListRead(error.localizedDescription, id: id)
+      }
+    }
+    listReadState = .reading(id: id, documentURL: documentURL, progress: "Starting list read…", task: task)
+  }
+
+  func dismissListReadError() {
+    if case .failed = listReadState { listReadState = .idle }
+  }
+
+  func dismissListReadReport() {
+    if case .finished = listReadState { listReadState = .idle }
+  }
+
+  func dismissListReadMessage() {
+    guard case let .discarded(_, task) = listReadState else { return }
+    task.cancel()
+    listReadState = .idle
+  }
+
+  func updateListReadProgress(_ progress: String, id: UUID) {
+    guard case let .reading(currentID, documentURL, _, task) = listReadState, currentID == id else { return }
+    listReadState = .reading(id: currentID, documentURL: documentURL, progress: progress, task: task)
+  }
+
+  private func cancelListReadTask() {
+    switch listReadState {
+    case let .reading(_, _, _, task), let .discarded(_, task): task.cancel()
+    case .idle, .finished, .failed: break
+    }
+  }
+
+  private func finishListRead(_ report: ListReadReport, documentURL: URL, id: UUID) {
+    guard case let .reading(currentID, _, _, _) = listReadState, currentID == id else { return }
+    listReadState = .finished(documentURL: documentURL, report: report)
+  }
+
+  private func failListRead(_ message: String, id: UUID) {
+    guard case let .reading(currentID, _, _, _) = listReadState, currentID == id else { return }
+    listReadState = .failed(message)
+  }
+
+  private func showDiscardedRead(id: UUID) {
+    let task = Task { @MainActor [weak self, clock] in
+      try? await clock.sleep(for: .seconds(5))
+      guard !Task.isCancelled else { return }
+      self?.dismissDiscardedRead(id: id)
+    }
+    listReadState = .discarded(id: id, task: task)
+  }
+
+  private func dismissDiscardedRead(id: UUID) {
+    guard case let .discarded(currentID, _) = listReadState, currentID == id else { return }
+    listReadState = .idle
+  }
+
+  private static func documentURL(_ url: URL?) -> URL? {
+    guard let url, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+    components.fragment = nil
+    return components.url
   }
 
   private func runCapture(source: Source, url: URL, html: String) async {
@@ -120,4 +250,9 @@ final class BrowserModel {
       captureError = error.localizedDescription
     }
   }
+}
+
+private enum ListReadError: LocalizedError {
+  case emptyPage
+  var errorDescription: String? { "The current page has no readable content." }
 }

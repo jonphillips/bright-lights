@@ -15,6 +15,7 @@ struct ListReadReport: Identifiable, Codable, Sendable {
     var name: String
     var details: String?
     var blurb: String?
+    var address: String?
     var imageURL: String?
     var match: String
     var candidates: [Candidate]
@@ -39,9 +40,14 @@ struct ListReadReport: Identifiable, Codable, Sendable {
   var modelCalls: Int
   var inputTokens: Int
   var outputTokens: Int
+  var throttleRetries: Int
+  var readingElapsedSeconds: Double
+  var matchingElapsedSeconds: Double
   var elapsedSeconds: Double
 
-  init(extraction: ListExtractionResult, matches: [ListMatch], elapsed: TimeInterval) {
+  init(extraction: ListExtractionResult, matching: ListMatchingResult,
+    readingElapsed: TimeInterval, matchingElapsed: TimeInterval
+  ) {
     id = UUID()
     title = extraction.title
     publisher = extraction.publisher
@@ -56,13 +62,16 @@ struct ListReadReport: Identifiable, Codable, Sendable {
     modelCalls = extraction.modelCalls
     inputTokens = extraction.inputTokens
     outputTokens = extraction.outputTokens
-    elapsedSeconds = elapsed
+    throttleRetries = matching.throttleRetries
+    readingElapsedSeconds = readingElapsed
+    matchingElapsedSeconds = matchingElapsed
+    elapsedSeconds = readingElapsed + matchingElapsed
     var matched = 0
     var uncertain = 0
     var notFound = 0
     var searchFailed = 0
     entries = extraction.entries.enumerated().map { index, entry in
-      let match = matches.indices.contains(index) ? matches[index] : .notFound
+      let match = matching.matches.indices.contains(index) ? matching.matches[index] : .notFound
       let state = match.outcome
       let candidates = match.candidates.map { Candidate(name: $0.name, address: $0.address) }
       switch match {
@@ -76,7 +85,7 @@ struct ListReadReport: Identifiable, Codable, Sendable {
         searchFailed += 1
       }
       return Entry(rank: entry.rank, name: entry.name, details: entry.details, blurb: entry.blurb,
-        imageURL: entry.imageURL, match: state, candidates: candidates)
+        address: entry.address, imageURL: entry.imageURL, match: state, candidates: candidates)
     }
     matchedCount = matched
     uncertainCount = uncertain
@@ -110,10 +119,11 @@ struct ListReadReportView: View {
           LabeledContent("Skipped ranks", value: report.skippedRanks.map(String.init).joined(separator: ", ").ifEmpty("None"))
           LabeledContent("Dropped nameless", value: "\(report.droppedNamelessCount)")
           LabeledContent("Details / blurbs", value: "\(report.detailsCount) / \(report.blurbCount)")
+          LabeledContent("Throttle retries", value: "\(report.throttleRetries)")
           LabeledContent("Matched / uncertain / missing / failed", value: "\(report.matchedCount) / \(report.uncertainCount) / \(report.notFoundCount) / \(report.searchFailedCount)")
           LabeledContent("Model calls", value: "\(report.modelCalls)")
           LabeledContent("Tokens in / out", value: "\(report.inputTokens) / \(report.outputTokens)")
-          LabeledContent("Time", value: report.elapsedSeconds.formatted(.number.precision(.fractionLength(1))) + " s")
+          LabeledContent("Reading / matching / total", value: "\(report.readingElapsedSeconds.formatted(.number.precision(.fractionLength(1)))) / \(report.matchingElapsedSeconds.formatted(.number.precision(.fractionLength(1)))) / \(report.elapsedSeconds.formatted(.number.precision(.fractionLength(1)))) s")
         }
         if !report.warnings.isEmpty {
           Section("Warnings") { ForEach(report.warnings, id: \.self) { Text($0) } }
@@ -123,6 +133,7 @@ struct ListReadReportView: View {
             VStack(alignment: .leading, spacing: 4) {
               Text("\(entry.rank.map { "\($0). " } ?? "")\(entry.name)").font(.headline)
               if let details = entry.details { Text(details).font(.subheadline).foregroundStyle(.secondary) }
+              if let address = entry.address { Text(address).font(.caption).foregroundStyle(.secondary) }
               if let blurb = entry.blurb { Text(blurb).font(.caption).foregroundStyle(.secondary) }
               Text(entry.match).font(.caption.weight(.semibold))
               ForEach(entry.candidates) { candidate in

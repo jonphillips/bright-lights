@@ -11,11 +11,11 @@ import Testing
 @Suite struct ListExtractionTests {
   @Test("ItemList keeps printed entries, ranks, publisher and image URLs")
   func itemList() async throws {
-    let html = #"<html><script type="application/ld+json">{"@type":"ItemList","name":"Invented Places","publisher":{"@type":"Organization","name":"Example Press"},"itemListElement":[{"@type":"ListItem","position":1,"item":{"@type":"Restaurant","name":"The Sample Cafe","description":"An invented neighborhood cafe.","image":"https://example.com/cafe.jpg"}},{"@type":"ListItem","position":2,"item":{"name":"Corner Noodles"}},{"@type":"ListItem","position":4,"item":{"name":"Sample Ramen"}},{"@type":"ListItem","position":4,"item":{"name":"Sample Tacos"}},{"@type":"ListItem","position":6,"item":{"name":"Sample Bakery"}},{"@type":"ListItem","position":7}]}</script></html>"#
+    let html = #"<html><head><meta property="og:site_name" content="Example Gazette"></head><h1><span>The 100 Best Restaurants in New York City</span><br>2026</h1><script type="application/ld+json">{"@type":"ItemList","name":"Invented Places","publisher":{"@type":"Organization","name":"Example Press"},"itemListElement":[{"@type":"ListItem","position":1,"item":{"@type":"Restaurant","name":"The Sample Cafe","description":"An invented neighborhood cafe.","image":"https://example.com/cafe.jpg"}},{"@type":"ListItem","position":2,"item":{"name":"Corner Noodles"}},{"@type":"ListItem","position":4,"item":{"name":"Sample Ramen"}},{"@type":"ListItem","position":4,"item":{"name":"Sample Tacos"}},{"@type":"ListItem","position":6,"item":{"name":"Sample Bakery"}},{"@type":"ListItem","position":7}]}</script></html>"#
     let result = try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
     #expect(result.rung == .itemList)
-    #expect(result.title == "Invented Places")
-    #expect(result.publisher == "Example Press")
+    #expect(result.title == "The 100 Best Restaurants in New York City 2026")
+    #expect(result.publisher == "Example Gazette")
     expectNoDifference(result.entries.map(\.name), ["The Sample Cafe", "Corner Noodles", "Sample Ramen", "Sample Tacos", "Sample Bakery"])
     expectNoDifference(result.entries.map(\.rank), [1, 2, 4, 4, 6])
     #expect(result.entries[0].imageURL == "https://example.com/cafe.jpg")
@@ -26,6 +26,13 @@ import Testing
     #expect(result.modelCalls == 0)
   }
 
+  @Test("ItemList publisher is used when Open Graph publisher is absent")
+  func itemListPublisherFallback() async throws {
+    let html = #"<script type="application/ld+json">{"@type":"ItemList","publisher":{"@type":"Organization","name":"Example Press"},"itemListElement":[{"@type":"ListItem","position":1,"item":{"name":"Sample Cafe"}}]}</script>"#
+    let result = try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+    #expect(result.publisher == "Example Press")
+  }
+
   @Test("model chunks keep order, merge boundary duplicates, count missing names and report ranks")
   func modelChunks() async throws {
     let html = "<main>" + (1...60).map { rank in
@@ -33,15 +40,17 @@ import Testing
     }.joined() + "</main>"
     let calls = ListModelCallCounter()
     let result = try await withDependencies {
-      $0.modelClient = StubModelClient { _ in
-        let index = await calls.next()
+      $0.modelClient = StubModelClient { request in
+        let prompt = request.messages.first?.text ?? ""
+        let index = prompt.contains("Chunk 1 of") ? 0 : prompt.contains("Chunk 2 of") ? 1 : 2
+        _ = await calls.next()
         let rows: [[String: Any]]
         switch index {
         case 0: rows = (1...20).map(Self.row)
         case 1:
           rows = [Self.row(20)] + (21...40).map(Self.row) + [
-            ["rank": 21, "name": "Another Invented 21", "details": "", "blurb": "", "area": "", "imageURL": ""],
-            ["rank": 22, "details": "", "blurb": "", "area": "", "imageURL": ""]
+            ["rank": 21, "name": "Another Invented 21", "details": "", "blurb": "", "area": "", "address": "", "imageURL": ""],
+            ["rank": 22, "details": "", "blurb": "", "area": "", "address": "", "imageURL": ""]
           ]
         default: rows = (41...60).map(Self.row)
         }
@@ -67,6 +76,36 @@ import Testing
     #expect(result.rung == .model)
   }
 
+  @Test("parallel calls return page order and never exceed four in flight")
+  func parallelChunkCalls() async throws {
+    let html = "<main>" + (1...180).map { rank in
+      "<p>\(rank) · Invented Restaurant \(rank) · Queens · $$ · \(String(repeating: "x", count: 850))</p>"
+    }.joined() + "</main>"
+    let tracker = ParallelChunkTracker()
+    let result = try await withDependencies {
+      $0.modelClient = StubModelClient { request in
+        let prompt = request.messages.first?.text ?? ""
+        let chunkLine = prompt.components(separatedBy: "\n")[1].split(separator: " ")
+        let chunkNumber = Int(chunkLine[1])!
+        let index = chunkNumber - 1
+        await tracker.start(index)
+        await tracker.finish(index)
+        let rows = [["rank": chunkNumber, "name": "Chunk Entry \(chunkNumber)", "details": "",
+          "blurb": "", "area": "", "address": "", "imageURL": ""]]
+        let data = try JSONSerialization.data(withJSONObject: ["entries": rows])
+        return ModelResponse(text: String(decoding: data, as: UTF8.self))
+      }
+    } operation: {
+      try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+    }
+    let maximum = await tracker.maximum
+    let completionOrder = await tracker.completionOrder
+    #expect(result.modelCalls >= 6)
+    #expect(maximum <= 4)
+    #expect(completionOrder.first != 0)
+    expectNoDifference(result.entries.compactMap(\.rank), Array(1...result.modelCalls))
+  }
+
   @Test("paragraphs split div entries, read all body articles, extract image attributes, and decode entities")
   func paragraphsAndImages() {
     let html = """
@@ -90,15 +129,17 @@ import Testing
     let html = "<main>" + (1...60).map { "<div>Made-up item \($0) \(String(repeating: "x", count: 850))</div>" }.joined() + "</main>"
     let calls = ListModelCallCounter()
     let result = try await withDependencies {
-      $0.modelClient = StubModelClient { _ in
-        let index = await calls.next()
+      $0.modelClient = StubModelClient { request in
+        let prompt = request.messages.first?.text ?? ""
+        let index = prompt.contains("Chunk 1 of") ? 0 : prompt.contains("Chunk 2 of") ? 1 : 2
+        _ = await calls.next()
         let names = switch index {
         case 0: ["Opening Cafe", "Boundary Bistro"]
         case 1: ["Boundary Bistro", "Local Duplicate", "Local Duplicate"]
         default: ["Closing Diner"]
         }
         let rows: [[String: Any]] = names.map { name in
-          ["rank": NSNull(), "name": name, "details": "", "blurb": "", "area": "", "imageURL": ""]
+          ["rank": NSNull(), "name": name, "details": "", "blurb": "", "area": "", "address": "", "imageURL": ""]
         }
         let data = try JSONSerialization.data(withJSONObject: ["entries": rows])
         return ModelResponse(text: String(decoding: data, as: UTF8.self))
@@ -111,16 +152,67 @@ import Testing
     ])
   }
 
+  @Test("an overlap entry the previous chunk missed is kept, and its repeated neighbors are not")
+  func overlapAfterMissedEntry() async throws {
+    let html = "<main>" + (1...60).map { "<div>Made-up item \($0) \(String(repeating: "x", count: 850))</div>" }.joined() + "</main>"
+    let result = try await withDependencies {
+      $0.modelClient = StubModelClient { request in
+        let prompt = request.messages.first?.text ?? ""
+        let ranks = prompt.contains("Chunk 1 of") ? [1, 3] : prompt.contains("Chunk 2 of") ? [1, 2, 3, 4] : [5]
+        let data = try JSONSerialization.data(withJSONObject: ["entries": ranks.map(Self.row)])
+        return ModelResponse(text: String(decoding: data, as: UTF8.self))
+      }
+    } operation: {
+      try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+    }
+    expectNoDifference(result.entries.compactMap(\.rank), [1, 3, 2, 4, 5])
+  }
+
+  @Test("an h1 with no text falls back to the page title")
+  func emptyHeadingTitle() async throws {
+    let html = #"<html><head><title>Invented &amp; Listed</title></head><h1><img src="https://example.com/logo.png"></h1><script type="application/ld+json">{"@type":"ItemList","name":"Fallback","itemListElement":[{"@type":"ListItem","position":1,"item":{"name":"Sample Cafe"}}]}</script></html>"#
+    let result = try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+    #expect(result.title == "Invented & Listed")
+  }
+
   @Test("chunking respects paragraph boundaries when a paragraph fits")
   func chunks() {
     let chunks = ListExtraction.chunks(["first paragraph", "second paragraph", "third paragraph"], limit: 25)
     #expect(chunks == ["first paragraph", "second paragraph", "third paragraph"])
     #expect(ListExtraction.chunks(["short", "still short"], limit: 20) == ["short\n\nstill short"])
+    expectNoDifference(ListExtraction.overlappingChunks(["first\n\nsecond", "third"], overlapLimit: 12),
+      ["first\n\nsecond", "second\n\nthird"])
   }
 
   private static func row(_ rank: Int) -> [String: Any] {
     ["rank": rank, "name": "Invented Restaurant \(rank)", "details": "Queens · $$",
-      "blurb": "A fictional place.", "area": "Queens", "imageURL": ""]
+      "blurb": "A fictional place.", "area": "Queens", "address": "", "imageURL": ""]
+  }
+}
+
+private actor ParallelChunkTracker {
+  private(set) var active = 0
+  private(set) var maximum = 0
+  private(set) var completionOrder: [Int] = []
+  private var releaseFirst: CheckedContinuation<Void, Never>?
+
+  func start(_ index: Int) async {
+    active += 1
+    maximum = max(maximum, active)
+    // Hold chunk 0 until chunk 1 has answered. If chunk 1 already
+    // answered (the task group may start it first), waiting would never end.
+    if index == 0, !completionOrder.contains(1) {
+      await withCheckedContinuation { releaseFirst = $0 }
+    }
+  }
+
+  func finish(_ index: Int) {
+    active -= 1
+    completionOrder.append(index)
+    if index == 1 {
+      releaseFirst?.resume()
+      releaseFirst = nil
+    }
   }
 }
 

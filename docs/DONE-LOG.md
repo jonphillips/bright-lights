@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-01 — M5 S2b · Reading a list, tuned (`m5/s2b-reading-a-list-tuned`)
+
+- **Result:** Tuned list reading with frontier-key gating, address-aware paced MapKit matching and retries, overlapping parallel extraction, progress reporting, fragment-aware result retention, and responsive Capture toolbars.
+- **Verification:** Ran against c2abcad (pushed to origin/m5/s2b-reading-a-list-tuned). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. 175 package tests passed (one known issue); check-report fixture, iOS test-bundle compilation, and iOS/macOS builds passed; SwiftLint reported 0 violations.
+- **Owed:** M5 S2b's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-11-30 — Reading a list (`m5/s2-reading-a-list`)
 
 - **Result:** Added ItemList and model extraction, Apple Maps matching, and a DEBUG-only Capture report; this slice writes no data.
