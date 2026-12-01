@@ -199,7 +199,9 @@ private actor ParallelChunkTracker {
   func start(_ index: Int) async {
     active += 1
     maximum = max(maximum, active)
-    if index == 0 {
+    // Hold chunk 0 until chunk 1 has answered. If chunk 1 already
+    // answered (the task group may start it first), waiting would never end.
+    if index == 0, !completionOrder.contains(1) {
       await withCheckedContinuation { releaseFirst = $0 }
     }
   }

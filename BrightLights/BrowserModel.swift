@@ -117,10 +117,6 @@ final class BrowserModel {
     Task { await runCapture(source: source, url: url, html: html) }
   }
 
-  func navigationStarted() {
-    navigationStarted(to: page.url)
-  }
-
   func navigationStarted(to url: URL?) {
     report = nil
     captureError = nil
