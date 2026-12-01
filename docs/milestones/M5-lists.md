@@ -10,7 +10,7 @@ The repo is public, so every fixture is an invented list, and no list's real tex
 
 - [x] **S1** — Room to read
 - [x] **S2** — Reading a list
-- [ ] **S2b** — Reading a list, tuned
+- [x] **S2b** — Reading a list, tuned
 - [ ] **S3** — Lists
 - [ ] **S4** — Lists on the map
 
