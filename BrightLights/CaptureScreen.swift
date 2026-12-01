@@ -133,7 +133,8 @@ struct CaptureScreen: View {
         .transition(.opacity)
       } else if let message = model.listReadDiscardedMessage {
         VStack {
-          Text(message).font(.callout)
+          Button(message) { model.dismissListReadMessage() }
+            .font(.callout)
             .padding(16)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
           Spacer()
@@ -167,7 +168,7 @@ struct CaptureScreen: View {
         #if DEBUG
         Menu {
           Button(model.isReadingList ? "Reading…" : "Read as list (test)") {
-            Task { await model.readCurrentPageAsList() }
+            model.readCurrentPageAsList()
           }
           .disabled(model.isReadingList || model.page.url == nil)
         } label: {
@@ -185,12 +186,12 @@ struct CaptureScreen: View {
     }
     .onChange(of: model.page.url) { oldURL, newURL in
       router.pageDidNavigate(from: oldURL, to: newURL)
-      model.navigationStarted()
+      model.navigationStarted(to: newURL)
       sourceFixes.clearConfirmation()
       passiveCaptureTask?.cancel()
     }
     .onChange(of: model.page.isLoading) { wasLoading, isLoading in
-      if isLoading { model.navigationStarted(); passiveCaptureTask?.cancel(); return }
+      if isLoading { model.navigationStarted(to: model.page.url); passiveCaptureTask?.cancel(); return }
       guard wasLoading, let url = model.page.url else { return }
       passiveCaptureTask?.cancel()
       passiveCaptureTask = Task {
@@ -225,13 +226,16 @@ struct CaptureScreen: View {
       }
     }
     #if DEBUG
-    .sheet(item: $model.listReadReport) { report in
+    .sheet(item: Binding(
+      get: { model.listReadReport },
+      set: { if case nil = $0 { model.dismissListReadReport() } }
+    )) { report in
       ListReadReportView(report: report)
     }
     .alert("Couldn't read list", isPresented: Binding(
-      get: { model.listReadError != nil }, set: { if !$0 { model.listReadError = nil } }
+      get: { model.listReadError != nil }, set: { if !$0 { model.dismissListReadError() } }
     )) {
-      Button("OK", role: .cancel) { model.listReadError = nil }
+      Button("OK", role: .cancel) { model.dismissListReadError() }
     } message: { Text(model.listReadError ?? "") }
     #endif
     .sheet(item: screenSheet) { route in

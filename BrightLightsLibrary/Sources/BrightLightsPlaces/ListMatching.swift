@@ -53,7 +53,7 @@ public struct ListMatching: Sendable {
   public init() {}
 
   public func match(_ entries: [ExtractedListEntry],
-    progress: (@Sendable (Int, Int) -> Void)? = nil
+    progress: (@Sendable (Int, Int) async -> Void)? = nil
   ) async throws -> ListMatchingResult {
     let scope = MapPlaceSearchScope.biasedRegions([PlaceSearchRegions.newYork])
     var results: [ListMatch] = []
@@ -84,7 +84,7 @@ public struct ListMatching: Sendable {
         }
       }
       results.append(result)
-      progress?(index + 1, entries.count)
+      await progress?(index + 1, entries.count)
     }
     return ListMatchingResult(matches: results, throttleRetries: retries)
   }

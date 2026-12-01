@@ -26,6 +26,13 @@ import Testing
     #expect(result.modelCalls == 0)
   }
 
+  @Test("ItemList publisher is used when Open Graph publisher is absent")
+  func itemListPublisherFallback() async throws {
+    let html = #"<script type="application/ld+json">{"@type":"ItemList","publisher":{"@type":"Organization","name":"Example Press"},"itemListElement":[{"@type":"ListItem","position":1,"item":{"name":"Sample Cafe"}}]}</script>"#
+    let result = try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+    #expect(result.publisher == "Example Press")
+  }
+
   @Test("model chunks keep order, merge boundary duplicates, count missing names and report ranks")
   func modelChunks() async throws {
     let html = "<main>" + (1...60).map { rank in
@@ -67,6 +74,36 @@ import Testing
     #expect(!result.complete)
     #expect(result.warnings.contains("Chunk 2 hit the token limit; entries may be missing."))
     #expect(result.rung == .model)
+  }
+
+  @Test("parallel calls return page order and never exceed four in flight")
+  func parallelChunkCalls() async throws {
+    let html = "<main>" + (1...180).map { rank in
+      "<p>\(rank) · Invented Restaurant \(rank) · Queens · $$ · \(String(repeating: "x", count: 850))</p>"
+    }.joined() + "</main>"
+    let tracker = ParallelChunkTracker()
+    let result = try await withDependencies {
+      $0.modelClient = StubModelClient { request in
+        let prompt = request.messages.first?.text ?? ""
+        let chunkLine = prompt.components(separatedBy: "\n")[1].split(separator: " ")
+        let chunkNumber = Int(chunkLine[1])!
+        let index = chunkNumber - 1
+        await tracker.start(index)
+        await tracker.finish(index)
+        let rows = [["rank": chunkNumber, "name": "Chunk Entry \(chunkNumber)", "details": "",
+          "blurb": "", "area": "", "address": "", "imageURL": ""]]
+        let data = try JSONSerialization.data(withJSONObject: ["entries": rows])
+        return ModelResponse(text: String(decoding: data, as: UTF8.self))
+      }
+    } operation: {
+      try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+    }
+    let maximum = await tracker.maximum
+    let completionOrder = await tracker.completionOrder
+    #expect(result.modelCalls >= 6)
+    #expect(maximum <= 4)
+    #expect(completionOrder.first != 0)
+    expectNoDifference(result.entries.compactMap(\.rank), Array(1...result.modelCalls))
   }
 
   @Test("paragraphs split div entries, read all body articles, extract image attributes, and decode entities")
@@ -143,11 +180,37 @@ import Testing
     let chunks = ListExtraction.chunks(["first paragraph", "second paragraph", "third paragraph"], limit: 25)
     #expect(chunks == ["first paragraph", "second paragraph", "third paragraph"])
     #expect(ListExtraction.chunks(["short", "still short"], limit: 20) == ["short\n\nstill short"])
+    expectNoDifference(ListExtraction.overlappingChunks(["first\n\nsecond", "third"], overlapLimit: 12),
+      ["first\n\nsecond", "second\n\nthird"])
   }
 
   private static func row(_ rank: Int) -> [String: Any] {
     ["rank": rank, "name": "Invented Restaurant \(rank)", "details": "Queens · $$",
       "blurb": "A fictional place.", "area": "Queens", "address": "", "imageURL": ""]
+  }
+}
+
+private actor ParallelChunkTracker {
+  private(set) var active = 0
+  private(set) var maximum = 0
+  private(set) var completionOrder: [Int] = []
+  private var releaseFirst: CheckedContinuation<Void, Never>?
+
+  func start(_ index: Int) async {
+    active += 1
+    maximum = max(maximum, active)
+    if index == 0 {
+      await withCheckedContinuation { releaseFirst = $0 }
+    }
+  }
+
+  func finish(_ index: Int) {
+    active -= 1
+    completionOrder.append(index)
+    if index == 1 {
+      releaseFirst?.resume()
+      releaseFirst = nil
+    }
   }
 }
 

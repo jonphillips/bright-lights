@@ -54,6 +54,7 @@ import Testing
 
   @Test("a failed search is reported without discarding the other matches")
   func oneSearchFailureKeepsOtherResults() async throws {
+    let unavailableCalls = SearchCallCounter()
     let cafe = MapPlace(id: UUID(), name: "Sample Cafe", latitude: 40.7, longitude: -73.9)
     let maybe = MapPlace(id: UUID(), name: "Nearby Place", latitude: 40.7, longitude: -73.9)
     let client = MapPlaceSearchClient(
@@ -61,7 +62,9 @@ import Testing
         switch query {
         case "Sample Cafe": [cafe]
         case "Possible Cafe": [maybe]
-        case "Unavailable": throw URLError(.notConnectedToInternet)
+        case "Unavailable":
+          _ = await unavailableCalls.next()
+          throw URLError(.notConnectedToInternet)
         default: []
         }
       },
@@ -78,6 +81,7 @@ import Testing
       try await ListMatching().match(entries)
     }
     expectNoDifference(results.matches.map(\.outcome), ["Matched", "Uncertain", "Not found", "Search failed"])
+    #expect(await unavailableCalls.count == 1)
   }
 
   @Test("cancellation propagates through a failed MapKit search")
@@ -145,14 +149,71 @@ import Testing
       }
     }
     while await calls.count < 1 { await Task.yield() }
-    for _ in 0..<60 {
-      await clock.advance(by: .seconds(1))
-      await Task.yield()
-    }
+    for _ in 0..<10 { await Task.yield() }
+    await clock.advance(by: .seconds(29))
+    #expect(await calls.count == 1)
+    await clock.advance(by: .seconds(1))
+    while await calls.count < 2 { await Task.yield() }
     let result = try await task.value
     #expect(result.matches.first?.outcome == "Matched")
     #expect(result.throttleRetries == 1)
     #expect(await calls.count == 2)
+  }
+
+  @Test("two throttled retries end as search failed")
+  func repeatedThrottlingFailsAfterTwoRetries() async throws {
+    let clock = TestClock<Duration>()
+    let calls = SearchCallCounter()
+    let client = MapPlaceSearchClient(
+      search: { _, _ in
+        _ = await calls.next()
+        throw NSError(domain: MKErrorDomain, code: Int(MKError.loadingThrottled.rawValue))
+      },
+      complete: { _, _ in [] },
+      resolve: { _ in nil }
+    )
+    let task = Task {
+      try await withDependencies {
+        $0.mapPlaceSearch = client
+        $0.continuousClock = clock
+      } operation: {
+        try await ListMatching().match([ExtractedListEntry(name: "Sample Cafe")])
+      }
+    }
+    while await calls.count < 1 { await Task.yield() }
+    for retry in 1...2 {
+      for _ in 0..<10 { await Task.yield() }
+      await clock.advance(by: .seconds(29))
+      #expect(await calls.count == retry)
+      await clock.advance(by: .seconds(1))
+      while await calls.count < retry + 1 { await Task.yield() }
+    }
+    let result = try await task.value
+    #expect(result.matches == [.searchFailed])
+    #expect(result.throttleRetries == 2)
+    #expect(await calls.count == 3)
+  }
+
+  @Test("falls back from address to area and then name")
+  func queryFallbacks() async throws {
+    let queries = SearchQueries()
+    let client = MapPlaceSearchClient(
+      search: { query, _ in await queries.append(query); return [] },
+      complete: { _, _ in [] },
+      resolve: { _ in nil }
+    )
+    _ = try await withDependencies {
+      $0.mapPlaceSearch = client
+      $0.continuousClock = ImmediateClock()
+    } operation: {
+      try await ListMatching().match([
+        ExtractedListEntry(name: "Cafe A", area: "Queens", address: "1 Example Street"),
+        ExtractedListEntry(name: "Cafe B", area: "Brooklyn"),
+        ExtractedListEntry(name: "Cafe C")
+      ])
+    }
+    let values = await queries.values
+    expectNoDifference(values, ["Cafe A, 1 Example Street", "Cafe B, Brooklyn", "Cafe C"])
   }
 
   @Test("starts five searches one and a half seconds apart")
@@ -199,4 +260,9 @@ private actor SearchStartTimes {
   private(set) var count = 0
   private(set) var starts: [Duration] = []
   func record(_ elapsed: Duration) { starts.append(elapsed); count += 1 }
+}
+
+private actor SearchQueries {
+  private(set) var values: [String] = []
+  func append(_ query: String) { values.append(query) }
 }

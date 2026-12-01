@@ -30,7 +30,7 @@ public struct ListExtraction: Sendable {
   public init() {}
 
   public func extract(_ document: PageDocument, pageURL: URL,
-    progress: (@Sendable (Int, Int) -> Void)? = nil
+    progress: (@Sendable (Int, Int) async -> Void)? = nil
   ) async throws -> ListExtractionResult {
     let metadata = Self.metadata(in: document)
     if let structured = Self.itemList(in: document), !structured.entries.isEmpty {
@@ -49,7 +49,7 @@ public struct ListExtraction: Sendable {
   }
 
   private func extractChunks(_ chunks: [String], pageURL: URL,
-    progress: (@Sendable (Int, Int) -> Void)?
+    progress: (@Sendable (Int, Int) async -> Void)?
   ) async throws -> ModelExtraction {
     let chunkResults = try await withThrowingTaskGroup(of: ChunkResult.self) { group in
       func add(_ index: Int, _ chunk: String) {
@@ -60,7 +60,7 @@ public struct ListExtraction: Sendable {
       var results: [ChunkResult] = []
       while let result = try await group.next() {
         results.append(result)
-        progress?(results.count, chunks.count)
+        await progress?(results.count, chunks.count)
         if next < chunks.count { add(next, chunks[next]); next += 1 }
       }
       return results.sorted { $0.index < $1.index }
