@@ -78,11 +78,7 @@ public struct ListExtraction: Sendable {
       droppedNamelessCount += chunk.dropped
       complete = complete && chunk.complete
       if let warning = chunk.warning { warnings.append(warning) }
-      var chunkEntries = chunk.entries
-      while let first = chunkEntries.first, previousChunkIdentities.contains(Self.identity(of: first)) {
-        chunkEntries.removeFirst()
-      }
-      entries.append(contentsOf: chunkEntries)
+      entries.append(contentsOf: chunk.entries.filter { !previousChunkIdentities.contains(Self.identity(of: $0)) })
       previousChunkIdentities = Set(chunk.entries.map(Self.identity(of:)))
     }
     return ModelExtraction(entries: entries, warnings: warnings, inputTokens: inputTokens,
@@ -242,8 +238,8 @@ public struct ListExtraction: Sendable {
     var fallbackPublisher: String?
     if case .html = document {
       for tag in ["h1", "title"] where fallbackTitle == nil {
-        fallbackTitle = document.rawValue.range(of: "(?is)<\(tag)[^>]*>(.*?)</\(tag)>", options: .regularExpression)
-          .map { String(document.rawValue[$0]).replacingOccurrences(of: "(?is)</?\(tag)[^>]*>", with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines) }
+        fallbackTitle = cleanTitle(document.rawValue.range(of: "(?is)<\(tag)[^>]*>(.*?)</\(tag)>", options: .regularExpression)
+          .map { String(document.rawValue[$0]).replacingOccurrences(of: "(?is)</?\(tag)[^>]*>", with: "", options: .regularExpression) })
       }
       if let meta = document.rawValue.range(of: #"(?is)<meta\b[^>]*(?:property|name)=["'](?:og:site_name|application-name)["'][^>]*>"#, options: .regularExpression) {
         let tag = String(document.rawValue[meta])
@@ -262,7 +258,7 @@ public struct ListExtraction: Sendable {
       } else if let array = value as? [Any] { array.forEach(visit) }
     }
     roots.forEach(visit)
-    return (cleanTitle(fallbackTitle ?? found.0), cleanText(fallbackPublisher) ?? cleanText(found.1))
+    return (fallbackTitle ?? cleanTitle(found.0), cleanText(fallbackPublisher) ?? cleanText(found.1))
   }
 
   private static func cleanTitle(_ value: String?) -> String? {

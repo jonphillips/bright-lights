@@ -37,7 +37,7 @@ import Testing
     }
     let results = try await withDependencies {
       $0.mapPlaceSearch = client
-      $0.continuousClock = ContinuousClock()
+      $0.continuousClock = ImmediateClock()
     } operation: {
       try await ListMatching().match(entries)
     }
@@ -73,7 +73,7 @@ import Testing
     }
     let results = try await withDependencies {
       $0.mapPlaceSearch = client
-      $0.continuousClock = ContinuousClock()
+      $0.continuousClock = ImmediateClock()
     } operation: {
       try await ListMatching().match(entries)
     }
@@ -90,7 +90,7 @@ import Testing
     await #expect(throws: CancellationError.self) {
       try await withDependencies {
         $0.mapPlaceSearch = client
-        $0.continuousClock = ContinuousClock()
+        $0.continuousClock = ImmediateClock()
       } operation: {
         try await ListMatching().match([ExtractedListEntry(name: "Cancelled")])
       }
@@ -110,7 +110,7 @@ import Testing
     )
     let result = try await withDependencies {
       $0.mapPlaceSearch = client
-      $0.continuousClock = ContinuousClock()
+      $0.continuousClock = ImmediateClock()
     } operation: {
       try await ListMatching().match([ExtractedListEntry(
         name: "A&A Bake and Doubles", area: "Queens", address: "12-34 Example Street"

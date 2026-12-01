@@ -115,6 +115,29 @@ import Testing
     ])
   }
 
+  @Test("an overlap entry the previous chunk missed is kept, and its repeated neighbors are not")
+  func overlapAfterMissedEntry() async throws {
+    let html = "<main>" + (1...60).map { "<div>Made-up item \($0) \(String(repeating: "x", count: 850))</div>" }.joined() + "</main>"
+    let result = try await withDependencies {
+      $0.modelClient = StubModelClient { request in
+        let prompt = request.messages.first?.text ?? ""
+        let ranks = prompt.contains("Chunk 1 of") ? [1, 3] : prompt.contains("Chunk 2 of") ? [1, 2, 3, 4] : [5]
+        let data = try JSONSerialization.data(withJSONObject: ["entries": ranks.map(Self.row)])
+        return ModelResponse(text: String(decoding: data, as: UTF8.self))
+      }
+    } operation: {
+      try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+    }
+    expectNoDifference(result.entries.compactMap(\.rank), [1, 3, 2, 4, 5])
+  }
+
+  @Test("an h1 with no text falls back to the page title")
+  func emptyHeadingTitle() async throws {
+    let html = #"<html><head><title>Invented &amp; Listed</title></head><h1><img src="https://example.com/logo.png"></h1><script type="application/ld+json">{"@type":"ItemList","name":"Fallback","itemListElement":[{"@type":"ListItem","position":1,"item":{"name":"Sample Cafe"}}]}</script></html>"#
+    let result = try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+    #expect(result.title == "Invented & Listed")
+  }
+
   @Test("chunking respects paragraph boundaries when a paragraph fits")
   func chunks() {
     let chunks = ListExtraction.chunks(["first paragraph", "second paragraph", "third paragraph"], limit: 25)
