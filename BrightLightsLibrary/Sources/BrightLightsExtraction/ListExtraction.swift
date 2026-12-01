@@ -264,7 +264,7 @@ public struct ListExtraction: Sendable {
   private static func cleanTitle(_ value: String?) -> String? {
     guard let value else { return nil }
     let withBreaks = value.replacingOccurrences(of: "(?i)<br\\s*/?>", with: " ", options: .regularExpression)
-    return cleanText(ExtractionEngine.decodeEntities(withBreaks.replacingOccurrences(of: "(?s)<[^>]+>", with: " ", options: .regularExpression)))
+    return cleanText(ExtractionEngine.decodeEntities(withBreaks.replacingOccurrences(of: "(?s)<[^>]+>", with: "", options: .regularExpression)))
   }
 
   private static func cleanText(_ value: String?) -> String? {

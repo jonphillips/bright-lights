@@ -16,7 +16,8 @@ import Testing
     let contained = MapPlace(id: UUID(), name: "Tiny Shoppe", latitude: 40.7, longitude: -73.9)
     let mismatch = MapPlace(id: UUID(), name: "Different Restaurant", latitude: 40.7, longitude: -73.9)
     let client = MapPlaceSearchClient(
-      search: { query, scope in
+      search: { _, _ in [] },
+      searchPointsOfInterest: { query, scope in
         guard scope == .biasedRegions([PlaceSearchRegions.newYork]) else {
           Issue.record("Expected the shared New York bias")
           return []
@@ -58,7 +59,8 @@ import Testing
     let cafe = MapPlace(id: UUID(), name: "Sample Cafe", latitude: 40.7, longitude: -73.9)
     let maybe = MapPlace(id: UUID(), name: "Nearby Place", latitude: 40.7, longitude: -73.9)
     let client = MapPlaceSearchClient(
-      search: { query, _ in
+      search: { _, _ in [] },
+      searchPointsOfInterest: { query, _ in
         switch query {
         case "Sample Cafe": [cafe]
         case "Possible Cafe": [maybe]
@@ -87,7 +89,8 @@ import Testing
   @Test("cancellation propagates through a failed MapKit search")
   func cancellationPropagates() async throws {
     let client = MapPlaceSearchClient(
-      search: { _, _ in throw CancellationError() },
+      search: { _, _ in [] },
+      searchPointsOfInterest: { _, _ in throw CancellationError() },
       complete: { _, _ in [] },
       resolve: { _ in nil }
     )
@@ -105,7 +108,8 @@ import Testing
   func addressQueryAndAmpersand() async throws {
     let place = MapPlace(id: UUID(), name: "A&A Bake & Doubles Shop", latitude: 40.7, longitude: -73.9)
     let client = MapPlaceSearchClient(
-      search: { query, _ in
+      search: { _, _ in [] },
+      searchPointsOfInterest: { query, _ in
         #expect(query == "A&A Bake and Doubles, 12-34 Example Street")
         return [place]
       },
@@ -126,13 +130,92 @@ import Testing
     ))
   }
 
+  @Test("uses the POI search and never the broader place search")
+  func searchesPointsOfInterest() async throws {
+    let cafe = MapPlace(id: UUID(), name: "Sample Cafe", latitude: 40.7, longitude: -73.9)
+    let client = MapPlaceSearchClient(
+      search: { _, _ in
+        Issue.record("List matching should use points-of-interest search")
+        return []
+      },
+      searchPointsOfInterest: { query, scope in
+        #expect(query == "Sample Cafe")
+        #expect(scope == .biasedRegions([PlaceSearchRegions.newYork]))
+        return [cafe]
+      },
+      complete: { _, _ in [] },
+      resolve: { _ in nil }
+    )
+
+    let result = try await withDependencies {
+      $0.mapPlaceSearch = client
+      $0.continuousClock = ImmediateClock()
+    } operation: {
+      try await ListMatching().match([ExtractedListEntry(name: "Sample Cafe")])
+    }
+
+    #expect(result.matches == [.matched(cafe)])
+  }
+
+  @Test("the printed address settles a near-miss only for the same street and a shared name word")
+  func printedAddressSettlesNearMisses() async throws {
+    let rightStreet = MapPlace(
+      id: UUID(), name: "Big Cafe Grill", latitude: 40.7, longitude: -73.9,
+      address: "12 Example Ave, Queens, NY"
+    )
+    let wrongHouse = MapPlace(
+      id: UUID(), name: "Big Cafe Grill", latitude: 40.7, longitude: -73.9,
+      address: "14 Example Avenue, Queens, NY"
+    )
+    let unrelatedName = MapPlace(
+      id: UUID(), name: "Other Place", latitude: 40.7, longitude: -73.9,
+      address: "12 Example Avenue, Queens, NY"
+    )
+    let ordinalStreet = MapPlace(
+      id: UUID(), name: "Big Cafe Pizza", latitude: 40.7, longitude: -73.9,
+      address: "37 Rd"
+    )
+    let client = MapPlaceSearchClient(
+      search: { _, _ in [] },
+      searchPointsOfInterest: { query, _ in
+        switch query {
+        case "Little Bakery at Big Cafe, 12 Example Avenue": [rightStreet, wrongHouse, unrelatedName]
+        case "Little Bakery at Big Cafe, 14 Example Avenue": [rightStreet]
+        case "Little Bakery at Sample Bar, 12 Example Avenue": [unrelatedName]
+        case "Little Bakery at Big Cafe, 37th Road": [ordinalStreet]
+        default: []
+        }
+      },
+      complete: { _, _ in [] },
+      resolve: { _ in nil }
+    )
+
+    let result = try await withDependencies {
+      $0.mapPlaceSearch = client
+      $0.continuousClock = ImmediateClock()
+    } operation: {
+      try await ListMatching().match([
+        ExtractedListEntry(name: "Little Bakery at Big Cafe", address: "12 Example Avenue"),
+        ExtractedListEntry(name: "Little Bakery at Big Cafe", address: "14 Example Avenue"),
+        ExtractedListEntry(name: "Little Bakery at Sample Bar", address: "12 Example Avenue"),
+        ExtractedListEntry(name: "Little Bakery at Big Cafe", address: "37th Road"),
+      ])
+    }
+
+    #expect(result.matches[0] == .matched(rightStreet))
+    #expect(result.matches[1] == .uncertain([rightStreet]))
+    #expect(result.matches[2] == .uncertain([unrelatedName]))
+    #expect(result.matches[3] == .matched(ordinalStreet))
+  }
+
   @Test("retries a throttled MapKit search after thirty seconds")
   func throttledSearchRetries() async throws {
     let clock = TestClock<Duration>()
     let calls = SearchCallCounter()
     let place = MapPlace(id: UUID(), name: "Sample Cafe", latitude: 40.7, longitude: -73.9)
     let client = MapPlaceSearchClient(
-      search: { _, _ in
+      search: { _, _ in [] },
+      searchPointsOfInterest: { _, _ in
         let call = await calls.next()
         if call == 1 { throw NSError(domain: MKErrorDomain, code: Int(MKError.loadingThrottled.rawValue)) }
         return [place]
@@ -165,7 +248,8 @@ import Testing
     let clock = TestClock<Duration>()
     let calls = SearchCallCounter()
     let client = MapPlaceSearchClient(
-      search: { _, _ in
+      search: { _, _ in [] },
+      searchPointsOfInterest: { _, _ in
         _ = await calls.next()
         throw NSError(domain: MKErrorDomain, code: Int(MKError.loadingThrottled.rawValue))
       },
@@ -198,7 +282,8 @@ import Testing
   func queryFallbacks() async throws {
     let queries = SearchQueries()
     let client = MapPlaceSearchClient(
-      search: { query, _ in await queries.append(query); return [] },
+      search: { _, _ in [] },
+      searchPointsOfInterest: { query, _ in await queries.append(query); return [] },
       complete: { _, _ in [] },
       resolve: { _ in nil }
     )
@@ -216,14 +301,16 @@ import Testing
     expectNoDifference(values, ["Cafe A, 1 Example Street", "Cafe B, Brooklyn", "Cafe C"])
   }
 
-  @Test("starts five searches one and a half seconds apart")
-  func spacesSearches() async throws {
+  @Test("starts five one-second searches one and a half seconds apart")
+  func spacesSearchesStartToStart() async throws {
     let clock = TestClock<Duration>()
     let start = clock.now
     let starts = SearchStartTimes()
     let client = MapPlaceSearchClient(
-      search: { _, _ in
+      search: { _, _ in [] },
+      searchPointsOfInterest: { _, _ in
         await starts.record(start.duration(to: clock.now))
+        try await clock.sleep(for: .seconds(1))
         return []
       },
       complete: { _, _ in [] },
@@ -237,17 +324,42 @@ import Testing
         try await ListMatching().match((1...5).map { ExtractedListEntry(name: "Sample \($0)") })
       }
     }
-    for expectedCount in 1...5 {
-      while await starts.count < expectedCount { await Task.yield() }
-      if expectedCount < 5 {
-        for _ in 0..<10 { await Task.yield() }
-        await clock.advance(by: .seconds(1.5))
-      }
-    }
+    while await starts.count < 1 { await Task.yield() }
+    await clock.run()
     let result = try await task.value
     #expect(result.matches.count == 5)
     #expect(await starts.count == 5)
     #expect(await starts.starts == [.zero, .seconds(1.5), .seconds(3), .seconds(4.5), .seconds(6)])
+  }
+
+  @Test("starts the next search immediately when the previous one took over the interval")
+  func slowSearchesDoNotWaitAgain() async throws {
+    let clock = TestClock<Duration>()
+    let start = clock.now
+    let starts = SearchStartTimes()
+    let client = MapPlaceSearchClient(
+      search: { _, _ in [] },
+      searchPointsOfInterest: { _, _ in
+        await starts.record(start.duration(to: clock.now))
+        try await clock.sleep(for: .seconds(2))
+        return []
+      },
+      complete: { _, _ in [] },
+      resolve: { _ in nil }
+    )
+    let task = Task {
+      try await withDependencies {
+        $0.mapPlaceSearch = client
+        $0.continuousClock = clock
+      } operation: {
+        try await ListMatching().match((1...3).map { ExtractedListEntry(name: "Sample \($0)") })
+      }
+    }
+    while await starts.count < 1 { await Task.yield() }
+    await clock.run()
+    let result = try await task.value
+    #expect(result.matches.count == 3)
+    #expect(await starts.starts == [.zero, .seconds(2), .seconds(4)])
   }
 }
 
