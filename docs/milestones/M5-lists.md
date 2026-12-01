@@ -11,13 +11,15 @@ The repo is public, so every fixture is an invented list, and no list's real tex
 - [x] **S1** — Room to read
 - [x] **S2** — Reading a list
 - [x] **S2b** — Reading a list, tuned
+- [ ] **S2c** — Reading a list, unthrottled
 - [ ] **S3** — Lists
 - [ ] **S4** — Lists on the map
 
 Each slice is one dispatch, in this order. S1, S2 and S2b are expanded below. The architect expands S3 and S4
 here before dispatching them. S2b was added on 2026-12-01 from S2's report on the real Times page (§ S2's report),
-and S2b's rerun of that report comes before S3's expansion. The goals and pinned decisions already written for S3
-and S4 are part of this plan.
+and S2b's rerun of that report comes before S3's expansion. S2c was added on 2026-12-01 from that rerun
+(§ S2b's report), and S3 is expanded once S2c's device pass is in. The goals and pinned decisions already
+written for S3 and S4 are part of this plan.
 
 **Amended 2026-11-30 for what follows M5** (ADR-0012 to ADR-0015): S2 reads each entry's photo URL, S3's review
 is built for incoming places from any door, and the screens S3 and S4 build show any set of places with a score,
@@ -281,6 +283,105 @@ failed, and under three minutes. Paste the summary counts and the uncertain and 
 PR. Never paste the JSON: the repo is public. Then, in an iPhone simulator, Capture's bottom bar fits on one line.
 
 **Not in S2b:** saving anything, the review screen, and LLMClientKit's on-device context error (a jon-platform fix).
+
+### S2b's report (2026-12-01)
+
+Jon read the same Times page in an iPad simulator with a Claude key, on a build of `fe51d0a`. Progress showed
+the whole way, and Capture's bottom bar fits on one line on the iPhone.
+
+| | |
+| --- | --- |
+| Rung | model |
+| Entries | 102: all 100 ranks, no repeats, no skips, none dropped nameless, and 2 with no rank |
+| Details / blurbs | 101 / 99 |
+| Model | 4 calls in parallel; 47,289 tokens in, 37,638 out |
+| Apple Maps | 87 matched, 15 uncertain, 0 not found, 0 search failed; 4 throttle retries |
+| Time | 437 s: 120 s reading, 317 s matching |
+| Title / publisher | "The 1 00 Best Restaurants in New York City 2026" / not found |
+
+What it showed:
+- **Each list search is two Apple Maps requests.** `MapPlaceSearchClient.liveValue.search` sends a
+  points-of-interest request and an address request side by side, so 1.5 seconds a search is 80 requests a
+  minute against Apple's 50 ("Tried to make more than 50 requests in 60 seconds"). That's also why S2's first
+  25 searches, and no more, succeeded. The retries saved every search here, at 30 seconds each.
+- **Pacing counts from the end of a search,** so each search's own time (about 0.45 s) adds to the 1.5 s.
+- **Reading is now about two minutes,** four parallel calls that each write about 9,400 tokens, mostly blurbs.
+  `blurb` is a schema column, so that stays.
+- **The title splits "100".** `cleanTitle` turns every tag into a space, so a "1" and "00" in separate spans
+  read "1 00".
+- **Five minutes is the target now** (Jon, 2026-12-01), not three. An import is rare, and the progress shows the
+  whole way. Getting under three would mean matching while still reading, which isn't worth its cost.
+- **The uncertain ones are near-misses the address would settle.** A second run had 14 uncertain. Three are two
+  places, or one inside another ("X and Y", "X at Y"), so Maps has the host's name. About six are one common word,
+  where the top result is another place or a bare address. The rest are named a little differently in Maps. The
+  printed address is in the query, but matching only compares names.
+- **One entry had no rank,** an extra beyond the 100. That's for S3's review, where it can be kept or skipped.
+
+## S2c — Reading a list, unthrottled
+
+**Goal:** a list's matching stays under Apple Maps' limit, so it never waits on a throttle, a printed address
+settles near-misses, the title reads clean, and the whole read takes under five minutes. There's no schema, and
+nothing is saved. Branch `m5/s2c-reading-a-list-unthrottled`. MapPlacesKit is a jon-platform package, so this
+dispatch is app-hosted (jon-platform `agent-collaboration.md` § Dispatches whose code lands in jon-platform): the
+package PR first, then this app's companion PR.
+
+### Decisions pinned in this plan
+
+1. **MapPlacesKit gains a points-of-interest search.** `MapPlaceSearchClient` gets
+   `searchPointsOfInterest(query, scope)`: one `.pointOfInterest` `MKLocalSearch` per search region, with the same
+   region handling as `search`. It's additive. `search`, `complete` and `resolve` don't change, and the new
+   initializer parameter has a default, so every app's existing `MapPlaceSearchClient(...)` still compiles.
+   `testValue` returns `[]` for it, as for `search`.
+2. **List matching uses it.** `ListMatching` calls `searchPointsOfInterest`, not `search`. A list is of places, so
+   the address half added nothing, and with one request a search, 1.5 seconds is 40 requests a minute.
+3. **Searches are paced start to start.** A search starts 1.5 seconds after the previous one started, or at once
+   if that has already passed, on `@Dependency(\.continuousClock)`. The throttle retry (30 seconds, up to twice)
+   stays as a backstop.
+4. **Tags in a title vanish.** `cleanTitle` turns `<br>` into a space and removes every other tag without one,
+   as a browser renders inline elements. Entities and whitespace are handled as now.
+5. **A printed address settles a near-miss.** When names don't match (as now), a candidate whose street address
+   has the printed address's house number and street, and whose name shares a word of three or more letters with
+   the printed name, is `.matched`. The first such candidate wins. Street comparison is a pure function in
+   `BrightLightsPlaces`: case-folded, "Street"/"St", "Avenue"/"Ave", "Road"/"Rd" and the like folded, ordinal
+   suffixes dropped ("37th" is "37"). Without a printed address, matching is as now.
+
+### The work
+
+1. jon-platform, `packages/MapPlacesKit`: item 1, with its PR titled "M5 · S2c — MapPlacesKit points-of-interest
+   search" and linking this section.
+2. `BrightLightsPlaces`: items 2, 3 and 5. `BrightLightsExtraction`: item 4.
+
+### Tests
+
+- MapPlacesKit: `searchPointsOfInterest`'s request has `resultTypes == .pointOfInterest` and one request per
+  region. Test it through the request-building function, as `search`'s region handling is tested, since
+  `MKLocalSearch` can't run in tests.
+- Pacing: with a `TestClock` and a stub search that takes 1 second, five searches start 1.5 seconds apart, not
+  2.5. A stub that takes 2 seconds starts the next at once.
+- Matching calls `searchPointsOfInterest` and never `search`. A stub `search` records an issue if it's called.
+- Title: `<h1><span>The </span><span>1</span><span>00</span> Best Restaurants<br>in New York City 2026</h1>`
+  yields "The 100 Best Restaurants in New York City 2026".
+- Address: invented fixtures. "Little Bakery at Big Cafe" with a printed "12 Example Avenue" matches a candidate
+  "Big Cafe Grill", "12 Example Ave" (neither name contains the other, so only the address settles it). The same
+  candidate at "14 Example Ave" stays uncertain. So does a candidate at the printed address whose name shares no
+  word ("Other Place"). "37th Road" equals "37 Rd".
+- Existing ListMatching tests move to the new closure. The throttle tests still pass as written.
+
+### Done when
+
+- The MapPlacesKit PR merges first, with the verification it ran listed in its body. The app PR then passes
+  `scripts/check-drift.sh`, and CI is green.
+- Closeout (ADR-0005 D16), with a device gate whose check is § S2c device pass, below.
+
+### S2c device pass
+
+In an iPad simulator with a Claude key, read the Times' 100 Best Restaurants page from Capture with **Read as list
+(test)**. Expected: 100 ranked entries, no skipped ranks, the title "The 100 Best Restaurants in New York City
+2026", at least 90 matched, matched, uncertain and not found adding up to at least 95, no search failed,
+**0 throttle retries**, and under five minutes. Give the architect the summary counts and the uncertain and
+not-found names, never the JSON: the repo is public.
+
+**Not in S2c:** saving anything, the review screen, and matching while reading.
 
 ## S3 — Lists
 
