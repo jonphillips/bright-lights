@@ -5,6 +5,23 @@ import LLMClientKit
 /// Reads a published list. Fidelity is review-dependent: original names, details and blurbs survive
 /// for the later review surface; area and image URL are extracted only to support matching/reporting.
 public struct ListExtraction: Sendable {
+  private struct ModelExtraction {
+    var entries: [ExtractedListEntry]
+    var warnings: [String]
+    var inputTokens: Int
+    var outputTokens: Int
+    var droppedNamelessCount: Int
+    var complete: Bool
+  }
+  private struct ChunkResult {
+    var index: Int
+    var entries: [ExtractedListEntry]
+    var inputTokens: Int
+    var outputTokens: Int
+    var dropped: Int
+    var complete: Bool
+    var warning: String?
+  }
   // M5 S2 sizes each request at about 25k characters, with the listing engine's existing 16k reply cap.
   private static let chunkCharacterLimit = 25_000
   private static let replyTokenLimit = 16_000
@@ -12,7 +29,9 @@ public struct ListExtraction: Sendable {
 
   public init() {}
 
-  public func extract(_ document: PageDocument, pageURL: URL) async throws -> ListExtractionResult {
+  public func extract(_ document: PageDocument, pageURL: URL,
+    progress: (@Sendable (Int, Int) -> Void)? = nil
+  ) async throws -> ListExtractionResult {
     let metadata = Self.metadata(in: document)
     if let structured = Self.itemList(in: document), !structured.entries.isEmpty {
       return Self.result(entries: structured.entries, title: metadata.title ?? structured.title,
@@ -21,52 +40,86 @@ public struct ListExtraction: Sendable {
     }
 
     let paragraphs = Self.paragraphs(document)
-    let chunks = Self.chunks(paragraphs, limit: Self.chunkCharacterLimit)
+    let chunks = Self.overlappingChunks(Self.chunks(paragraphs, limit: Self.chunkCharacterLimit), overlapLimit: 3_000)
+    let extraction = try await extractChunks(chunks, pageURL: pageURL, progress: progress)
+    return Self.result(entries: extraction.entries, title: metadata.title, publisher: metadata.publisher,
+      rung: .model, warnings: extraction.warnings, modelCalls: chunks.count,
+      inputTokens: extraction.inputTokens, outputTokens: extraction.outputTokens,
+      droppedNamelessCount: extraction.droppedNamelessCount, complete: extraction.complete)
+  }
+
+  private func extractChunks(_ chunks: [String], pageURL: URL,
+    progress: (@Sendable (Int, Int) -> Void)?
+  ) async throws -> ModelExtraction {
+    let chunkResults = try await withThrowingTaskGroup(of: ChunkResult.self) { group in
+      func add(_ index: Int, _ chunk: String) {
+        group.addTask { try await extractChunk(index, chunk: chunk, count: chunks.count, pageURL: pageURL) }
+      }
+      var next = 0
+      while next < min(4, chunks.count) { add(next, chunks[next]); next += 1 }
+      var results: [ChunkResult] = []
+      while let result = try await group.next() {
+        results.append(result)
+        progress?(results.count, chunks.count)
+        if next < chunks.count { add(next, chunks[next]); next += 1 }
+      }
+      return results.sorted { $0.index < $1.index }
+    }
     var entries: [ExtractedListEntry] = []
     var warnings: [String] = []
     var inputTokens = 0
     var outputTokens = 0
     var droppedNamelessCount = 0
     var complete = true
-    var previousChunkLastEntry: ExtractedListEntry?
-    for (index, chunk) in chunks.enumerated() {
-      let request = ModelRequest(
-        tier: .frontierPreferred,
-        system: "Read a published ranked or unranked place list. Extract only entries explicitly present in the supplied page text. Preserve each printed name, the exact one-line details, and the publisher's blurb. Rank is an integer only when explicitly shown. Area is a neighborhood or borough stated in the details, for matching only. imageURL is the entry's image URL when present in page links; otherwise empty. Do not invent, merge, or deduplicate entries. Return only JSON matching the schema.",
-        prompt: "Page: \(pageURL.absoluteString)\nChunk \(index + 1) of \(chunks.count):\n\(chunk)",
-        maxTokens: Self.replyTokenLimit,
-        responseFormat: .jsonSchema(name: "place_list_entries", schema: Self.modelSchema())
-      )
-      let response = try await modelClient.complete(request)
-      inputTokens += response.usage?.inputTokens ?? 0
-      outputTokens += response.usage?.outputTokens ?? 0
-      let chunkComplete = response.stopReason != "max_tokens" && response.stopReason != "max_output_tokens"
-      if !chunkComplete { complete = false; warnings.append("Chunk \(index + 1) hit the token limit; entries may be missing.") }
-      guard let rows = Self.modelRows(response.text) else {
-        warnings.append("Chunk \(index + 1) returned unreadable list data.")
-        continue
-      }
-      var chunkEntries: [ExtractedListEntry] = []
-      for row in rows {
-        guard let name = Self.string(row["name"]) else {
-          droppedNamelessCount += 1
-          continue
-        }
-        chunkEntries.append(ExtractedListEntry(rank: row["rank"] as? Int, name: name,
-          details: Self.string(row["details"]), blurb: Self.string(row["blurb"]),
-          area: Self.string(row["area"]), imageURL: Self.string(row["imageURL"])))
-      }
-      if let previousChunkLastEntry, let first = chunkEntries.first,
-        previousChunkLastEntry.rank == first.rank,
-        PlaceNameNormalization.normalized(previousChunkLastEntry.name) == PlaceNameNormalization.normalized(first.name) {
+    var previousChunkIdentities = Set<String>()
+    for chunk in chunkResults {
+      inputTokens += chunk.inputTokens
+      outputTokens += chunk.outputTokens
+      droppedNamelessCount += chunk.dropped
+      complete = complete && chunk.complete
+      if let warning = chunk.warning { warnings.append(warning) }
+      var chunkEntries = chunk.entries
+      while let first = chunkEntries.first, previousChunkIdentities.contains(Self.identity(of: first)) {
         chunkEntries.removeFirst()
       }
       entries.append(contentsOf: chunkEntries)
-      previousChunkLastEntry = chunkEntries.last
+      previousChunkIdentities = Set(chunk.entries.map(Self.identity(of:)))
     }
-    return Self.result(entries: entries, title: metadata.title, publisher: metadata.publisher,
-      rung: .model, warnings: warnings, modelCalls: chunks.count, inputTokens: inputTokens,
+    return ModelExtraction(entries: entries, warnings: warnings, inputTokens: inputTokens,
       outputTokens: outputTokens, droppedNamelessCount: droppedNamelessCount, complete: complete)
+  }
+
+  private func extractChunk(_ index: Int, chunk: String, count: Int, pageURL: URL) async throws -> ChunkResult {
+    let request = ModelRequest(
+      tier: .frontierPreferred,
+      system: "Read a published ranked or unranked place list. Extract only entries explicitly present in the supplied page text. Preserve each printed name and the exact one-line details, joining printed detail cells with ' · '. Keep street address separate from website URLs and out of the blurb. Rank is an integer only when explicitly shown. Area is a neighborhood or borough stated in the details, for matching only. imageURL is the entry's image URL when present in page links; otherwise empty. Do not invent, merge, or deduplicate entries. Return only JSON matching the schema.",
+      prompt: "Page: \(pageURL.absoluteString)\nChunk \(index + 1) of \(count):\n\(chunk)",
+      maxTokens: Self.replyTokenLimit,
+      responseFormat: .jsonSchema(name: "place_list_entries", schema: Self.modelSchema())
+    )
+    let response = try await modelClient.complete(request)
+    let input = response.usage?.inputTokens ?? 0
+    let output = response.usage?.outputTokens ?? 0
+    let complete = response.stopReason != "max_tokens" && response.stopReason != "max_output_tokens"
+    guard let rows = Self.modelRows(response.text) else {
+      return ChunkResult(index: index, entries: [], inputTokens: input, outputTokens: output, dropped: 0,
+        complete: complete, warning: "Chunk \(index + 1) returned unreadable list data.")
+    }
+    var entries: [ExtractedListEntry] = []
+    var dropped = 0
+    for row in rows {
+      guard let name = Self.string(row["name"]) else { dropped += 1; continue }
+      entries.append(ExtractedListEntry(rank: row["rank"] as? Int, name: name,
+        details: Self.string(row["details"]), blurb: Self.string(row["blurb"]),
+        area: Self.string(row["area"]), address: Self.string(row["address"]), imageURL: Self.string(row["imageURL"])))
+    }
+    return ChunkResult(index: index, entries: entries, inputTokens: input, outputTokens: output,
+      dropped: dropped, complete: complete,
+      warning: complete ? nil : "Chunk \(index + 1) hit the token limit; entries may be missing.")
+  }
+
+  private static func identity(of entry: ExtractedListEntry) -> String {
+    "\(entry.rank.map(String.init) ?? "nil")|\(PlaceNameNormalization.normalized(entry.name))"
   }
 
   static func chunks(_ paragraphs: [String], limit: Int) -> [String] {
@@ -92,6 +145,22 @@ public struct ListExtraction: Sendable {
     }
     if !current.isEmpty { result.append(current) }
     return result
+  }
+
+  static func overlappingChunks(_ chunks: [String], overlapLimit: Int) -> [String] {
+    guard chunks.count > 1 else { return chunks }
+    return chunks.indices.map { index in
+      guard index > 0 else { return chunks[index] }
+      let paragraphs = chunks[index - 1].components(separatedBy: "\n\n")
+      var overlap: [String] = []
+      var count = 0
+      for paragraph in paragraphs.reversed() {
+        guard count + paragraph.count + (overlap.isEmpty ? 0 : 2) <= overlapLimit else { break }
+        overlap.insert(paragraph, at: 0)
+        count += paragraph.count + (overlap.count > 1 ? 2 : 0)
+      }
+      return (overlap + [chunks[index]]).joined(separator: "\n\n")
+    }
   }
 
   private static func result(entries: [ExtractedListEntry], title: String?, publisher: String?, rung: ListExtractionResult.Rung,
@@ -193,7 +262,19 @@ public struct ListExtraction: Sendable {
       } else if let array = value as? [Any] { array.forEach(visit) }
     }
     roots.forEach(visit)
-    return (found.0 ?? fallbackTitle, found.1 ?? fallbackPublisher)
+    return (cleanTitle(fallbackTitle ?? found.0), cleanText(fallbackPublisher) ?? cleanText(found.1))
+  }
+
+  private static func cleanTitle(_ value: String?) -> String? {
+    guard let value else { return nil }
+    let withBreaks = value.replacingOccurrences(of: "(?i)<br\\s*/?>", with: " ", options: .regularExpression)
+    return cleanText(ExtractionEngine.decodeEntities(withBreaks.replacingOccurrences(of: "(?s)<[^>]+>", with: " ", options: .regularExpression)))
+  }
+
+  private static func cleanText(_ value: String?) -> String? {
+    guard let value else { return nil }
+    let text = value.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+    return text.isEmpty ? nil : text
   }
 
   private static func itemList(in document: PageDocument) -> (
@@ -238,8 +319,8 @@ public struct ListExtraction: Sendable {
       "type": "object", "properties": [
         "rank": ["type": ["integer", "null"]], "name": ["type": "string"],
         "details": ["type": "string"], "blurb": ["type": "string"],
-        "area": ["type": "string"], "imageURL": ["type": "string"]
-      ], "required": ["rank", "name", "details", "blurb", "area", "imageURL"], "additionalProperties": .bool(false)
+        "area": ["type": "string"], "address": ["type": "string"], "imageURL": ["type": "string"]
+      ], "required": ["rank", "name", "details", "blurb", "area", "address", "imageURL"], "additionalProperties": .bool(false)
     ]]], "required": ["entries"], "additionalProperties": .bool(false)]
   }
 

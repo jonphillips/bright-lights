@@ -1,10 +1,12 @@
 import BrightLightsExtraction
 import BrightLightsPlaces
 import CustomDump
+import Clocks
 import Dependencies
 import DependenciesTestSupport
 import Foundation
 import MapPlacesKit
+import MapKit
 import Testing
 
 @Suite struct ListMatchingTests {
@@ -33,18 +35,21 @@ import Testing
     let entries = ["The Café Étoile", "Tiny Shop", "Made-up Name", "Fails", "No Results"].map {
       ExtractedListEntry(name: $0, area: $0 == "The Café Étoile" ? "Queens" : nil)
     }
-    let results = try await withDependencies { $0.mapPlaceSearch = client } operation: {
+    let results = try await withDependencies {
+      $0.mapPlaceSearch = client
+      $0.continuousClock = ContinuousClock()
+    } operation: {
       try await ListMatching().match(entries)
     }
-    if case let .matched(place) = results[0] { #expect(place.name == "Cafe Etoile") }
+    if case let .matched(place) = results.matches[0] { #expect(place.name == "Cafe Etoile") }
     else { Issue.record("Expected normalized exact match") }
-    if case let .matched(place) = results[1] { #expect(place.name == "Tiny Shoppe") }
+    if case let .matched(place) = results.matches[1] { #expect(place.name == "Tiny Shoppe") }
     else { Issue.record("Expected contained match") }
-    if case let .uncertain(candidates) = results[2] { #expect(candidates == [mismatch]) }
+    if case let .uncertain(candidates) = results.matches[2] { #expect(candidates == [mismatch]) }
     else { Issue.record("Expected uncertain match") }
-    #expect(results[3] == .searchFailed)
-    #expect(results[4] == .notFound)
-    expectNoDifference(results.map(\.outcome), ["Matched", "Matched", "Uncertain", "Search failed", "Not found"])
+    #expect(results.matches[3] == .searchFailed)
+    #expect(results.matches[4] == .notFound)
+    expectNoDifference(results.matches.map(\.outcome), ["Matched", "Matched", "Uncertain", "Search failed", "Not found"])
   }
 
   @Test("a failed search is reported without discarding the other matches")
@@ -66,10 +71,13 @@ import Testing
     let entries = ["Sample Cafe", "Possible Cafe", "Missing Cafe", "Unavailable"].map {
       ExtractedListEntry(name: $0)
     }
-    let results = try await withDependencies { $0.mapPlaceSearch = client } operation: {
+    let results = try await withDependencies {
+      $0.mapPlaceSearch = client
+      $0.continuousClock = ContinuousClock()
+    } operation: {
       try await ListMatching().match(entries)
     }
-    expectNoDifference(results.map(\.outcome), ["Matched", "Uncertain", "Not found", "Search failed"])
+    expectNoDifference(results.matches.map(\.outcome), ["Matched", "Uncertain", "Not found", "Search failed"])
   }
 
   @Test("cancellation propagates through a failed MapKit search")
@@ -80,9 +88,115 @@ import Testing
       resolve: { _ in nil }
     )
     await #expect(throws: CancellationError.self) {
-      try await withDependencies { $0.mapPlaceSearch = client } operation: {
+      try await withDependencies {
+        $0.mapPlaceSearch = client
+        $0.continuousClock = ContinuousClock()
+      } operation: {
         try await ListMatching().match([ExtractedListEntry(name: "Cancelled")])
       }
     }
   }
+
+  @Test("uses the printed address before the area and normalizes ampersands")
+  func addressQueryAndAmpersand() async throws {
+    let place = MapPlace(id: UUID(), name: "A&A Bake & Doubles Shop", latitude: 40.7, longitude: -73.9)
+    let client = MapPlaceSearchClient(
+      search: { query, _ in
+        #expect(query == "A&A Bake and Doubles, 12-34 Example Street")
+        return [place]
+      },
+      complete: { _, _ in [] },
+      resolve: { _ in nil }
+    )
+    let result = try await withDependencies {
+      $0.mapPlaceSearch = client
+      $0.continuousClock = ContinuousClock()
+    } operation: {
+      try await ListMatching().match([ExtractedListEntry(
+        name: "A&A Bake and Doubles", area: "Queens", address: "12-34 Example Street"
+      )])
+    }
+    #expect(result.matches.first?.outcome == "Matched")
+    #expect(PlaceNameNormalization.normalized("A&A Bake & Doubles Shop").contains(
+      PlaceNameNormalization.normalized("A&A Bake and Doubles")
+    ))
+  }
+
+  @Test("retries a throttled MapKit search after thirty seconds")
+  func throttledSearchRetries() async throws {
+    let clock = TestClock<Duration>()
+    let calls = SearchCallCounter()
+    let place = MapPlace(id: UUID(), name: "Sample Cafe", latitude: 40.7, longitude: -73.9)
+    let client = MapPlaceSearchClient(
+      search: { _, _ in
+        let call = await calls.next()
+        if call == 1 { throw NSError(domain: MKErrorDomain, code: Int(MKError.loadingThrottled.rawValue)) }
+        return [place]
+      },
+      complete: { _, _ in [] },
+      resolve: { _ in nil }
+    )
+    let task = Task {
+      try await withDependencies {
+        $0.mapPlaceSearch = client
+        $0.continuousClock = clock
+      } operation: {
+        try await ListMatching().match([ExtractedListEntry(name: "Sample Cafe")])
+      }
+    }
+    while await calls.count < 1 { await Task.yield() }
+    for _ in 0..<60 {
+      await clock.advance(by: .seconds(1))
+      await Task.yield()
+    }
+    let result = try await task.value
+    #expect(result.matches.first?.outcome == "Matched")
+    #expect(result.throttleRetries == 1)
+    #expect(await calls.count == 2)
+  }
+
+  @Test("starts five searches one and a half seconds apart")
+  func spacesSearches() async throws {
+    let clock = TestClock<Duration>()
+    let start = clock.now
+    let starts = SearchStartTimes()
+    let client = MapPlaceSearchClient(
+      search: { _, _ in
+        await starts.record(start.duration(to: clock.now))
+        return []
+      },
+      complete: { _, _ in [] },
+      resolve: { _ in nil }
+    )
+    let task = Task {
+      try await withDependencies {
+        $0.mapPlaceSearch = client
+        $0.continuousClock = clock
+      } operation: {
+        try await ListMatching().match((1...5).map { ExtractedListEntry(name: "Sample \($0)") })
+      }
+    }
+    for expectedCount in 1...5 {
+      while await starts.count < expectedCount { await Task.yield() }
+      if expectedCount < 5 {
+        for _ in 0..<10 { await Task.yield() }
+        await clock.advance(by: .seconds(1.5))
+      }
+    }
+    let result = try await task.value
+    #expect(result.matches.count == 5)
+    #expect(await starts.count == 5)
+    #expect(await starts.starts == [.zero, .seconds(1.5), .seconds(3), .seconds(4.5), .seconds(6)])
+  }
+}
+
+private actor SearchCallCounter {
+  private(set) var count = 0
+  func next() -> Int { count += 1; return count }
+}
+
+private actor SearchStartTimes {
+  private(set) var count = 0
+  private(set) var starts: [Duration] = []
+  func record(_ elapsed: Duration) { starts.append(elapsed); count += 1 }
 }

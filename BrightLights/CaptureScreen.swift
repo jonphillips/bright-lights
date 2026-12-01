@@ -58,16 +58,21 @@ struct CaptureScreen: View {
           }
           .disabled(next == nil && currentNewCount == 0)
 
-          Button("Mark as checked") {
-            if let current = model.currentRoundsSource { model.markChecked(current) }
+          if horizontalSizeClass != .compact {
+            Button("Mark as checked") {
+              if let current = model.currentRoundsSource { model.markChecked(current) }
+            }
+            .disabled(model.currentRoundsSource == nil)
           }
-          .disabled(model.currentRoundsSource == nil)
           Button { Task { await model.capture(page: page, sources: sources) } } label: {
             Label(model.isReading ? "Reading…" : "Capture", systemImage: "plus.circle.fill")
           }
           .disabled(model.isReading || page.url == nil)
-          if !fixSources.isEmpty {
+          if !fixSources.isEmpty || (horizontalSizeClass == .compact && model.currentRoundsSource != nil) {
             Menu {
+              if horizontalSizeClass == .compact, let current = model.currentRoundsSource {
+                Button("Mark as checked") { model.markChecked(current) }
+              }
               ForEach(fixSources) { source in
                 if let url = startPageURL(page.url, for: source) {
                   Button("Use as start page for \(source.name)") {
@@ -116,25 +121,25 @@ struct CaptureScreen: View {
       }
     )
     .navigationTitle("Capture")
-    .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        Button { router.inspectorPresented.toggle() } label: {
-          Label("Sources due", systemImage: "sidebar.trailing")
+    .overlay {
+      if model.isReadingList, let progress = model.listReadProgress {
+        VStack {
+          ProgressView(progress)
+            .padding(16)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+          Spacer()
         }
-        .accessibilityLabel(router.inspectorPresented ? "Hide sources due" : "Show sources due")
-      }
-      #if DEBUG
-      ToolbarItem(placement: .primaryAction) {
-        Menu {
-          Button(model.isReadingList ? "Reading…" : "Read as list (test)") {
-            Task { await model.readCurrentPageAsList() }
-          }
-          .disabled(model.isReadingList || model.page.url == nil)
-        } label: {
-          Label("List tools", systemImage: "list.number")
+        .padding(.top, 20)
+        .transition(.opacity)
+      } else if let message = model.listReadDiscardedMessage {
+        VStack {
+          Text(message).font(.callout)
+            .padding(16)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+          Spacer()
         }
+        .padding(.top, 20)
       }
-      #endif
     }
     .inspector(isPresented: $router.inspectorPresented) {
       NavigationStack {
@@ -150,6 +155,26 @@ struct CaptureScreen: View {
         }
       }
         .inspectorColumnWidth(min: 300, ideal: 360, max: 440)
+    }
+    .toolbar {
+      // Keep this toolbar after `.inspector` and in one group. SwiftUI can drop toolbar
+      // items when the inspector and toolbar resolve at the same iPad detail root.
+      ToolbarItemGroup(placement: .primaryAction) {
+        Button { router.inspectorPresented.toggle() } label: {
+          Label("Sources due", systemImage: "sidebar.trailing")
+        }
+        .accessibilityLabel(router.inspectorPresented ? "Hide sources due" : "Show sources due")
+        #if DEBUG
+        Menu {
+          Button(model.isReadingList ? "Reading…" : "Read as list (test)") {
+            Task { await model.readCurrentPageAsList() }
+          }
+          .disabled(model.isReadingList || model.page.url == nil)
+        } label: {
+          Label("List tools", systemImage: "list.number")
+        }
+        #endif
+      }
     }
     .onChange(of: router.inspectorPresented) { _, isPresented in
       if !isPresented { screenRoute = nil }

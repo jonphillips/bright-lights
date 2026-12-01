@@ -4,6 +4,7 @@ import BrightLightsPlaces
 import BrightLightsSchema
 import Dependencies
 import Foundation
+import LLMClientKit
 import Observation
 import SQLiteData
 import WebExtractorKit
@@ -13,6 +14,7 @@ import WebKit
 @Observable
 final class BrowserModel {
   @ObservationIgnored @Dependency(\.defaultDatabase) private var database
+  @ObservationIgnored @Dependency(\.apiKeyStore) private var apiKeyStore
   let page = WebPage.browser(contentMode: .desktop)
   private let captureEngine = BrowserCapture()
   var currentRoundsSource: Source?
@@ -25,6 +27,9 @@ final class BrowserModel {
   var listReadReport: ListReadReport?
   var isReadingList = false
   var listReadError: String?
+  var listReadProgress: String?
+  var listReadDiscardedMessage: String?
+  private var listReadDocumentURL: URL?
 
   func open(_ source: Source) {
     currentRoundsSource = source
@@ -86,25 +91,71 @@ final class BrowserModel {
   func navigationStarted() {
     report = nil
     captureError = nil
-    listReadReport = nil
-    listReadError = nil
+    let sameListDocument = Self.documentURL(page.url) == listReadDocumentURL
+    if isReadingList && !sameListDocument {
+      listReadProgress = "The page changed; this list read will be discarded."
+      listReadDiscardedMessage = "List read discarded because the page changed."
+    } else if !sameListDocument {
+      listReadDiscardedMessage = nil
+    }
+    if !sameListDocument {
+      listReadReport = nil
+      listReadError = nil
+      listReadDocumentURL = nil
+    }
   }
 
   func readCurrentPageAsList() async {
-    guard let url = page.url, let html = await page.currentDOM(), !html.isEmpty else { return }
+    guard let url = page.url else { return }
+    listReadDocumentURL = Self.documentURL(url)
     isReadingList = true
     listReadError = nil
-    defer { isReadingList = false }
-    let start = Date.now
+    listReadDiscardedMessage = nil
+    listReadProgress = "Starting list read…"
+    var wasDiscarded = false
+    defer {
+      isReadingList = false
+      if !wasDiscarded { listReadProgress = nil }
+    }
+    guard FrontierResolver().resolve(isConfigured: { apiKeyStore.key($0) != nil }) != nil else {
+      listReadError = "Reading a list needs an API key. Add one in Settings → Model."
+      return
+    }
     do {
-      let extraction = try await ListExtraction().extract(.html(html), pageURL: url)
-      let matches = try await ListMatching().match(extraction.entries)
-      guard page.url == url else { return }
-      listReadReport = ListReadReport(extraction: extraction, matches: matches, elapsed: Date.now.timeIntervalSince(start))
+      guard let html = await page.currentDOM(), !html.isEmpty else { return }
+      listReadProgress = "Reading the page…"
+      let readingStart = Date.now
+      let extraction = try await ListExtraction().extract(.html(html), pageURL: url) { completed, total in
+        Task { @MainActor in self.listReadProgress = "Reading the page: chunk \(completed) of \(total)" }
+      }
+      let readingElapsed = Date.now.timeIntervalSince(readingStart)
+      listReadProgress = "Matching 0 of \(extraction.entries.count)"
+      let matchingStart = Date.now
+      let matching = try await ListMatching().match(extraction.entries) { completed, total in
+        Task { @MainActor in self.listReadProgress = "Matching \(completed) of \(total)" }
+      }
+      let matchingElapsed = Date.now.timeIntervalSince(matchingStart)
+      guard Self.documentURL(page.url) == Self.documentURL(url) else {
+        wasDiscarded = true
+        listReadDiscardedMessage = "List read discarded because the page changed."
+        return
+      }
+      listReadReport = ListReadReport(extraction: extraction, matching: matching,
+        readingElapsed: readingElapsed, matchingElapsed: matchingElapsed)
     } catch {
-      guard page.url == url else { return }
+      guard Self.documentURL(page.url) == Self.documentURL(url) else {
+        wasDiscarded = true
+        listReadDiscardedMessage = "List read discarded because the page changed."
+        return
+      }
       listReadError = error.localizedDescription
     }
+  }
+
+  private static func documentURL(_ url: URL?) -> URL? {
+    guard let url, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+    components.fragment = nil
+    return components.url
   }
 
   private func runCapture(source: Source, url: URL, html: String) async {

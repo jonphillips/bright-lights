@@ -11,11 +11,11 @@ import Testing
 @Suite struct ListExtractionTests {
   @Test("ItemList keeps printed entries, ranks, publisher and image URLs")
   func itemList() async throws {
-    let html = #"<html><script type="application/ld+json">{"@type":"ItemList","name":"Invented Places","publisher":{"@type":"Organization","name":"Example Press"},"itemListElement":[{"@type":"ListItem","position":1,"item":{"@type":"Restaurant","name":"The Sample Cafe","description":"An invented neighborhood cafe.","image":"https://example.com/cafe.jpg"}},{"@type":"ListItem","position":2,"item":{"name":"Corner Noodles"}},{"@type":"ListItem","position":4,"item":{"name":"Sample Ramen"}},{"@type":"ListItem","position":4,"item":{"name":"Sample Tacos"}},{"@type":"ListItem","position":6,"item":{"name":"Sample Bakery"}},{"@type":"ListItem","position":7}]}</script></html>"#
+    let html = #"<html><head><meta property="og:site_name" content="Example Gazette"></head><h1><span>The 100 Best Restaurants in New York City</span><br>2026</h1><script type="application/ld+json">{"@type":"ItemList","name":"Invented Places","publisher":{"@type":"Organization","name":"Example Press"},"itemListElement":[{"@type":"ListItem","position":1,"item":{"@type":"Restaurant","name":"The Sample Cafe","description":"An invented neighborhood cafe.","image":"https://example.com/cafe.jpg"}},{"@type":"ListItem","position":2,"item":{"name":"Corner Noodles"}},{"@type":"ListItem","position":4,"item":{"name":"Sample Ramen"}},{"@type":"ListItem","position":4,"item":{"name":"Sample Tacos"}},{"@type":"ListItem","position":6,"item":{"name":"Sample Bakery"}},{"@type":"ListItem","position":7}]}</script></html>"#
     let result = try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
     #expect(result.rung == .itemList)
-    #expect(result.title == "Invented Places")
-    #expect(result.publisher == "Example Press")
+    #expect(result.title == "The 100 Best Restaurants in New York City 2026")
+    #expect(result.publisher == "Example Gazette")
     expectNoDifference(result.entries.map(\.name), ["The Sample Cafe", "Corner Noodles", "Sample Ramen", "Sample Tacos", "Sample Bakery"])
     expectNoDifference(result.entries.map(\.rank), [1, 2, 4, 4, 6])
     #expect(result.entries[0].imageURL == "https://example.com/cafe.jpg")
@@ -33,15 +33,17 @@ import Testing
     }.joined() + "</main>"
     let calls = ListModelCallCounter()
     let result = try await withDependencies {
-      $0.modelClient = StubModelClient { _ in
-        let index = await calls.next()
+      $0.modelClient = StubModelClient { request in
+        let prompt = request.messages.first?.text ?? ""
+        let index = prompt.contains("Chunk 1 of") ? 0 : prompt.contains("Chunk 2 of") ? 1 : 2
+        _ = await calls.next()
         let rows: [[String: Any]]
         switch index {
         case 0: rows = (1...20).map(Self.row)
         case 1:
           rows = [Self.row(20)] + (21...40).map(Self.row) + [
-            ["rank": 21, "name": "Another Invented 21", "details": "", "blurb": "", "area": "", "imageURL": ""],
-            ["rank": 22, "details": "", "blurb": "", "area": "", "imageURL": ""]
+            ["rank": 21, "name": "Another Invented 21", "details": "", "blurb": "", "area": "", "address": "", "imageURL": ""],
+            ["rank": 22, "details": "", "blurb": "", "area": "", "address": "", "imageURL": ""]
           ]
         default: rows = (41...60).map(Self.row)
         }
@@ -90,15 +92,17 @@ import Testing
     let html = "<main>" + (1...60).map { "<div>Made-up item \($0) \(String(repeating: "x", count: 850))</div>" }.joined() + "</main>"
     let calls = ListModelCallCounter()
     let result = try await withDependencies {
-      $0.modelClient = StubModelClient { _ in
-        let index = await calls.next()
+      $0.modelClient = StubModelClient { request in
+        let prompt = request.messages.first?.text ?? ""
+        let index = prompt.contains("Chunk 1 of") ? 0 : prompt.contains("Chunk 2 of") ? 1 : 2
+        _ = await calls.next()
         let names = switch index {
         case 0: ["Opening Cafe", "Boundary Bistro"]
         case 1: ["Boundary Bistro", "Local Duplicate", "Local Duplicate"]
         default: ["Closing Diner"]
         }
         let rows: [[String: Any]] = names.map { name in
-          ["rank": NSNull(), "name": name, "details": "", "blurb": "", "area": "", "imageURL": ""]
+          ["rank": NSNull(), "name": name, "details": "", "blurb": "", "area": "", "address": "", "imageURL": ""]
         }
         let data = try JSONSerialization.data(withJSONObject: ["entries": rows])
         return ModelResponse(text: String(decoding: data, as: UTF8.self))
@@ -120,7 +124,7 @@ import Testing
 
   private static func row(_ rank: Int) -> [String: Any] {
     ["rank": rank, "name": "Invented Restaurant \(rank)", "details": "Queens · $$",
-      "blurb": "A fictional place.", "area": "Queens", "imageURL": ""]
+      "blurb": "A fictional place.", "area": "Queens", "address": "", "imageURL": ""]
   }
 }
 
