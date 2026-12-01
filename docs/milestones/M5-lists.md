@@ -10,12 +10,14 @@ The repo is public, so every fixture is an invented list, and no list's real tex
 
 - [x] **S1** — Room to read
 - [x] **S2** — Reading a list
+- [ ] **S2b** — Reading a list, tuned
 - [ ] **S3** — Lists
 - [ ] **S4** — Lists on the map
 
-Each slice is one dispatch, in this order. S1 and S2 are expanded below. The architect expands S3 and S4 here
-before dispatching them, and S2's report on the real Times page can amend the schema below before S3 starts. The
-goals and pinned decisions already written for S3 and S4 are part of this plan.
+Each slice is one dispatch, in this order. S1, S2 and S2b are expanded below. The architect expands S3 and S4
+here before dispatching them. S2b was added on 2026-12-01 from S2's report on the real Times page (§ S2's report),
+and S2b's rerun of that report comes before S3's expansion. The goals and pinned decisions already written for S3
+and S4 are part of this plan.
 
 **Amended 2026-11-30 for what follows M5** (ADR-0012 to ADR-0015): S2 reads each entry's photo URL, S3's review
 is built for incoming places from any door, and the screens S3 and S4 build show any set of places with a score,
@@ -51,6 +53,7 @@ Indexes are on `householdID` and `pageURL`.
 | `rank` | INTEGER | nil on an unranked list |
 | `nameAsListed` | TEXT NOT NULL | the name as the list prints it |
 | `detailsAsListed` | TEXT | the list's one line of details, as printed: "Pakistani, Indian · $ · Queens" |
+| `addressAsListed` | TEXT | the street address the list prints, "73-01 37th Road, Jackson Heights" (amended 2026-12-01 from S2's report: it settles matches and re-matches) |
 | `blurb` | TEXT | |
 | `firstSeenOn` | TEXT NOT NULL | a day |
 | `leftOn` | TEXT | a day, set when a re-import no longer finds the entry (ADR-0011 D5) |
@@ -178,6 +181,106 @@ the JSON to the PR, or paste its counts and the uncertain and not-found names. K
 
 **Not in S2:** saving anything, the review screen, and a capture helper for lazy loading. If the page needs
 scrolling or its Grid View to show every entry, S3 adds a capture helper (ADR-0005 Amendment 1).
+
+### S2's report (2026-12-01)
+
+Jon ran **Read as list (test)** on the Times' 100 Best Restaurants page, in an iPhone simulator with a Claude key.
+The iPad's Capture toolbar didn't show (S2b item 9), and Debug builds aren't in TestFlight. The page showed every
+entry without scrolling, so **S3 needs no capture helper**.
+
+| | |
+| --- | --- |
+| Rung | model: the page has no named `ItemList` |
+| Entries | 99 of 100, all ranked; rank 15 missing, no repeats, none dropped nameless |
+| Details / blurbs / photos | 99 / 97 / 99 |
+| Model | 4 calls, one after another; 43,240 tokens in, 33,042 out |
+| Time | 365 s |
+| Apple Maps | 22 matched, 3 uncertain, 0 not found, **74 search failed** |
+| Title / publisher | the `h1`'s raw HTML / not found |
+
+What it showed:
+- **Apple Maps throttled the burst.** The first 25 searches in page order succeeded, and every one after failed.
+  The 22 matches were all right.
+- **The address settles what the name can't.** "Ho Foods" came back as three Whole Foods. Each entry prints a street
+  address, which the model folded into the blurb.
+- **"&" isn't "and".** "A&A Bake and Doubles" against "A&A Bake & Doubles Shop" was left uncertain.
+- **Rank 15 fell between chunks:** 14 and 16 are both there, and no call was cut off.
+- **Six minutes is too slow** for an import, and the first tap looked like nothing happened.
+- **Without a frontier key, the model rung ran on-device,** whose context can't take a 25,000-character chunk.
+
+## S2b — Reading a list, tuned
+
+**Goal:** the reader gets every entry, matches nearly all of them, and says what it's doing, and Capture's toolbars
+work on iPad and iPhone. There's no schema, and nothing is saved. Branch `m5/s2b-reading-a-list-tuned`.
+
+### Decisions pinned in this plan
+
+1. **Searches are paced, not burst.** `ListMatching` runs one search at a time, at most one every 1.5 seconds on
+   `@Dependency(\.continuousClock)`. A search that fails as throttled (`MKError.loadingThrottled`, however
+   `MapPlaceSearchClient` surfaces it) waits 30 seconds and retries, up to twice, before it's `.searchFailed`.
+   Any other error is `.searchFailed` at once. The four-at-a-time limit goes.
+2. **The address leads the search.** `ExtractedListEntry` gains `address: String?`: the street address as printed,
+   without the website. The query is "name, address" when there's an address, else "name, area", else the name.
+   The model's schema gains `address`, and its instructions keep the address and website out of the blurb.
+3. **"&" counts as "and"** in `PlaceNameNormalization`, on both sides, before punctuation is dropped.
+4. **Details keep their separators.** The model joins the printed detail cells with " · ", as in
+   "Pakistani, Indian · $ · Queens".
+5. **Chunks overlap.** Every chunk after the first opens with the whole paragraphs from the end of the chunk before
+   it, up to 3,000 characters. An entry from chunk n+1 whose rank and normalized name match an entry from chunk n
+   (nil rank equal to nil) is dropped. Same-named entries in one chunk are both kept.
+6. **Model calls run in parallel,** at most four at once, and results merge in page order.
+7. **Title and publisher read clean.** The title strips tags, turns `<br>` into a space, decodes entities with
+   `ExtractionEngine.decodeEntities`, and collapses whitespace. Publisher is `og:site_name`, then the `ItemList`'s
+   publisher, then nil.
+8. **Reading a list needs a frontier key.** Before reading, the app checks
+   `FrontierResolver().resolve(isConfigured: { apiKeyStore.key($0) != nil })`. With none, it says "Reading a list
+   needs an API key. Add one in Settings → Model." and doesn't start. The engine never falls back to on-device for
+   a list.
+9. **Capture's toolbars work on both sizes.**
+   - On a regular width with the sidebar collapsed (`.detailOnly`), Capture's top toolbar shows: Sources due and,
+     in Debug, List tools. On 2026-12-01 neither showed on the iPad.
+   - On compact width, the bottom bar fits on one line. Next and Capture stay as buttons, and **Mark as checked**
+     moves into the ellipsis menu, which shows whenever there's a current source.
+10. **The read shows progress, and keeps its result.** `ListExtraction` and `ListMatching` take a progress closure,
+    and the report action shows it ("Reading the page: chunk 2 of 4", "Matching 37 of 99") in an overlay that also
+    marks the read as started. The result is kept unless the page has moved to a different document. Compare URLs
+    without their fragment. If it is discarded, say so.
+11. **The report gains the new fields:** each entry's address, the throttle retries, and the time spent reading
+    and matching, separately.
+
+### The work
+
+1. `BrightLightsExtraction`: items 2, 4, 5, 6, 7 and the progress closure.
+2. `BrightLightsPlaces`: items 1, 2 (the query), 3 and the progress closure.
+3. The app: items 8, 9, 10 and 11.
+
+### Tests (package)
+
+- Pacing: with a `TestClock`, five searches start 1.5 seconds apart. A throttled search retries after 30 seconds
+  and succeeds. One throttled three times is `.searchFailed`. A non-throttle error fails at once.
+- The query uses the address when there is one, then the area, then the name alone.
+- Normalization: "A&A Bake and Doubles" matches "A&A Bake & Doubles Shop".
+- Overlap: an invented entry whose text straddles a chunk boundary is found exactly once. Two same-named entries
+  inside one chunk both survive.
+- Parallel calls: a stub that answers chunk 2 before chunk 1 still yields page order, and never has more than
+  four calls in flight.
+- Title: an `h1` of nested spans with a `<br>` yields "The 100 Best Restaurants in New York City 2026".
+  Publisher falls back from `og:site_name` to the `ItemList`'s.
+
+### Done when
+
+- `scripts/check-drift.sh` passes, and CI is green.
+- Closeout (ADR-0005 D16), with a device gate whose check is § S2b device pass, below.
+
+### S2b device pass
+
+In an iPad simulator with a Claude key, open the Times' 100 Best Restaurants page in Capture with the sidebar
+collapsed. Choose **Read as list (test)** from the toolbar, and progress shows until the report opens. Expected:
+100 entries, no skipped ranks, a clean title, matched, uncertain and not found adding up to at least 95, no search
+failed, and under three minutes. Paste the summary counts and the uncertain and not-found names in a comment on the
+PR. Never paste the JSON: the repo is public. Then, in an iPhone simulator, Capture's bottom bar fits on one line.
+
+**Not in S2b:** saving anything, the review screen, and LLMClientKit's on-device context error (a jon-platform fix).
 
 ## S3 — Lists
 
