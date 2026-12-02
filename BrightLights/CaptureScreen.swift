@@ -19,6 +19,7 @@ struct CaptureScreen: View {
   @FetchAll private var tasteNotes: [TasteNote]
   @FetchAll private var people: [Person]
   @State private var showingReport = false
+  @State private var showingListImport = false
   @State private var showingFlagPrompt = false
   @State private var flagNote = ""
   @State private var flaggingSource: Source?
@@ -165,16 +166,20 @@ struct CaptureScreen: View {
           Label("Sources due", systemImage: "sidebar.trailing")
         }
         .accessibilityLabel(router.inspectorPresented ? "Hide sources due" : "Show sources due")
-        #if DEBUG
         Menu {
-          Button(model.isReadingList ? "Reading…" : "Read as list (test)") {
-            model.readCurrentPageAsList()
+          Button(model.isReadingList ? "Reading…" : "Import as list") {
+            model.readCurrentPageAsList(purpose: .importList)
           }
           .disabled(model.isReadingList || model.page.url == nil)
+          #if DEBUG
+          Button(model.isReadingList ? "Reading…" : "Read as list (test)") {
+            model.readCurrentPageAsList(purpose: .report)
+          }
+          .disabled(model.isReadingList || model.page.url == nil)
+          #endif
         } label: {
           Label("List tools", systemImage: "list.number")
         }
-        #endif
       }
     }
     .onChange(of: router.inspectorPresented) { _, isPresented in
@@ -189,6 +194,10 @@ struct CaptureScreen: View {
       model.navigationStarted(to: newURL)
       sourceFixes.clearConfirmation()
       passiveCaptureTask?.cancel()
+    }
+    .onChange(of: model.listReadReport?.id) { _, value in
+      guard value != nil, model.listReadPurpose == .importList else { return }
+      showingListImport = true
     }
     .onChange(of: model.page.isLoading) { wasLoading, isLoading in
       if isLoading { model.navigationStarted(to: model.page.url); passiveCaptureTask?.cancel(); return }
@@ -223,6 +232,11 @@ struct CaptureScreen: View {
           }
         }
         .navigationTitle("Captured listings")
+      }
+    }
+    .sheet(isPresented: $showingListImport) {
+      if let payload = model.listImportPayload, let url = model.page.url {
+        NavigationStack { ListImportReviewView(payload: payload, pageURL: url.absoluteString) }
       }
     }
     #if DEBUG

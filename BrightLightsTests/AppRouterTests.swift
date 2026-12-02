@@ -5,6 +5,11 @@ import Testing
 
 @MainActor
 struct AppRouterTests {
+  @Test func listsFollowsPlacesInSidebarAndIsLastTab() {
+    #expect(AppScreen.sidebarOrder.firstIndex(of: .lists) == AppScreen.sidebarOrder.firstIndex(of: .places)! + 1)
+    #expect(AppScreen.tabOrder.last == .lists)
+  }
+
   @Test func openingSourceCollapsesSidebarOnRegularWidth() {
     let router = regularRouter()
 

@@ -1,0 +1,181 @@
+import CryptoKit
+import BrightLightsExtraction
+import Foundation
+import MapPlacesKit
+import SQLiteData
+
+@Table
+public struct PlaceList: Identifiable, Equatable, Sendable {
+  public let id: UUID
+  public var householdID: Household.ID
+  public var title: String
+  public var publisher: String?
+  public var pageURL: String
+  public var importedAt: Date
+  public var createdAt: Date
+  public var updatedAt: Date
+
+  public init(id: UUID, householdID: UUID, title: String, publisher: String? = nil, pageURL: String,
+    importedAt: Date, createdAt: Date, updatedAt: Date) {
+    self.id = id; self.householdID = householdID; self.title = title; self.publisher = publisher
+    self.pageURL = pageURL; self.importedAt = importedAt; self.createdAt = createdAt; self.updatedAt = updatedAt
+  }
+}
+
+@Table
+public struct PlaceListEntry: Identifiable, Equatable, Sendable {
+  public let id: UUID
+  public var listID: PlaceList.ID
+  public var placeID: UUID
+  public var rank: Int?
+  public var nameAsListed: String
+  public var detailsAsListed: String?
+  public var addressAsListed: String?
+  public var blurb: String?
+  public var firstSeenOn: Date
+  public var leftOn: Date?
+  public var createdAt: Date
+  public var updatedAt: Date
+
+  public init(id: UUID, listID: UUID, placeID: UUID, rank: Int?, nameAsListed: String,
+    detailsAsListed: String? = nil, addressAsListed: String? = nil, blurb: String? = nil,
+    firstSeenOn: Date, leftOn: Date? = nil, createdAt: Date, updatedAt: Date) {
+    self.id = id; self.listID = listID; self.placeID = placeID; self.rank = rank
+    self.nameAsListed = nameAsListed; self.detailsAsListed = detailsAsListed
+    self.addressAsListed = addressAsListed; self.blurb = blurb; self.firstSeenOn = firstSeenOn
+    self.leftOn = leftOn; self.createdAt = createdAt; self.updatedAt = updatedAt
+  }
+
+  public static func id(listID: UUID, placeID: UUID) -> UUID {
+    let input = "\(listID.uuidString.lowercased())|\(placeID.uuidString.lowercased())"
+    var bytes = Array(SHA256.hash(data: Data(input.utf8)).prefix(16))
+    bytes[6] = (bytes[6] & 0x0f) | 0x80
+    bytes[8] = (bytes[8] & 0x3f) | 0x80
+    return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+      bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+  }
+}
+
+/// A resolved row accepted in the import review. Skipped rows are omitted.
+public struct PlaceListImportEntry: Sendable, Equatable {
+  public var place: MapPlace
+  public var kind: PlaceKind
+  public var rank: Int?
+  public var nameAsListed: String
+  public var detailsAsListed: String?
+  public var addressAsListed: String?
+  public var blurb: String?
+  public var been: Bool
+
+  public init(place: MapPlace, kind: PlaceKind, rank: Int?, nameAsListed: String,
+    detailsAsListed: String? = nil, addressAsListed: String? = nil, blurb: String? = nil, been: Bool = false) {
+    self.place = place; self.kind = kind; self.rank = rank; self.nameAsListed = nameAsListed
+    self.detailsAsListed = detailsAsListed; self.addressAsListed = addressAsListed
+    self.blurb = blurb; self.been = been
+  }
+}
+
+public enum PlaceListOperations {
+  /// Imports or updates a list and reconciles its rows in one database transaction.
+  @discardableResult
+  public static func importList(
+    householdID: UUID, listID: UUID, title: String, publisher: String?, pageURL: String,
+    entries: [PlaceListImportEntry], now: Date, ids: () -> UUID, in db: Database
+  ) throws -> PlaceList {
+    let canonicalURL = PlaceListPageIdentity.canonical(pageURL)
+    let allLists = try PlaceList.where { $0.householdID.eq(householdID) }.fetchAll(db)
+    let matchingLists = allLists.filter { PlaceListPageIdentity.canonical($0.pageURL) == canonicalURL }
+    let list = matchingLists.sorted(by: listOrder).first
+    let current = list ?? PlaceList(id: listID, householdID: householdID, title: title,
+      publisher: publisher, pageURL: canonicalURL, importedAt: now, createdAt: now, updatedAt: now)
+    var updated = current
+    updated.importedAt = now
+    updated.updatedAt = now
+    if list == nil { updated.title = title; updated.publisher = publisher; updated.pageURL = canonicalURL }
+    try PlaceList.upsert { PlaceList.Draft(updated) }.execute(db)
+
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/New_York")!
+    let today = calendar.startOfDay(for: now)
+    let oldEntries = try PlaceListEntry.where { $0.listID.eq(updated.id) }.fetchAll(db)
+    var oldByPlace: [UUID: PlaceListEntry] = [:]
+    for entry in oldEntries where oldByPlace[entry.placeID] == nil { oldByPlace[entry.placeID] = entry }
+    var resolved: [(PlaceListImportEntry, Place)] = []
+    for incoming in entries {
+      let place = try PlaceOperations.add(incoming.place, kind: incoming.kind,
+        householdID: householdID, standing: .toTry(.someday), now: now, id: ids(), in: db)
+      resolved.append((incoming, place))
+    }
+    var winners: [UUID: (PlaceListImportEntry, Place)] = [:]
+    for candidate in resolved {
+      let placeID = candidate.1.id
+      guard let current = winners[placeID] else { winners[placeID] = candidate; continue }
+      let existingName = oldByPlace[placeID].map { PlaceNameNormalization.normalized($0.nameAsListed) }
+      let candidateKnown = existingName == PlaceNameNormalization.normalized(candidate.0.nameAsListed)
+      let currentKnown = existingName == PlaceNameNormalization.normalized(current.0.nameAsListed)
+      if candidateKnown != currentKnown {
+        if candidateKnown { winners[placeID] = candidate }
+      } else if Self.importOrder(candidate.0, current.0) {
+        winners[placeID] = candidate
+      }
+    }
+    var keptIDs = Set<UUID>()
+    var resolvedPlaceIDs = Set<UUID>()
+    let orderedWinners = winners.values.sorted { Self.importOrder($0.0, $1.0) }
+    for (incoming, place) in orderedWinners {
+      resolvedPlaceIDs.insert(place.id)
+      let entryID = PlaceListEntry.id(listID: updated.id, placeID: place.id)
+      keptIDs.insert(entryID)
+      let existing = oldByPlace[place.id]
+      let row = PlaceListEntry(id: entryID, listID: updated.id, placeID: place.id,
+        rank: incoming.rank, nameAsListed: incoming.nameAsListed,
+        detailsAsListed: incoming.detailsAsListed, addressAsListed: incoming.addressAsListed,
+        blurb: incoming.blurb, firstSeenOn: existing?.firstSeenOn ?? today,
+        leftOn: nil, createdAt: existing?.createdAt ?? now, updatedAt: now)
+      try PlaceListEntry.upsert { PlaceListEntry.Draft(row) }.execute(db)
+      if incoming.been, case .toTry = place.standing {
+        try PlaceOperations.setStanding(.tried(nil), authorID: nil, now: now, for: place.id, in: db)
+      }
+    }
+    for row in oldEntries where !keptIDs.contains(row.id) && row.leftOn == nil && !resolvedPlaceIDs.contains(row.placeID) {
+      try PlaceListEntry.find(row.id).update { $0.leftOn = #bind(today); $0.updatedAt = #bind(now) }.execute(db)
+    }
+    return updated
+  }
+
+  public static func rename(_ id: UUID, title: String, publisher: String?, now: Date, in db: Database) throws {
+    try PlaceList.find(id).update { $0.title = #bind(title); $0.publisher = #bind(publisher); $0.updatedAt = #bind(now) }.execute(db)
+  }
+
+  public static func delete(_ id: UUID, in db: Database) throws {
+    try PlaceList.find(id).delete().execute(db)
+  }
+
+  private static func listOrder(_ lhs: PlaceList, _ rhs: PlaceList) -> Bool {
+    if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }
+    return lhs.id.uuidString < rhs.id.uuidString
+  }
+
+  private static func importOrder(_ lhs: PlaceListImportEntry, _ rhs: PlaceListImportEntry) -> Bool {
+    switch (lhs.rank, rhs.rank) {
+    case let (left?, right?) where left != right: return left < right
+    case (_?, nil): return true
+    case (nil, _?): return false
+    default: return lhs.nameAsListed.localizedStandardCompare(rhs.nameAsListed) == .orderedAscending
+    }
+  }
+}
+
+public enum PlaceListPageIdentity {
+  public static func canonical(_ rawValue: String) -> String {
+    guard var components = URLComponents(string: rawValue) else { return rawValue.lowercased() }
+    components.fragment = nil
+    components.query = nil
+    if let scheme = components.scheme { components.scheme = scheme.lowercased() }
+    if let host = components.host { components.host = host.lowercased() }
+    var path = components.path
+    while path.count > 1 && path.hasSuffix("/") { path.removeLast() }
+    components.path = path
+    return components.string ?? rawValue
+  }
+}

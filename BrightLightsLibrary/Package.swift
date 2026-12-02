@@ -48,7 +48,8 @@ let package = Package(
       name: "BrightLightsPlaces",
       dependencies: [
         "BrightLightsSchema", "BrightLightsExtraction",
-        .product(name: "MapPlacesKit", package: "MapPlacesKit")
+        .product(name: "MapPlacesKit", package: "MapPlacesKit"),
+        .product(name: "Dependencies", package: "swift-dependencies")
       ]
     ),
     .target(

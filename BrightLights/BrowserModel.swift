@@ -5,6 +5,7 @@ import BrightLightsSchema
 import Dependencies
 import Foundation
 import LLMClientKit
+import MapPlacesKit
 import Observation
 import SQLiteData
 import WebExtractorKit
@@ -16,6 +17,13 @@ enum ListReadState {
   case finished(documentURL: URL, report: ListReadReport)
   case failed(String)
   case discarded(id: UUID, task: Task<Void, Never>)
+}
+
+enum ListReadPurpose: Equatable { case report, importList }
+
+struct ListImportPayload: Sendable {
+  var extraction: ListExtractionResult
+  var matching: ListMatchingResult
 }
 
 @MainActor
@@ -35,6 +43,8 @@ final class BrowserModel {
   var errorMessage: String?
   var isReading = false
   private(set) var listReadState: ListReadState = .idle
+  private(set) var listReadPurpose: ListReadPurpose = .report
+  private(set) var listImportPayload: ListImportPayload?
 
   var isReadingList: Bool {
     if case .reading = listReadState { return true }
@@ -131,10 +141,13 @@ final class BrowserModel {
     default:
       break
     }
+    if case .idle = listReadState { listImportPayload = nil }
   }
 
-  func readCurrentPageAsList() {
+  func readCurrentPageAsList(purpose: ListReadPurpose = .report) {
     cancelListReadTask()
+    listReadPurpose = purpose
+    listImportPayload = nil
     guard let url = page.url else { return }
     guard FrontierResolver().resolve(isConfigured: { apiKeyStore.key($0) != nil }) != nil else {
       listReadState = .failed("Reading a list needs an API key. Add one in Settings → Model.")
@@ -151,13 +164,59 @@ final class BrowserModel {
       let readingElapsed = Date.now.timeIntervalSince(readingStart)
       await self.updateListReadProgress("Matching 0 of \(extraction.entries.count)", id: id)
       let matchingStart = Date.now
-      let matching = try await ListMatching().match(extraction.entries) { completed, total in
-        await self.updateListReadProgress("Matching \(completed) of \(total)", id: id)
-      }
+      let matching = try await matchListEntries(extraction.entries, pageURL: url, readID: id)
       let matchingElapsed = Date.now.timeIntervalSince(matchingStart)
+      if purpose == .importList {
+        await self.setListImportPayload(ListImportPayload(extraction: extraction, matching: matching))
+      }
       return ListReadReport(extraction: extraction, matching: matching,
         readingElapsed: readingElapsed, matchingElapsed: matchingElapsed)
     }
+  }
+
+  private func setListImportPayload(_ payload: ListImportPayload) {
+    listImportPayload = payload
+  }
+
+  private func matchListEntries(_ incoming: [ExtractedListEntry], pageURL: URL, readID: UUID) async throws -> ListMatchingResult {
+    let pageKey = PlaceListPageIdentity.canonical(pageURL.absoluteString)
+    let (existingEntries, savedPlaces) = try await database.read { db in
+      let lists = try PlaceList.fetchAll(db)
+        .filter { PlaceListPageIdentity.canonical($0.pageURL) == pageKey }
+        .sorted { lhs, rhs in
+          if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }
+          return lhs.id.uuidString < rhs.id.uuidString
+        }
+      guard let list = lists.first else { return ([PlaceListEntry](), [Place]()) }
+      return (try PlaceListEntry.where { $0.listID.eq(list.id) }.fetchAll(db), try Place.fetchAll(db))
+    }
+    let placeByID = Dictionary(savedPlaces.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    let known = IncomingPlaces.existingEntries(for: incoming, among: existingEntries)
+    var matches = Array<ListMatch?>(repeating: nil, count: incoming.count)
+    var foundAt = Array<ListSearchStep?>(repeating: nil, count: incoming.count)
+    var unmatched: [(Int, ExtractedListEntry)] = []
+    for (index, entry) in incoming.enumerated() {
+      if let stored = known[index], let place = placeByID[stored.placeID] {
+        matches[index] = .matched(MapPlace(id: place.id, name: place.name, latitude: place.latitude,
+          longitude: place.longitude, pointOfInterestCategory: place.kind.rawValue, url: place.websiteURL,
+          address: place.address, mapItemIdentifier: place.mapItemIdentifier))
+      } else {
+        unmatched.append((index, entry))
+      }
+    }
+    let alreadyMatched = incoming.count - unmatched.count
+    if incoming.isEmpty { return ListMatchingResult(matches: [], foundAt: [], throttleRetries: 0) }
+    let searched = try await ListMatching().match(unmatched.map(\.1)) { completed, total in
+      await self.updateListReadProgress("Matching \(alreadyMatched + completed) of \(incoming.count)", id: readID)
+      _ = total
+    }
+    for (offset, (index, _)) in unmatched.enumerated() {
+      if searched.matches.indices.contains(offset) { matches[index] = searched.matches[offset] }
+      if searched.foundAt.indices.contains(offset) { foundAt[index] = searched.foundAt[offset] }
+    }
+    updateListReadProgress("Matching \(incoming.count) of \(incoming.count)", id: readID)
+    return ListMatchingResult(matches: matches.map { $0 ?? .notFound }, foundAt: foundAt,
+      throttleRetries: searched.throttleRetries)
   }
 
   func startListRead(at url: URL,
