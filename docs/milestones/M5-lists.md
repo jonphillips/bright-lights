@@ -16,11 +16,10 @@ The repo is public, so every fixture is an invented list, and no list's real tex
 - [x] **S3** — Lists
 - [ ] **S4** — Lists on the map
 
-Each slice is one dispatch, in this order. S1 to S3 are expanded below. The architect expands S4 here before
-dispatching it. S2b was added on 2026-12-01 from S2's report on the real Times page (§ S2's report), S2c
-from S2b's rerun (§ S2b's report), and S2d on 2026-12-02 from S2c's (§ S2c's report). S2d's device pass doesn't
-hold S3: S3's review handles not-found entries either way. The goals and pinned decisions already written for S3
-and S4 are part of this plan.
+Each slice is one dispatch, in this order. All of them are expanded below. S2b was added on 2026-12-01 from
+S2's report on the real Times page (§ S2's report), S2c from S2b's rerun (§ S2b's report), and S2d on 2026-12-02
+from S2c's (§ S2c's report). S2d's device pass doesn't hold S3: S3's review handles not-found entries either way.
+The goals and pinned decisions already written for S3 and S4 are part of this plan.
 
 **Amended 2026-11-30 for what follows M5** (ADR-0012 to ADR-0015): S2 reads each entry's photo URL, S3's review
 is built for incoming places from any door, and the screens S3 and S4 build show any set of places with a score,
@@ -618,13 +617,97 @@ nothing new (or only what's new), makes no Maps searches, and offers **Update**.
 
 ## S4 — Lists on the map
 
-**Goal:** the list layer shows up where places do. Branch `m5/s4-lists-on-the-map`.
+**Goal:** the list layer shows up where places do. A list has a map with its ranked pins. A place's detail says which
+lists it's on and opens them. Places filters to a list. Branch `m5/s4-lists-on-the-map`. It adds no synced table
+or column, so the architect merges it on approve, and it closes M5.
 
 ### Decisions pinned in this plan
 
-- **A list's map.** A list's screen has a map mode with its places: been and not yet in different styles, and the
-  rank on each pin.
-- **Places shows list membership.** A place's detail lists its lists with rank ("NYT 100 · #14"), each opening the
-  list. Rows on the check sheet show the first list's short badge.
-- **An On a list filter** in Places, with a list picker, alongside ADR-0007 D5's filters. It's device-local, like the
-  others.
+The three decisions pinned on 2026-11-30 stand. S4's expansion on 2026-12-02 settles the rest, and this list
+holds both.
+
+**A list's map**
+
+1. **A list's screen shows its places on a map, as Places does.** On iPad and Mac the rows sit beside the map. On
+   iPhone, a **List · Map** segmented control switches between them, and the choice is device-local, like Places'.
+   This is the "view over a set of places" from S3 item 23, so M8's lenses reuse the same layout.
+2. **The map shows the rows the list is showing.** It follows **All** and **Not yet**, and *Formerly on the list*
+   isn't on it.
+3. **A pin shows the rank** as its monogram ("14"). An unranked entry shows its place kind's symbol.
+   **Been** (tried, any verdict) is green, **not yet** (to try) is the accent color, and **not for us** is gray.
+   An out-of-season place is dimmed, as on Places' map.
+4. **Tapping a pin opens the place's detail**, as a row does. Tapping elsewhere on the map does nothing: adding a
+   place stays in Places.
+5. **The pins are a pure projection** in `BrightLightsPlaces`: `PlaceListProjection` gains each row's pin (place,
+   rank, style). The app draws them. Places' own map isn't changed.
+
+**A place's lists**
+
+6. **A list has a short name, worked out from its fields and never stored.** Take the publisher, drop a leading
+   "The", and keep it whole if it's one word, or use its words' initials if it's several. Then add the first
+   number in the title. "The New York Times" with "The 100 Best Restaurants in New York City" gives "NYT 100", and
+   "Eater" with "The 38 Essential Restaurants" gives "Eater 38". With no publisher, it's the title cut to 16
+   characters. Renaming a list changes it. `PlaceListShortName` in `BrightLightsPlaces` holds this rule.
+7. **Membership is a projection** in `BrightLightsPlaces` over lists and entries: for each place, its *current*
+   entries (no `leftOn`), ordered by the list's `createdAt` and then `id`. A place that left a list isn't on it.
+8. **A place's detail has a Lists section** when the place is on one or more: one row per list, "NYT 100 · #14"
+   (just "NYT 100" for an unranked list). Tapping a row opens that list in Lists. The section is read-only:
+   entries are changed by importing.
+9. **Opening a list goes through the router.** `AppRouter.openList(_:)` selects Lists and sets its path to that
+   list. On iPhone that's the Lists tab under More. Lists' navigation becomes value-based: a path of list IDs, kept
+   in the shell like New's, with `navigationDestination(for:)`, which replaces `NavigationLink(destination:)`. A
+   place's detail shown in a sheet dismisses first.
+10. **A check-sheet row shows its place's first list** (item 7's order) as a badge after the name: "NYT 100 · #14".
+    A place on no list shows none.
+
+**The On a list filter**
+
+11. **Places gains an On a list filter**, a menu beside More, after ADR-0007 D5's filters. Its choices are
+    **Any place** (off, the default), **On any list**, and then each list by its short name. Its label reads
+    "On a list" when off and the short name when a list is chosen.
+12. **It combines with the other filters.** NYT 100, To try and Food together give the list's untried
+    restaurants, on both the map and the check sheet. The check sheet's groups don't change.
+13. **It's device-local**, kept in app storage as the others are: empty for Any place, `any`, or a list's ID. A
+    stored list that no longer exists reads as Any place.
+14. **The filter lives in `PlaceFilter`.** It gains a list choice, and `PlaceCheckSheet` takes the membership from
+    item 7, so the rule stays in one tested place.
+
+### The work
+
+1. `BrightLightsPlaces`: `PlaceListShortName` (6), the membership projection (7, 10), the pins on
+   `PlaceListProjection` (3, 5), and `PlaceFilter`'s list choice with `PlaceCheckSheet` taking membership (11 to 14).
+2. The app: the list screen's map and its iPhone mode (1 to 4), the Lists section in a place's detail (8),
+   `AppRouter.openList(_:)` and Lists' value-based navigation (9), the check-sheet badge (10), and the On a list
+   menu (11 to 13).
+
+### Tests
+
+Package:
+- Short name: a publisher with several words, a one-word publisher, a leading "The", no number in the title, and no
+  publisher.
+- Membership: current entries only, ordered by the list's `createdAt` then `id`; the badge text with and without
+  a rank; a place on no list has none.
+- Pins: rank as monogram, kind symbol when unranked; been, not yet and not for us styles; Not yet's map shows only
+  to-try rows; formerly listed entries have no pin.
+- `PlaceFilter`: Any place includes everything the other filters allow. On any list keeps only places with a
+  current entry. A chosen list keeps only its places. It combines with kind, meal and standing. A list ID with no
+  list reads as Any place.
+
+App (`BrightLightsTests`):
+- `AppRouter.openList(_:)` selects Lists and sets the path to that list, from any screen.
+
+### Done when
+
+- `scripts/check-drift.sh` passes, and CI is green.
+- Closeout (ADR-0005 D16), with a device gate whose check is § S4 device pass, below. It ticks S4 and closes M5.
+
+### S4 device pass
+
+On a TestFlight build on the iPad, open the Times list in Lists. The map beside the rows shows ranked pins, been in
+green. Switch to **Not yet**: the been pins go. Tap a pin, and the place's detail opens. Its Lists section reads
+"NYT 100 · #14". Tap it and land on the list. In Places, choose **On a list → NYT 100** with **To try** and
+**Food**: the map and the check sheet show only the list's untried restaurants, and each row carries its NYT 100
+badge. On the iPhone, the list's **Map** mode shows the same pins.
+
+**Not in S4:** pictures on pins or rows (M6), a list's lenses (M8), and lists of our own (ADR-0007 still rejects
+them).
