@@ -1,6 +1,7 @@
 import Dependencies
 import DependenciesTestSupport
 import Foundation
+import ImagingKit
 import BrightLightsExtraction
 import BrightLightsSchema
 import MapKit
@@ -128,7 +129,7 @@ struct SchemaTests {
     }
     #expect(fields.count == rows.count)
     let tables = Set(fields.map(\.0))
-    #expect(tables == ["households", "sources", "listings", "stays", "reactions", "tasteRecords", "people", "tasteNotes", "places", "placeVisits", "stayPlanItems", "placeLists", "placeListEntries"])
+    #expect(tables == ["households", "sources", "listings", "stays", "reactions", "tasteRecords", "people", "tasteNotes", "places", "placeVisits", "stayPlanItems", "placeLists", "placeListEntries", "placeImages"])
     try await database.read { db in
       for table in tables {
         let listed = Set(fields.filter { $0.0 == table }.map(\.1))
@@ -137,9 +138,42 @@ struct SchemaTests {
         #expect(columns.isSubset(of: listed))
         #expect(listed.subtracting(columns).allSatisfy {
           $0 == "sqlitedata_icloud_userModificationTime"
+            || ($0.hasSuffix("_hash") && columns.contains(String($0.dropLast(5))))
             || ($0.hasPrefix(metadataPrefix) && columns.contains(String($0.dropFirst(metadataPrefix.count))))
         })
       }
+    }
+  }
+
+  @Test func placeImageMigrationAndOperationsKeepAStableCoverOrder() async throws {
+    let household = Household(id: UUID())
+    let place = MapPlace(id: UUID(), name: "Sample Cafe", latitude: 40.7, longitude: -73.9)
+    let processed = ProcessedImage(display: Data([1, 2]), thumbnail: Data([3]), width: 1, height: 1)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      let saved = try PlaceOperations.add(place, kind: .food, householdID: household.id, in: db)
+      let first = try PlaceImageOperations.add(processed, to: saved.id, source: .photos, now: Date(timeIntervalSince1970: 1), id: UUID(), in: db)
+      let second = try PlaceImageOperations.add(processed, to: saved.id, source: .website,
+        sourceURL: "https://example.test/photo.jpg", now: Date(timeIntervalSince1970: 2), id: UUID(), in: db)
+      #expect(try PlaceImageOperations.images(for: saved.id, in: db).map(\.id) == [first.id, second.id])
+      try PlaceImageOperations.makeCover(second.id, in: db)
+      #expect(try PlaceImageOperations.images(for: saved.id, in: db).map(\.id) == [second.id, first.id])
+      try PlaceImageOperations.move(placeID: saved.id, fromOffsets: IndexSet(integer: 0), toOffset: 2, in: db)
+      #expect(try PlaceImageOperations.images(for: saved.id, in: db).map(\.id) == [first.id, second.id])
+      try PlaceImageOperations.remove(first.id, in: db)
+      #expect(try PlaceImageOperations.images(for: saved.id, in: db).map(\.position) == [0])
+      #expect(PlaceImageCoverProjection.make(try PlaceImageOperations.images(for: saved.id, in: db))[saved.id]?.id == second.id)
+      for index in 0..<3 {
+        try PlaceImageOperations.add(processed, to: saved.id, source: .photos, now: Date(timeIntervalSince1970: Double(index + 3)), id: UUID(), in: db)
+      }
+      #expect(throws: PlaceImageError.full) {
+        try PlaceImageOperations.add(processed, to: saved.id, source: .photos, now: .now, id: UUID(), in: db)
+      }
+    }
+    try await database.read { db in
+      let columns = Set(try db.columns(in: "placeImages").map(\.name))
+      #expect(columns == ["id", "placeID", "display", "thumbnail", "width", "height", "sourceKind", "sourceURL", "position", "createdAt"])
+      #expect(try db.indexes(on: "placeImages").contains { $0.name == "index_placeImages_on_placeID" && $0.columns == ["placeID"] })
     }
   }
 

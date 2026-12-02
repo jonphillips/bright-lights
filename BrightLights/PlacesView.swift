@@ -113,7 +113,10 @@ struct PlacesView: View {
       }
     }
     .sheet(isPresented: $showingSearch) {
-      NavigationStack { AddPlaceView(householdID: household?.id) { place in placeForDetail = place } }
+      NavigationStack { AddPlaceView(householdID: household?.id) { place, isNew in
+        placeForDetail = place
+        if isNew { findPictureForNewPlace(place) }
+      } }
     }
     .sheet(item: $placeForDetail) { place in NavigationStack { PlaceDetailView(place: place) } }
     .alert("Places", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
@@ -371,8 +374,24 @@ struct PlacesView: View {
       }
       selectedPlaceID = place.id
       placeForDetail = place
+      if place.id == captured.id { findPictureForNewPlace(place) }
     } catch {
       errorMessage = error.localizedDescription
+    }
+  }
+
+  private func findPictureForNewPlace(_ place: Place) {
+    guard place.websiteURL != nil else { return }
+    let finder = PlacePictureFinder()
+    let database = database
+    let now = dateNow
+    let id = uuid()
+    Task {
+      guard let result = try? await finder.find(websiteURL: place.websiteURL) else { return }
+      _ = try? await database.write { db in
+        try PlaceImageOperations.addIfNone(result.image, to: place.id, source: .website,
+          sourceURL: result.imageURL.absoluteString, now: now, id: id, in: db)
+      }
     }
   }
 }
@@ -452,7 +471,7 @@ private struct PlaceCheckSheetRowView: View {
   }
   var body: some View {
     HStack(spacing: 12) {
-      Image(systemName: row.place.kind.symbol).foregroundStyle(.secondary).frame(width: 22)
+      PlaceImageThumbnail(placeID: row.place.id, size: 44, symbol: row.place.kind.symbol)
       VStack(alignment: .leading, spacing: 3) {
         Text(row.place.name).font(.headline)
         if let listBadge = row.listBadge { Text(listBadge).font(.caption).foregroundStyle(.secondary) }
@@ -470,7 +489,7 @@ private struct AddPlaceView: View {
   @Dependency(\.uuid) private var uuid
   @Dependency(\.date.now) private var dateNow
   let householdID: UUID?
-  let onAdd: (Place) -> Void
+  let onAdd: (Place, Bool) -> Void
   @State private var errorMessage: String?
 
   var body: some View {
@@ -492,7 +511,7 @@ private struct AddPlaceView: View {
           try PlaceOperations.add(captured, kind: kind, householdID: householdID, now: now, id: newID, in: db)
         }
         dismiss()
-        onAdd(place)
+        onAdd(place, place.id == newID)
       } catch { errorMessage = error.localizedDescription }
     }
   }
@@ -575,6 +594,7 @@ struct PlaceDetailView: View {
 
   var body: some View {
     Form {
+      PlacePicturesView(place: livePlace ?? place)
       Section("Place") {
         TextField("Name", text: $name)
         PlaceKindPicker(selection: $kind)

@@ -223,16 +223,10 @@ public struct ListExtraction: Sendable {
   }
 
   private static func metadata(in document: PageDocument) -> (title: String?, publisher: String?) {
-    var roots: [Any] = []
-    if case .json = document, let root = try? JSONSerialization.jsonObject(with: Data(document.rawValue.utf8)) { roots.append(root) }
-    if case .html = document,
-      let regex = try? NSRegularExpression(pattern: #"(?is)<script\b[^>]*type=[\"']application/ld\+json[\"'][^>]*>(.*?)</script\s*>"#) {
-      let range = NSRange(document.rawValue.startIndex..., in: document.rawValue)
-      for match in regex.matches(in: document.rawValue, range: range) {
-        guard let scriptRange = Range(match.range(at: 1), in: document.rawValue),
-          let root = try? JSONSerialization.jsonObject(with: Data(document.rawValue[scriptRange].utf8)) else { continue }
-        roots.append(root)
-      }
+    let roots: [Any]
+    switch document {
+    case .json: roots = (try? JSONLDReader.roots(in: document.rawValue, isJSON: true)) ?? []
+    case .html: roots = (try? JSONLDReader.roots(in: document.rawValue)) ?? []
     }
     var fallbackTitle: String?
     var fallbackPublisher: String?
@@ -277,13 +271,7 @@ public struct ListExtraction: Sendable {
     title: String?, publisher: String?, entries: [ExtractedListEntry], droppedEntries: Int
   )? {
     guard case .html = document else { return nil }
-    let pattern = #"(?is)<script\b[^>]*type=[\"']application/ld\+json[\"'][^>]*>(.*?)</script\s*>"#
-    guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
-    let range = NSRange(document.rawValue.startIndex..., in: document.rawValue)
-    for match in regex.matches(in: document.rawValue, range: range).reversed() {
-      guard let r = Range(match.range(at: 1), in: document.rawValue),
-        let data = String(document.rawValue[r]).data(using: .utf8),
-        let json = try? JSONSerialization.jsonObject(with: data) else { continue }
+    for json in ((try? JSONLDReader.roots(in: document.rawValue)) ?? []).reversed() {
       var result: (String?, String?, [ExtractedListEntry], Int)?
       func visit(_ value: Any) {
         if let object = value as? [String: Any] {

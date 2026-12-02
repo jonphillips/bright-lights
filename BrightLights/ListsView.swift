@@ -260,6 +260,7 @@ private struct PlaceListRow: View {
       NavigationLink(destination: PlaceDetailView(place: row.place)) {
         HStack(spacing: 10) {
           Text(row.entry.rank.map(String.init) ?? "—").font(.caption.monospacedDigit()).frame(width: 34, alignment: .trailing)
+          PlaceImageThumbnail(placeID: row.place.id, symbol: row.place.kind.symbol)
           VStack(alignment: .leading, spacing: 3) {
             Text(row.entry.nameAsListed).font(.headline)
             if let details = row.entry.detailsAsListed { Text(details).font(.caption).foregroundStyle(.secondary) }
