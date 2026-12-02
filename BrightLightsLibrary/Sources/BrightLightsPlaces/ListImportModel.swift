@@ -30,21 +30,21 @@ public final class ListImportModel {
   public var rowsForReview: [IncomingPlaceRow] {
     incoming.orderedRows.filter { updatingList == nil || $0.existingListEntry == nil }
   }
-  public func leftEntries(entries: [PlaceListEntry], places: [Place]) -> [PlaceListEntry] {
+  public var leftEntries: [PlaceListEntry] {
     guard let updatingList else { return [] }
     let referencedIDs = Set(incoming.rows.compactMap { row -> UUID? in
       guard let place = row.matchedPlace else { return nil }
       if let id = row.savedPlaceID { return id }
-      if places.contains(where: { $0.id == place.id }) { return place.id }
+      if preparedPlaces.contains(where: { $0.id == place.id }) { return place.id }
       if let mapID = place.mapItemIdentifier {
-        return places.first(where: { $0.mapItemIdentifier == mapID })?.id
+        return preparedPlaces.first(where: { $0.mapItemIdentifier == mapID })?.id
       }
       return nil
     })
     let existingEntryIDs = Set(incoming.rows.compactMap { row in
       row.matchedPlace == nil ? nil : row.existingListEntry?.id
     })
-    return entries.filter {
+    return preparedEntries.filter {
       $0.listID == updatingList.id && $0.leftOn == nil
         && !existingEntryIDs.contains($0.id) && !referencedIDs.contains($0.placeID)
     }.sorted { ($0.rank ?? Int.max, $0.nameAsListed) < ($1.rank ?? Int.max, $1.nameAsListed) }
@@ -52,7 +52,8 @@ public final class ListImportModel {
   public var knownUpdateCount: Int { incoming.rows.filter { $0.existingListEntry != nil }.count }
   public var importButtonTitle: String {
     guard updatingList != nil else { return "Import \(incoming.writeCount)" }
-    return rowsForReview.isEmpty ? "Update" : "Update \(rowsForReview.count)"
+    let changeCount = rowsForReview.count + leftEntries.count
+    return changeCount == 0 ? "Update" : "Update \(changeCount)"
   }
 
   public init(extraction: ListExtractionResult, matching: ListMatchingResult, pageURL: String) {
@@ -107,12 +108,6 @@ public final class ListImportModel {
     }
     incoming.setSavedPlaceID(rowID: rowID, saved?.id)
     if let saved { incoming.setStanding(rowID: rowID, saved.standing) }
-    if let saved, let old = preparedEntries.first(where: { $0.listID == updatingList?.id && $0.placeID == saved.id }),
-      let row = incoming.rows.first(where: { $0.id == rowID }) {
-      incoming.applyExisting(rowID: rowID, entry: old, place: Self.mapPlace(saved), standing: saved.standing)
-      incoming.setSavedPlaceID(rowID: rowID, saved.id)
-      if case .toTry = saved.standing { incoming.setBeen(rowID: rowID, row.been) }
-    }
     destination = nil
   }
   public func search(rowID: UUID) { destination = .search(rowID) }

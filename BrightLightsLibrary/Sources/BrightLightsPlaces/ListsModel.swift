@@ -55,13 +55,12 @@ public final class ListsModel {
     let now = dateNow
     let visitID = uuid()
     try await database.write { db in
-      guard let place = try Place.find(placeID).fetchOne(db), case .tried = place.standing else { return }
       if let visitDay {
         try PlaceOperations.logVisit(PlaceVisit(id: visitID, placeID: placeID, day: visitDay,
-          meal: meal, authorID: authorID, createdAt: now), verdict: verdict, in: db)
-      } else if let verdict {
-        try PlaceOperations.setStanding(.tried(verdict), authorID: authorID, now: now, for: placeID, in: db)
+          meal: meal, authorID: authorID, createdAt: now), in: db)
       }
+      guard let verdict, let place = try Place.find(placeID).fetchOne(db), place.standing == .tried(nil) else { return }
+      try PlaceOperations.setStanding(.tried(verdict), authorID: authorID, now: now, for: placeID, in: db)
     }
   }
 }

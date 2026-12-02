@@ -83,7 +83,7 @@ public struct IncomingPlaces: Sendable, Equatable {
   }
 
   public mutating func skip(rowID: UUID) {
-    guard let index = rows.firstIndex(where: { $0.id == rowID }), needsReview(rowID: rowID) else { return }
+    guard let index = rows.firstIndex(where: { $0.id == rowID }), !isSkipped(rows[index]) else { return }
     rows[index].skippedMatch = rows[index].match
     rows[index].match = .skipped
   }

@@ -35,7 +35,7 @@ struct ListImportReviewView: View {
       Section(model.updatingList == nil ? "Review entries" : "New entries · \(model.rowsForReview.count)") {
         ForEach(model.rowsForReview) { row in rowView(row) }
       }
-      let leftEntries = model.leftEntries(entries: entries, places: places)
+      let leftEntries = model.leftEntries
       if model.updatingList != nil, !leftEntries.isEmpty {
         Section("Left the list") {
           ForEach(leftEntries) { entry in
@@ -80,13 +80,13 @@ struct ListImportReviewView: View {
       HStack {
         Text("\(row.entry.rank.map { "\($0). " } ?? "")\(row.entry.name)").font(.headline)
         Spacer()
-        if model.needsReview(rowID: row.id) {
-          Button("Skip") { model.skip(rowID: row.id) }
-            .buttonStyle(.bordered).controlSize(.small)
-        } else if case .skipped = row.match {
+        if case .skipped = row.match {
           Button("Undo") {
             model.undoSkip(rowID: row.id)
           }.buttonStyle(.bordered).controlSize(.small)
+        } else {
+          Button("Skip") { model.skip(rowID: row.id) }
+            .buttonStyle(.bordered).controlSize(.small)
         }
       }
       if let details = row.entry.details { Text(details).font(.caption).foregroundStyle(.secondary) }
