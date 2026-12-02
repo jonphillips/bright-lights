@@ -50,7 +50,137 @@ import Testing
     else { Issue.record("Expected uncertain match") }
     #expect(results.matches[3] == .searchFailed)
     #expect(results.matches[4] == .notFound)
+    #expect(results.foundAt == [.area, .name, .name, nil, nil])
     expectNoDifference(results.matches.map(\.outcome), ["Matched", "Matched", "Uncertain", "Search failed", "Not found"])
+  }
+
+  @Test("placemark-not-found widens each query, while another error stops immediately")
+  func placemarkNotFoundWidens() async throws {
+    let queries = SearchQueries()
+    let calls = SearchCallCounter()
+    let client = MapPlaceSearchClient(
+      search: { _, _ in [] },
+      searchPointsOfInterest: { query, _ in
+        await queries.append(query)
+        let call = await calls.next()
+        if call < 4 { throw NSError(domain: MKErrorDomain, code: Int(MKError.placemarkNotFound.rawValue)) }
+        throw URLError(.notConnectedToInternet)
+      },
+      complete: { _, _ in [] },
+      resolve: { _ in nil }
+    )
+    let results = try await withDependencies {
+      $0.mapPlaceSearch = client
+      $0.continuousClock = ImmediateClock()
+    } operation: {
+      try await ListMatching().match([
+        ExtractedListEntry(name: "Little Bakery at Big Cafe", area: "Queens", address: "12 Example Street"),
+        ExtractedListEntry(name: "Unavailable", area: "Queens", address: "1 Example Street")
+      ])
+    }
+    #expect(results.matches == [.notFound, .searchFailed])
+    #expect(await calls.count == 4)
+    let values = await queries.values
+    expectNoDifference(values, [
+      "Little Bakery at Big Cafe, 12 Example Street",
+      "Little Bakery at Big Cafe, Queens",
+      "Little Bakery at Big Cafe",
+      "Unavailable, 1 Example Street"
+    ])
+  }
+
+  @Test("widens from address to area, then stops on the first candidates")
+  func queryLadderStopsOnCandidates() async throws {
+    let queries = SearchQueries()
+    let cafe = MapPlace(id: UUID(), name: "Cafe Two", latitude: 40.7, longitude: -73.9)
+    let client = MapPlaceSearchClient(
+      search: { _, _ in [] },
+      searchPointsOfInterest: { query, _ in
+        await queries.append(query)
+        return query == "Cafe Two, Queens" ? [cafe] : []
+      },
+      complete: { _, _ in [] },
+      resolve: { _ in nil }
+    )
+    let result = try await withDependencies {
+      $0.mapPlaceSearch = client
+      $0.continuousClock = ImmediateClock()
+    } operation: {
+      try await ListMatching().match([
+        ExtractedListEntry(name: "Cafe Two", area: "Queens", address: "1 Example Street"),
+        ExtractedListEntry(name: "Cafe Three")
+      ])
+    }
+    #expect(result.matches[0] == .matched(cafe))
+    #expect(result.foundAt == [.area, nil])
+    let values = await queries.values
+    expectNoDifference(values, [
+      "Cafe Two, 1 Example Street", "Cafe Two, Queens", "Cafe Three"
+    ])
+  }
+
+  @Test("paces fallback queries one and a half seconds apart")
+  func fallbackQueryPacing() async throws {
+    let clock = TestClock<Duration>()
+    let start = clock.now
+    let starts = SearchStartTimes()
+    let client = MapPlaceSearchClient(
+      search: { _, _ in [] },
+      searchPointsOfInterest: { _, _ in
+        await starts.record(start.duration(to: clock.now))
+        return []
+      },
+      complete: { _, _ in [] },
+      resolve: { _ in nil }
+    )
+    let task = Task {
+      try await withDependencies {
+        $0.mapPlaceSearch = client
+        $0.continuousClock = clock
+      } operation: {
+        try await ListMatching().match([
+          ExtractedListEntry(name: "Sample Cafe", area: "Queens", address: "1 Example Street")
+        ])
+      }
+    }
+    while await starts.count < 1 { await Task.yield() }
+    await clock.run(timeout: .seconds(5))
+    let result = try await task.value
+    #expect(result.matches == [.notFound])
+    #expect(await starts.starts == [.zero, .seconds(1.5), .seconds(3)])
+  }
+
+  @Test("finds an entry by name when its printed address search has no result")
+  func inventedNameFoundAfterAddressMiss() async throws {
+    let cafe = MapPlace(
+      id: UUID(), name: "Big Cafe Grill", latitude: 40.7, longitude: -73.9,
+      address: "12 Example Street, Queens, NY"
+    )
+    let queries = SearchQueries()
+    let client = MapPlaceSearchClient(
+      search: { _, _ in [] },
+      searchPointsOfInterest: { query, _ in
+        await queries.append(query)
+        return query == "Little Bakery at Big Cafe" ? [cafe] : []
+      },
+      complete: { _, _ in [] },
+      resolve: { _ in nil }
+    )
+    let result = try await withDependencies {
+      $0.mapPlaceSearch = client
+      $0.continuousClock = ImmediateClock()
+    } operation: {
+      try await ListMatching().match([
+        ExtractedListEntry(name: "Little Bakery at Big Cafe", area: "Queens", address: "12 Example Street")
+      ])
+    }
+    #expect(result.matches == [.matched(cafe)])
+    #expect(result.foundAt == [.name])
+    let values = await queries.values
+    expectNoDifference(values, [
+      "Little Bakery at Big Cafe, 12 Example Street", "Little Bakery at Big Cafe, Queens",
+      "Little Bakery at Big Cafe"
+    ])
   }
 
   @Test("a failed search is reported without discarding the other matches")
@@ -309,7 +439,10 @@ import Testing
       ])
     }
     let values = await queries.values
-    expectNoDifference(values, ["Cafe A, 1 Example Street", "Cafe B, Brooklyn", "Cafe C"])
+    expectNoDifference(values, [
+      "Cafe A, 1 Example Street", "Cafe A, Queens", "Cafe A",
+      "Cafe B, Brooklyn", "Cafe B", "Cafe C"
+    ])
   }
 
   @Test("starts five one-second searches one and a half seconds apart")

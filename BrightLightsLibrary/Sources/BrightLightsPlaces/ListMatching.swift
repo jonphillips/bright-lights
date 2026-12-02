@@ -34,11 +34,19 @@ public enum ListMatch: Sendable, Equatable {
   }
 }
 
+public enum ListSearchStep: String, Codable, Sendable, Equatable {
+  case address
+  case area
+  case name
+}
+
 public struct ListMatchingResult: Sendable, Equatable {
   public var matches: [ListMatch]
+  public var foundAt: [ListSearchStep?]
   public var throttleRetries: Int
-  public init(matches: [ListMatch], throttleRetries: Int) {
+  public init(matches: [ListMatch], foundAt: [ListSearchStep?] = [], throttleRetries: Int) {
     self.matches = matches
+    self.foundAt = foundAt
     self.throttleRetries = throttleRetries
   }
 }
@@ -57,65 +65,108 @@ public struct ListMatching: Sendable {
   ) async throws -> ListMatchingResult {
     let scope = MapPlaceSearchScope.biasedRegions([PlaceSearchRegions.newYork])
     var results: [ListMatch] = []
+    var foundAt: [ListSearchStep?] = []
     var retries = 0
     var lastSearchDuration: Duration?
     for (index, entry) in entries.enumerated() {
-      let query = [entry.name, entry.address ?? entry.area].compactMap { $0 }.joined(separator: ", ")
-      var attempt = 0
-      let result: ListMatch
-      while true {
-        try Task.checkCancellation()
-        if let lastSearchDuration {
-          let remaining = Self.searchInterval - lastSearchDuration
-          if remaining > .zero { try await clock.sleep(for: remaining) }
-        }
-        try Task.checkCancellation()
-        do {
-          var searchResult: Result<[MapPlace], any Error> = .success([])
-          lastSearchDuration = await clock.measure {
-            do {
-              searchResult = .success(try await searchClient.searchPointsOfInterest(query, scope))
-            } catch {
-              searchResult = .failure(error)
+      let queries = Self.queries(for: entry)
+      var result: ListMatch = .notFound
+      var successfulStep: ListSearchStep?
+      for (step, query) in queries {
+        var attempt = 0
+        var candidates: [MapPlace]?
+        while candidates == nil {
+          try Task.checkCancellation()
+          if let lastSearchDuration {
+            let remaining = Self.searchInterval - lastSearchDuration
+            if remaining > .zero { try await clock.sleep(for: remaining) }
+          }
+          try Task.checkCancellation()
+          do {
+            var searchResult: Result<[MapPlace], any Error> = .success([])
+            lastSearchDuration = await clock.measure {
+              do {
+                searchResult = .success(try await searchClient.searchPointsOfInterest(query, scope))
+              } catch {
+                searchResult = .failure(error)
+              }
             }
+            candidates = Array(try searchResult.get().prefix(3))
+          } catch is CancellationError {
+            throw CancellationError()
+          } catch {
+            guard Self.isThrottled(error), attempt < 2 else {
+              if Self.isPlacemarkNotFound(error) {
+                candidates = []
+                break
+              }
+              result = .searchFailed
+              break
+            }
+            attempt += 1
+            retries += 1
+            try await clock.sleep(for: Self.throttleDelay)
+            lastSearchDuration = Self.searchInterval
           }
-          let candidates = Array(try searchResult.get().prefix(3))
-          guard let best = candidates.first else { result = .notFound; break }
-          let expected = PlaceNameNormalization.normalized(entry.name)
-          let found = PlaceNameNormalization.normalized(best.name)
-          let isMatch = !found.isEmpty && !expected.isEmpty
-            && (found == expected || found.contains(expected) || expected.contains(found))
-          if isMatch {
-            result = .matched(best)
-          } else if let address = entry.address,
-            let addressMatch = candidates.first(where: {
-              StreetAddressNormalization.matches(address, $0.address)
-                && StreetAddressNormalization.sharesPlaceNameWord(entry.name, $0.name)
-            }) {
-            result = .matched(addressMatch)
-          } else {
-            result = .uncertain(candidates)
-          }
-          break
-        } catch is CancellationError {
-          throw CancellationError()
-        } catch {
-          guard Self.isThrottled(error), attempt < 2 else { result = .searchFailed; break }
-          attempt += 1
-          retries += 1
-          try await clock.sleep(for: Self.throttleDelay)
-          lastSearchDuration = Self.searchInterval
         }
+        guard result != .searchFailed, let candidates, !candidates.isEmpty else {
+          if result == .searchFailed { break }
+          continue
+        }
+        result = Self.match(candidates, to: entry)
+        successfulStep = step
+        break
       }
       results.append(result)
+      foundAt.append(successfulStep)
       await progress?(index + 1, entries.count)
     }
-    return ListMatchingResult(matches: results, throttleRetries: retries)
+    return ListMatchingResult(matches: results, foundAt: foundAt, throttleRetries: retries)
+  }
+
+  private static func queries(for entry: ExtractedListEntry) -> [(ListSearchStep, String)] {
+    let name = entry.name.trimmingCharacters(in: .whitespacesAndNewlines)
+    var values: [(ListSearchStep, String)] = []
+    for (step, location) in [(ListSearchStep.address, entry.address), (.area, entry.area)] {
+      if let location = location?.trimmingCharacters(in: .whitespacesAndNewlines), !location.isEmpty {
+        values.append((step, "\(name), \(location)"))
+      }
+    }
+    values.append((.name, name))
+    var seen = Set<String>()
+    return values.compactMap { step, query in
+      guard !query.isEmpty, seen.insert(query).inserted else { return nil }
+      return (step, query)
+    }
+  }
+
+  private static func match(_ candidates: [MapPlace], to entry: ExtractedListEntry) -> ListMatch {
+    guard let best = candidates.first else { return .notFound }
+    let expected = PlaceNameNormalization.normalized(entry.name)
+    let found = PlaceNameNormalization.normalized(best.name)
+    let isMatch = !found.isEmpty && !expected.isEmpty
+      && (found == expected || found.contains(expected) || expected.contains(found))
+    if isMatch {
+      return .matched(best)
+    }
+    if let address = entry.address,
+      let addressMatch = candidates.first(where: {
+        StreetAddressNormalization.matches(address, $0.address)
+          && StreetAddressNormalization.sharesPlaceNameWord(entry.name, $0.name)
+      }) {
+      return .matched(addressMatch)
+    }
+    return .uncertain(candidates)
   }
 
   private static func isThrottled(_ error: any Error) -> Bool {
     let error = error as NSError
     return error.domain == MKErrorDomain && error.code == MKError.loadingThrottled.rawValue
+  }
+
+  private static func isPlacemarkNotFound(_ error: any Error) -> Bool {
+    let error = error as NSError
+    return error.domain == MKErrorDomain && error.code == MKError.placemarkNotFound.rawValue
   }
 }
 

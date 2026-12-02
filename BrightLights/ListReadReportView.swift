@@ -18,6 +18,7 @@ struct ListReadReport: Identifiable, Codable, Sendable {
     var address: String?
     var imageURL: String?
     var match: String
+    var foundBy: String?
     var candidates: [Candidate]
   }
 
@@ -72,6 +73,7 @@ struct ListReadReport: Identifiable, Codable, Sendable {
     var searchFailed = 0
     entries = extraction.entries.enumerated().map { index, entry in
       let match = matching.matches.indices.contains(index) ? matching.matches[index] : .notFound
+      let foundBy = matching.foundAt.indices.contains(index) ? matching.foundAt[index]?.rawValue : nil
       let state = match.outcome
       let candidates = match.candidates.map { Candidate(name: $0.name, address: $0.address) }
       switch match {
@@ -85,7 +87,7 @@ struct ListReadReport: Identifiable, Codable, Sendable {
         searchFailed += 1
       }
       return Entry(rank: entry.rank, name: entry.name, details: entry.details, blurb: entry.blurb,
-        address: entry.address, imageURL: entry.imageURL, match: state, candidates: candidates)
+        address: entry.address, imageURL: entry.imageURL, match: state, foundBy: foundBy, candidates: candidates)
     }
     matchedCount = matched
     uncertainCount = uncertain
@@ -136,6 +138,7 @@ struct ListReadReportView: View {
               if let address = entry.address { Text(address).font(.caption).foregroundStyle(.secondary) }
               if let blurb = entry.blurb { Text(blurb).font(.caption).foregroundStyle(.secondary) }
               Text(entry.match).font(.caption.weight(.semibold))
+              if let foundBy = entry.foundBy { Text("Found by: \(foundBy)").font(.caption).foregroundStyle(.secondary) }
               ForEach(entry.candidates) { candidate in
                 Text(candidate.name + (candidate.address.map { " · \($0)" } ?? ""))
                   .font(.caption).foregroundStyle(.secondary)

@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-01 — M5 · S2d: Reading a list, found (`m5/s2d-reading-a-list-found`)
+
+- **Result:** List matching widens from address to area to name, records the winning search step, and treats placemark-not-found as an empty result. The report shows the step that found each entry.
+- **Verification:** Ran against af24cc6 (NOT pushed: no upstream branch). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; swift test --package-path BrightLightsLibrary --filter ListMatchingTests. Failed: none. The full scripts/check-drift.sh run passed; its package suite reported 189 tests with one known issue.
+- **Owed:** M5 S2d's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-01 — M5 · S2c — Reading a list, unthrottled (`m5/s2c-reading-a-list-unthrottled`)
 
 - **Result:** List matching now makes one point-of-interest search per entry, paces request starts, uses printed addresses to settle near-misses, and preserves inline title text. Added invented fixtures for matching and title behavior.
