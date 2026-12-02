@@ -13,7 +13,7 @@ The repo is public, so every fixture is an invented list, and no list's real tex
 - [x] **S2b** — Reading a list, tuned
 - [x] **S2c** — Reading a list, unthrottled
 - [x] **S2d** — Reading a list, found
-- [ ] **S3** — Lists
+- [x] **S3** — Lists
 - [ ] **S4** — Lists on the map
 
 Each slice is one dispatch, in this order. S1 to S3 are expanded below. The architect expands S4 here before

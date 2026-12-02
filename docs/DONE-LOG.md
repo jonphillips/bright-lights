@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-01 — M5 S3 — Lists (`m5/s3-lists`)
+
+- **Result:** Added synced place lists and entries, a review-first import and re-import flow, and the Lists screens with a shared score. The CloudKit schema diff and Production deployment remain pre-merge steps.
+- **Verification:** Ran against 0d3cb73 (pushed to origin/m5/s3-lists). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
+- **Owed:** M5 S3's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-01 — M5 · S2d: Reading a list, found (`m5/s2d-reading-a-list-found`)
 
 - **Result:** List matching widens from address to area to name, records the winning search step, and treats placemark-not-found as an empty result. The report shows the step that found each entry.
