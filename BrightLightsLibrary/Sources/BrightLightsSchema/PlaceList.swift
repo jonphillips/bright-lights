@@ -150,9 +150,8 @@ public enum PlaceListOperations {
 
   private static func importPlace(_ incoming: PlaceListImportEntry, householdID: UUID, now: Date,
     ids: () -> UUID, in db: Database) throws -> Place {
-    if let savedPlaceID = incoming.savedPlaceID, let saved = try Place.find(savedPlaceID).fetchOne(db) { return saved }
-    if let mapID = incoming.place.mapItemIdentifier,
-      let saved = try Place.where({ $0.mapItemIdentifier.eq(mapID) }).fetchOne(db) { return saved }
+    if let savedPlaceID = incoming.savedPlaceID, let saved = try Place.find(savedPlaceID).fetchOne(db),
+      saved.householdID == householdID { return saved }
     return try PlaceOperations.add(incoming.place, kind: incoming.kind, householdID: householdID,
       standing: .toTry(.someday), now: now, id: ids(), in: db)
   }

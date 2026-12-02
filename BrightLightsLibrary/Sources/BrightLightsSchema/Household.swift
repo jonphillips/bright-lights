@@ -40,7 +40,8 @@ public struct Household: Identifiable, Equatable, Sendable {
     let survivorSharing = sharing(survivor)
     for loser in losers {
       if survivorSharing == .sharedWithMe || survivorSharing == .sharedByMe {
-        // Children stay in the shared root's CloudKit zone; private duplicates are discarded.
+        // Children of a shared root stay in its CloudKit zone. Re-parenting would
+        // move local data across a share boundary and leak it to the other person.
       } else {
         try repoint(loser, to: survivor, in: db)
       }
