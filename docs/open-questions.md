@@ -17,6 +17,43 @@
     source link and quote on each finding. A booking release time is the costly mistake, so a finding is accepted
     with a tap at first, as in Galavant ADR-0056 D6.
   - **A list's best filter** comes from both: "open while we're here, and bookable in time".
+  - **A menu link and a booking link** (Jon, 2026-12-02) belong in the same ADR. The nightly pass that reads a
+    place's website for hours can also record its menu page and its booking page (Resy, OpenTable, Tock, or its
+    own), each with the page it was found on. The booking page is also where the booking rule is read, so both
+    come from one fetch. They're permanent columns, so they're pinned together with hours.
+- **A list survey, before any list-specific code** (2026-12-02). The import path has no Times-specific code: the
+  page is read from the browser's DOM, then `ItemList` JSON-LD, then the model in chunks, then Apple Maps matching.
+  Once the Times list passes end to end, Jon imports 3–4 lists of different shapes (one page with addresses, a
+  guide paginated or filtered across pages, an unranked list) and records the rung, matched count, warnings and
+  time for each, as `docs/sources/SURVEY.md` did for venues. Only generic fixes follow, never a per-site adapter
+  unless ADR-0004's test is met. Likely ones, from reading the code:
+  - **`ItemList` wins with thinner data.** That rung keeps only name, position, description and image, with no
+    details line or address, so matching suffers. The same trap as ADR-0004 Amendment 1. A fix: take names and
+    ranks from `ItemList`, details and addresses from the model.
+  - **Lazy-loaded entries** aren't in the DOM until scrolled to. Rank gaps catch it on a ranked list, and nothing
+    catches it on an unranked one. A fix: scroll to the end before reading.
+  - **A list across several pages** comes in as fragments, since one URL is one list.
+  - **Re-imports re-read every chunk.** A hash per chunk, as ADR-0004 D4 does for pages, would skip unchanged ones.
+- **A grand tally across lists** (Jon, 2026-12-02): places on more than one list, ordered by how many lists name
+  them, then by where they sit on each. It's a projection over `placeListEntries`, like ADR-0011 D4's score, so it
+  needs no schema. A candidate ordering: mentions first, then the mean of each ranked entry's percentile
+  (rank ÷ entries on that list, so #5 of 38 outranks #14 of 100), with unranked lists counting as a mention only.
+  Entries that have left a list don't count. It could be a card first in the Lists gallery ("On 3 lists: NYT #14,
+  Eater 38, Infatuation"), with the same Not yet filter and map mode as a list. It means nothing until a second
+  list is in, so it follows the list survey. It's a small slice, and it could go after M6 without waiting for
+  M7–M9.
+- **A planning question: "where tonight?", "what's unvisited where we'll be?"** (Jon, 2026-12-02), with commentary
+  on which lists each place is on. Most of it is already planned:
+  - **The data side** is ADR-0013's Neighborhood facet (M6) plus Places' Not yet and On a list filters (M5). The map
+    already shows list pins, so "unvisited near here" is a filter on the map today.
+  - **The conversational side** is M7's chat: `find_places` already returns standing, neighborhood and lists with
+    rank. It would gain the tally's mention count and a "near" parameter (an area label, an address, or a stay
+    day's booked listing).
+  - **"Tonight" needs hours (M9)** to be honest. Until then the chat can suggest places that are closed.
+  - **The strongest form** joins a booked show to dinner: "we're at the Bell House at 8, what's unvisited and on a
+    list within a walk, open before then?" The stay plan (ADR-0008) already knows the booked show.
+  - **In-app or in a chat?** M7 is in a chat (ChatGPT, Claude) through the mini. An in-app assistant would follow
+    jon-platform `actionable-chat.md`. Start with M7 and decide after using it.
 - **Lists due for a re-import.** The Times updates its list monthly. Should a list show in Capture's Due panel when
   its last import is over a month old, the way a manual source does? Decide after a few months of M5.
 - **After M3: may the model pre-select or clear?** ADR-0010 D1 keeps every decision a person's tap. Once S3's
