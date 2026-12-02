@@ -46,9 +46,8 @@
   on which lists each place is on. Most of it is already planned:
   - **The data side** is ADR-0013's Neighborhood facet (M6) plus Places' Not yet and On a list filters (M5). The map
     already shows list pins, so "unvisited near here" is a filter on the map today.
-  - **The conversational side** is M7's chat: `find_places` already returns standing, neighborhood and lists with
-    rank. It would gain the tally's mention count and a "near" parameter (an area label, an address, or a stay
-    day's booked listing).
+  - **The conversational side** is M7's chat, with no model calls paid by the app. ADR-0014 Amendment 1
+    (proposed) adds the planning reads: `near` and `within` on `find_places`, `get_stay` and `find_listings`.
   - **"Tonight" needs hours (M9)** to be honest. Until then the chat can suggest places that are closed. Jon kept
     the order M7, M8, M9 on 2026-12-02, so M7's server instructions should tell the model it has no hours yet and
     must say so rather than vouch that a place is open.

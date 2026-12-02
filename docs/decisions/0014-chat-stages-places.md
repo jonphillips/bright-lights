@@ -1,6 +1,6 @@
 # ADR-0014: Chat stages places — a helper on the Mac mini reads our vocabulary and stages labeled places for review
 
-*Status: proposed — 2026-11-30. Summary: A chat in ChatGPT, Claude or Codex can read what Bright Lights knows (the
+*Status: proposed — 2026-11-30; Amendment 1 (planning reads) proposed 2026-12-02. Summary: A chat in ChatGPT, Claude or Codex can read what Bright Lights knows (the
 facets and labels in use, the lists, and which places we have and how they stand) and **stage** a set of places,
 each with suggested labels in our own vocabulary, an image link and a reason. The staged set waits on Jon's devices
 in the same review that imports a list (ADR-0011 D8), and one tap imports it. The helper is embedded in Bright
@@ -99,3 +99,37 @@ the label check, and new labels needing a tap. Yes Chef adopts the same rules in
 - No synced schema change: places, labels and pictures already exist by M7.
 - The mini gains a helper and a tunnel profile, recorded in jon-platform `always-on-mac.md`'s "What runs" table.
 - M7 builds it, after M6.
+
+## Amendment 1 — the chat also plans (proposed 2026-12-02)
+
+Jon asked on 2026-12-02 for planning questions ("where should we go tonight?", "we'll be in these areas, what's
+unvisited?") with commentary on which lists each place is on, and asked that the reasoning run in a chat rather
+than as API calls the app pays for. The tools above can stage places but can't answer those questions: they know
+nothing about stays, booked shows or distance.
+
+1. **Planning runs in the chat, never as an in-app model call.** The chat's own subscription pays for the
+   reasoning, and Bright Lights pays nothing per question. The app's own model calls stay where they are: reading
+   venue pages (ADR-0004), reading lists (ADR-0011) and screening (ADR-0006).
+2. **`find_places` gains `near` and `within`.** `near` is an address, a place we have, a Neighborhood label, or a
+   booked listing's venue. `within` is a walking distance, about 15 minutes by default. The helper works out the
+   distance with MapKit and returns it on each place, because a chat model guesses distances badly. Each place
+   also returns its list mentions with rank and list size, and once the grand tally exists (`open-questions.md`),
+   its tally position.
+3. **`get_stay` is a new read.** It returns the current stay, or a named upcoming one: its dates, and each day's
+   booked listings (title, venue, venue address, time) and the places pinned to that day and to the stay. Errands
+   stay out, since the Mac doesn't read Reminders (ADR-0008).
+4. **`find_listings` is a new read.** What's on in a date window, with venue, time and our reaction, so "a show and
+   dinner nearby" is one conversation. Listings are observations of public pages, so nothing personal crosses
+   beyond our reactions, which the stay plan shows anyway.
+5. **No hours until M9.** The server instructions tell the model that Bright Lights doesn't know opening hours yet,
+   so it must say so rather than claim a place is open. M9 adds hours, and the menu and booking links, to
+   `find_places`.
+6. **Answers are text. Nothing is pinned from the chat.** Jon pins a place to a day in the app, which is one tap.
+   A `stage_plan` tool would need its own review, and that waits until using the chat shows it's wanted.
+
+**Considered and rejected:** an in-app planner calling `ModelClient`, because each question would cost an API call
+and it would duplicate the chat. An in-app assistant (jon-platform `actionable-chat.md`) stays possible later, and
+it would use these same reads.
+
+**Consequences:** no synced schema change. M7 gains one slice for the planning reads, after the staging slices,
+and its live pass asks the "where tonight" question against a real stay.
