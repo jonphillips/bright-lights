@@ -25,7 +25,8 @@ The goals and pinned decisions already written for S3 and S4 are part of this pl
 is built for incoming places from any door, and the screens S3 and S4 build show any set of places with a score,
 so lenses (M8) reuse them.
 
-**Merges:** S3 adds synced tables, so Jon merges it. The architect merges the rest on approve.
+**Merges:** S3 adds synced tables and S4 a synced column, so Jon merges them. The architect merges the rest on
+approve.
 
 ## The schema, pinned now
 
@@ -42,6 +43,7 @@ Migration "Add place lists v10". Days are `Date` values at the start of the day 
 | `pageURL` | TEXT NOT NULL | a re-import of this URL updates this list (ADR-0011 D1) |
 | `importedAt` | TEXT NOT NULL | the last import |
 | `createdAt`, `updatedAt` | TEXT NOT NULL | |
+| `shortName` | TEXT | added in S4 by migration "Add place list short name v11": the short name Jon typed, "NYT 100". Nil means it's worked out (S4 item 6) |
 
 Indexes are on `householdID` and `pageURL`.
 
@@ -618,13 +620,14 @@ nothing new (or only what's new), makes no Maps searches, and offers **Update**.
 ## S4 — Lists on the map
 
 **Goal:** the list layer shows up where places do. A list has a map with its ranked pins. A place's detail says which
-lists it's on and opens them. Places filters to a list. Branch `m5/s4-lists-on-the-map`. It adds no synced table
-or column, so the architect merges it on approve, and it closes M5.
+lists it's on and opens them. Places filters to a list. Branch `m5/s4-lists-on-the-map`. It closes M5. **It adds one
+synced column, `placeLists.shortName`, so Jon merges it,** after the architect's CloudKit steps (jon-platform
+`persistence-and-sync.md` § Adding a synced table or column).
 
 ### Decisions pinned in this plan
 
 The three decisions pinned on 2026-11-30 stand. S4's expansion on 2026-12-02 settles the rest, and this list
-holds both.
+holds both. Jon asked the same day for the short name to be editable, which adds `shortName` (item 6).
 
 **A list's map**
 
@@ -643,11 +646,17 @@ holds both.
 
 **A place's lists**
 
-6. **A list has a short name, worked out from its fields and never stored.** Take the publisher, drop a leading
-   "The", and keep it whole if it's one word, or use its words' initials if it's several. Then add the first
-   number in the title. "The New York Times" with "The 100 Best Restaurants in New York City" gives "NYT 100", and
-   "Eater" with "The 38 Essential Restaurants" gives "Eater 38". With no publisher, it's the title cut to 16
-   characters. Renaming a list changes it. `PlaceListShortName` in `BrightLightsPlaces` holds this rule.
+6. **A list has a short name, which Jon can edit.** It's the list's `shortName` when that's set. Otherwise it's
+   worked out from the list's fields:
+   - **The rule:** take the publisher, drop a leading "The", and keep it whole if it's one word, or use its words'
+     initials if it's several. Then add the first number in the title. "The New York Times" with "The 100 Best
+     Restaurants in New York City" gives "NYT 100", and "Eater" with "The 38 Essential Restaurants" gives
+     "Eater 38". With no publisher, it's the title cut to 16 characters. `PlaceListShortName` in
+     `BrightLightsPlaces` holds this rule.
+   - **Editing:** **Rename** gains a **Short name** field below Title and Publisher, filled with the short name as
+     it shows. Saving stores it trimmed. Saving it blank, or unchanged from the worked-out name, stores nil, so a
+     list nobody has named keeps following its title and publisher. `PlaceListOperations.rename` takes it.
+   - **Import never sets it,** and a re-import leaves it alone, as it does the title.
 7. **Membership is a projection** in `BrightLightsPlaces` over lists and entries: for each place, its *current*
    entries (no `leftOn`), ordered by the list's `createdAt` and then `id`. A place that left a list isn't on it.
 8. **A place's detail has a Lists section** when the place is on one or more: one row per list, "NYT 100 · #14"
@@ -674,17 +683,22 @@ holds both.
 
 ### The work
 
-1. `BrightLightsPlaces`: `PlaceListShortName` (6), the membership projection (7, 10), the pins on
+1. `BrightLightsSchema`: migration v11, `PlaceList.shortName`, `PlaceListOperations.rename`'s short name, and the
+   two fields in `cloudkit-expected-fields.txt` (6).
+2. `BrightLightsPlaces`: `PlaceListShortName` (6), the membership projection (7, 10), the pins on
    `PlaceListProjection` (3, 5), and `PlaceFilter`'s list choice with `PlaceCheckSheet` taking membership (11 to 14).
-2. The app: the list screen's map and its iPhone mode (1 to 4), the Lists section in a place's detail (8),
+3. The app: Rename's Short name field (6), the list screen's map and its iPhone mode (1 to 4), the Lists section in a place's detail (8),
    `AppRouter.openList(_:)` and Lists' value-based navigation (9), the check-sheet badge (10), and the On a list
    menu (11 to 13).
 
 ### Tests
 
 Package:
+- Migration v11 adds `shortName` to `placeLists`, and the expected-fields test covers it.
 - Short name: a publisher with several words, a one-word publisher, a leading "The", no number in the title, and no
-  publisher.
+  publisher. A stored `shortName` wins over the rule.
+- Rename stores a typed short name trimmed, and stores nil for a blank one or one equal to the worked-out name. A
+  re-import keeps a stored short name.
 - Membership: current entries only, ordered by the list's `createdAt` then `id`; the badge text with and without
   a rank; a place on no list has none.
 - Pins: rank as monogram, kind symbol when unranked; been, not yet and not for us styles; Not yet's map shows only
@@ -699,15 +713,18 @@ App (`BrightLightsTests`):
 ### Done when
 
 - `scripts/check-drift.sh` passes, and CI is green.
+- The architect has run the CloudKit steps for `placeLists.shortName` and Jon has OK'd the diff, before the merge.
 - Closeout (ADR-0005 D16), with a device gate whose check is § S4 device pass, below. It ticks S4 and closes M5.
 
 ### S4 device pass
 
-On a TestFlight build on the iPad, open the Times list in Lists. The map beside the rows shows ranked pins, been in
+Jon deploys `placeLists.shortName` to Production, runs `testflight`, and installs on the iPad and iPhone. On the
+iPad, open the Times list in Lists. The map beside the rows shows ranked pins, been in
 green. Switch to **Not yet**: the been pins go. Tap a pin, and the place's detail opens. Its Lists section reads
 "NYT 100 · #14". Tap it and land on the list. In Places, choose **On a list → NYT 100** with **To try** and
 **Food**: the map and the check sheet show only the list's untried restaurants, and each row carries its NYT 100
-badge. On the iPhone, the list's **Map** mode shows the same pins.
+badge. In Lists, **Rename** the list's short name to "Times 100": the badge and the filter's menu follow. Clear it,
+and "NYT 100" comes back. On the iPhone, the list's **Map** mode shows the same pins and the new name.
 
 **Not in S4:** pictures on pins or rows (M6), a list's lenses (M8), and lists of our own (ADR-0007 still rejects
 them).
