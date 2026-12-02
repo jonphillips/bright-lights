@@ -246,12 +246,12 @@ struct CaptureScreen: View {
     )) { report in
       ListReadReportView(report: report)
     }
+    #endif
     .alert("Couldn't read list", isPresented: Binding(
       get: { model.listReadError != nil }, set: { if !$0 { model.dismissListReadError() } }
     )) {
       Button("OK", role: .cancel) { model.dismissListReadError() }
     } message: { Text(model.listReadError ?? "") }
-    #endif
     .sheet(item: screenSheet) { route in
       NavigationStack {
         ScreenList(
