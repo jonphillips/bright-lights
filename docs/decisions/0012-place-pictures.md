@@ -38,16 +38,18 @@ image in their page's metadata.
      to the list. A list's **Add list photos** does the same for every entry whose place has none, which is how
      lists imported before pictures existed get theirs.
    - **The place's website.** When a place with a website is added, and on **Find a picture**, Bright Lights
-     fetches the site's home page once and reads its preview image: `og:image`, then `twitter:image`, then a
-     JSON-LD `image`. It follows ADR-0003 D4's manners: robots.txt honored, no logins, and one page per request.
+     fetches the place's website page once and reads its preview image: `og:image`, then `twitter:image`, then a
+     JSON-LD `image`. *Amended 2026-12-02 (M6 S2a):* the page is the place's stored `websiteURL`, not the site's
+     root, since Apple Maps gives a branch its own page. It follows ADR-0003 D4's manners: robots.txt honored, no logins, and one page per request.
    - **A chat** that stages a place with an image link (ADR-0014).
    - **Photos,** from the picker on the place's detail.
 
    Every picture goes through the same path: bytes, then `ImagingKit`, then the table (Galavant ADR-0009 D6).
 4. **A picture records its source,** as a kind (`list`, `website`, `chat`, `photos`) and the URL it came from. The
    detail shows it in small type under the picture.
-5. **Pictures are shown** in the place's detail header, as a thumbnail in check-sheet and list rows, in the map's
-   callout, and on lens cards (ADR-0015). A place with no picture shows its kind's symbol, as today.
+5. **Pictures are shown** in the place's detail header, as a thumbnail in check-sheet and list rows, and on lens
+   cards (ADR-0015). *Amended 2026-12-02 (M6 S2a):* the map's callout is dropped. The map has no callout, and
+   tapping a pin opens the detail, which shows the picture. A place with no picture shows its kind's symbol, as today.
 6. **Hand choices win.** Jon or Wendy can choose the cover, reorder, remove a picture, or add one from Photos. A
    removed picture isn't fetched again automatically for that place. **Find a picture** is the explicit way back.
 

@@ -22,6 +22,9 @@
 - **After M3: may the model pre-select or clear?** ADR-0010 D1 keeps every decision a person's tap. Once S3's
   agreement numbers in Settings → Taste cover a few weeks, Jon decides whether likely keeps may start selected, and
   whether likely clears may ever be cleared without Done. Revisit nightly ranking on the Mac (D8) at the same time.
+- **A map callout with the cover picture.** M6 S2a dropped ADR-0012 D5's callout, since tapping a pin opens the
+  detail. If browsing the map wants a glance before the detail opens, a callout or a picture marker is the
+  candidate. Decide after using S2a's pictures.
 - **Favorites list.** Opportunistic sources need one, so it needs a minimal home.
 - **Places, after ADR-0007.** Settled: anything can be a place, one shared standing, venues stay out, a food filter
   by meal. Still open, none of it urgent:
