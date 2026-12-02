@@ -24,7 +24,9 @@ jon-platform PR included, once it has rerun that PR's verification.
 
 ## The schema, all of it, pinned now
 
-**`placeImages`** (S2, migration "Add place images v11"). It's a child of `places`.
+M5 · S4 took v11 (`placeLists.shortName`), so M6's migrations are v12 and v13 (renumbered 2026-12-02).
+
+**`placeImages`** (S2, migration "Add place images v12"). It's a child of `places`.
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -40,7 +42,7 @@ jon-platform PR included, once it has rerun that PR's verification.
 
 It has an index on `placeID`. At most four rows per place, enforced by the operations, not the schema.
 
-**`placeFacets`** (S3, migration "Add labels v12"). It's a child of `households`.
+**`placeFacets`** (S3, migration "Add labels v13"). It's a child of `households`.
 
 | Column | Type | Notes |
 | --- | --- | --- |
