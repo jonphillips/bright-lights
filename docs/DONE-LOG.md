@@ -5,7 +5,7 @@ History, newest first. The PR that completes a dispatch adds its entry naming it
 
 ## 2026-12-02 — M6 · S1 — Shared imaging kit (`m6/s1-a-shared-imaging-kit`)
 
-- **Result:** Added ImagingKit as a BrightLightsLibrary path dependency and made it available to BrightLightsPlaces. The package-first jon-platform PR #242 merged before this companion change.
+- **Result:** Added ImagingKit as a BrightLightsLibrary path dependency and made it available to BrightLightsPlaces. The package-first jon-platform PR #242 (`m6/s1-imaging-kit`) merged before this companion change.
 - **Verification:** Ran against 4eb20c6 (pushed to origin/m6/s1-a-shared-imaging-kit). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. scripts/check-drift.sh passed: SwiftLint reported 0 violations; BrightLightsLibrary reported 215 passing tests with one known issue; the report fixture, iOS test bundle, iOS build, and macOS build passed.
 
 ## 2026-12-02 — M5 · S4 — Lists on the map (`m5/s4-lists-on-the-map`)
