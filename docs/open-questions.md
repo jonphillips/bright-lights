@@ -4,7 +4,7 @@
 
 - **Editorial signal.** How does a critic's pick attach to a listing? For places, ADR-0011's lists answer it: a
   list Jon reads under his own subscription is imported from the in-app browser. Listings are still open.
-- **Opening hours and booking windows (M9).** What turns a list into "which of these can we eat at during this
+- **Opening hours, booking windows, and menu and booking links (M9).** What turns a list into "which of these can we eat at during this
   stay, and when must we book". The direction from 2026-11-30, for its own ADR:
   - **Days open** need opening hours on a place, a permanent column. Galavant's `WeeklyHours`, stored as JSON text,
     is the model. Lists are the point where meals alone fall short, as the Places entry below foresaw.
@@ -49,7 +49,9 @@
   - **The conversational side** is M7's chat: `find_places` already returns standing, neighborhood and lists with
     rank. It would gain the tally's mention count and a "near" parameter (an area label, an address, or a stay
     day's booked listing).
-  - **"Tonight" needs hours (M9)** to be honest. Until then the chat can suggest places that are closed.
+  - **"Tonight" needs hours (M9)** to be honest. Until then the chat can suggest places that are closed. Jon kept
+    the order M7, M8, M9 on 2026-12-02, so M7's server instructions should tell the model it has no hours yet and
+    must say so rather than vouch that a place is open.
   - **The strongest form** joins a booked show to dinner: "we're at the Bell House at 8, what's unvisited and on a
     list within a walk, open before then?" The stay plan (ADR-0008) already knows the booked show.
   - **In-app or in a chat?** M7 is in a chat (ChatGPT, Claude) through the mini. An in-app assistant would follow
