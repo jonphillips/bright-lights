@@ -12,14 +12,15 @@ The repo is public, so every fixture is an invented list, and no list's real tex
 - [x] **S2** — Reading a list
 - [x] **S2b** — Reading a list, tuned
 - [x] **S2c** — Reading a list, unthrottled
+- [ ] **S2d** — Reading a list, found
 - [ ] **S3** — Lists
 - [ ] **S4** — Lists on the map
 
-Each slice is one dispatch, in this order. S1, S2 and S2b are expanded below. The architect expands S3 and S4
-here before dispatching them. S2b was added on 2026-12-01 from S2's report on the real Times page (§ S2's report),
-and S2b's rerun of that report comes before S3's expansion. S2c was added on 2026-12-01 from that rerun
-(§ S2b's report), and S3 is expanded once S2c's device pass is in. The goals and pinned decisions already
-written for S3 and S4 are part of this plan.
+Each slice is one dispatch, in this order. S1 to S2d are expanded below. The architect expands S3 and S4 here
+before dispatching them. S2b was added on 2026-12-01 from S2's report on the real Times page (§ S2's report), S2c
+from S2b's rerun (§ S2b's report), and S2d on 2026-12-02 from S2c's (§ S2c's report). S2d's device pass doesn't
+hold S3: S3's review handles not-found entries either way. The goals and pinned decisions already written for S3
+and S4 are part of this plan.
 
 **Amended 2026-11-30 for what follows M5** (ADR-0012 to ADR-0015): S2 reads each entry's photo URL, S3's review
 is built for incoming places from any door, and the screens S3 and S4 build show any set of places with a score,
@@ -382,6 +383,74 @@ In an iPad simulator with a Claude key, read the Times' 100 Best Restaurants pag
 not-found names, never the JSON: the repo is public.
 
 **Not in S2c:** saving anything, the review screen, and matching while reading.
+
+### S2c's report (2026-12-02)
+
+Jon read the same Times page in an iPad simulator with a Claude key, on a build of `d330e94`.
+
+| | |
+| --- | --- |
+| Entries | 101: all 100 ranks, no repeats, no skips, and 1 with no rank |
+| Details / blurbs | 100 / 99 |
+| Model | 4 calls; 47,345 tokens in, 37,596 out |
+| Apple Maps | 88 matched, 4 uncertain, 0 not found, 9 search failed; 0 throttle retries |
+| Time | 279 s: 126 s reading, 153 s matching |
+| Title | "The 100 Best Restaurants in New York City 2026" |
+
+What it showed:
+- **The throttle is gone,** and the read is inside five minutes.
+- **The 9 failures are really not found.** `MKLocalSearch` throws `MKError.placemarkNotFound` when a search
+  finds nothing (checked on 2026-12-02, for points-of-interest and combined searches alike), and `ListMatching`
+  counts any non-throttle error as a failure. Before S2c, the address half of the search answered with the bare
+  address, so these 9 were among S2b's uncertain ones.
+- **A points-of-interest search on "name, printed address" can find nothing** where the name alone would. All 9
+  are places Maps knows, including a few well known ones; two are one place inside or beside another.
+- **The 4 uncertain are short or common names,** for S3's review.
+
+## S2d — Reading a list, found
+
+**Goal:** an entry Maps can find is never a failure, and an address that hides a place doesn't stop the search.
+There's no schema, and nothing is saved. Branch `m5/s2d-reading-a-list-found`. App only: no jon-platform change.
+
+### Decisions pinned in this plan
+
+1. **Nothing found isn't a failure.** In `ListMatching`, a search that throws `MKError.placemarkNotFound` (in
+   `MKErrorDomain`) has no candidates, like an empty result. Only other non-throttle errors are `.searchFailed`.
+2. **An empty search widens.** The queries form a ladder: "name, address" when there's an address, then "name,
+   area" when there's an area, then the name alone, without repeats. An entry tries the next only when the one
+   before found nothing, and stops at the first that finds candidates. Each step is a search, paced as now (1.5
+   seconds start to start), with the throttle retry per search. The first query is the one S2b pinned.
+3. **The address check still applies** to candidates from any step, with the printed address (S2c item 5).
+4. **The report shows the step that found each entry** ("address", "area", "name"), and nothing for one not
+   found.
+
+### The work
+
+1. `BrightLightsPlaces`: items 1 to 3.
+2. The app: item 4.
+
+### Tests (package)
+
+- `placemarkNotFound` on every step is `.notFound`, not `.searchFailed`, and makes one search per step. Another
+  error still fails at once, without widening.
+- Ladder: an entry with an address and an area whose first search finds nothing searches "name, area" next, and
+  stops there when that finds a candidate. One with neither searches the name once.
+- Pacing: with a `TestClock`, an entry's second step starts 1.5 seconds after its first.
+- An invented "Little Bakery at Big Cafe" whose address search finds nothing, and whose name search finds "Big
+  Cafe Grill" at the printed address, is matched.
+
+### Done when
+
+- `scripts/check-drift.sh` passes, and CI is green.
+- Closeout (ADR-0005 D16), with a device gate whose check is § S2d device pass, below.
+
+### S2d device pass
+
+In an iPad simulator with a Claude key, read the Times' 100 Best Restaurants page with **Read as list (test)**.
+Expected: no search failed, at least 94 matched, 0 throttle retries, and under five minutes. Give the architect
+the summary counts and the uncertain and not-found names, never the JSON: the repo is public.
+
+**Not in S2d:** saving anything, the review screen, and splitting "X and Y" names into two places.
 
 ## S3 — Lists
 
