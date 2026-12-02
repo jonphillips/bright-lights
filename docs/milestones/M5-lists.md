@@ -714,6 +714,8 @@ App (`BrightLightsTests`):
 
 - `scripts/check-drift.sh` passes, and CI is green.
 - The architect has run the CloudKit steps for `placeLists.shortName` and Jon has OK'd the diff, before the merge.
+  Done early, on 2026-12-02: Development has `shortName` as `ENCRYPTED STRING`, with its modification-time field.
+  The review checks the code matches: a nullable `String` column named `shortName`.
 - Closeout (ADR-0005 D16), with a device gate whose check is § S4 device pass, below. It ticks S4 and closes M5.
 
 ### S4 device pass
