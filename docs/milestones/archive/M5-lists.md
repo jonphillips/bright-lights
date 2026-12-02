@@ -2,8 +2,8 @@
 
 *Architect, 2026-11-30. Arc: from places captured one at a time to a published list (the New York Times' 100 best
 restaurants first) imported in one pass, every entry a place, with a score for how Jon and Wendy are doing on it.
-Decisions: [ADR-0011](../decisions/0011-place-lists.md) and
-[ADR-0005 Amendment 4](../decisions/0005-rounds-and-browser-capture.md#amendment-4--room-to-read-and-logging-in-2026-11-30).
+Decisions: [ADR-0011](../../decisions/0011-place-lists.md) and
+[ADR-0005 Amendment 4](../../decisions/0005-rounds-and-browser-capture.md#amendment-4--room-to-read-and-logging-in-2026-11-30).
 The repo is public, so every fixture is an invented list, and no list's real text is ever committed.*
 
 ## Slice ledger
@@ -14,7 +14,7 @@ The repo is public, so every fixture is an invented list, and no list's real tex
 - [x] **S2c** — Reading a list, unthrottled
 - [x] **S2d** — Reading a list, found
 - [x] **S3** — Lists
-- [ ] **S4** — Lists on the map
+- [x] **S4** — Lists on the map
 
 Each slice is one dispatch, in this order. All of them are expanded below. S2b was added on 2026-12-01 from
 S2's report on the real Times page (§ S2's report), S2c from S2b's rerun (§ S2b's report), and S2d on 2026-12-02

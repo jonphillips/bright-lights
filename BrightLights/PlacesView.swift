@@ -11,6 +11,8 @@ struct PlacesView: View {
   @FetchAll private var households: [Household]
   @FetchAll(Place.order(by: \.name)) private var places: [Place]
   @FetchAll(PlaceVisit.order(by: \.day)) private var visits: [PlaceVisit]
+  @FetchAll private var placeLists: [PlaceList]
+  @FetchAll private var placeListEntries: [PlaceListEntry]
   @FetchAll(SyncMetadata.where { $0.recordType.eq("households") }) private var metadata: [SyncMetadata]
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Dependency(\.defaultDatabase) private var database
@@ -31,6 +33,7 @@ struct PlacesView: View {
   @Shared(.appStorage("brightLightsPlaceStandingFilter")) private var standingFilterRaw = PlaceFilter.Standing.everything.rawValue
   @Shared(.appStorage("brightLightsShowNotForUsPlaces")) private var includesNotForUs = false
   @Shared(.appStorage("brightLightsHideOutOfSeason")) private var hidesOutOfSeason = false
+  @Shared(.appStorage("brightLightsPlaceListFilter")) private var listFilterRaw = "any"
 
   private static let initialMapRegion = MKCoordinateRegion(
     center: CLLocationCoordinate2D(latitude: 40.72, longitude: -73.96),
@@ -48,8 +51,24 @@ struct PlacesView: View {
   private var placeFilter: PlaceFilter {
     PlaceFilter(
       kind: kindFilter, meal: mealFilter, standing: standingFilter,
-      includesNotForUs: includesNotForUs, hidesOutOfSeason: hidesOutOfSeason, today: dateNow
+      includesNotForUs: includesNotForUs, hidesOutOfSeason: hidesOutOfSeason,
+      listChoice: listChoice, memberships: listMemberships, today: dateNow
     )
+  }
+  private var listMemberships: [UUID: [PlaceListMembership]] {
+    PlaceListMembershipProjection.make(lists: placeLists, entries: placeListEntries)
+  }
+  private var listChoice: PlaceFilter.ListChoice {
+    if listFilterRaw == "onAnyList" { return .onAnyList }
+    if let id = UUID(uuidString: listFilterRaw), placeLists.contains(where: { $0.id == id }) { return .list(id) }
+    return .anyPlace
+  }
+  private var listFilterTitle: String {
+    switch listChoice {
+    case .anyPlace: "On a list"
+    case .onAnyList: "On any list"
+    case let .list(id): placeLists.first(where: { $0.id == id }).map(PlaceListShortName.value(for:)) ?? "On a list"
+    }
   }
   private var kindFilter: PlaceFilter.Kind {
     get { PlaceFilter.Kind(rawValue: kindFilterRaw) ?? .all }
@@ -164,6 +183,15 @@ struct PlacesView: View {
     }
   }
 
+  private func listOrder(_ lhs: PlaceList, _ rhs: PlaceList) -> Bool {
+    if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }
+    return lhs.id.uuidString < rhs.id.uuidString
+  }
+
+  private func setListFilter(_ value: String) {
+    $listFilterRaw.withLock { $0 = value }
+  }
+
   private var filterBar: some View {
     VStack(alignment: .leading, spacing: 10) {
       ScrollView(.horizontal) {
@@ -227,6 +255,15 @@ struct PlacesView: View {
           }
             .fixedSize()
         }
+        Menu(listFilterTitle) {
+          Button("Any place") { setListFilter("any") }
+          Button("On any list") { setListFilter("onAnyList") }
+          if !placeLists.isEmpty { Divider() }
+          ForEach(placeLists.sorted(by: listOrder)) { list in
+            Button(PlaceListShortName.value(for: list)) { setListFilter(list.id.uuidString) }
+          }
+        }
+        .fixedSize()
       }
       .padding(.horizontal)
     }
@@ -425,6 +462,7 @@ private struct PlaceCheckSheetRowView: View {
       Image(systemName: row.place.kind.symbol).foregroundStyle(.secondary).frame(width: 22)
       VStack(alignment: .leading, spacing: 3) {
         Text(row.place.name).font(.headline)
+        if let listBadge = row.listBadge { Text(listBadge).font(.caption).foregroundStyle(.secondary) }
         if !detailParts.isEmpty { Text(detailParts.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary) }
       }
       Spacer()
@@ -469,8 +507,11 @@ private struct AddPlaceView: View {
 
 struct PlaceDetailView: View {
   @Environment(\.dismiss) private var dismiss
+  @Environment(AppRouter.self) private var router
   @FetchOne var livePlace: Place?
   @FetchAll(PlaceVisit.order(by: \.day)) private var allVisits: [PlaceVisit]
+  @FetchAll private var allLists: [PlaceList]
+  @FetchAll private var allListEntries: [PlaceListEntry]
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.date.now) private var dateNow
   @Dependency(\.uuid) private var uuid
@@ -494,7 +535,11 @@ struct PlaceDetailView: View {
   @State private var hasEditedStanding = false
 
   let place: Place
+  let onOpenList: ((UUID) -> Void)?
   private var visits: [PlaceVisit] { allVisits.filter { $0.placeID == place.id }.sorted { $0.day > $1.day } }
+  private var memberships: [PlaceListMembership] {
+    PlaceListMembershipProjection.make(lists: allLists, entries: allListEntries)[place.id, default: []]
+  }
   private var mapsURL: URL? {
     var components = URLComponents(string: "https://maps.apple.com/")
     components?.queryItems = [
@@ -504,8 +549,9 @@ struct PlaceDetailView: View {
     return components?.url
   }
 
-  init(place: Place) {
+  init(place: Place, onOpenList: ((UUID) -> Void)? = nil) {
     self.place = place
+    self.onOpenList = onOpenList
     _livePlace = FetchOne(wrappedValue: nil, Place.find(place.id))
     _name = State(initialValue: place.name)
     _kind = State(initialValue: place.kind)
@@ -578,6 +624,18 @@ struct PlaceDetailView: View {
             if let note = visit.note, !note.isEmpty { Text(note) }
           }.swipeActions {
             Button("Delete", systemImage: "trash", role: .destructive) { deleteVisit(visit) }
+          }
+        }
+      }
+      if !memberships.isEmpty {
+        Section("Lists") {
+          ForEach(memberships) { membership in
+            Button(membership.badgeText) {
+              dismiss()
+              if let onOpenList { onOpenList(membership.list.id) }
+              else { router.openList(membership.list.id) }
+            }
+            .buttonStyle(.plain)
           }
         }
       }

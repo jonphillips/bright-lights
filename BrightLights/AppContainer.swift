@@ -121,7 +121,7 @@ struct AppContainer: View {
     case .whileHere: WhatsOnScreen(mode: .whileHere, filter: $filter)
     case .comingUp: WhatsOnScreen(mode: .comingUp, filter: $filter)
     case .places: PlacesView()
-    case .lists: ListsView()
+    case .lists: ListsView(path: $router.listsPath)
     case .new: NewScreen(path: $newPath)
     case .capture: CaptureScreen()
     case .stays: StaysView()
@@ -133,6 +133,8 @@ struct AppContainer: View {
   private func navigationStack(for screen: AppScreen) -> some View {
     if screen == .new {
       NavigationStack(path: $newPath) { destination(for: screen) }
+    } else if screen == .lists {
+      NavigationStack(path: $router.listsPath) { destination(for: screen) }
     } else {
       NavigationStack { destination(for: screen) }
     }

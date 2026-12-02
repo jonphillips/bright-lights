@@ -199,10 +199,24 @@ public struct PlaceListScore: Sendable, Equatable {
 }
 
 public struct PlaceListProjection: Sendable {
+  public enum PinStyle: Sendable, Equatable {
+    case been
+    case notYet
+    case notForUs
+  }
+
   public struct Row: Identifiable, Sendable {
     public var entry: PlaceListEntry
     public var place: Place
     public var id: UUID { entry.id }
+    public var pinStyle: PinStyle {
+      switch place.standing {
+      case .tried: .been
+      case .toTry: .notYet
+      case .notForUs: .notForUs
+      }
+    }
+    public var pinLabel: String { entry.rank.map(String.init) ?? place.kind.symbol }
   }
 
   public var rows: [Row]
@@ -229,5 +243,31 @@ public struct PlaceListProjection: Sendable {
       return $0.nameAsListed.localizedStandardCompare($1.nameAsListed) == .orderedAscending
     }
     score = PlaceListScore(places: current.map(\.place))
+  }
+}
+
+public struct PlaceListMembership: Identifiable, Equatable, Sendable {
+  public var list: PlaceList
+  public var rank: Int?
+  public var id: UUID { list.id }
+  public var badgeText: String { "\(PlaceListShortName.value(for: list))" + (rank.map { " · #\($0)" } ?? "") }
+}
+
+public enum PlaceListMembershipProjection {
+  public static func make(lists: [PlaceList], entries: [PlaceListEntry]) -> [UUID: [PlaceListMembership]] {
+    let listsByID = Dictionary(lists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    let orderedLists = lists.sorted {
+      if $0.createdAt != $1.createdAt { return $0.createdAt < $1.createdAt }
+      return $0.id.uuidString < $1.id.uuidString
+    }
+    let listOrder = Dictionary(uniqueKeysWithValues: orderedLists.enumerated().map { ($1.id, $0) })
+    return Dictionary(grouping: entries.filter { $0.leftOn == nil }, by: \.placeID).mapValues { rows in
+      rows.compactMap { entry in listsByID[entry.listID].map { PlaceListMembership(list: $0, rank: entry.rank) } }
+        .sorted {
+          let left = listOrder[$0.list.id, default: .max]
+          let right = listOrder[$1.list.id, default: .max]
+          return left == right ? $0.list.id.uuidString < $1.list.id.uuidString : left < right
+        }
+    }
   }
 }

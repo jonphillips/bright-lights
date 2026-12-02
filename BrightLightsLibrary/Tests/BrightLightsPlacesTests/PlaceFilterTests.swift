@@ -52,6 +52,33 @@ import Testing
     #expect(Set(all.filteredPlaces.map(\.id)) == Set(places.map(\.id)))
   }
 
+  @Test func listMembershipFiltersCombineWithOtherFiltersAndAddsTheFirstBadge() {
+    let listed = makePlace(name: "Listed", kind: .food, standing: .toTry(.normal), meals: [.dinner])
+    let unlisted = makePlace(name: "Unlisted", kind: .food, standing: .toTry(.normal), meals: [.dinner])
+    let older = PlaceList(id: UUID(), householdID: householdID, title: "The 100 Best", publisher: "The New York Times",
+      pageURL: "https://example.com/older", importedAt: .now, createdAt: Date(timeIntervalSince1970: 1), updatedAt: .now)
+    let newer = PlaceList(id: UUID(), householdID: householdID, title: "Other", publisher: "Eater",
+      pageURL: "https://example.com/newer", importedAt: .now, createdAt: Date(timeIntervalSince1970: 2), updatedAt: .now)
+    let entries = [
+      PlaceListEntry(id: UUID(), listID: newer.id, placeID: listed.id, rank: 3, nameAsListed: listed.name,
+        firstSeenOn: .now, createdAt: .now, updatedAt: .now),
+      PlaceListEntry(id: UUID(), listID: older.id, placeID: listed.id, rank: 14, nameAsListed: listed.name,
+        firstSeenOn: .now, createdAt: .now, updatedAt: .now)
+    ]
+    let memberships = PlaceListMembershipProjection.make(lists: [newer, older], entries: entries)
+
+    #expect(Set(PlaceCheckSheet(places: [listed, unlisted], visits: [],
+      filter: PlaceFilter(listChoice: .onAnyList, memberships: memberships)).filteredPlaces.map(\.id)) == [listed.id])
+    #expect(Set(PlaceCheckSheet(places: [listed, unlisted], visits: [],
+      filter: PlaceFilter(kind: .food, meal: .dinner, standing: .toTry, listChoice: .list(older.id),
+        memberships: memberships)).filteredPlaces.map(\.id)) == [listed.id])
+    #expect(PlaceCheckSheet(places: [listed, unlisted], visits: [],
+      filter: PlaceFilter(listChoice: .list(newer.id), memberships: memberships))
+      .groups.flatMap(\.rows).first?.listBadge == "NYT 100 · #14")
+    #expect(PlaceCheckSheet(places: [listed, unlisted], visits: [],
+      filter: PlaceFilter(listChoice: .anyPlace, memberships: memberships)).filteredPlaces.count == 2)
+  }
+
   @Test func standingChoicesFilterOrdinaryPlaces() {
     let toTry = makePlace(name: "To try", standing: .toTry(.high))
     let tried = makePlace(name: "Tried", standing: .tried(.ourPlace))

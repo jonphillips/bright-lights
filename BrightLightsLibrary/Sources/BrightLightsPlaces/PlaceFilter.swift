@@ -2,6 +2,11 @@ import BrightLightsSchema
 import Foundation
 
 public struct PlaceFilter: Equatable, Sendable {
+  public enum ListChoice: Equatable, Sendable {
+    case anyPlace
+    case onAnyList
+    case list(UUID)
+  }
   public enum Kind: String, CaseIterable, Sendable {
     case all
     case food
@@ -51,6 +56,8 @@ public struct PlaceFilter: Equatable, Sendable {
   public var standing: Standing
   public var includesNotForUs: Bool
   public var hidesOutOfSeason: Bool
+  public var listChoice: ListChoice
+  public var memberships: [UUID: [PlaceListMembership]]
   public var today: Date
 
   public init(
@@ -59,6 +66,8 @@ public struct PlaceFilter: Equatable, Sendable {
     standing: Standing = .everything,
     includesNotForUs: Bool = false,
     hidesOutOfSeason: Bool = false,
+    listChoice: ListChoice = .anyPlace,
+    memberships: [UUID: [PlaceListMembership]] = [:],
     today: Date = .now
   ) {
     self.kind = kind
@@ -66,10 +75,18 @@ public struct PlaceFilter: Equatable, Sendable {
     self.standing = standing
     self.includesNotForUs = includesNotForUs
     self.hidesOutOfSeason = hidesOutOfSeason
+    self.listChoice = listChoice
+    self.memberships = memberships
     self.today = today
   }
 
   func includes(_ place: Place) -> Bool {
+    let placeMemberships = memberships[place.id, default: []]
+    switch listChoice {
+    case .anyPlace: break
+    case .onAnyList: guard !placeMemberships.isEmpty else { return false }
+    case let .list(id): guard placeMemberships.contains(where: { $0.list.id == id }) else { return false }
+    }
     let season = PlaceSeason.resolve(place.when, today: today)
     if hidesOutOfSeason, case .outOfSeason = season { return false }
     if hidesOutOfSeason, case .ended = season { return false }

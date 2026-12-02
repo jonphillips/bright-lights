@@ -143,23 +143,49 @@ struct SchemaTests {
     }
   }
 
-  @Test func migrationV10CreatesPlaceListsAndIndexes() async throws {
+  @Test func migrationV11AddsNullableShortNameToPlaceLists() async throws {
     try await database.read { db in
       let listColumns = Set(try db.columns(in: "placeLists").map(\.name))
+      let shortName = try #require(try db.columns(in: "placeLists").first { $0.name == "shortName" })
       let entryColumns = Set(try db.columns(in: "placeListEntries").map(\.name))
       let listIndexes = try db.indexes(on: "placeLists")
       let entryIndexes = try db.indexes(on: "placeListEntries")
       #expect(listColumns == [
-        "id", "householdID", "title", "publisher", "pageURL", "importedAt", "createdAt", "updatedAt"
+        "id", "householdID", "title", "publisher", "pageURL", "importedAt", "createdAt", "updatedAt", "shortName"
       ])
       #expect(entryColumns == [
         "id", "listID", "placeID", "rank", "nameAsListed", "detailsAsListed", "addressAsListed", "blurb",
         "firstSeenOn", "leftOn", "createdAt", "updatedAt"
       ])
+      #expect(!shortName.isNotNull)
       #expect(listIndexes.contains { $0.name == "index_placeLists_on_householdID" && $0.columns == ["householdID"] })
       #expect(listIndexes.contains { $0.name == "index_placeLists_on_pageURL" && $0.columns == ["pageURL"] })
       #expect(entryIndexes.contains { $0.name == "index_placeListEntries_on_listID" && $0.columns == ["listID"] })
       #expect(entryIndexes.contains { $0.name == "index_placeListEntries_on_placeID" && $0.columns == ["placeID"] })
+    }
+  }
+
+  @Test func shortNameDerivesAndRenameStoresOnlyCustomValues() async throws {
+    #expect(PlaceListShortName.derived(title: "The 100 Best Restaurants", publisher: "The New York Times") == "NYT 100")
+    #expect(PlaceListShortName.derived(title: "The 38 Essential Restaurants", publisher: "Eater") == "Eater 38")
+    #expect(PlaceListShortName.derived(title: "Best Cafes", publisher: "The New Yorker") == "NY")
+    #expect(PlaceListShortName.derived(title: "Long title with no publisher", publisher: nil) == "Long title with ")
+
+    let household = Household(id: UUID())
+    let list = PlaceList(id: UUID(), householdID: household.id, title: "The 100 Best Restaurants",
+      publisher: "The New York Times", pageURL: "https://example.com", importedAt: .now, createdAt: .now, updatedAt: .now)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try PlaceList.insert { PlaceList.Draft(list) }.execute(db)
+      try PlaceListOperations.rename(list.id, title: list.title, publisher: list.publisher,
+        shortName: "  Times 100  ", now: .now, in: db)
+      #expect(try PlaceList.find(list.id).fetchOne(db)?.shortName == "Times 100")
+      try PlaceListOperations.rename(list.id, title: list.title, publisher: list.publisher,
+        shortName: "NYT 100", now: .now, in: db)
+      #expect(try PlaceList.find(list.id).fetchOne(db)?.shortName == nil)
+      try PlaceListOperations.rename(list.id, title: list.title, publisher: list.publisher,
+        shortName: "   ", now: .now, in: db)
+      #expect(try PlaceList.find(list.id).fetchOne(db)?.shortName == nil)
     }
   }
 

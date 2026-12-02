@@ -145,6 +145,23 @@ struct IncomingPlacesTests {
     #expect(projection.notYetRows.map(\.place.name) == ["To try"])
     #expect(projection.score == PlaceListScore(been: 1, ourPlaces: 1, notForUs: 1, total: 3))
     #expect(projection.formerRows.map(\.leftOn) == [newer, older])
+    #expect(projection.rows.map(\.pinLabel) == ["1", "2", "3"])
+    #expect(projection.rows.map(\.pinStyle) == [.been, .notYet, .notForUs])
+    #expect(projection.notYetRows.map(\.pinLabel) == ["2"])
+  }
+
+  @Test func unrankedPinUsesPlaceKindSymbolAndFormerEntriesHaveNoPin() {
+    let place = Place(id: UUID(), householdID: UUID(), name: "Cafe", latitude: 1, longitude: 1, kind: .coffee)
+    let listID = UUID()
+    let current = PlaceListEntry(id: UUID(), listID: listID, placeID: place.id, rank: nil, nameAsListed: place.name,
+      firstSeenOn: .now, createdAt: .now, updatedAt: .now)
+    let former = PlaceListEntry(id: UUID(), listID: listID, placeID: place.id, rank: 2, nameAsListed: "Old cafe",
+      firstSeenOn: .now, leftOn: .now, createdAt: .now, updatedAt: .now)
+
+    let projection = PlaceListProjection(entries: [former, current], places: [place])
+
+    #expect(projection.rows.first?.pinLabel == "cup.and.saucer")
+    #expect(projection.formerRows.map(\.id) == [former.id])
   }
 
   @Test func triedStandingStartsBeenOnWhileOtherStandingsDoNot() {

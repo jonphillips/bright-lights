@@ -8,6 +8,7 @@ import SwiftUI
 @Observable
 final class AppRouter {
   var selection: AppScreen? = .comingUp
+  var listsPath: [PlaceList.ID] = []
   var columnVisibility: NavigationSplitViewVisibility = .all
   var inspectorPresented = false
   private(set) var isRegularWidth = false
@@ -51,6 +52,11 @@ final class AppRouter {
 
   func showScreeningPanel() {
     inspectorPresented = true
+  }
+
+  func openList(_ id: PlaceList.ID) {
+    selection = .lists
+    listsPath = [id]
   }
 
   func pageDidNavigate(from oldURL: URL?, to newURL: URL?) {
