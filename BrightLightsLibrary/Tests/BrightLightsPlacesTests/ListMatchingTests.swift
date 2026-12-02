@@ -336,7 +336,7 @@ import Testing
       }
     }
     while await starts.count < 1 { await Task.yield() }
-    await clock.run()
+    await clock.run(timeout: .seconds(10))
     let result = try await task.value
     #expect(result.matches.count == 5)
     #expect(await starts.count == 5)
@@ -367,7 +367,7 @@ import Testing
       }
     }
     while await starts.count < 1 { await Task.yield() }
-    await clock.run()
+    await clock.run(timeout: .seconds(10))
     let result = try await task.value
     #expect(result.matches.count == 3)
     #expect(await starts.starts == [.zero, .seconds(2), .seconds(4)])
