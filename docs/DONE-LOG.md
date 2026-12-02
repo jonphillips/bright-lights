@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-02 — Pictures on places (`m6/s2a-pictures-on-places`)
+
+- **Result:** Adds synced place pictures from websites and Photos, with ordered covers, thumbnails, and removal.
+- **Verification:** Ran against fe0b0c6 (pushed to origin/m6/s2a-pictures-on-places). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
+- **Owed:** M6 S2a's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-02 — M6 · S1 — Shared imaging kit (`m6/s1-a-shared-imaging-kit`)
 
 - **Result:** Added ImagingKit as a BrightLightsLibrary path dependency and made it available to BrightLightsPlaces. The package-first jon-platform PR #242 (`m6/s1-imaging-kit`) merged before this companion change.
