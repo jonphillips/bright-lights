@@ -16,8 +16,8 @@ The repo is public, so every fixture is an invented list, and no list's real tex
 - [ ] **S3** — Lists
 - [ ] **S4** — Lists on the map
 
-Each slice is one dispatch, in this order. S1 to S2d are expanded below. The architect expands S3 and S4 here
-before dispatching them. S2b was added on 2026-12-01 from S2's report on the real Times page (§ S2's report), S2c
+Each slice is one dispatch, in this order. S1 to S3 are expanded below. The architect expands S4 here before
+dispatching it. S2b was added on 2026-12-01 from S2's report on the real Times page (§ S2's report), S2c
 from S2b's rerun (§ S2b's report), and S2d on 2026-12-02 from S2c's (§ S2c's report). S2d's device pass doesn't
 hold S3: S3's review handles not-found entries either way. The goals and pinned decisions already written for S3
 and S4 are part of this plan.
@@ -455,37 +455,166 @@ the summary counts and the uncertain and not-found names, never the JSON: the re
 ## S3 — Lists
 
 **Goal:** Jon imports a list from the Capture tab, reviews it, and finds it in a new Lists screen with its score.
-Re-importing shows what's new and what left. Branch `m5/s3-lists`.
+Re-importing shows what's new and what left. Branch `m5/s3-lists`. **Adds two synced tables, so Jon merges it,**
+after the architect's CloudKit steps (jon-platform `persistence-and-sync.md` § Adding a synced table or column).
 
 ### Decisions pinned in this plan
 
-- **Schema:** both tables, exactly as pinned above.
-- **Import as list** is in the Capture tab's toolbar menu on any page (ADR-0011 D6). It reads and matches as S2
-  does, then opens the review.
-- **The review is for incoming places from any door,** not only lists. It's built over an `IncomingPlaces` batch
-  whose origin is a list (now) or a chat (M7, ADR-0014 D6), and whose rows carry a name, an area, a match, Been,
-  and optional fields a later door fills: a reason, labels, a picture. S3 shows only what a list provides, and
-  the list's rank and details are its own fields on the row.
-- **The review** (ADR-0011 D8) lists every entry in rank order: rank, name as listed, details line, and the match
-  with its address. A place that already exists shows its standing. Uncertain and not-found rows come first and can
-  be fixed by picking a candidate or searching. A not-found entry can also be skipped. Each row has a **Been**
-  toggle, on already for a place that's tried. **Import** writes everything in one transaction.
-- **New places** start as `.toTry(.someday)`, with their kind from the Apple Maps category. **Been** on a new
-  place makes it `.tried(nil)`. On an existing to-try place it does the same. It never changes a tried or not-for-us
-  place.
-- **A re-import** of a known page URL shows only what's new (to review as above) and what left (listed, with no
-  action needed). Rank and the as-listed fields update without review.
-- **`PlaceListOperations`** in `BrightLightsSchema` is the only writer: import, re-import, rename, delete a list.
-  `PlaceOperations.delete` also deletes the place's entries.
-- **Lists** (`AppScreen.lists`, "Lists", `list.number`), placed after Places. Its root lists each list with its
-  score ring and "31 of 100". A list's screen shows its entries in rank order, each with a check mark for been, the
-  verdict when there is one, and the details line. Tapping the check mark on an unchecked entry runs ADR-0011 D3.
-  Tapping the row opens the place. *Formerly on the list* is a section at the end. Filters: **All** and **Not yet**.
-- **The score** is a pure projection in `BrightLightsPlaces` over any set of places: been (tried), our places, not
-  for us, and the count. For a list, the set is its current entries, so formerly-listed entries don't count. M8's
-  lenses pass their own set.
-- **The list screen is a view over a set of places** plus what's list-specific (rank, as-listed fields, Formerly
-  on the list), so a lens can show the same rows, filters and score without the list parts.
+The decisions pinned on 2026-11-30 stand, and S3's expansion on 2026-12-02 settled the rest. This list holds both.
+One widens: Skip, pinned for a not-found row, is offered on any row that needs a look (item 12).
+
+**The schema and its writer**
+
+1. **Schema:** `placeLists` and `placeListEntries`, exactly as pinned above, in migration "Add place lists v10".
+   Both join the `SyncEngine`'s tables, and their fields join `cloudkit-expected-fields.txt`.
+2. **`PlaceListOperations`** in `BrightLightsSchema` is the only writer: import, re-import, rename and delete a
+   list. `PlaceOperations.deletePlace` also deletes the place's entries in its transaction.
+3. **New places** start as `.toTry(.someday)`, with their kind from the Apple Maps category
+   (`PlaceKind(pointOfInterestCategory:)`). `PlaceOperations.add` gains a `standing` parameter, defaulting to
+   `.toTry(.normal)`. An entry whose Maps place already exists (same `mapItemIdentifier` in the household) links
+   to it, through `PlaceOperations.add`'s existing dedupe.
+4. **Been** on a new place makes it `.tried(nil)`. On an existing to-try place it does the same. It never changes
+   a tried or not-for-us place. The write reads each place's standing inside the transaction, so a change Wendy
+   synced while the review was open wins.
+5. **Import writes everything in one transaction:** the list, its entries, new places and Been standings. IDs
+   come from `@Dependency(\.uuid)`, and days are New York days, as for visits.
+
+**Reading and matching**
+
+6. **Import as list** joins **List tools** in the Capture toolbar's one primary-action group, which is now in
+   every build. **Read as list (test)** stays beside it in Debug builds. Import reads the page as S2d does, with
+   the same progress and discard rules: `BrowserModel`'s list-read state records what the read is for (report or
+   import), and a finished import opens the review.
+7. **A list is its page.** Its identity is the page URL without fragment, query or trailing slash, compared
+   case-insensitively on the host. When two lists share it (two devices imported offline), a re-import updates
+   the older (`createdAt`, then `id`).
+8. **A re-import matches entries by their printed name before it searches.** A read entry whose normalized name
+   (`PlaceNameNormalization`) equals an existing entry's `nameAsListed` is that entry, current or left. Repeated
+   names pair in rank order. Only the rest go to `ListMatching`, so a re-import of an unchanged list makes no Maps
+   searches.
+
+**The review**
+
+9. **The review is for incoming places from any door** (ADR-0014 D6). It's built over an `IncomingPlaces` value
+   in `BrightLightsPlaces` whose `origin` is an enum with one case now, `.list`, carrying the page URL, the
+   title and publisher, and on a re-import the list it updates. M7 adds `.chat`. Each row has a name, area,
+   address, its match, Been, and an optional picture URL (carried, not saved: M6 saves it), plus list fields of
+   its own: rank, details line and blurb. M7 adds a reason and labels.
+   `IncomingPlaces` holds the rules (ordering, resolving, skipping, duplicates, whether Import is enabled) as pure
+   value code, and an `@Observable` `ListImportModel` in the app drives the screen, with one `Destination` enum.
+10. **Evidence first** (jon-platform `semantic-fidelity.md`): the review is the boundary's check, and
+    `IncomingPlaces` declares itself review-dependent. Each row shows the rank, the name and address as printed,
+    and the matched place's name and address side by side. A match that `ListMatching` found by the name alone
+    (S2d's `foundAt == .name`) for an entry that printed an address says **by name only**.
+11. **Order:** rows that need a look come first (uncertain, not found, search failed, and duplicates), then the
+    rest in rank order, unranked last by printed name.
+12. **Fixing a row:** any row's match can be changed. Tapping it offers its candidates and **Search Maps**, the
+    same search Add place uses, prefilled with the printed name. That search moves out of `PlacesView` into a
+    shared picker that returns a `MapPlace`. **Skip** is offered on any row that needs a look, not only on a
+    not-found one, with Undo. A skipped entry isn't written, and the next re-import offers it again.
+13. **One place, one entry.** An entry's ID is derived from the list and the place, so two entries matched to one
+    place can't both be written. Between two rows, the better-ranked keeps it. Against an entry the re-import
+    already found by name, that entry keeps it. The row that loses shows "Same place as #14" among the rows that
+    need a look, until its match changes or it's skipped.
+14. **Been** shows the place's standing for an existing place: tried is on and locked (a standing change is made
+    in the place's detail), not for us shows "Not for us" with no toggle, and a to-try or new place's toggle starts
+    off.
+15. **Import** is enabled once every row is matched or skipped. Its title counts what it writes: "Import 100".
+    It then lands on the list's screen in Lists.
+16. **The header:** on a first import, the list's title and publisher, editable before Import. On a re-import, the
+    list's name, and the title and publisher don't change.
+
+**Re-import**
+
+17. **A re-import's review** shows only the new entries, to review as above, then **Left the list**, listed with no
+    action, then a line counting the entries that update without review. **Left the list** follows the rows: an
+    entry whose place a new row resolves to isn't listed (item 18). With nothing new and nothing gone, the button
+    reads **Update**.
+18. **On Import:** a known entry gets the latest rank and as-listed fields, and loses its `leftOn` if it had one.
+    A new entry gets `firstSeenOn` today. An existing current entry the read didn't find gets `leftOn` today,
+    unless a new row resolved to its place, which makes it that entry, with its fields updated. `importedAt`
+    updates. Rows keep their IDs: nothing is deleted and reinserted.
+
+**Lists**
+
+19. **The screen:** `AppScreen.lists`, "Lists", `list.number`. On iPad and Mac it's in the sidebar after Places.
+    On iPhone it's the last tab, under More (ADR-0011 D10), so `AppScreen` gets a sidebar order and a tab order.
+    It's a plain screen in the shell, with no navigation container of its own.
+20. **Lists' root** shows each list with a score ring and "31 of 100", and the publisher. A row's context menu
+    has **Rename**, **Open page** (the list's page in Capture, through the router, for a re-import) and
+    **Delete list**, which confirms that the places stay. With no lists, the screen says how to import one.
+21. **A list's screen** has the score line, "31 of 100 · 6 our places · 2 not for us", and **All** and **Not yet**
+    (to-try places only), a device-local choice. Its rows are in rank order: rank, the name as listed, the details
+    line, the verdict when there is one, and the check mark. Tapping a row opens the place's detail. The context
+    menu has **Open place** and **Log visit**. A to-try row's swipe action is **Been**. *Formerly on the list*
+    comes last, with each entry's left day.
+22. **The check mark** is the control (jon-platform `ui-and-platforms.md` § Row actions). On a to-try entry, a tap
+    makes the place tried at once (ADR-0011 D3) and opens a **Been** sheet with a verdict (Decide later by default)
+    and an optional visit (day and meal). Skipping it leaves the place tried with no verdict. A checked mark does
+    nothing on a tap: unchecking is a standing change in the place's detail. A not-for-us entry shows "Not for us"
+    in place of the mark.
+23. **The score** is a pure projection in `BrightLightsPlaces` over any set of places: been (tried, any verdict),
+    our places, not for us, and the count. For a list, the set is its current entries whose place exists, so
+    formerly listed entries don't count. M8's lenses pass their own set. **A list's screen is a view over a set of
+    places** plus the list's own parts (rank, as-listed fields, Formerly on the list), so a lens can show the same
+    rows, filter and score without them.
+
+### The work
+
+1. `BrightLightsSchema`: the migration, `PlaceList` and `PlaceListEntry` with the derived entry ID,
+   `PlaceListOperations`, the household convergence rule, `PlaceOperations.add`'s standing and `deletePlace`'s
+   entries, the sync tables, and `cloudkit-expected-fields.txt` (items 1 to 5, 18).
+2. `BrightLightsPlaces`: `IncomingPlaces` (items 9 to 16), page identity and re-import matching (7, 8, 17), and
+   the list projection and score (21, 23).
+3. The app: Import as list and the read's purpose (6), `ListImportModel` and the review screen (9 to 17), the
+   shared Maps picker (12), Lists, its list screen and the Been sheet (19 to 22).
+
+### Tests
+
+Package:
+- Migration v10 creates both tables and their indexes, and the expected-fields test covers them.
+- An entry's derived ID is stable, and the same list and place make one entry.
+- Import writes the list, entries and new places (`.toTry(.someday)`, kind from the category), links an existing
+  place by `mapItemIdentifier`, and applies Been only to new and to-try places. A place made tried or not for us
+  after the review opened keeps its standing.
+- Re-import: a known entry's rank and as-listed fields update and its ID holds; a new entry gets today's
+  `firstSeenOn`; a missing one gets `leftOn`; one that returns loses it; a new row resolved to a place already on
+  the list updates that entry rather than adding one; the title and publisher don't change.
+- Re-import matching: known entries by normalized printed name, including left ones, with repeated names paired
+  in rank order; only the rest are searched.
+- Page identity ignores fragment, query and trailing slash; with two lists for one page, the older is updated.
+- `deletePlace` deletes the place's entries. Deleting a list deletes its entries and keeps the places. Rename.
+- Household convergence: a private loser's lists move to the survivor, with their entries; a shared loser's lists
+  go with it.
+- `IncomingPlaces`: order (needs a look first, then rank, unranked last); resolving and skipping, with Undo;
+  "Same place as" keeps the better rank, and a known entry beats a new row; Left the list drops an entry a new
+  row resolves to; Import is enabled only when every row is matched or skipped; Been's
+  starting state per standing; **by name only** only for an entry with a printed address.
+- Score: counts been, our places and not for us; left entries and missing places don't count. The list
+  projection's order, Not yet, and Formerly on the list ordered by left day, latest first.
+
+App (`BrightLightsTests`):
+- `ListImportModel`: a re-import of an unchanged list searches nothing, and its button reads Update. Import's
+  title counts the written rows.
+- Screen order: Lists follows Places in the sidebar order and is last in the tab order.
+
+### Done when
+
+- `scripts/check-drift.sh` passes, and CI is green.
+- The architect has run the CloudKit steps for both tables and Jon has OK'd the diff, before the merge.
+- Closeout (ADR-0005 D16), with a device gate whose check is § S3 device pass, below.
+
+### S3 device pass
+
+Jon deploys `placeLists` and `placeListEntries` to Production, runs `testflight`, and installs on the iPad and
+iPhone. On the iPad, open the Times' 100 Best Restaurants page in Capture and choose **Import as list**. Progress
+shows, then the review: rows that need a look come first. Fix one by a candidate and one with Search Maps, skip
+one, and turn Been on for three you've been to. Import lands on the list, and its score counts the three. Tap the
+check mark on another, choose a verdict, and see the score go up. On the iPhone, Lists is under More with the same
+score, and so it is on Wendy's phone. Back on the iPad, **Open page** and **Import as list** again: the review shows
+nothing new (or only what's new), makes no Maps searches, and offers **Update**. Report how long each import took.
+
+**Not in S3:** the map, Places' On a list filter and a place's lists (S4), pictures (M6), and chat's door (M7).
 
 ## S4 — Lists on the map
 
