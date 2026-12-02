@@ -186,6 +186,17 @@ struct SchemaTests {
       try PlaceListOperations.rename(list.id, title: list.title, publisher: list.publisher,
         shortName: "   ", now: .now, in: db)
       #expect(try PlaceList.find(list.id).fetchOne(db)?.shortName == nil)
+      // The field was filled with "NYT 100" and left alone while the publisher changed: still nil.
+      try PlaceListOperations.rename(list.id, title: list.title, publisher: "Eater",
+        shortName: "NYT 100", now: .now, in: db)
+      #expect(try PlaceList.find(list.id).fetchOne(db)?.shortName == nil)
+      try PlaceListOperations.rename(list.id, title: list.title, publisher: list.publisher,
+        shortName: "Times 100", now: .now, in: db)
+      _ = try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "Retitled",
+        publisher: "Someone Else", pageURL: list.pageURL, entries: [], now: .now, ids: UUID.init, in: db)
+      let reimported = try #require(try PlaceList.find(list.id).fetchOne(db))
+      #expect(reimported.shortName == "Times 100")
+      #expect(PlaceListShortName.value(for: reimported) == "Times 100")
     }
   }
 

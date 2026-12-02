@@ -33,7 +33,7 @@ struct PlacesView: View {
   @Shared(.appStorage("brightLightsPlaceStandingFilter")) private var standingFilterRaw = PlaceFilter.Standing.everything.rawValue
   @Shared(.appStorage("brightLightsShowNotForUsPlaces")) private var includesNotForUs = false
   @Shared(.appStorage("brightLightsHideOutOfSeason")) private var hidesOutOfSeason = false
-  @Shared(.appStorage("brightLightsPlaceListFilter")) private var listFilterRaw = "any"
+  @Shared(.appStorage("brightLightsPlaceListFilter")) private var listFilterRaw = PlaceFilter.ListChoice.anyPlace.storedValue
 
   private static let initialMapRegion = MKCoordinateRegion(
     center: CLLocationCoordinate2D(latitude: 40.72, longitude: -73.96),
@@ -59,9 +59,7 @@ struct PlacesView: View {
     PlaceListMembershipProjection.make(lists: placeLists, entries: placeListEntries)
   }
   private var listChoice: PlaceFilter.ListChoice {
-    if listFilterRaw == "onAnyList" { return .onAnyList }
-    if let id = UUID(uuidString: listFilterRaw), placeLists.contains(where: { $0.id == id }) { return .list(id) }
-    return .anyPlace
+    PlaceFilter.ListChoice(storedValue: listFilterRaw, lists: placeLists)
   }
   private var listFilterTitle: String {
     switch listChoice {
@@ -183,13 +181,8 @@ struct PlacesView: View {
     }
   }
 
-  private func listOrder(_ lhs: PlaceList, _ rhs: PlaceList) -> Bool {
-    if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }
-    return lhs.id.uuidString < rhs.id.uuidString
-  }
-
-  private func setListFilter(_ value: String) {
-    $listFilterRaw.withLock { $0 = value }
+  private func setListFilter(_ choice: PlaceFilter.ListChoice) {
+    $listFilterRaw.withLock { $0 = choice.storedValue }
   }
 
   private var filterBar: some View {
@@ -256,11 +249,11 @@ struct PlacesView: View {
             .fixedSize()
         }
         Menu(listFilterTitle) {
-          Button("Any place") { setListFilter("any") }
-          Button("On any list") { setListFilter("onAnyList") }
+          Button("Any place") { setListFilter(.anyPlace) }
+          Button("On any list") { setListFilter(.onAnyList) }
           if !placeLists.isEmpty { Divider() }
-          ForEach(placeLists.sorted(by: listOrder)) { list in
-            Button(PlaceListShortName.value(for: list)) { setListFilter(list.id.uuidString) }
+          ForEach(placeLists.sorted(by: PlaceList.order)) { list in
+            Button(PlaceListShortName.value(for: list)) { setListFilter(.list(list.id)) }
           }
         }
         .fixedSize()
@@ -535,7 +528,6 @@ struct PlaceDetailView: View {
   @State private var hasEditedStanding = false
 
   let place: Place
-  let onOpenList: ((UUID) -> Void)?
   private var visits: [PlaceVisit] { allVisits.filter { $0.placeID == place.id }.sorted { $0.day > $1.day } }
   private var memberships: [PlaceListMembership] {
     PlaceListMembershipProjection.make(lists: allLists, entries: allListEntries)[place.id, default: []]
@@ -549,9 +541,8 @@ struct PlaceDetailView: View {
     return components?.url
   }
 
-  init(place: Place, onOpenList: ((UUID) -> Void)? = nil) {
+  init(place: Place) {
     self.place = place
-    self.onOpenList = onOpenList
     _livePlace = FetchOne(wrappedValue: nil, Place.find(place.id))
     _name = State(initialValue: place.name)
     _kind = State(initialValue: place.kind)
@@ -632,8 +623,7 @@ struct PlaceDetailView: View {
           ForEach(memberships) { membership in
             Button(membership.badgeText) {
               dismiss()
-              if let onOpenList { onOpenList(membership.list.id) }
-              else { router.openList(membership.list.id) }
+              router.openList(membership.list.id)
             }
             .buttonStyle(.plain)
           }

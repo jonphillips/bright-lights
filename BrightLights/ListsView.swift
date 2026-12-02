@@ -39,7 +39,7 @@ struct ListsView: View {
               Text("\(projection.score.been)").font(.caption.weight(.semibold))
             }.frame(width: 40, height: 40)
             VStack(alignment: .leading) {
-              Text(PlaceListShortName.value(for: list)).font(.headline)
+              Text(list.title).font(.headline)
               let publisher = list.publisher?.trimmingCharacters(in: .whitespacesAndNewlines)
               Text("\(projection.score.been) of \(projection.score.total)" +
                 (publisher.map { $0.isEmpty ? "" : " · \($0)" } ?? ""))
@@ -111,16 +111,14 @@ struct ListsView: View {
 
 private struct PlaceListDetailView: View {
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-  @Environment(AppRouter.self) private var router
   @FetchAll private var allEntries: [PlaceListEntry]
   @FetchAll private var places: [Place]
   @State private var model = ListsModel()
   @Shared(.currentPersonID) private var currentPersonIDString
   @Dependency(\.date.now) private var dateNow
   @State private var selectedFilter = ListPlaceFilter.all
-  @State private var mapSelection: MapSelection<UUID>?
-  @State private var placeForDetail: Place?
-  @AppStorage("brightLightsListMapMode") private var compactModeRaw = ListDetailMode.list.rawValue
+  @State private var mapSelection: MapSelection<Place.ID>?
+  @Shared(.appStorage("brightLightsListMapMode")) private var compactMode = ListDetailMode.list
   @State private var mapCamera: MapCameraPosition = .region(MKCoordinateRegion(
     center: CLLocationCoordinate2D(latitude: 40.72, longitude: -73.96),
     span: MKCoordinateSpan(latitudeDelta: 0.22, longitudeDelta: 0.22)
@@ -137,10 +135,10 @@ private struct PlaceListDetailView: View {
   var body: some View {
     VStack(spacing: 0) {
       if horizontalSizeClass == .compact {
-        Picker("List view", selection: $compactModeRaw) {
-          ForEach(ListDetailMode.allCases, id: \.rawValue) { mode in Text(mode.title).tag(mode.rawValue) }
+        Picker("List view", selection: Binding($compactMode)) {
+          ForEach(ListDetailMode.allCases, id: \.self) { mode in Text(mode.title).tag(mode) }
         }.pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 8)
-        if ListDetailMode(rawValue: compactModeRaw) == .map { mapPane } else { listPane }
+        if compactMode == .map { mapPane } else { listPane }
       } else {
         HStack(spacing: 0) {
           listPane.frame(minWidth: 320, idealWidth: 390, maxWidth: 480)
@@ -150,9 +148,8 @@ private struct PlaceListDetailView: View {
       }
     }
     .navigationTitle(list.title)
-    .sheet(item: $placeForDetail) { place in
-      NavigationStack { PlaceDetailView(place: place, onOpenList: { openListAfterPlaceDetail($0) }) }
-    }
+    .sheet(item: Binding(get: { if case let .openPlace(place) = model.destination { place } else { nil } },
+      set: { if $0 == nil { model.show(nil) } })) { place in NavigationStack { PlaceDetailView(place: place) } }
     .sheet(item: Binding(get: { if case let .been(place) = model.destination { place } else { nil } },
       set: { if $0 == nil { model.show(nil) } })) { place in
       BeenSheet(place: place) { verdict, day, meal in recordBeen(place, verdict: verdict, visitDay: day, meal: meal) }
@@ -161,8 +158,11 @@ private struct PlaceListDetailView: View {
       Button("OK", role: .cancel) { model.show(nil) }
     } message: { if case let .error(message) = model.destination { Text(message) } }
     .onChange(of: mapSelection) { _, selection in
-      guard let id = selection?.value, let row = visibleRows.first(where: { $0.place.id == id }) else { return }
-      placeForDetail = row.place
+      guard let selection else { return }
+      if let id = selection.value, let row = visibleRows.first(where: { $0.place.id == id }) {
+        model.show(.openPlace(row.place))
+      }
+      mapSelection = nil
     }
   }
 
@@ -177,10 +177,10 @@ private struct PlaceListDetailView: View {
       }
       Section {
         ForEach(visibleRows) { row in
-          PlaceListRow(row: row, onBeen: { beginBeen(row.place) }, listBadge: nil)
+          PlaceListRow(row: row, onBeen: { beginBeen(row.place) })
             .contentShape(Rectangle())
             .contextMenu {
-              Button("Open place") { placeForDetail = row.place }
+              Button("Open place") { model.show(.openPlace(row.place)) }
               Button("Log visit") { model.show(.been(row.place)) }
             }
             .swipeActions(edge: .trailing) {
@@ -207,19 +207,14 @@ private struct PlaceListDetailView: View {
   private var mapPane: some View {
     Map(position: $mapCamera, selection: $mapSelection) {
       ForEach(visibleRows) { row in
-        Annotation(row.place.name, coordinate: CLLocationCoordinate2D(latitude: row.place.latitude, longitude: row.place.longitude), anchor: .bottom) {
-          Group {
-            if let rank = row.entry.rank {
-              Text(String(rank)).font(.caption.weight(.bold))
-            } else {
-              Image(systemName: row.place.kind.symbol).font(.title3)
-            }
+        let coordinate = CLLocationCoordinate2D(latitude: row.place.latitude, longitude: row.place.longitude)
+        Group {
+          switch row.pinGlyph {
+          case let .rank(rank): Marker(row.place.name, monogram: Text(String(rank)), coordinate: coordinate)
+          case let .symbol(symbol): Marker(row.place.name, systemImage: symbol, coordinate: coordinate)
           }
-            .foregroundStyle(.white)
-            .padding(row.entry.rank == nil ? 9 : 7)
-            .background(pinColor(row.pinStyle), in: Circle())
-            .opacity(isOutOfSeason(row.place) ? 0.5 : 1)
         }
+        .tint(pinTint(row))
         .tag(row.place.id)
       }
     }
@@ -228,19 +223,12 @@ private struct PlaceListDetailView: View {
     }
   }
 
-  private func pinColor(_ style: PlaceListProjection.PinStyle) -> Color {
-    switch style { case .been: .green; case .notYet: .accentColor; case .notForUs: .gray }
-  }
-
-  private func isOutOfSeason(_ place: Place) -> Bool {
-    switch PlaceSeason.resolve(place.when, today: dateNow) {
-    case .outOfSeason, .ended: true
-    case .always, .inSeason: false
+  private func pinTint(_ row: PlaceListProjection.Row) -> Color {
+    let base: Color = switch row.pinStyle { case .been: .green; case .notYet: .accentColor; case .notForUs: .gray }
+    switch PlaceSeason.resolve(row.place.when, today: dateNow) {
+    case .outOfSeason, .ended: return base.opacity(0.5)
+    case .always, .inSeason: return base
     }
-  }
-
-  private func openListAfterPlaceDetail(_ id: UUID) {
-    router.openList(id)
   }
 
   private func beginBeen(_ place: Place) {
@@ -267,7 +255,6 @@ private struct PlaceListDetailView: View {
 private struct PlaceListRow: View {
   let row: PlaceListProjection.Row
   let onBeen: () -> Void
-  let listBadge: String?
   var body: some View {
     HStack(spacing: 10) {
       NavigationLink(destination: PlaceDetailView(place: row.place)) {
@@ -276,7 +263,6 @@ private struct PlaceListRow: View {
           VStack(alignment: .leading, spacing: 3) {
             Text(row.entry.nameAsListed).font(.headline)
             if let details = row.entry.detailsAsListed { Text(details).font(.caption).foregroundStyle(.secondary) }
-            if let listBadge { Text(listBadge).font(.caption).foregroundStyle(.secondary) }
             if let verdict = verdictText(row.place.standing) { Text(verdict).font(.caption).foregroundStyle(.secondary) }
           }
         }

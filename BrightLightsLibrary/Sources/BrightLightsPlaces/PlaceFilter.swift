@@ -6,6 +6,22 @@ public struct PlaceFilter: Equatable, Sendable {
     case anyPlace
     case onAnyList
     case list(UUID)
+
+    /// Reads the device-local stored value: empty for Any place, `any`, or a list's ID.
+    /// A list that no longer exists reads as Any place.
+    public init(storedValue: String, lists: [PlaceList]) {
+      if storedValue == "any" { self = .onAnyList; return }
+      if let id = UUID(uuidString: storedValue), lists.contains(where: { $0.id == id }) { self = .list(id); return }
+      self = .anyPlace
+    }
+
+    public var storedValue: String {
+      switch self {
+      case .anyPlace: ""
+      case .onAnyList: "any"
+      case let .list(id): id.uuidString
+      }
+    }
   }
   public enum Kind: String, CaseIterable, Sendable {
     case all

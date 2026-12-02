@@ -145,9 +145,9 @@ struct IncomingPlacesTests {
     #expect(projection.notYetRows.map(\.place.name) == ["To try"])
     #expect(projection.score == PlaceListScore(been: 1, ourPlaces: 1, notForUs: 1, total: 3))
     #expect(projection.formerRows.map(\.leftOn) == [newer, older])
-    #expect(projection.rows.map(\.pinLabel) == ["1", "2", "3"])
+    #expect(projection.rows.map(\.pinGlyph) == [.rank(1), .rank(2), .rank(3)])
     #expect(projection.rows.map(\.pinStyle) == [.been, .notYet, .notForUs])
-    #expect(projection.notYetRows.map(\.pinLabel) == ["2"])
+    #expect(projection.notYetRows.map(\.pinGlyph) == [.rank(2)])
   }
 
   @Test func unrankedPinUsesPlaceKindSymbolAndFormerEntriesHaveNoPin() {
@@ -160,7 +160,7 @@ struct IncomingPlacesTests {
 
     let projection = PlaceListProjection(entries: [former, current], places: [place])
 
-    #expect(projection.rows.first?.pinLabel == "cup.and.saucer")
+    #expect(projection.rows.map(\.pinGlyph) == [.symbol(PlaceKind.coffee.symbol)])
     #expect(projection.formerRows.map(\.id) == [former.id])
   }
 

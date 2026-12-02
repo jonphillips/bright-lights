@@ -77,6 +77,14 @@ public struct PlaceListImportEntry: Sendable, Equatable {
   }
 }
 
+extension PlaceList {
+  /// Lists' one order: oldest first, then by ID.
+  public static func order(_ lhs: PlaceList, _ rhs: PlaceList) -> Bool {
+    if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }
+    return lhs.id.uuidString < rhs.id.uuidString
+  }
+}
+
 public enum PlaceListOperations {
   /// Imports or updates a list and reconciles its rows in one database transaction.
   @discardableResult
@@ -87,7 +95,7 @@ public enum PlaceListOperations {
     let canonicalURL = PlaceListPageIdentity.canonical(pageURL)
     let allLists = try PlaceList.where { $0.householdID.eq(householdID) }.fetchAll(db)
     let matchingLists = allLists.filter { PlaceListPageIdentity.canonical($0.pageURL) == canonicalURL }
-    let list = matchingLists.sorted(by: listOrder).first
+    let list = matchingLists.sorted(by: PlaceList.order).first
     let current = list ?? PlaceList(id: listID, householdID: householdID, title: title,
       publisher: publisher, pageURL: canonicalURL, importedAt: now, createdAt: now, updatedAt: now)
     var updated = current
@@ -157,10 +165,17 @@ public enum PlaceListOperations {
       standing: .toTry(.someday), now: now, id: ids(), in: db)
   }
 
+  /// Renames a list. A short name that's blank, the worked-out name, or the worked-out name the field
+  /// was filled with (the list had none stored) is stored as nil, so the list keeps following its fields.
   public static func rename(_ id: UUID, title: String, publisher: String?, shortName: String? = nil, now: Date, in db: Database) throws {
+    let existing = try PlaceList.find(id).fetchOne(db)
     let normalizedShortName = shortName?.trimmingCharacters(in: .whitespacesAndNewlines)
-    let storedShortName = normalizedShortName.flatMap { $0.isEmpty ? nil : $0 }
-      .flatMap { $0 == PlaceListShortName.derived(title: title, publisher: publisher) ? nil : $0 }
+    let storedShortName = normalizedShortName.flatMap { typed -> String? in
+      if typed.isEmpty || typed == PlaceListShortName.derived(title: title, publisher: publisher) { return nil }
+      if let existing, existing.shortName == nil,
+        typed == PlaceListShortName.derived(title: existing.title, publisher: existing.publisher) { return nil }
+      return typed
+    }
     try PlaceList.find(id).update {
       $0.title = #bind(title); $0.publisher = #bind(publisher); $0.shortName = #bind(storedShortName)
       $0.updatedAt = #bind(now)
@@ -171,10 +186,6 @@ public enum PlaceListOperations {
     try PlaceList.find(id).delete().execute(db)
   }
 
-  private static func listOrder(_ lhs: PlaceList, _ rhs: PlaceList) -> Bool {
-    if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }
-    return lhs.id.uuidString < rhs.id.uuidString
-  }
 
   private static func importOrder(_ lhs: PlaceListImportEntry, _ rhs: PlaceListImportEntry) -> Bool {
     switch (lhs.rank, rhs.rank) {
