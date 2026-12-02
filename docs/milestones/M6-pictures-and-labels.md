@@ -11,7 +11,7 @@ The order after it, which Jon confirmed on 2026-11-30: **M7** chat staging ([ADR
 
 ## Slice ledger
 
-- [ ] **S1** — A shared imaging kit
+- [x] **S1** — A shared imaging kit
 - [ ] **S2** — Pictures
 - [ ] **S3** — Facets and labels
 - [ ] **S4** — Suggested labels
