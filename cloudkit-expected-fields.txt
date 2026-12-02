@@ -261,6 +261,7 @@ placeLists id
 placeLists householdID
 placeLists title
 placeLists publisher
+placeLists shortName
 placeLists pageURL
 placeLists importedAt
 placeLists createdAt
@@ -269,6 +270,7 @@ placeLists sqlitedata_icloud_userModificationTime_id
 placeLists sqlitedata_icloud_userModificationTime_householdID
 placeLists sqlitedata_icloud_userModificationTime_title
 placeLists sqlitedata_icloud_userModificationTime_publisher
+placeLists sqlitedata_icloud_userModificationTime_shortName
 placeLists sqlitedata_icloud_userModificationTime_pageURL
 placeLists sqlitedata_icloud_userModificationTime_importedAt
 placeLists sqlitedata_icloud_userModificationTime_createdAt

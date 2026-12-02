@@ -2,6 +2,27 @@ import BrightLightsSchema
 import Foundation
 
 public struct PlaceFilter: Equatable, Sendable {
+  public enum ListChoice: Equatable, Sendable {
+    case anyPlace
+    case onAnyList
+    case list(UUID)
+
+    /// Reads the device-local stored value: empty for Any place, `any`, or a list's ID.
+    /// A list that no longer exists reads as Any place.
+    public init(storedValue: String, lists: [PlaceList]) {
+      if storedValue == "any" { self = .onAnyList; return }
+      if let id = UUID(uuidString: storedValue), lists.contains(where: { $0.id == id }) { self = .list(id); return }
+      self = .anyPlace
+    }
+
+    public var storedValue: String {
+      switch self {
+      case .anyPlace: ""
+      case .onAnyList: "any"
+      case let .list(id): id.uuidString
+      }
+    }
+  }
   public enum Kind: String, CaseIterable, Sendable {
     case all
     case food
@@ -51,6 +72,8 @@ public struct PlaceFilter: Equatable, Sendable {
   public var standing: Standing
   public var includesNotForUs: Bool
   public var hidesOutOfSeason: Bool
+  public var listChoice: ListChoice
+  public var memberships: [UUID: [PlaceListMembership]]
   public var today: Date
 
   public init(
@@ -59,6 +82,8 @@ public struct PlaceFilter: Equatable, Sendable {
     standing: Standing = .everything,
     includesNotForUs: Bool = false,
     hidesOutOfSeason: Bool = false,
+    listChoice: ListChoice = .anyPlace,
+    memberships: [UUID: [PlaceListMembership]] = [:],
     today: Date = .now
   ) {
     self.kind = kind
@@ -66,10 +91,18 @@ public struct PlaceFilter: Equatable, Sendable {
     self.standing = standing
     self.includesNotForUs = includesNotForUs
     self.hidesOutOfSeason = hidesOutOfSeason
+    self.listChoice = listChoice
+    self.memberships = memberships
     self.today = today
   }
 
   func includes(_ place: Place) -> Bool {
+    let placeMemberships = memberships[place.id, default: []]
+    switch listChoice {
+    case .anyPlace: break
+    case .onAnyList: guard !placeMemberships.isEmpty else { return false }
+    case let .list(id): guard placeMemberships.contains(where: { $0.list.id == id }) else { return false }
+    }
     let season = PlaceSeason.resolve(place.when, today: today)
     if hidesOutOfSeason, case .outOfSeason = season { return false }
     if hidesOutOfSeason, case .ended = season { return false }

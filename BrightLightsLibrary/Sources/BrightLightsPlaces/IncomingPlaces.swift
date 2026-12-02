@@ -199,10 +199,30 @@ public struct PlaceListScore: Sendable, Equatable {
 }
 
 public struct PlaceListProjection: Sendable {
+  public enum PinStyle: Sendable, Equatable {
+    case been
+    case notYet
+    case notForUs
+  }
+
+  /// What a pin shows: the entry's rank as a monogram, or the place kind's symbol when unranked.
+  public enum PinGlyph: Sendable, Equatable {
+    case rank(Int)
+    case symbol(String)
+  }
+
   public struct Row: Identifiable, Sendable {
     public var entry: PlaceListEntry
     public var place: Place
     public var id: UUID { entry.id }
+    public var pinStyle: PinStyle {
+      switch place.standing {
+      case .tried: .been
+      case .toTry: .notYet
+      case .notForUs: .notForUs
+      }
+    }
+    public var pinGlyph: PinGlyph { entry.rank.map(PinGlyph.rank) ?? .symbol(place.kind.symbol) }
   }
 
   public var rows: [Row]
@@ -229,5 +249,26 @@ public struct PlaceListProjection: Sendable {
       return $0.nameAsListed.localizedStandardCompare($1.nameAsListed) == .orderedAscending
     }
     score = PlaceListScore(places: current.map(\.place))
+  }
+}
+
+public struct PlaceListMembership: Identifiable, Equatable, Sendable {
+  public var list: PlaceList
+  public var rank: Int?
+  public var id: UUID { list.id }
+  public var badgeText: String { "\(PlaceListShortName.value(for: list))" + (rank.map { " · #\($0)" } ?? "") }
+}
+
+public enum PlaceListMembershipProjection {
+  /// Each place's current list entries (no `leftOn`), in lists' order (`PlaceList.order`).
+  public static func make(lists: [PlaceList], entries: [PlaceListEntry]) -> [UUID: [PlaceListMembership]] {
+    let currentByList = Dictionary(grouping: entries.filter { $0.leftOn == nil }, by: \.listID)
+    var memberships: [UUID: [PlaceListMembership]] = [:]
+    for list in lists.sorted(by: PlaceList.order) {
+      for entry in currentByList[list.id, default: []] {
+        memberships[entry.placeID, default: []].append(PlaceListMembership(list: list, rank: entry.rank))
+      }
+    }
+    return memberships
   }
 }

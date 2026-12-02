@@ -75,7 +75,7 @@ public final class ListImportModel {
     preparedPlaces = places
     let canonical = PlaceListPageIdentity.canonical(pageURL)
     guard let list = lists.filter({ PlaceListPageIdentity.canonical($0.pageURL) == canonical })
-      .sorted(by: Self.listOrder).first else { return }
+      .sorted(by: PlaceList.order).first else { return }
     updatingList = list
     title = list.title
     publisher = list.publisher ?? ""
@@ -152,10 +152,6 @@ public final class ListImportModel {
       mapItemIdentifier: place.mapItemIdentifier)
   }
 
-  private static func listOrder(_ lhs: PlaceList, _ rhs: PlaceList) -> Bool {
-    if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }
-    return lhs.id.uuidString < rhs.id.uuidString
-  }
 
   private static func incomingMatch(_ match: ListMatch, foundAt: ListSearchStep?) -> IncomingPlaceMatch {
     switch match {

@@ -30,10 +30,10 @@ public final class ListsModel {
   public init() {}
   public func show(_ destination: Destination?) { self.destination = destination }
 
-  public func rename(listID: UUID, title: String, publisher: String?) async throws {
+  public func rename(listID: UUID, title: String, publisher: String?, shortName: String?) async throws {
     let now = dateNow
     try await database.write { db in
-      try PlaceListOperations.rename(listID, title: title, publisher: publisher, now: now, in: db)
+      try PlaceListOperations.rename(listID, title: title, publisher: publisher, shortName: shortName, now: now, in: db)
     }
   }
 

@@ -1,5 +1,7 @@
 import BrightLightsPlaces
 import BrightLightsSchema
+import Dependencies
+import MapKit
 import Sharing
 import SQLiteData
 import SwiftUI
@@ -12,6 +14,10 @@ struct ListsView: View {
   @State private var model = ListsModel()
   @State private var renameTitle = ""
   @State private var renamePublisher = ""
+  @State private var renameShortName = ""
+  @Binding var path: [PlaceList.ID]
+
+  init(path: Binding<[PlaceList.ID]>) { _path = path }
 
   var body: some View {
     List {
@@ -20,7 +26,7 @@ struct ListsView: View {
           description: Text("Open a page in Capture and choose Import as list."))
       }
       ForEach(lists) { list in
-        NavigationLink(destination: PlaceListDetailView(list: list)) {
+        NavigationLink(value: list.id) {
           let rows = entries.filter { $0.listID == list.id }
           let projection = PlaceListProjection(entries: rows, places: places)
           HStack(spacing: 14) {
@@ -43,7 +49,8 @@ struct ListsView: View {
         }
         .contextMenu {
           Button("Rename") {
-            renameTitle = list.title; renamePublisher = list.publisher ?? ""; model.show(.rename(list))
+            renameTitle = list.title; renamePublisher = list.publisher ?? ""
+            renameShortName = PlaceListShortName.value(for: list); model.show(.rename(list))
           }
           Button("Open page", systemImage: "safari") {
             if let url = URL(string: list.pageURL) { router.capture(url) }
@@ -53,9 +60,17 @@ struct ListsView: View {
       }
     }
     .navigationTitle("Lists")
+    .navigationDestination(for: PlaceList.ID.self) { listID in
+      if let list = lists.first(where: { $0.id == listID }) {
+        PlaceListDetailView(list: list)
+      } else {
+        ContentUnavailableView("List unavailable", systemImage: "list.number")
+      }
+    }
     .alert("Rename list", isPresented: Binding(get: { if case .rename = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } })) {
       TextField("Title", text: $renameTitle)
       TextField("Publisher", text: $renamePublisher)
+      TextField("Short name", text: $renameShortName)
       Button("Save") { saveRename() }
       Button("Cancel", role: .cancel) { model.show(nil) }
     }
@@ -75,9 +90,10 @@ struct ListsView: View {
     let title = renameTitle
     let trimmedPublisher = renamePublisher.trimmingCharacters(in: .whitespacesAndNewlines)
     let publisher = trimmedPublisher.isEmpty ? nil : trimmedPublisher
+    let shortName = renameShortName
     Task {
       do {
-        try await model.rename(listID: renaming.id, title: title, publisher: publisher)
+        try await model.rename(listID: renaming.id, title: title, publisher: publisher, shortName: shortName)
       } catch { model.show(.error(error.localizedDescription)) }
       if case .rename = model.destination { model.show(nil) }
     }
@@ -94,11 +110,19 @@ struct ListsView: View {
 }
 
 private struct PlaceListDetailView: View {
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @FetchAll private var allEntries: [PlaceListEntry]
   @FetchAll private var places: [Place]
   @State private var model = ListsModel()
   @Shared(.currentPersonID) private var currentPersonIDString
+  @Dependency(\.date.now) private var dateNow
   @State private var selectedFilter = ListPlaceFilter.all
+  @State private var mapSelection: MapSelection<Place.ID>?
+  @Shared(.appStorage("brightLightsListMapMode")) private var compactMode = ListDetailMode.list
+  @State private var mapCamera: MapCameraPosition = .region(MKCoordinateRegion(
+    center: CLLocationCoordinate2D(latitude: 40.72, longitude: -73.96),
+    span: MKCoordinateSpan(latitudeDelta: 0.22, longitudeDelta: 0.22)
+  ))
   let list: PlaceList
 
   private var projection: PlaceListProjection {
@@ -109,6 +133,40 @@ private struct PlaceListDetailView: View {
   }
 
   var body: some View {
+    VStack(spacing: 0) {
+      if horizontalSizeClass == .compact {
+        Picker("List view", selection: Binding($compactMode)) {
+          ForEach(ListDetailMode.allCases, id: \.self) { mode in Text(mode.title).tag(mode) }
+        }.pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 8)
+        if compactMode == .map { mapPane } else { listPane }
+      } else {
+        HStack(spacing: 0) {
+          listPane.frame(minWidth: 320, idealWidth: 390, maxWidth: 480)
+          Divider()
+          mapPane
+        }
+      }
+    }
+    .navigationTitle(list.title)
+    .sheet(item: Binding(get: { if case let .openPlace(place) = model.destination { place } else { nil } },
+      set: { if $0 == nil { model.show(nil) } })) { place in NavigationStack { PlaceDetailView(place: place) } }
+    .sheet(item: Binding(get: { if case let .been(place) = model.destination { place } else { nil } },
+      set: { if $0 == nil { model.show(nil) } })) { place in
+      BeenSheet(place: place) { verdict, day, meal in recordBeen(place, verdict: verdict, visitDay: day, meal: meal) }
+    }
+    .alert("Couldn't update place", isPresented: Binding(get: { if case .error = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } })) {
+      Button("OK", role: .cancel) { model.show(nil) }
+    } message: { if case let .error(message) = model.destination { Text(message) } }
+    .onChange(of: mapSelection) { _, selection in
+      guard let selection else { return }
+      if let id = selection.value, let row = visibleRows.first(where: { $0.place.id == id }) {
+        model.show(.openPlace(row.place))
+      }
+      mapSelection = nil
+    }
+  }
+
+  private var listPane: some View {
     List {
       Section {
         Text("\(projection.score.been) of \(projection.score.total) · \(projection.score.ourPlaces) our places · \(projection.score.notForUs) not for us")
@@ -144,16 +202,33 @@ private struct PlaceListDetailView: View {
         }
       }
     }
-    .navigationTitle(list.title)
-    .sheet(item: Binding(get: { if case let .openPlace(place) = model.destination { place } else { nil } },
-      set: { if $0 == nil { model.show(nil) } })) { place in NavigationStack { PlaceDetailView(place: place) } }
-    .sheet(item: Binding(get: { if case let .been(place) = model.destination { place } else { nil } },
-      set: { if $0 == nil { model.show(nil) } })) { place in
-      BeenSheet(place: place) { verdict, day, meal in recordBeen(place, verdict: verdict, visitDay: day, meal: meal) }
+  }
+
+  private var mapPane: some View {
+    Map(position: $mapCamera, selection: $mapSelection) {
+      ForEach(visibleRows) { row in
+        let coordinate = CLLocationCoordinate2D(latitude: row.place.latitude, longitude: row.place.longitude)
+        Group {
+          switch row.pinGlyph {
+          case let .rank(rank): Marker(row.place.name, monogram: Text(String(rank)), coordinate: coordinate)
+          case let .symbol(symbol): Marker(row.place.name, systemImage: symbol, coordinate: coordinate)
+          }
+        }
+        .tint(pinTint(row))
+        .tag(row.place.id)
+      }
     }
-    .alert("Couldn't update place", isPresented: Binding(get: { if case .error = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } })) {
-      Button("OK", role: .cancel) { model.show(nil) }
-    } message: { if case let .error(message) = model.destination { Text(message) } }
+    .overlay {
+      if visibleRows.isEmpty { ContentUnavailableView("No places to map", systemImage: "map") }
+    }
+  }
+
+  private func pinTint(_ row: PlaceListProjection.Row) -> Color {
+    let base: Color = switch row.pinStyle { case .been: .green; case .notYet: .accentColor; case .notForUs: .gray }
+    switch PlaceSeason.resolve(row.place.when, today: dateNow) {
+    case .outOfSeason, .ended: return base.opacity(0.5)
+    case .always, .inSeason: return base
+    }
   }
 
   private func beginBeen(_ place: Place) {
@@ -206,6 +281,12 @@ private struct PlaceListRow: View {
       switch verdict { case .ourPlace: "Our place"; case .wouldReturn: "Would return"; case .onceWasEnough: "Once was enough" }
     } else { nil }
   }
+}
+
+private enum ListDetailMode: String, CaseIterable {
+  case list
+  case map
+  var title: String { rawValue.capitalized }
 }
 
 private struct BeenSheet: View {

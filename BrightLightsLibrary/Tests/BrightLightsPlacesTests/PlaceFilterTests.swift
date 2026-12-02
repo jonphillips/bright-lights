@@ -52,6 +52,73 @@ import Testing
     #expect(Set(all.filteredPlaces.map(\.id)) == Set(places.map(\.id)))
   }
 
+  @Test func listMembershipFiltersCombineWithOtherFiltersAndAddsTheFirstBadge() {
+    let listed = makePlace(name: "Listed", kind: .food, standing: .toTry(.normal), meals: [.dinner])
+    let unlisted = makePlace(name: "Unlisted", kind: .food, standing: .toTry(.normal), meals: [.dinner])
+    let older = PlaceList(id: UUID(), householdID: householdID, title: "The 100 Best", publisher: "The New York Times",
+      pageURL: "https://example.com/older", importedAt: .now, createdAt: Date(timeIntervalSince1970: 1), updatedAt: .now)
+    let newer = PlaceList(id: UUID(), householdID: householdID, title: "Other", publisher: "Eater",
+      pageURL: "https://example.com/newer", importedAt: .now, createdAt: Date(timeIntervalSince1970: 2), updatedAt: .now)
+    let entries = [
+      PlaceListEntry(id: UUID(), listID: newer.id, placeID: listed.id, rank: 3, nameAsListed: listed.name,
+        firstSeenOn: .now, createdAt: .now, updatedAt: .now),
+      PlaceListEntry(id: UUID(), listID: older.id, placeID: listed.id, rank: 14, nameAsListed: listed.name,
+        firstSeenOn: .now, createdAt: .now, updatedAt: .now)
+    ]
+    let memberships = PlaceListMembershipProjection.make(lists: [newer, older], entries: entries)
+
+    #expect(Set(PlaceCheckSheet(places: [listed, unlisted], visits: [],
+      filter: PlaceFilter(listChoice: .onAnyList, memberships: memberships)).filteredPlaces.map(\.id)) == [listed.id])
+    #expect(Set(PlaceCheckSheet(places: [listed, unlisted], visits: [],
+      filter: PlaceFilter(kind: .food, meal: .dinner, standing: .toTry, listChoice: .list(older.id),
+        memberships: memberships)).filteredPlaces.map(\.id)) == [listed.id])
+    #expect(PlaceCheckSheet(places: [listed, unlisted], visits: [],
+      filter: PlaceFilter(listChoice: .list(newer.id), memberships: memberships))
+      .groups.flatMap(\.rows).first?.listBadge == "NYT 100 · #14")
+    #expect(PlaceCheckSheet(places: [listed, unlisted], visits: [],
+      filter: PlaceFilter(listChoice: .anyPlace, memberships: memberships)).filteredPlaces.count == 2)
+  }
+
+  @Test func membershipKeepsCurrentEntriesInListOrderWithBadgeText() throws {
+    let place = makePlace(name: "Listed")
+    let unranked = PlaceList(id: UUID(), householdID: householdID, title: "Best Bagels", publisher: nil,
+      pageURL: "https://example.com/bagels", importedAt: .now, createdAt: Date(timeIntervalSince1970: 3), updatedAt: .now)
+    let times = PlaceList(id: UUID(), householdID: householdID, title: "The 100 Best", publisher: "The New York Times",
+      pageURL: "https://example.com/times", importedAt: .now, createdAt: Date(timeIntervalSince1970: 1), updatedAt: .now)
+    let left = PlaceList(id: UUID(), householdID: householdID, title: "The 38 Essential", publisher: "Eater",
+      pageURL: "https://example.com/eater", importedAt: .now, createdAt: Date(timeIntervalSince1970: 2), updatedAt: .now)
+    let entries = [
+      PlaceListEntry(id: UUID(), listID: unranked.id, placeID: place.id, rank: nil, nameAsListed: place.name,
+        firstSeenOn: .now, createdAt: .now, updatedAt: .now),
+      PlaceListEntry(id: UUID(), listID: left.id, placeID: place.id, rank: 5, nameAsListed: place.name,
+        firstSeenOn: .now, leftOn: .now, createdAt: .now, updatedAt: .now),
+      PlaceListEntry(id: UUID(), listID: times.id, placeID: place.id, rank: 14, nameAsListed: place.name,
+        firstSeenOn: .now, createdAt: .now, updatedAt: .now)
+    ]
+
+    let memberships = PlaceListMembershipProjection.make(lists: [unranked, left, times], entries: entries)
+
+    #expect(memberships[place.id]?.map(\.badgeText) == ["NYT 100 · #14", "Best Bagels"])
+    #expect(memberships[UUID()] == nil)
+    let sheet = PlaceCheckSheet(places: [place, makePlace(name: "Unlisted", meals: [.dinner])], visits: [],
+      filter: PlaceFilter(memberships: memberships))
+    let unlistedRow = try #require(sheet.groups.flatMap(\.rows).first { $0.place.name == "Unlisted" })
+    #expect(unlistedRow.listBadge == nil)
+  }
+
+  @Test func listChoiceReadsAndWritesItsStoredValue() {
+    let list = PlaceList(id: UUID(), householdID: householdID, title: "The 100 Best", publisher: "The New York Times",
+      pageURL: "https://example.com/times", importedAt: .now, createdAt: .now, updatedAt: .now)
+
+    #expect(PlaceFilter.ListChoice(storedValue: "", lists: [list]) == .anyPlace)
+    #expect(PlaceFilter.ListChoice(storedValue: "any", lists: [list]) == .onAnyList)
+    #expect(PlaceFilter.ListChoice(storedValue: list.id.uuidString, lists: [list]) == .list(list.id))
+    #expect(PlaceFilter.ListChoice(storedValue: UUID().uuidString, lists: [list]) == .anyPlace)
+    for choice in [PlaceFilter.ListChoice.anyPlace, .onAnyList, .list(list.id)] {
+      #expect(PlaceFilter.ListChoice(storedValue: choice.storedValue, lists: [list]) == choice)
+    }
+  }
+
   @Test func standingChoicesFilterOrdinaryPlaces() {
     let toTry = makePlace(name: "To try", standing: .toTry(.high))
     let tried = makePlace(name: "Tried", standing: .tried(.ourPlace))

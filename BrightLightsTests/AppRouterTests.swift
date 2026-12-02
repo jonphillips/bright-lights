@@ -10,6 +10,16 @@ struct AppRouterTests {
     #expect(AppScreen.tabOrder.last == .lists)
   }
 
+  @Test func openingListSelectsListsAndSetsItsNavigationPath() {
+    let router = AppRouter(browserModel: BrowserModel())
+    let listID = UUID()
+
+    router.openList(listID)
+
+    #expect(router.selection == .lists)
+    #expect(router.listsPath == [listID])
+  }
+
   @Test func openingSourceCollapsesSidebarOnRegularWidth() {
     let router = regularRouter()
 
