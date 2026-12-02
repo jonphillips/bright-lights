@@ -22,10 +22,12 @@ public struct IncomingPlaceRow: Identifiable, Sendable, Equatable {
   public var existingListEntry: PlaceListEntry?
   public var been: Bool
   public var standing: PlaceStanding?
+  public var skippedMatch: IncomingPlaceMatch?
+  public var savedPlaceID: UUID?
 
   public init(id: UUID = UUID(), entry: ExtractedListEntry, match: IncomingPlaceMatch,
     existingListEntry: PlaceListEntry? = nil, been: Bool = false, standing: PlaceStanding? = nil) {
-    self.id = id; self.entry = entry; self.match = match
+    self.id = id; self.entry = entry; self.match = match; self.skippedMatch = nil; self.savedPlaceID = nil
     self.existingListEntry = existingListEntry; self.been = been; self.standing = standing
   }
 
@@ -35,6 +37,10 @@ public struct IncomingPlaceRow: Identifiable, Sendable, Equatable {
 
   public var matchedPlace: MapPlace? {
     if case let .matched(place, _) = match { place } else { nil }
+  }
+
+  public var wasMatchedByNameOnly: Bool {
+    if case let .matched(_, foundBy) = match { foundBy == .name && entry.address != nil } else { false }
   }
 }
 
@@ -70,16 +76,22 @@ public struct IncomingPlaces: Sendable, Equatable {
   public mutating func resolve(rowID: UUID, to place: MapPlace) {
     guard let index = rows.firstIndex(where: { $0.id == rowID }) else { return }
     rows[index].match = .matched(place, foundBy: nil)
+    rows[index].existingListEntry = nil
+    rows[index].standing = nil
+    rows[index].savedPlaceID = nil
+    rows[index].been = false
   }
 
   public mutating func skip(rowID: UUID) {
     guard let index = rows.firstIndex(where: { $0.id == rowID }), needsReview(rowID: rowID) else { return }
+    rows[index].skippedMatch = rows[index].match
     rows[index].match = .skipped
   }
 
-  public mutating func undoSkip(rowID: UUID, previous: IncomingPlaceMatch) {
+  public mutating func undoSkip(rowID: UUID) {
     guard let index = rows.firstIndex(where: { $0.id == rowID }), case .skipped = rows[index].match else { return }
-    rows[index].match = previous
+    rows[index].match = rows[index].skippedMatch ?? .notFound
+    rows[index].skippedMatch = nil
   }
 
   public mutating func applyExisting(rowID: UUID, entry: PlaceListEntry, place: MapPlace, standing: PlaceStanding? = nil) {
@@ -99,6 +111,11 @@ public struct IncomingPlaces: Sendable, Equatable {
   public mutating func setBeen(rowID: UUID, _ been: Bool) {
     guard let index = rows.firstIndex(where: { $0.id == rowID }) else { return }
     rows[index].been = been
+  }
+
+  public mutating func setSavedPlaceID(rowID: UUID, _ placeID: UUID?) {
+    guard let index = rows.firstIndex(where: { $0.id == rowID }) else { return }
+    rows[index].savedPlaceID = placeID
   }
 
   public func needsReview(rowID: UUID) -> Bool {

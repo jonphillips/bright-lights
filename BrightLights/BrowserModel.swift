@@ -22,8 +22,10 @@ enum ListReadState {
 enum ListReadPurpose: Equatable { case report, importList }
 
 struct ListImportPayload: Sendable {
+  var id: UUID
   var extraction: ListExtractionResult
   var matching: ListMatchingResult
+  var pageURL: String
 }
 
 @MainActor
@@ -51,6 +53,7 @@ final class BrowserModel {
     return false
   }
   var listReadReport: ListReadReport? {
+    guard listReadPurpose == .report else { return nil }
     guard case let .finished(_, report) = listReadState else { return nil }
     return report
   }
@@ -167,7 +170,8 @@ final class BrowserModel {
       let matching = try await matchListEntries(extraction.entries, pageURL: url, readID: id)
       let matchingElapsed = Date.now.timeIntervalSince(matchingStart)
       if purpose == .importList {
-        await self.setListImportPayload(ListImportPayload(extraction: extraction, matching: matching))
+        await self.setListImportPayload(ListImportPayload(id: id, extraction: extraction, matching: matching,
+          pageURL: url.absoluteString))
       }
       return ListReadReport(extraction: extraction, matching: matching,
         readingElapsed: readingElapsed, matchingElapsed: matchingElapsed)
@@ -190,33 +194,15 @@ final class BrowserModel {
       guard let list = lists.first else { return ([PlaceListEntry](), [Place]()) }
       return (try PlaceListEntry.where { $0.listID.eq(list.id) }.fetchAll(db), try Place.fetchAll(db))
     }
-    let placeByID = Dictionary(savedPlaces.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-    let known = IncomingPlaces.existingEntries(for: incoming, among: existingEntries)
-    var matches = Array<ListMatch?>(repeating: nil, count: incoming.count)
-    var foundAt = Array<ListSearchStep?>(repeating: nil, count: incoming.count)
-    var unmatched: [(Int, ExtractedListEntry)] = []
-    for (index, entry) in incoming.enumerated() {
-      if let stored = known[index], let place = placeByID[stored.placeID] {
-        matches[index] = .matched(MapPlace(id: place.id, name: place.name, latitude: place.latitude,
-          longitude: place.longitude, pointOfInterestCategory: place.kind.rawValue, url: place.websiteURL,
-          address: place.address, mapItemIdentifier: place.mapItemIdentifier))
-      } else {
-        unmatched.append((index, entry))
+    let matcher = ListMatching()
+    return try await matcher.matchReimport(incoming, savedEntries: existingEntries, places: savedPlaces) { unmatched in
+      let alreadyMatched = incoming.count - unmatched.count
+      let searched = try await matcher.match(unmatched) { completed, _ in
+        await self.updateListReadProgress("Matching \(alreadyMatched + completed) of \(incoming.count)", id: readID)
       }
+      await self.updateListReadProgress("Matching \(incoming.count) of \(incoming.count)", id: readID)
+      return searched
     }
-    let alreadyMatched = incoming.count - unmatched.count
-    if incoming.isEmpty { return ListMatchingResult(matches: [], foundAt: [], throttleRetries: 0) }
-    let searched = try await ListMatching().match(unmatched.map(\.1)) { completed, total in
-      await self.updateListReadProgress("Matching \(alreadyMatched + completed) of \(incoming.count)", id: readID)
-      _ = total
-    }
-    for (offset, (index, _)) in unmatched.enumerated() {
-      if searched.matches.indices.contains(offset) { matches[index] = searched.matches[offset] }
-      if searched.foundAt.indices.contains(offset) { foundAt[index] = searched.foundAt[offset] }
-    }
-    updateListReadProgress("Matching \(incoming.count) of \(incoming.count)", id: readID)
-    return ListMatchingResult(matches: matches.map { $0 ?? .notFound }, foundAt: foundAt,
-      throttleRetries: searched.throttleRetries)
   }
 
   func startListRead(at url: URL,

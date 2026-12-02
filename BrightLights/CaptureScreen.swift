@@ -195,8 +195,8 @@ struct CaptureScreen: View {
       sourceFixes.clearConfirmation()
       passiveCaptureTask?.cancel()
     }
-    .onChange(of: model.listReadReport?.id) { _, value in
-      guard value != nil, model.listReadPurpose == .importList else { return }
+    .onChange(of: model.listImportPayload?.id) { _, value in
+      guard value != nil else { return }
       showingListImport = true
     }
     .onChange(of: model.page.isLoading) { wasLoading, isLoading in
@@ -235,8 +235,8 @@ struct CaptureScreen: View {
       }
     }
     .sheet(isPresented: $showingListImport) {
-      if let payload = model.listImportPayload, let url = model.page.url {
-        NavigationStack { ListImportReviewView(payload: payload, pageURL: url.absoluteString) }
+      if let payload = model.listImportPayload {
+        NavigationStack { ListImportReviewView(payload: payload) }
       }
     }
     #if DEBUG

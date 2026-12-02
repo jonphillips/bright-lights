@@ -10,11 +10,8 @@ struct ListsView: View {
   @FetchAll private var entries: [PlaceListEntry]
   @FetchAll private var places: [Place]
   @State private var model = ListsModel()
-  @State private var renaming: PlaceList?
   @State private var renameTitle = ""
   @State private var renamePublisher = ""
-  @State private var deleting: PlaceList?
-  @State private var errorMessage: String?
 
   var body: some View {
     List {
@@ -37,58 +34,61 @@ struct ListsView: View {
             }.frame(width: 40, height: 40)
             VStack(alignment: .leading) {
               Text(list.title).font(.headline)
-              Text("\(projection.score.been) of \(projection.score.total) · \(list.publisher ?? "")")
+              let publisher = list.publisher?.trimmingCharacters(in: .whitespacesAndNewlines)
+              Text("\(projection.score.been) of \(projection.score.total)" +
+                (publisher.map { $0.isEmpty ? "" : " · \($0)" } ?? ""))
                 .font(.caption).foregroundStyle(.secondary)
             }
           }
         }
         .contextMenu {
           Button("Rename") {
-            renaming = list; renameTitle = list.title; renamePublisher = list.publisher ?? ""
+            renameTitle = list.title; renamePublisher = list.publisher ?? ""; model.show(.rename(list))
           }
           Button("Open page", systemImage: "safari") {
             if let url = URL(string: list.pageURL) { router.capture(url) }
           }
-          Button("Delete list", systemImage: "trash", role: .destructive) { deleting = list }
+          Button("Delete list", systemImage: "trash", role: .destructive) { model.show(.delete(list)) }
         }
       }
     }
     .navigationTitle("Lists")
-    .alert("Rename list", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+    .alert("Rename list", isPresented: Binding(get: { if case .rename = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } })) {
       TextField("Title", text: $renameTitle)
       TextField("Publisher", text: $renamePublisher)
       Button("Save") { saveRename() }
-      Button("Cancel", role: .cancel) { renaming = nil }
+      Button("Cancel", role: .cancel) { model.show(nil) }
     }
     .confirmationDialog("Delete this list? Its places will stay in Places.", isPresented: Binding(
-      get: { deleting != nil }, set: { if !$0 { deleting = nil } }
+      get: { if case .delete = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } }
     ), titleVisibility: .visible) {
       Button("Delete list", role: .destructive) { deleteList() }
-      Button("Cancel", role: .cancel) { deleting = nil }
+      Button("Cancel", role: .cancel) { model.show(nil) }
     }
-    .alert("Couldn't update list", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-      Button("OK", role: .cancel) { errorMessage = nil }
-    } message: { Text(errorMessage ?? "") }
+    .alert("Couldn't update list", isPresented: Binding(get: { if case .error = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } })) {
+      Button("OK", role: .cancel) { model.show(nil) }
+    } message: { if case let .error(message) = model.destination { Text(message) } }
   }
 
   private func saveRename() {
-    guard let renaming else { return }
+    guard case let .rename(renaming) = model.destination else { return }
     let title = renameTitle
-    let publisher = renamePublisher.isEmpty ? nil : renamePublisher
+    let trimmedPublisher = renamePublisher.trimmingCharacters(in: .whitespacesAndNewlines)
+    let publisher = trimmedPublisher.isEmpty ? nil : trimmedPublisher
     Task {
       do {
         try await model.rename(listID: renaming.id, title: title, publisher: publisher)
-      } catch { errorMessage = error.localizedDescription }
-      self.renaming = nil
+      } catch { model.show(.error(error.localizedDescription)) }
+      if case .rename = model.destination { model.show(nil) }
     }
   }
 
   private func deleteList() {
-    guard let deleting else { return }
+    guard case let .delete(deleting) = model.destination else { return }
     Task {
       do { try await model.delete(listID: deleting.id) }
-      catch { errorMessage = error.localizedDescription }
-      self.deleting = nil
+      catch { model.show(.error(error.localizedDescription)) }
+      if case .delete = model.destination { model.show(nil) }
     }
   }
 }
@@ -98,10 +98,7 @@ private struct PlaceListDetailView: View {
   @FetchAll private var places: [Place]
   @State private var model = ListsModel()
   @Shared(.currentPersonID) private var currentPersonIDString
-  @State private var showingBeen: Place?
-  @State private var openPlace: Place?
   @State private var selectedFilter = ListPlaceFilter.all
-  @State private var errorMessage: String?
   let list: PlaceList
 
   private var projection: PlaceListProjection {
@@ -122,15 +119,15 @@ private struct PlaceListDetailView: View {
       }
       Section {
         ForEach(visibleRows) { row in
-          PlaceListRow(row: row, onBeen: { showingBeen = row.place })
+          PlaceListRow(row: row, onBeen: { beginBeen(row.place) })
             .contentShape(Rectangle())
             .contextMenu {
-              Button("Open place") { openPlace = row.place }
-              if case .toTry = row.place.standing { Button("Log visit") { showingBeen = row.place } }
+              Button("Open place") { model.show(.openPlace(row.place)) }
+              Button("Log visit") { model.show(.been(row.place)) }
             }
             .swipeActions(edge: .trailing) {
               if case .toTry = row.place.standing {
-                Button("Been", systemImage: "checkmark") { markBeen(row.place, verdict: nil) }.tint(.green)
+                Button("Been", systemImage: "checkmark") { beginBeen(row.place) }.tint(.green)
               }
             }
         }
@@ -148,22 +145,34 @@ private struct PlaceListDetailView: View {
       }
     }
     .navigationTitle(list.title)
-    .sheet(item: $openPlace) { place in NavigationStack { PlaceDetailView(place: place) } }
-    .sheet(item: $showingBeen) { place in
-      BeenSheet(place: place) { verdict, day, meal in markBeen(place, verdict: verdict, visitDay: day, meal: meal) }
+    .sheet(item: Binding(get: { if case let .openPlace(place) = model.destination { place } else { nil } },
+      set: { if $0 == nil { model.show(nil) } })) { place in NavigationStack { PlaceDetailView(place: place) } }
+    .sheet(item: Binding(get: { if case let .been(place) = model.destination { place } else { nil } },
+      set: { if $0 == nil { model.show(nil) } })) { place in
+      BeenSheet(place: place) { verdict, day, meal in recordBeen(place, verdict: verdict, visitDay: day, meal: meal) }
     }
-    .alert("Couldn't update place", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-      Button("OK", role: .cancel) { errorMessage = nil }
-    } message: { Text(errorMessage ?? "") }
+    .alert("Couldn't update place", isPresented: Binding(get: { if case .error = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } })) {
+      Button("OK", role: .cancel) { model.show(nil) }
+    } message: { if case let .error(message) = model.destination { Text(message) } }
   }
 
-  private func markBeen(_ place: Place, verdict: Verdict?, visitDay: Date? = nil, meal: Meal? = nil) {
+  private func beginBeen(_ place: Place) {
     let authorID = UUID(uuidString: currentPersonIDString)
     Task {
       do {
-        try await model.markBeen(placeID: place.id, verdict: verdict, visitDay: visitDay, meal: meal, authorID: authorID)
-      } catch { errorMessage = error.localizedDescription }
-      showingBeen = nil
+        try await model.markBeen(placeID: place.id, authorID: authorID)
+        model.show(.been(place))
+      } catch { model.show(.error(error.localizedDescription)) }
+    }
+  }
+
+  private func recordBeen(_ place: Place, verdict: Verdict?, visitDay: Date? = nil, meal: Meal? = nil) {
+    let authorID = UUID(uuidString: currentPersonIDString)
+    Task {
+      do {
+        try await model.recordBeen(placeID: place.id, verdict: verdict, visitDay: visitDay, meal: meal, authorID: authorID)
+        model.show(nil)
+      } catch { model.show(.error(error.localizedDescription)) }
     }
   }
 }

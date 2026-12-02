@@ -435,58 +435,35 @@ private struct PlaceCheckSheetRowView: View {
 
 private struct AddPlaceView: View {
   @Environment(\.dismiss) private var dismiss
-  @State private var model = MapPlaceSearchModel(regions: [PlaceSearchRegions.newYork], biased: true)
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.uuid) private var uuid
   @Dependency(\.date.now) private var dateNow
   let householdID: UUID?
   let onAdd: (Place) -> Void
   @State private var errorMessage: String?
-  @State private var isResolving = false
 
   var body: some View {
-    @Bindable var model = model
-    List {
-      if isResolving { ProgressView("Opening in Maps…") }
-      ForEach(model.results) { result in
-        Button {
-          Task { await select(result) }
-        } label: {
-          VStack(alignment: .leading, spacing: 3) {
-            Text(result.title).font(.headline)
-            if !result.subtitle.isEmpty { Text(result.subtitle).font(.subheadline).foregroundStyle(.secondary) }
-          }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
-        }.buttonStyle(.plain)
-      }
-    }
-    .searchable(text: $model.query, prompt: "Search Apple Maps")
-    .navigationTitle("Add place")
-    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+    MapPlacePicker(initialQuery: "", title: "Add place", onSelect: select)
     .alert("Couldn't add place", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
       Button("OK", role: .cancel) { errorMessage = nil }
     } message: { Text(errorMessage ?? "") }
   }
 
   @MainActor
-  private func select(_ result: MapPlaceSearchResult) async {
+  private func select(_ captured: MapPlace) {
     guard let householdID else { return }
-    isResolving = true
-    defer { isResolving = false }
-    guard let captured = await model.resolve(result) else {
-      errorMessage = "Apple Maps couldn't open that result. Try another place."
-      return
+    Task {
+      do {
+        let now = dateNow
+        let newID = uuid()
+        let kind = PlaceKind(pointOfInterestCategory: captured.pointOfInterestCategory)
+        let place = try await database.write { db in
+          try PlaceOperations.add(captured, kind: kind, householdID: householdID, now: now, id: newID, in: db)
+        }
+        dismiss()
+        onAdd(place)
+      } catch { errorMessage = error.localizedDescription }
     }
-    do {
-      let now = dateNow
-      let newID = uuid()
-      let kind = PlaceKind(pointOfInterestCategory: captured.pointOfInterestCategory)
-      let place = try await database.write { db in
-        try PlaceOperations.add(captured, kind: kind, householdID: householdID, now: now, id: newID, in: db)
-      }
-      model.resultTapped()
-      dismiss()
-      onAdd(place)
-    } catch { errorMessage = error.localizedDescription }
   }
 }
 

@@ -59,6 +59,7 @@ public struct PlaceListEntry: Identifiable, Equatable, Sendable {
 /// A resolved row accepted in the import review. Skipped rows are omitted.
 public struct PlaceListImportEntry: Sendable, Equatable {
   public var place: MapPlace
+  public var savedPlaceID: UUID?
   public var kind: PlaceKind
   public var rank: Int?
   public var nameAsListed: String
@@ -67,9 +68,9 @@ public struct PlaceListImportEntry: Sendable, Equatable {
   public var blurb: String?
   public var been: Bool
 
-  public init(place: MapPlace, kind: PlaceKind, rank: Int?, nameAsListed: String,
+  public init(place: MapPlace, savedPlaceID: UUID? = nil, kind: PlaceKind, rank: Int?, nameAsListed: String,
     detailsAsListed: String? = nil, addressAsListed: String? = nil, blurb: String? = nil, been: Bool = false) {
-    self.place = place; self.kind = kind; self.rank = rank; self.nameAsListed = nameAsListed
+    self.place = place; self.savedPlaceID = savedPlaceID; self.kind = kind; self.rank = rank; self.nameAsListed = nameAsListed
     self.detailsAsListed = detailsAsListed; self.addressAsListed = addressAsListed
     self.blurb = blurb; self.been = been
   }
@@ -94,16 +95,21 @@ public enum PlaceListOperations {
     if list == nil { updated.title = title; updated.publisher = publisher; updated.pageURL = canonicalURL }
     try PlaceList.upsert { PlaceList.Draft(updated) }.execute(db)
 
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(identifier: "America/New_York")!
-    let today = calendar.startOfDay(for: now)
-    let oldEntries = try PlaceListEntry.where { $0.listID.eq(updated.id) }.fetchAll(db)
+    try reconcileEntries(list: updated, entries: entries, householdID: householdID, now: now, ids: ids, in: db)
+    return updated
+  }
+
+  private static func reconcileEntries(
+    list: PlaceList, entries: [PlaceListImportEntry], householdID: UUID, now: Date,
+    ids: () -> UUID, in db: Database
+  ) throws {
+    let today = StayRules.normalized(now, calendar: Calendar(identifier: .gregorian))
+    let oldEntries = try PlaceListEntry.where { $0.listID.eq(list.id) }.fetchAll(db)
     var oldByPlace: [UUID: PlaceListEntry] = [:]
     for entry in oldEntries where oldByPlace[entry.placeID] == nil { oldByPlace[entry.placeID] = entry }
     var resolved: [(PlaceListImportEntry, Place)] = []
     for incoming in entries {
-      let place = try PlaceOperations.add(incoming.place, kind: incoming.kind,
-        householdID: householdID, standing: .toTry(.someday), now: now, id: ids(), in: db)
+      let place = try importPlace(incoming, householdID: householdID, now: now, ids: ids, in: db)
       resolved.append((incoming, place))
     }
     var winners: [UUID: (PlaceListImportEntry, Place)] = [:]
@@ -124,10 +130,10 @@ public enum PlaceListOperations {
     let orderedWinners = winners.values.sorted { Self.importOrder($0.0, $1.0) }
     for (incoming, place) in orderedWinners {
       resolvedPlaceIDs.insert(place.id)
-      let entryID = PlaceListEntry.id(listID: updated.id, placeID: place.id)
+      let entryID = PlaceListEntry.id(listID: list.id, placeID: place.id)
       keptIDs.insert(entryID)
       let existing = oldByPlace[place.id]
-      let row = PlaceListEntry(id: entryID, listID: updated.id, placeID: place.id,
+      let row = PlaceListEntry(id: entryID, listID: list.id, placeID: place.id,
         rank: incoming.rank, nameAsListed: incoming.nameAsListed,
         detailsAsListed: incoming.detailsAsListed, addressAsListed: incoming.addressAsListed,
         blurb: incoming.blurb, firstSeenOn: existing?.firstSeenOn ?? today,
@@ -140,7 +146,15 @@ public enum PlaceListOperations {
     for row in oldEntries where !keptIDs.contains(row.id) && row.leftOn == nil && !resolvedPlaceIDs.contains(row.placeID) {
       try PlaceListEntry.find(row.id).update { $0.leftOn = #bind(today); $0.updatedAt = #bind(now) }.execute(db)
     }
-    return updated
+  }
+
+  private static func importPlace(_ incoming: PlaceListImportEntry, householdID: UUID, now: Date,
+    ids: () -> UUID, in db: Database) throws -> Place {
+    if let savedPlaceID = incoming.savedPlaceID, let saved = try Place.find(savedPlaceID).fetchOne(db) { return saved }
+    if let mapID = incoming.place.mapItemIdentifier,
+      let saved = try Place.where({ $0.mapItemIdentifier.eq(mapID) }).fetchOne(db) { return saved }
+    return try PlaceOperations.add(incoming.place, kind: incoming.kind, householdID: householdID,
+      standing: .toTry(.someday), now: now, id: ids(), in: db)
   }
 
   public static func rename(_ id: UUID, title: String, publisher: String?, now: Date, in db: Database) throws {

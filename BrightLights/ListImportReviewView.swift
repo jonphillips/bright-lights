@@ -11,13 +11,10 @@ struct ListImportReviewView: View {
   @FetchAll private var places: [Place]
   @FetchAll(Household.order(by: \.createdAt)) private var households: [Household]
   @State private var model: ListImportModel
-  @State private var searchRow: IncomingPlaceRow?
-  @State private var skippedMatches: [UUID: IncomingPlaceMatch] = [:]
-  @State private var errorMessage: String?
 
-  init(payload: ListImportPayload, pageURL: String) {
+  init(payload: ListImportPayload) {
     _model = State(initialValue: ListImportModel(
-      extraction: payload.extraction, matching: payload.matching, pageURL: pageURL
+      extraction: payload.extraction, matching: payload.matching, pageURL: payload.pageURL
     ))
   }
 
@@ -38,9 +35,10 @@ struct ListImportReviewView: View {
       Section(model.updatingList == nil ? "Review entries" : "New entries · \(model.rowsForReview.count)") {
         ForEach(model.rowsForReview) { row in rowView(row) }
       }
-      if model.updatingList != nil, !model.leftEntries.isEmpty {
+      let leftEntries = model.leftEntries(entries: entries, places: places)
+      if model.updatingList != nil, !leftEntries.isEmpty {
         Section("Left the list") {
-          ForEach(model.leftEntries) { entry in
+          ForEach(leftEntries) { entry in
             VStack(alignment: .leading) {
               Text("\(entry.rank.map { "\($0). " } ?? "")\(entry.nameAsListed)")
               if let address = entry.addressAsListed { Text(address).font(.caption).foregroundStyle(.secondary) }
@@ -58,19 +56,22 @@ struct ListImportReviewView: View {
       }
     }
     .task { model.prepareReimport(lists: lists, entries: entries, places: places) }
-    .sheet(item: $searchRow) { row in
+    .sheet(item: Binding(get: { model.destination }, set: { if $0 == nil { model.dismissDestination() } })) { destination in
       NavigationStack {
-        IncomingPlaceMapSearchView(initialQuery: row.entry.name) { place in
-          model.resolve(rowID: row.id, to: place)
-          searchRow = nil
+        if case let .search(rowID) = destination,
+          let row = model.incoming.rows.first(where: { $0.id == rowID }) {
+          MapPlacePicker(initialQuery: row.entry.name, title: "Search Maps") { place in
+            model.resolve(rowID: row.id, to: place)
+          }
         }
       }
     }
     .alert("Couldn't import list", isPresented: Binding(
-      get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
+      get: { if case .error = model.destination { true } else { false } },
+      set: { if !$0 { model.dismissDestination() } }
     )) {
-      Button("OK", role: .cancel) { errorMessage = nil }
-    } message: { Text(errorMessage ?? "") }
+      Button("OK", role: .cancel) { model.dismissDestination() }
+    } message: { if case let .error(message) = model.destination { Text(message) } }
   }
 
   @ViewBuilder
@@ -80,11 +81,11 @@ struct ListImportReviewView: View {
         Text("\(row.entry.rank.map { "\($0). " } ?? "")\(row.entry.name)").font(.headline)
         Spacer()
         if model.needsReview(rowID: row.id) {
-          Button("Skip") { skippedMatches[row.id] = row.match; model.skip(rowID: row.id) }
+          Button("Skip") { model.skip(rowID: row.id) }
             .buttonStyle(.bordered).controlSize(.small)
         } else if case .skipped = row.match {
           Button("Undo") {
-            model.undoSkip(rowID: row.id, previous: skippedMatches.removeValue(forKey: row.id) ?? .notFound)
+            model.undoSkip(rowID: row.id)
           }.buttonStyle(.bordered).controlSize(.small)
         }
       }
@@ -95,17 +96,17 @@ struct ListImportReviewView: View {
       }
       if let blurb = row.entry.blurb { Text(blurb).font(.caption).foregroundStyle(.secondary) }
       switch row.match {
-      case let .matched(place, foundBy):
+      case let .matched(place, _):
         HStack {
           VStack(alignment: .leading) {
             Text(place.name).font(.subheadline.weight(.medium))
             if let address = place.address { Text(address).font(.caption).foregroundStyle(.secondary) }
-            if foundBy == .name, row.entry.address != nil {
+            if row.wasMatchedByNameOnly {
               Text("By name only").font(.caption).foregroundStyle(.orange)
             }
           }
           Spacer()
-          Button("Change") { searchRow = row }.font(.caption)
+          Button("Change") { model.search(rowID: row.id) }.font(.caption)
         }
         switch row.standing {
         case .some(.tried): Text("Been · already tried").font(.caption).foregroundStyle(.secondary)
@@ -120,11 +121,11 @@ struct ListImportReviewView: View {
             model.resolve(rowID: row.id, to: candidate)
           }.buttonStyle(.plain)
         }
-        Button("Search Maps") { searchRow = row }
+        Button("Search Maps") { model.search(rowID: row.id) }
       case .notFound, .searchFailed:
         Text(row.match == .searchFailed ? "Search failed" : "No match found")
           .font(.caption).foregroundStyle(.orange)
-        Button("Search Maps") { searchRow = row }
+        Button("Search Maps") { model.search(rowID: row.id) }
       case .skipped:
         Text("Skipped · will be offered on the next import").font(.caption).foregroundStyle(.secondary)
       }
@@ -138,40 +139,7 @@ struct ListImportReviewView: View {
       do {
         _ = try await model.importButtonTapped(householdID: household.id)
         dismiss()
-      } catch { errorMessage = error.localizedDescription }
+      } catch { model.showError(error.localizedDescription) }
     }
-  }
-}
-
-private struct IncomingPlaceMapSearchView: View {
-  @Environment(\.dismiss) private var dismiss
-  @State private var model = MapPlaceSearchModel(regions: [PlaceSearchRegions.newYork], biased: true)
-  @State private var isResolving = false
-  let initialQuery: String
-  let onSelect: (MapPlace) -> Void
-
-  var body: some View {
-    @Bindable var model = model
-    List {
-      if isResolving { ProgressView("Opening in Maps…") }
-      ForEach(model.results) { result in
-        Button {
-          Task {
-            isResolving = true
-            if let place = await model.resolve(result) { model.resultTapped(); onSelect(place) }
-            isResolving = false
-          }
-        } label: {
-          VStack(alignment: .leading) {
-            Text(result.title).font(.headline)
-            if !result.subtitle.isEmpty { Text(result.subtitle).font(.caption).foregroundStyle(.secondary) }
-          }
-        }.buttonStyle(.plain)
-      }
-    }
-    .searchable(text: $model.query, prompt: "Search Apple Maps")
-    .navigationTitle("Search Maps")
-    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
-    .onAppear { model.query = initialQuery }
   }
 }
