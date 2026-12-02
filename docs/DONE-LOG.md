@@ -6,7 +6,7 @@ History, newest first. The PR that completes a dispatch adds its entry naming it
 ## 2026-12-02 — M5 · S4 — Lists on the map (`m5/s4-lists-on-the-map`)
 
 - **Result:** Added editable, derived list short names, membership projections, list-aware Places filtering, ranked map pins, and value-based list routing.
-- **Verification:** Ran against 8e3ba40 (NOT pushed: no upstream branch). Passed: swift test --package-path BrightLightsLibrary; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swiftlint lint --strict. Failed: none.
+- **Verification:** Ran against e44a867 (pushed to origin/m5/s4-lists-on-the-map). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
 - **Owed:** M5 S4's device gate, in [device-passes.md](device-passes.md).
 
 ## 2026-12-01 — M5 S3 — Lists (`m5/s3-lists`)
