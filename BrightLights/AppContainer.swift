@@ -10,17 +10,21 @@ enum AppScreen: String, CaseIterable, Identifiable {
   case whileHere
   case comingUp
   case places
+  case lists
   case new
   case capture
   case stays
   case sources
 
+  static var sidebarOrder: [Self] { [.whileHere, .comingUp, .places, .lists, .new, .capture, .stays, .sources] }
+  static var tabOrder: [Self] { [.whileHere, .comingUp, .new, .capture, .stays, .sources, .places, .lists] }
   var id: Self { self }
   var title: String {
     switch self {
     case .whileHere: "While we're here"
     case .comingUp: "Coming up"
     case .places: "Places"
+    case .lists: "Lists"
     case .new: "New"
     case .capture: "Capture"
     case .stays: "Stays"
@@ -32,6 +36,7 @@ enum AppScreen: String, CaseIterable, Identifiable {
     case .whileHere: "moon.stars"
     case .comingUp: "calendar"
     case .places: "mappin.and.ellipse"
+    case .lists: "list.number"
     case .new: "tray.full"
     case .capture: "safari"
     case .stays: "house"
@@ -71,7 +76,7 @@ struct AppContainer: View {
     Group {
       if horizontalSizeClass == .compact {
         TabView(selection: $router.selection) {
-          ForEach(AppScreen.allCases) { screen in
+          ForEach(AppScreen.tabOrder) { screen in
             navigationStack(for: screen)
               .tag(screen as AppScreen?)
               .tabItem { Label(screen.title, systemImage: screen.symbol) }
@@ -80,7 +85,7 @@ struct AppContainer: View {
         }
       } else {
         NavigationSplitView(columnVisibility: $router.columnVisibility) {
-          List(AppScreen.allCases, selection: $router.selection) { screen in
+          List(AppScreen.sidebarOrder, selection: $router.selection) { screen in
             HStack {
               Label(screen.title, systemImage: screen.symbol)
               Spacer()
@@ -116,6 +121,7 @@ struct AppContainer: View {
     case .whileHere: WhatsOnScreen(mode: .whileHere, filter: $filter)
     case .comingUp: WhatsOnScreen(mode: .comingUp, filter: $filter)
     case .places: PlacesView()
+    case .lists: ListsView()
     case .new: NewScreen(path: $newPath)
     case .capture: CaptureScreen()
     case .stays: StaysView()

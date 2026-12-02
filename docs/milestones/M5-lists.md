@@ -13,7 +13,7 @@ The repo is public, so every fixture is an invented list, and no list's real tex
 - [x] **S2b** — Reading a list, tuned
 - [x] **S2c** — Reading a list, unthrottled
 - [x] **S2d** — Reading a list, found
-- [ ] **S3** — Lists
+- [x] **S3** — Lists
 - [ ] **S4** — Lists on the map
 
 Each slice is one dispatch, in this order. S1 to S3 are expanded below. The architect expands S4 here before
@@ -461,7 +461,7 @@ after the architect's CloudKit steps (jon-platform `persistence-and-sync.md` § 
 ### Decisions pinned in this plan
 
 The decisions pinned on 2026-11-30 stand, and S3's expansion on 2026-12-02 settled the rest. This list holds both.
-One widens: Skip, pinned for a not-found row, is offered on any row that needs a look (item 12).
+One widens: Skip, pinned for a not-found row, is offered on every row in the review (item 12, amended at review).
 
 **The schema and its writer**
 
@@ -510,8 +510,8 @@ One widens: Skip, pinned for a not-found row, is offered on any row that needs a
     rest in rank order, unranked last by printed name.
 12. **Fixing a row:** any row's match can be changed. Tapping it offers its candidates and **Search Maps**, the
     same search Add place uses, prefilled with the printed name. That search moves out of `PlacesView` into a
-    shared picker that returns a `MapPlace`. **Skip** is offered on any row that needs a look, not only on a
-    not-found one, with Undo. A skipped entry isn't written, and the next re-import offers it again.
+    shared picker that returns a `MapPlace`. **Skip** is offered on every row in the review, with Undo
+    (widened at review from rows that need a look: a fixed row can still be left out). A skipped entry isn't written, and the next re-import offers it again.
 13. **One place, one entry.** An entry's ID is derived from the list and the place, so two entries matched to one
     place can't both be written. Between two rows, the better-ranked keeps it. Against an entry the re-import
     already found by name, that entry keeps it. The row that loses shows "Same place as #14" among the rows that

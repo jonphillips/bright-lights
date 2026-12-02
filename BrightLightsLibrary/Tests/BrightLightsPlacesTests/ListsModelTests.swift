@@ -1,0 +1,161 @@
+import BrightLightsExtraction
+import BrightLightsPlaces
+import BrightLightsSchema
+import Dependencies
+import DependenciesTestSupport
+import Foundation
+import MapPlacesKit
+import SQLiteData
+import Testing
+
+@Suite(.serialized, .dependencies {
+  try $0.bootstrapBrightLightsDatabase()
+  $0.date.now = Date(timeIntervalSince1970: 1_800_000_000)
+  $0.uuid = .incrementing
+})
+@MainActor
+struct ListsModelTests {
+  @Dependency(\.defaultDatabase) private var database
+
+  @Test func markBeenThenRecordVerdictAndVisitAppliesTheVerdict() async throws {
+    let household = Household(id: UUID())
+    let place = Place(id: UUID(), householdID: household.id, name: "Cafe", latitude: 40.7, longitude: -73.9,
+      standing: .toTry(.someday))
+    try await insert(household: household, place: place)
+    let model = ListsModel()
+    let day = Date(timeIntervalSince1970: 1_800_000_000)
+
+    try await model.markBeen(placeID: place.id, authorID: nil)
+    try await model.recordBeen(placeID: place.id, verdict: .ourPlace, visitDay: day, authorID: nil)
+
+    let saved = try await database.read { db in
+      (try Place.find(place.id).fetchOne(db), try PlaceVisit.where { $0.placeID.eq(place.id) }.fetchAll(db))
+    }
+    #expect(saved.0?.standing == .tried(.ourPlace))
+    #expect(saved.1.count == 1)
+  }
+
+  @Test func loggingAVisitOnToTryMarksItTried() async throws {
+    let household = Household(id: UUID())
+    let place = Place(id: UUID(), householdID: household.id, name: "New Cafe", latitude: 40.7, longitude: -73.9,
+      standing: .toTry(.someday))
+    try await insert(household: household, place: place)
+
+    try await ListsModel().recordBeen(placeID: place.id, verdict: nil,
+      visitDay: Date(timeIntervalSince1970: 1_800_000_000), authorID: nil)
+
+    #expect(try await database.read { db in try Place.find(place.id).fetchOne(db)?.standing } == .tried(nil))
+    #expect(try await database.read { db in try PlaceVisit.where { $0.placeID.eq(place.id) }.fetchAll(db).count } == 1)
+  }
+
+  @Test func loggingVisitDoesNotReplaceAnExistingVerdict() async throws {
+    let household = Household(id: UUID())
+    let place = Place(id: UUID(), householdID: household.id, name: "Tried Cafe", latitude: 40.7, longitude: -73.9,
+      standing: .tried(.wouldReturn))
+    try await insert(household: household, place: place)
+
+    try await ListsModel().recordBeen(placeID: place.id, verdict: .onceWasEnough,
+      visitDay: Date(timeIntervalSince1970: 1_800_000_000), authorID: nil)
+
+    #expect(try await database.read { db in try Place.find(place.id).fetchOne(db)?.standing } == .tried(.wouldReturn))
+    #expect(try await database.read { db in try PlaceVisit.where { $0.placeID.eq(place.id) }.fetchAll(db).count } == 1)
+  }
+
+  @Test func reimportWithoutMapIdentifierKeepsTheSavedPlaceAndEntry() async throws {
+    let household = Household(id: UUID())
+    let mapPlace = MapPlace(id: UUID(), name: "No ID Cafe", latitude: 40.7, longitude: -73.9)
+    try await database.write { db in try Household.insert { Household.Draft(household) }.execute(db) }
+    let initial = try await database.write { db in
+      try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "Cafe list",
+        publisher: nil, pageURL: "https://example.com/cafes", entries: [
+          PlaceListImportEntry(place: mapPlace, kind: .coffee, rank: 1, nameAsListed: "No ID Cafe")
+        ], now: .now, ids: UUID.init, in: db)
+    }
+    let originalEntry = try await database.read { db in try PlaceListEntry.where { $0.listID.eq(initial.id) }.fetchOne(db)! }
+    let savedPlace = try await database.read { db in try Place.find(originalEntry.placeID).fetchOne(db)! }
+    #expect(savedPlace.mapItemIdentifier == nil)
+
+    let model = ListImportModel(extraction: ListExtractionResult(
+      entries: [ExtractedListEntry(rank: 1, name: "No ID Cafe")], rung: .itemList),
+      matching: ListMatchingResult(matches: [.notFound], throttleRetries: 0), pageURL: "https://example.com/cafes")
+    let savedLists = try await database.read { db in try PlaceList.fetchAll(db) }
+    let savedEntries = try await database.read { db in try PlaceListEntry.fetchAll(db) }
+    let savedPlaces = try await database.read { db in try Place.fetchAll(db) }
+    model.prepareReimport(lists: savedLists, entries: savedEntries, places: savedPlaces)
+    #expect(model.incoming.rows.first?.savedPlaceID == savedPlace.id)
+    _ = try await model.importButtonTapped(householdID: household.id)
+
+    let finalRows = try await database.read { db in try PlaceListEntry.where { $0.listID.eq(initial.id) }.fetchAll(db) }
+    let finalPlaces = try await database.read { db in try Place.fetchAll(db) }
+    #expect(finalRows.count == 1)
+    #expect(finalRows.first?.id == originalEntry.id)
+    #expect(finalRows.first?.leftOn == nil)
+    #expect(finalPlaces.count == 1)
+  }
+
+  @Test func resolvingAnIncomingRowUpdatesTheExistingEntryAndSkipRestoresLeftEntry() async throws {
+    let household = Household(id: UUID())
+    let mapPlace = MapPlace(id: UUID(), name: "Cafe", latitude: 40.7, longitude: -73.9)
+    try await database.write { db in try Household.insert { Household.Draft(household) }.execute(db) }
+    let list = try await database.write { db in
+      try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "Cafe list",
+        publisher: nil, pageURL: "https://example.com/cafes", entries: [
+          PlaceListImportEntry(place: mapPlace, kind: .coffee, rank: 1, nameAsListed: "Old name")
+        ], now: .now, ids: UUID.init, in: db)
+    }
+    let originalEntry = try await database.read { db in try PlaceListEntry.where { $0.listID.eq(list.id) }.fetchOne(db)! }
+    let savedPlace = try await database.read { db in try Place.find(originalEntry.placeID).fetchOne(db)! }
+
+    let model = ListImportModel(extraction: ListExtractionResult(
+      entries: [ExtractedListEntry(rank: 2, name: "New name")], rung: .itemList),
+      matching: ListMatchingResult(matches: [.notFound], throttleRetries: 0), pageURL: list.pageURL)
+    let lists = try await database.read { db in try PlaceList.fetchAll(db) }
+    let entries = try await database.read { db in try PlaceListEntry.fetchAll(db) }
+    let places = try await database.read { db in try Place.fetchAll(db) }
+    model.prepareReimport(lists: lists, entries: entries, places: places)
+    let row = try #require(model.incoming.rows.first)
+    #expect(model.leftEntries.map(\.id) == [originalEntry.id])
+    model.resolve(rowID: row.id, to: MapPlace(id: savedPlace.id, name: savedPlace.name,
+      latitude: savedPlace.latitude, longitude: savedPlace.longitude))
+    #expect(model.leftEntries.isEmpty)
+    #expect(model.incoming.rows.first?.existingListEntry == nil)
+    #expect(model.incoming.rows.first?.savedPlaceID == savedPlace.id)
+    model.skip(rowID: row.id)
+    #expect(model.leftEntries.map(\.id) == [originalEntry.id])
+
+    model.undoSkip(rowID: row.id)
+    model.resolve(rowID: row.id, to: MapPlace(id: savedPlace.id, name: savedPlace.name,
+      latitude: savedPlace.latitude, longitude: savedPlace.longitude))
+    try await database.write { db in
+      try PlaceListEntry.find(originalEntry.id).update {
+        $0.leftOn = #bind(Date(timeIntervalSince1970: 1_700_000_000))
+      }.execute(db)
+    }
+    _ = try await model.importButtonTapped(householdID: household.id)
+    let final = try await database.read { db in try PlaceListEntry.find(originalEntry.id).fetchOne(db) }
+    #expect(final?.leftOn == nil)
+    #expect(try await database.read { db in try PlaceListEntry.where { $0.listID.eq(list.id) }.fetchAll(db).count } == 1)
+  }
+
+  @Test func updateTitleCountsEntriesThatLeftTheList() {
+    let householdID = UUID()
+    let listID = UUID()
+    let date = Date(timeIntervalSince1970: 1_800_000_000)
+    let place = Place(id: UUID(), householdID: householdID, name: "Former cafe", latitude: 40.7, longitude: -73.9)
+    let list = PlaceList(id: listID, householdID: householdID, title: "Cafe list",
+      pageURL: "https://example.com/cafes", importedAt: date, createdAt: date, updatedAt: date)
+    let entry = PlaceListEntry(id: UUID(), listID: listID, placeID: place.id, rank: 1,
+      nameAsListed: place.name, firstSeenOn: date, createdAt: date, updatedAt: date)
+    let model = ListImportModel(extraction: ListExtractionResult(entries: [], rung: .itemList),
+      matching: ListMatchingResult(matches: [], throttleRetries: 0), pageURL: list.pageURL)
+    model.prepareReimport(lists: [list], entries: [entry], places: [place])
+    #expect(model.importButtonTitle == "Update 1")
+  }
+
+  private func insert(household: Household, place: Place) async throws {
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try Place.insert { Place.Draft(place) }.execute(db)
+    }
+  }
+}

@@ -1,0 +1,207 @@
+import BrightLightsExtraction
+import BrightLightsPlaces
+import BrightLightsSchema
+import Foundation
+import MapPlacesKit
+import Testing
+
+@Suite
+@MainActor
+struct IncomingPlacesTests {
+  @Test func reimportSearchesOnlyUnmatchedRowsAndSkipsSearchForAnUnchangedList() async throws {
+    let householdID = UUID()
+    let place = Place(id: UUID(), householdID: householdID, name: "Known Cafe", latitude: 40.7, longitude: -73.9)
+    let listID = UUID()
+    let savedEntry = PlaceListEntry(id: UUID(), listID: listID, placeID: place.id, rank: 1,
+      nameAsListed: "Known Cafe", firstSeenOn: .now, createdAt: .now, updatedAt: .now)
+    let known = ExtractedListEntry(rank: 1, name: "Known Cafe")
+    let new = ExtractedListEntry(rank: 2, name: "New Cafe")
+    let matcher = ListMatching()
+    let recorder = SearchRecorder()
+    let result = try await matcher.matchReimport([known, new], savedEntries: [savedEntry], places: [place]) { entries in
+      await recorder.record(entries)
+      return ListMatchingResult(matches: entries.map { _ in .notFound }, throttleRetries: 0)
+    }
+    #expect(await recorder.entries.map(\.name) == ["New Cafe"])
+    #expect(result.matches.count == 2)
+    #expect(result.matches[0] == .matched(MapPlace(id: place.id, name: place.name, latitude: place.latitude,
+      longitude: place.longitude, pointOfInterestCategory: place.kind.rawValue, mapItemIdentifier: nil)))
+
+    let unchangedRecorder = SearchRecorder()
+    _ = try await matcher.matchReimport([known], savedEntries: [savedEntry], places: [place]) { entries in
+      await unchangedRecorder.record(entries)
+      return ListMatchingResult(matches: [], throttleRetries: 0)
+    }
+    #expect(await unchangedRecorder.entries.isEmpty)
+  }
+  @Test func unchangedListNeedsNoReviewAndUsesUpdateAction() {
+    let householdID = UUID()
+    let listID = UUID()
+    let placeID = UUID()
+    let now = Date(timeIntervalSince1970: 10)
+    let place = Place(id: placeID, householdID: householdID, name: "Cafe", latitude: 40.7, longitude: -73.9,
+      mapItemIdentifier: "cafe-id", standing: .toTry(.someday))
+    let list = PlaceList(id: listID, householdID: householdID, title: "Sample", publisher: "Publisher",
+      pageURL: "https://example.com/list", importedAt: now, createdAt: now, updatedAt: now)
+    let entry = PlaceListEntry(id: PlaceListEntry.id(listID: listID, placeID: placeID), listID: listID,
+      placeID: placeID, rank: 1, nameAsListed: "Café", firstSeenOn: now, createdAt: now, updatedAt: now)
+    let extracted = ListExtractionResult(entries: [ExtractedListEntry(rank: 1, name: "Cafe")], rung: .itemList)
+    let model = ListImportModel(extraction: extracted,
+      matching: ListMatchingResult(matches: [.notFound], throttleRetries: 0), pageURL: "https://EXAMPLE.com/list?edition=2")
+
+    model.prepareReimport(lists: [list], entries: [entry], places: [place])
+
+    #expect(model.rowsForReview.isEmpty)
+    #expect(model.knownUpdateCount == 1)
+    #expect(model.importButtonTitle == "Update")
+    #expect(model.incoming.canImport)
+  }
+
+  @Test func importActionCountsOnlyRowsThatWillBeWritten() {
+    let place = MapPlace(id: UUID(), name: "Known", latitude: 40.7, longitude: -73.9)
+    let model = ListImportModel(
+      extraction: ListExtractionResult(entries: [
+        ExtractedListEntry(rank: 1, name: "Known"), ExtractedListEntry(rank: 2, name: "Unmatched")
+      ], rung: .itemList),
+      matching: ListMatchingResult(matches: [.matched(place), .notFound], throttleRetries: 0),
+      pageURL: "https://example.com/list"
+    )
+
+    #expect(model.importButtonTitle == "Import 1")
+    guard let unmatched = model.incoming.rows.last else { Issue.record("Expected the unmatched row"); return }
+    model.skip(rowID: unmatched.id)
+    #expect(model.importButtonTitle == "Import 1")
+    #expect(model.incoming.canImport)
+  }
+
+  @Test func listPageIdentityAndRepeatedNamePairing() {
+    #expect(PlaceListPageIdentity.canonical("https://EXAMPLE.com/places/list/?edition=2#top")
+      == PlaceListPageIdentity.canonical("https://example.com/places/list"))
+    let day = Date(timeIntervalSince1970: 10)
+    let entries = [
+      PlaceListEntry(id: UUID(), listID: UUID(), placeID: UUID(), rank: 9, nameAsListed: "Cafe", firstSeenOn: day, createdAt: day, updatedAt: day),
+      PlaceListEntry(id: UUID(), listID: UUID(), placeID: UUID(), rank: 2, nameAsListed: "Café", firstSeenOn: day, createdAt: day, updatedAt: day)
+    ]
+    let incoming = [ExtractedListEntry(rank: 1, name: "Cafe"), ExtractedListEntry(rank: 8, name: "Cafe")]
+    let matches = IncomingPlaces.existingEntries(for: incoming, among: entries)
+    #expect(matches[0]?.rank == 2)
+    #expect(matches[1]?.rank == 9)
+  }
+
+  @Test func duplicateMatchesNeedResolutionAndSkipCanBeUndone() {
+    let place = MapPlace(id: UUID(), name: "Example", latitude: 40.7, longitude: -73.9, mapItemIdentifier: "same")
+    var review = IncomingPlaces(origin: .list(pageURL: "https://example.com", title: nil, publisher: nil, updating: nil), rows: [
+      IncomingPlaceRow(entry: ExtractedListEntry(rank: 14, name: "Example"), match: .matched(place, foundBy: nil)),
+      IncomingPlaceRow(entry: ExtractedListEntry(rank: 21, name: "Example Two"), match: .matched(place, foundBy: nil))
+    ])
+    let rows = review.orderedRows
+    #expect(rows.first?.entry.rank == 21)
+    let loser = rows.first!
+    #expect(review.duplicateRank(for: loser.id) == 14)
+    #expect(!review.canImport)
+    review.skip(rowID: loser.id)
+    #expect(review.canImport)
+    review.undoSkip(rowID: loser.id)
+    #expect(!review.canImport)
+  }
+
+  @Test func existingRowWinsDuplicatePlaceEvenWhenANewRowHasBetterRank() {
+    let place = MapPlace(id: UUID(), name: "Example", latitude: 40.7, longitude: -73.9, mapItemIdentifier: "same")
+    let oldEntry = PlaceListEntry(id: UUID(), listID: UUID(), placeID: place.id, rank: 10,
+      nameAsListed: "Example", firstSeenOn: .now, createdAt: .now, updatedAt: .now)
+    let incoming = IncomingPlaces(origin: .list(pageURL: "https://example.com", title: nil,
+      publisher: nil, updating: nil), rows: [
+        IncomingPlaceRow(entry: ExtractedListEntry(rank: 1, name: "New spelling"), match: .matched(place, foundBy: nil)),
+        IncomingPlaceRow(entry: ExtractedListEntry(rank: 10, name: "Example"), match: .matched(place, foundBy: nil),
+          existingListEntry: oldEntry)
+      ])
+    let newRow = incoming.rows[0]
+    let oldRow = incoming.rows[1]
+    #expect(incoming.duplicateRank(for: newRow.id) == 10)
+    #expect(incoming.duplicateRank(for: oldRow.id) == nil)
+  }
+
+  @Test func projectionOmitsMissingPlacesAndSortsFormerRowsByMostRecentDeparture() {
+    let householdID = UUID()
+    let listID = UUID()
+    let today = Date(timeIntervalSince1970: 100)
+    let older = Date(timeIntervalSince1970: 10)
+    let newer = Date(timeIntervalSince1970: 20)
+    let places = [
+      Place(id: UUID(), householdID: householdID, name: "Tried", latitude: 1, longitude: 1, standing: .tried(.ourPlace)),
+      Place(id: UUID(), householdID: householdID, name: "To try", latitude: 2, longitude: 2, standing: .toTry(.someday)),
+      Place(id: UUID(), householdID: householdID, name: "Not for us", latitude: 3, longitude: 3, standing: .notForUs)
+    ]
+    func entry(_ place: Place, rank: Int, leftOn: Date? = nil) -> PlaceListEntry {
+      PlaceListEntry(id: UUID(), listID: listID, placeID: place.id, rank: rank,
+        nameAsListed: place.name, firstSeenOn: today, leftOn: leftOn, createdAt: today, updatedAt: today)
+    }
+    let entries = [entry(places[0], rank: 1), entry(places[1], rank: 2), entry(places[2], rank: 3),
+      entry(places[0], rank: 4, leftOn: older), entry(places[1], rank: 5, leftOn: newer),
+      PlaceListEntry(id: UUID(), listID: listID, placeID: UUID(), rank: 6, nameAsListed: "Missing",
+        firstSeenOn: today, createdAt: today, updatedAt: today)]
+    let projection = PlaceListProjection(entries: entries, places: places)
+    #expect(projection.rows.count == 3)
+    #expect(projection.notYetRows.map(\.place.name) == ["To try"])
+    #expect(projection.score == PlaceListScore(been: 1, ourPlaces: 1, notForUs: 1, total: 3))
+    #expect(projection.formerRows.map(\.leftOn) == [newer, older])
+  }
+
+  @Test func triedStandingStartsBeenOnWhileOtherStandingsDoNot() {
+    let listID = UUID()
+    let now = Date.now
+    let places = [
+      Place(id: UUID(), householdID: UUID(), name: "To try", latitude: 1, longitude: 1, standing: .toTry(.someday)),
+      Place(id: UUID(), householdID: UUID(), name: "Tried", latitude: 2, longitude: 2, standing: .tried(nil)),
+      Place(id: UUID(), householdID: UUID(), name: "Not for us", latitude: 3, longitude: 3, standing: .notForUs)
+    ]
+    var incoming = IncomingPlaces(origin: .list(pageURL: "https://example.com", title: nil,
+      publisher: nil, updating: nil), rows: places.map { place in
+        IncomingPlaceRow(entry: ExtractedListEntry(rank: nil, name: place.name),
+          match: .matched(MapPlace(id: place.id, name: place.name, latitude: place.latitude, longitude: place.longitude), foundBy: nil))
+      })
+    for (index, place) in places.enumerated() {
+      let entry = PlaceListEntry(id: UUID(), listID: listID, placeID: place.id, rank: nil,
+        nameAsListed: place.name, firstSeenOn: now, createdAt: now, updatedAt: now)
+      incoming.applyExisting(rowID: incoming.rows[index].id, entry: entry,
+        place: MapPlace(id: place.id, name: place.name, latitude: place.latitude, longitude: place.longitude),
+        standing: place.standing)
+    }
+    #expect(incoming.rows.map(\.been) == [false, true, false])
+  }
+
+  @Test func nameOnlyBadgeRequiresAnAddressAndUnrankedRowsSortLastByName() {
+    let place = MapPlace(id: UUID(), name: "Cafe", latitude: 40.7, longitude: -73.9)
+    let withAddress = IncomingPlaceRow(entry: ExtractedListEntry(rank: 2, name: "Cafe", address: "12 Main St"),
+      match: .matched(place, foundBy: .name))
+    let withoutAddress = IncomingPlaceRow(entry: ExtractedListEntry(rank: 2, name: "Cafe"),
+      match: .matched(place, foundBy: .name))
+    #expect(withAddress.wasMatchedByNameOnly)
+    #expect(!withoutAddress.wasMatchedByNameOnly)
+
+    let rows = IncomingPlaces(origin: .list(pageURL: "https://example.com", title: nil,
+      publisher: nil, updating: nil), rows: [
+        IncomingPlaceRow(entry: ExtractedListEntry(rank: nil, name: "Zed"), match: .matched(place, foundBy: nil)),
+        IncomingPlaceRow(entry: ExtractedListEntry(rank: 8, name: "Ranked review"), match: .uncertain([place])),
+        IncomingPlaceRow(entry: ExtractedListEntry(rank: nil, name: "Unranked review"), match: .notFound),
+        IncomingPlaceRow(entry: ExtractedListEntry(rank: nil, name: "Alpha"), match: .matched(place, foundBy: nil))
+      ])
+    #expect(rows.orderedRows.map(\.entry.name) == ["Ranked review", "Unranked review", "Alpha", "Zed"])
+  }
+
+  @Test func placeListScoreCountsSharedStanding() {
+    let householdID = UUID()
+    let places = [
+      Place(id: UUID(), householdID: householdID, name: "A", latitude: 0, longitude: 0, standing: .tried(.ourPlace)),
+      Place(id: UUID(), householdID: householdID, name: "B", latitude: 0, longitude: 0, standing: .tried(nil)),
+      Place(id: UUID(), householdID: householdID, name: "C", latitude: 0, longitude: 0, standing: .notForUs),
+      Place(id: UUID(), householdID: householdID, name: "D", latitude: 0, longitude: 0, standing: .toTry(.someday))
+    ]
+    #expect(PlaceListScore(places: places) == PlaceListScore(been: 2, ourPlaces: 1, notForUs: 1, total: 4))
+  }
+}
+
+private actor SearchRecorder {
+  private(set) var entries: [ExtractedListEntry] = []
+  func record(_ entries: [ExtractedListEntry]) { self.entries = entries }
+}

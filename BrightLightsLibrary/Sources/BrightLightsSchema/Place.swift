@@ -235,7 +235,8 @@ public struct PlaceVisit: Identifiable, Equatable, Sendable {
 
 public enum PlaceOperations {
   public static func add(
-    _ captured: MapPlace, kind: PlaceKind, householdID: UUID, now: Date = .now, id: UUID = UUID(), in db: Database
+    _ captured: MapPlace, kind: PlaceKind, householdID: UUID, standing: PlaceStanding = .toTry(.normal),
+    now: Date = .now, id: UUID = UUID(), in db: Database
   ) throws -> Place {
     if let mapItemIdentifier = captured.mapItemIdentifier,
        let existing = try Place.where({ $0.mapItemIdentifier.eq(mapItemIdentifier) }).fetchAll(db)
@@ -245,7 +246,7 @@ public enum PlaceOperations {
     let place = Place(
       id: id, householdID: householdID, name: captured.name, latitude: captured.latitude,
       longitude: captured.longitude, address: captured.address, mapItemIdentifier: captured.mapItemIdentifier,
-      websiteURL: captured.url, kind: kind, createdAt: now, updatedAt: now
+      websiteURL: captured.url, kind: kind, standing: standing, createdAt: now, updatedAt: now
     )
     try Place.insert { Place.Draft(place) }.execute(db)
     return place
@@ -307,6 +308,9 @@ public enum PlaceOperations {
   public static func deletePlace(_ id: UUID, in db: Database) throws {
     for item in try StayPlanItem.where({ $0.placeID.eq(id) }).fetchAll(db) {
       try StayPlanItem.find(item.id).delete().execute(db)
+    }
+    for entry in try PlaceListEntry.where({ $0.placeID.eq(id) }).fetchAll(db) {
+      try PlaceListEntry.find(entry.id).delete().execute(db)
     }
     try Place.find(id).delete().execute(db)
   }

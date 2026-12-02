@@ -13,6 +13,7 @@ public enum BrightLightsDatabaseMigrations {
     registerTasteSuggestionV8(on: &migrator)
     registerPlacesV8(on: &migrator)
     registerStayPlanItemsV9(on: &migrator)
+    registerPlaceListsV10(on: &migrator)
     return migrator
   }
 
@@ -117,6 +118,31 @@ public enum BrightLightsDatabaseMigrations {
           "createdAt" TEXT NOT NULL, "updatedAt" TEXT NOT NULL
         ) STRICT;
         CREATE INDEX "index_stayPlanItems_on_stayID" ON "stayPlanItems"("stayID");
+        """)
+    }
+  }
+
+  private static func registerPlaceListsV10(on migrator: inout DatabaseMigrator) {
+    migrator.registerMigration("Add place lists v10") { db in
+      try db.execute(sql: """
+        CREATE TABLE "placeLists" (
+          "id" TEXT PRIMARY KEY NOT NULL,
+          "householdID" TEXT NOT NULL REFERENCES "households"("id") ON DELETE CASCADE,
+          "title" TEXT NOT NULL, "publisher" TEXT, "pageURL" TEXT NOT NULL,
+          "importedAt" TEXT NOT NULL, "createdAt" TEXT NOT NULL, "updatedAt" TEXT NOT NULL
+        ) STRICT;
+        CREATE TABLE "placeListEntries" (
+          "id" TEXT PRIMARY KEY NOT NULL,
+          "listID" TEXT NOT NULL REFERENCES "placeLists"("id") ON DELETE CASCADE,
+          "placeID" TEXT NOT NULL, "rank" INTEGER, "nameAsListed" TEXT NOT NULL,
+          "detailsAsListed" TEXT, "addressAsListed" TEXT, "blurb" TEXT,
+          "firstSeenOn" TEXT NOT NULL, "leftOn" TEXT,
+          "createdAt" TEXT NOT NULL, "updatedAt" TEXT NOT NULL
+        ) STRICT;
+        CREATE INDEX "index_placeLists_on_householdID" ON "placeLists"("householdID");
+        CREATE INDEX "index_placeLists_on_pageURL" ON "placeLists"("pageURL");
+        CREATE INDEX "index_placeListEntries_on_listID" ON "placeListEntries"("listID");
+        CREATE INDEX "index_placeListEntries_on_placeID" ON "placeListEntries"("placeID");
         """)
     }
   }

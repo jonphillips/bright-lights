@@ -3,6 +3,7 @@ import DependenciesTestSupport
 import Foundation
 import BrightLightsExtraction
 import BrightLightsSchema
+import MapKit
 import MapPlacesKit
 import SQLiteData
 import Testing
@@ -127,7 +128,7 @@ struct SchemaTests {
     }
     #expect(fields.count == rows.count)
     let tables = Set(fields.map(\.0))
-    #expect(tables == ["households", "sources", "listings", "stays", "reactions", "tasteRecords", "people", "tasteNotes", "places", "placeVisits", "stayPlanItems"])
+    #expect(tables == ["households", "sources", "listings", "stays", "reactions", "tasteRecords", "people", "tasteNotes", "places", "placeVisits", "stayPlanItems", "placeLists", "placeListEntries"])
     try await database.read { db in
       for table in tables {
         let listed = Set(fields.filter { $0.0 == table }.map(\.1))
@@ -139,6 +140,190 @@ struct SchemaTests {
             || ($0.hasPrefix(metadataPrefix) && columns.contains(String($0.dropFirst(metadataPrefix.count))))
         })
       }
+    }
+  }
+
+  @Test func migrationV10CreatesPlaceListsAndIndexes() async throws {
+    try await database.read { db in
+      let listColumns = Set(try db.columns(in: "placeLists").map(\.name))
+      let entryColumns = Set(try db.columns(in: "placeListEntries").map(\.name))
+      let listIndexes = try db.indexes(on: "placeLists")
+      let entryIndexes = try db.indexes(on: "placeListEntries")
+      #expect(listColumns == [
+        "id", "householdID", "title", "publisher", "pageURL", "importedAt", "createdAt", "updatedAt"
+      ])
+      #expect(entryColumns == [
+        "id", "listID", "placeID", "rank", "nameAsListed", "detailsAsListed", "addressAsListed", "blurb",
+        "firstSeenOn", "leftOn", "createdAt", "updatedAt"
+      ])
+      #expect(listIndexes.contains { $0.name == "index_placeLists_on_householdID" && $0.columns == ["householdID"] })
+      #expect(listIndexes.contains { $0.name == "index_placeLists_on_pageURL" && $0.columns == ["pageURL"] })
+      #expect(entryIndexes.contains { $0.name == "index_placeListEntries_on_listID" && $0.columns == ["listID"] })
+      #expect(entryIndexes.contains { $0.name == "index_placeListEntries_on_placeID" && $0.columns == ["placeID"] })
+    }
+  }
+
+  @Test func placeListImportReconcilesEntriesAndPlaceStanding() async throws {
+    let household = Household(id: UUID())
+    let mapPlace = MapPlace(id: UUID(), name: "Example Cafe", latitude: 40.7, longitude: -73.9,
+      pointOfInterestCategory: MKPointOfInterestCategory.cafe.rawValue, address: "12 Main St", mapItemIdentifier: "map-example")
+    let listID = UUID()
+    let day1 = Date(timeIntervalSince1970: 1_796_000_000)
+    let day2 = Date(timeIntervalSince1970: 1_796_086_400)
+    let day3 = Date(timeIntervalSince1970: 1_796_172_800)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      let first = try PlaceListOperations.importList(householdID: household.id, listID: listID,
+        title: "Sample list", publisher: "Sample publisher", pageURL: "https://example.com/list/", entries: [
+          PlaceListImportEntry(place: mapPlace, kind: .coffee, rank: 8, nameAsListed: "Example Cafe",
+            detailsAsListed: "Coffee · Brooklyn", addressAsListed: "12 Main St", blurb: "A sample", been: true)
+        ], now: day1, ids: UUID.init, in: db)
+      #expect(first.id == listID)
+      let original = try PlaceListEntry.fetchAll(db).first!
+      let place = try Place.find(original.placeID).fetchOne(db)!
+      #expect(place.kind == .coffee)
+      #expect(place.standing == .tried(nil))
+
+      let updated = try PlaceListOperations.importList(householdID: household.id, listID: UUID(),
+        title: "Changed title", publisher: "Changed publisher", pageURL: "https://EXAMPLE.com/list?edition=2#top", entries: [
+          PlaceListImportEntry(place: mapPlace, kind: .food, rank: 3, nameAsListed: "The Example Cafe",
+            detailsAsListed: "Updated details", been: false)
+        ], now: day2, ids: UUID.init, in: db)
+      #expect(updated.id == listID)
+      #expect(updated.title == "Sample list")
+      let revised = try PlaceListEntry.fetchAll(db).first!
+      #expect(revised.id == original.id)
+      #expect(revised.firstSeenOn == original.firstSeenOn)
+      #expect(revised.rank == 3)
+      #expect(revised.detailsAsListed == "Updated details")
+      #expect(revised.leftOn == nil)
+      #expect(try Place.where { $0.householdID.eq(household.id) }.fetchAll(db).count == 1)
+      #expect(try Place.find(place.id).fetchOne(db)?.standing == .tried(nil))
+
+      _ = try PlaceListOperations.importList(householdID: household.id, listID: UUID(),
+        title: "Ignored", publisher: nil, pageURL: "https://example.com/list", entries: [], now: day3,
+        ids: UUID.init, in: db)
+      #expect(try PlaceListEntry.find(original.id).fetchOne(db)?.leftOn != nil)
+      #expect(try Place.find(place.id).fetchOne(db) != nil)
+      #expect(PlaceListEntry.id(listID: listID, placeID: place.id) == original.id)
+      try PlaceListOperations.delete(listID, in: db)
+      #expect(try PlaceListEntry.fetchAll(db).isEmpty)
+      #expect(try Place.find(place.id).fetchOne(db) != nil)
+      try PlaceOperations.deletePlace(place.id, in: db)
+      #expect(try Place.find(place.id).fetchOne(db) == nil)
+    }
+  }
+
+  @Test func placeListImportReusesMapPlacesPreservesStandingAndUsesNewYorkDays() async throws {
+    let household = Household(id: UUID())
+    let dayNearMidnightUTC = ISO8601DateFormatter().date(from: "2026-12-01T02:00:00Z")!
+    let notForUs = Place(id: UUID(), householdID: household.id, name: "Saved Bar", latitude: 40.71, longitude: -73.95,
+      mapItemIdentifier: "saved-bar", standing: .notForUs)
+    let tried = Place(id: UUID(), householdID: household.id, name: "Tried Cafe", latitude: 40.72, longitude: -73.96,
+      mapItemIdentifier: "tried-cafe", standing: .tried(.wouldReturn))
+    let newPlace = MapPlace(id: UUID(), name: "New Cafe", latitude: 40.73, longitude: -73.97,
+      mapItemIdentifier: "new-cafe")
+    let listID = UUID()
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      for place in [notForUs, tried] { try Place.insert { Place.Draft(place) }.execute(db) }
+      let entries = [
+        PlaceListImportEntry(place: MapPlace(id: UUID(), name: "Saved Bar", latitude: 40.71, longitude: -73.95,
+          mapItemIdentifier: "saved-bar"), kind: .food, rank: 1, nameAsListed: "Saved Bar", been: true),
+        PlaceListImportEntry(place: MapPlace(id: UUID(), name: "Tried Cafe", latitude: 40.72, longitude: -73.96,
+          mapItemIdentifier: "tried-cafe"), kind: .coffee, rank: 2, nameAsListed: "Tried Cafe", been: true),
+        PlaceListImportEntry(place: newPlace, kind: .coffee, rank: 3, nameAsListed: "New Cafe")
+      ]
+      _ = try PlaceListOperations.importList(householdID: household.id, listID: listID, title: "Saved",
+        publisher: nil, pageURL: "https://example.com/saved", entries: entries, now: dayNearMidnightUTC,
+        ids: UUID.init, in: db)
+      let savedRows = try PlaceListEntry.where { $0.listID.eq(listID) }.fetchAll(db)
+      #expect(savedRows.count == 3)
+      #expect(Set(savedRows.map(\.placeID)).count == 3)
+      #expect(try Place.where { $0.householdID.eq(household.id) }.fetchAll(db).count == 3)
+      #expect(try Place.find(notForUs.id).fetchOne(db)?.standing == .notForUs)
+      #expect(try Place.find(tried.id).fetchOne(db)?.standing == .tried(.wouldReturn))
+      let newSavedPlaceID = savedRows.first { $0.nameAsListed == "New Cafe" }!.placeID
+      #expect(try Place.find(newSavedPlaceID).fetchOne(db)?.standing == .toTry(.someday))
+      let newEntry = savedRows.first { $0.nameAsListed == "New Cafe" }!
+      #expect(newEntry.firstSeenOn == StayRules.normalized(dayNearMidnightUTC, calendar: Calendar(identifier: .gregorian)))
+
+      _ = try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "Saved",
+        publisher: nil, pageURL: "https://example.com/saved", entries: [], now: dayNearMidnightUTC.addingTimeInterval(86_400),
+        ids: UUID.init, in: db)
+      #expect(try PlaceListEntry.find(newEntry.id).fetchOne(db)?.leftOn != nil)
+      _ = try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "Saved",
+        publisher: nil, pageURL: "https://example.com/saved", entries: [entries[2]],
+        now: dayNearMidnightUTC.addingTimeInterval(172_800), ids: UUID.init, in: db)
+      #expect(try PlaceListEntry.find(newEntry.id).fetchOne(db)?.leftOn == nil)
+      #expect(try PlaceListEntry.find(newEntry.id).fetchOne(db)?.firstSeenOn == newEntry.firstSeenOn)
+
+      try PlaceOperations.deletePlace(notForUs.id, in: db)
+      #expect(try PlaceList.find(listID).fetchOne(db) != nil)
+      #expect(try PlaceListEntry.where { $0.listID.eq(listID) }.fetchAll(db).allSatisfy { $0.placeID != notForUs.id })
+    }
+  }
+
+  @Test func importUpdatesOldestDuplicateCanonicalPageIdentity() async throws {
+    let household = Household(id: UUID())
+    let older = PlaceList(id: UUID(), householdID: household.id, title: "Older", pageURL: "https://example.com/list",
+      importedAt: .distantPast, createdAt: Date(timeIntervalSince1970: 1), updatedAt: .distantPast)
+    let newer = PlaceList(id: UUID(), householdID: household.id, title: "Newer", pageURL: "https://example.com/list/",
+      importedAt: .distantPast, createdAt: Date(timeIntervalSince1970: 2), updatedAt: .distantPast)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      for list in [newer, older] { try PlaceList.insert { PlaceList.Draft(list) }.execute(db) }
+      let updated = try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "New title",
+        publisher: nil, pageURL: "https://EXAMPLE.com/list?edition=3", entries: [], now: .now, ids: UUID.init, in: db)
+      #expect(updated.id == older.id)
+      #expect(updated.title == "Older")
+      try PlaceListOperations.rename(older.id, title: "Renamed", publisher: "Publisher", now: .now, in: db)
+      #expect(try PlaceList.find(older.id).fetchOne(db)?.publisher == "Publisher")
+      try PlaceListOperations.delete(older.id, in: db)
+      #expect(try PlaceList.find(newer.id).fetchOne(db) != nil)
+    }
+  }
+
+  @Test func householdConvergenceMovesPrivateListsAndCascadesSharedLoserLists() async throws {
+    let privateRoot = Household(id: UUID(), createdAt: .distantPast)
+    let privateHousehold = Household(id: UUID(), createdAt: Date(timeIntervalSince1970: 1))
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let privatePlace = MapPlace(id: UUID(), name: "Private place", latitude: 40.7, longitude: -73.9,
+      mapItemIdentifier: "private-place")
+    try await database.write { db in
+      for household in [privateRoot, privateHousehold] {
+        try Household.insert { Household.Draft(household) }.execute(db)
+      }
+      let privateList = try PlaceListOperations.importList(householdID: privateHousehold.id, listID: UUID(),
+        title: "Private", publisher: nil, pageURL: "https://example.com/private", entries: [
+          PlaceListImportEntry(place: privatePlace, kind: .food, rank: 1, nameAsListed: privatePlace.name)
+        ], now: now, ids: UUID.init, in: db)
+      let privateEntry = try PlaceListEntry.where { $0.listID.eq(privateList.id) }.fetchOne(db)!
+      let privateSurvivor = try Household.ensureDefault(in: db) { _ in .private }
+      #expect(privateSurvivor.id == privateRoot.id)
+      #expect(try PlaceList.find(privateList.id).fetchOne(db)?.householdID == privateRoot.id)
+      #expect(try PlaceListEntry.find(privateEntry.id).fetchOne(db) != nil)
+
+      let sharedRoot = Household(id: UUID(), createdAt: Date(timeIntervalSince1970: 2))
+      let sharedLoser = Household(id: UUID(), createdAt: Date(timeIntervalSince1970: 3))
+      let sharedPlace = MapPlace(id: UUID(), name: "Shared place", latitude: 40.8, longitude: -73.8,
+        mapItemIdentifier: "shared-place")
+      for household in [sharedRoot, sharedLoser] {
+        try Household.insert { Household.Draft(household) }.execute(db)
+      }
+      let sharedList = try PlaceListOperations.importList(householdID: sharedLoser.id, listID: UUID(),
+        title: "Shared", publisher: nil, pageURL: "https://example.com/shared", entries: [
+          PlaceListImportEntry(place: sharedPlace, kind: .food, rank: 1, nameAsListed: sharedPlace.name)
+        ], now: now, ids: UUID.init, in: db)
+      let sharedEntry = try PlaceListEntry.where { $0.listID.eq(sharedList.id) }.fetchOne(db)!
+      let sharedSurvivor = try Household.ensureDefault(in: db) { household in
+        if household.id == sharedRoot.id { .sharedWithMe }
+        else if household.id == sharedLoser.id { .sharedByMe }
+        else { .private }
+      }
+      #expect(sharedSurvivor.id == sharedRoot.id)
+      #expect(try PlaceList.find(sharedList.id).fetchOne(db) == nil)
+      #expect(try PlaceListEntry.find(sharedEntry.id).fetchOne(db) == nil)
     }
   }
 

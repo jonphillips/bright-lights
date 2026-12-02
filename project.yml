@@ -16,6 +16,8 @@ settings:
 packages:
   BrightLightsLibrary:
     path: BrightLightsLibrary
+  MapPlacesKit:
+    path: ../jon-platform/packages/MapPlacesKit
   sqlite-data:
     path: ../jon-platform/Vendor/sqlite-data
   swift-dependencies:
@@ -86,6 +88,8 @@ targets:
         product: BrightLightsExtraction
       - package: BrightLightsLibrary
         product: BrightLightsChecking
+      - package: MapPlacesKit
+        product: MapPlacesKit
       - package: sqlite-data
         product: SQLiteData
       - package: swift-dependencies

@@ -1,4 +1,5 @@
 import BrightLightsExtraction
+import BrightLightsSchema
 import Dependencies
 import Foundation
 import MapKit
@@ -59,6 +60,38 @@ public struct ListMatching: Sendable {
   @Dependency(\.continuousClock) private var clock
 
   public init() {}
+
+  /// Reuses saved list rows before searching Apple Maps. The injected search receives only rows
+  /// that could not be matched to a saved place.
+  public func matchReimport(
+    _ incoming: [ExtractedListEntry], savedEntries: [PlaceListEntry], places: [Place],
+    search: @Sendable ([ExtractedListEntry]) async throws -> ListMatchingResult
+  ) async throws -> ListMatchingResult {
+    let known = IncomingPlaces.existingEntries(for: incoming, among: savedEntries)
+    let placeByID = Dictionary(places.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    var matches = Array<ListMatch?>(repeating: nil, count: incoming.count)
+    var foundAt = Array<ListSearchStep?>(repeating: nil, count: incoming.count)
+    var unmatched: [(Int, ExtractedListEntry)] = []
+    for (index, entry) in incoming.enumerated() {
+      if let stored = known[index], let place = placeByID[stored.placeID] {
+        matches[index] = .matched(MapPlace(id: place.id, name: place.name, latitude: place.latitude,
+          longitude: place.longitude, pointOfInterestCategory: place.kind.rawValue, url: place.websiteURL,
+          address: place.address, mapItemIdentifier: place.mapItemIdentifier))
+      } else {
+        unmatched.append((index, entry))
+      }
+    }
+    guard !unmatched.isEmpty else {
+      return ListMatchingResult(matches: matches.map { $0 ?? .notFound }, foundAt: foundAt, throttleRetries: 0)
+    }
+    let searched = try await search(unmatched.map(\.1))
+    for (offset, (index, _)) in unmatched.enumerated() {
+      if searched.matches.indices.contains(offset) { matches[index] = searched.matches[offset] }
+      if searched.foundAt.indices.contains(offset) { foundAt[index] = searched.foundAt[offset] }
+    }
+    return ListMatchingResult(matches: matches.map { $0 ?? .notFound }, foundAt: foundAt,
+      throttleRetries: searched.throttleRetries)
+  }
 
   public func match(_ entries: [ExtractedListEntry],
     progress: (@Sendable (Int, Int) async -> Void)? = nil

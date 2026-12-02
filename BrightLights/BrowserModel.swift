@@ -5,6 +5,7 @@ import BrightLightsSchema
 import Dependencies
 import Foundation
 import LLMClientKit
+import MapPlacesKit
 import Observation
 import SQLiteData
 import WebExtractorKit
@@ -16,6 +17,15 @@ enum ListReadState {
   case finished(documentURL: URL, report: ListReadReport)
   case failed(String)
   case discarded(id: UUID, task: Task<Void, Never>)
+}
+
+enum ListReadPurpose: Equatable { case report, importList }
+
+struct ListImportPayload: Sendable {
+  var id: UUID
+  var extraction: ListExtractionResult
+  var matching: ListMatchingResult
+  var pageURL: String
 }
 
 @MainActor
@@ -35,12 +45,15 @@ final class BrowserModel {
   var errorMessage: String?
   var isReading = false
   private(set) var listReadState: ListReadState = .idle
+  private(set) var listReadPurpose: ListReadPurpose = .report
+  private(set) var listImportPayload: ListImportPayload?
 
   var isReadingList: Bool {
     if case .reading = listReadState { return true }
     return false
   }
   var listReadReport: ListReadReport? {
+    guard listReadPurpose == .report else { return nil }
     guard case let .finished(_, report) = listReadState else { return nil }
     return report
   }
@@ -131,10 +144,13 @@ final class BrowserModel {
     default:
       break
     }
+    if case .idle = listReadState { listImportPayload = nil }
   }
 
-  func readCurrentPageAsList() {
+  func readCurrentPageAsList(purpose: ListReadPurpose = .report) {
     cancelListReadTask()
+    listReadPurpose = purpose
+    listImportPayload = nil
     guard let url = page.url else { return }
     guard FrontierResolver().resolve(isConfigured: { apiKeyStore.key($0) != nil }) != nil else {
       listReadState = .failed("Reading a list needs an API key. Add one in Settings → Model.")
@@ -151,12 +167,41 @@ final class BrowserModel {
       let readingElapsed = Date.now.timeIntervalSince(readingStart)
       await self.updateListReadProgress("Matching 0 of \(extraction.entries.count)", id: id)
       let matchingStart = Date.now
-      let matching = try await ListMatching().match(extraction.entries) { completed, total in
-        await self.updateListReadProgress("Matching \(completed) of \(total)", id: id)
-      }
+      let matching = try await matchListEntries(extraction.entries, pageURL: url, readID: id)
       let matchingElapsed = Date.now.timeIntervalSince(matchingStart)
+      if purpose == .importList {
+        await self.setListImportPayload(ListImportPayload(id: id, extraction: extraction, matching: matching,
+          pageURL: url.absoluteString))
+      }
       return ListReadReport(extraction: extraction, matching: matching,
         readingElapsed: readingElapsed, matchingElapsed: matchingElapsed)
+    }
+  }
+
+  private func setListImportPayload(_ payload: ListImportPayload) {
+    listImportPayload = payload
+  }
+
+  private func matchListEntries(_ incoming: [ExtractedListEntry], pageURL: URL, readID: UUID) async throws -> ListMatchingResult {
+    let pageKey = PlaceListPageIdentity.canonical(pageURL.absoluteString)
+    let (existingEntries, savedPlaces) = try await database.read { db in
+      let lists = try PlaceList.fetchAll(db)
+        .filter { PlaceListPageIdentity.canonical($0.pageURL) == pageKey }
+        .sorted { lhs, rhs in
+          if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }
+          return lhs.id.uuidString < rhs.id.uuidString
+        }
+      guard let list = lists.first else { return ([PlaceListEntry](), [Place]()) }
+      return (try PlaceListEntry.where { $0.listID.eq(list.id) }.fetchAll(db), try Place.fetchAll(db))
+    }
+    let matcher = ListMatching()
+    return try await matcher.matchReimport(incoming, savedEntries: existingEntries, places: savedPlaces) { unmatched in
+      let alreadyMatched = incoming.count - unmatched.count
+      let searched = try await matcher.match(unmatched) { completed, _ in
+        await self.updateListReadProgress("Matching \(alreadyMatched + completed) of \(incoming.count)", id: readID)
+      }
+      await self.updateListReadProgress("Matching \(incoming.count) of \(incoming.count)", id: readID)
+      return searched
     }
   }
 

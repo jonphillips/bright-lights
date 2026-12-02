@@ -1,0 +1,233 @@
+import BrightLightsExtraction
+import BrightLightsSchema
+import Foundation
+import MapPlacesKit
+
+public enum IncomingPlaceOrigin: Sendable, Equatable {
+  case list(pageURL: String, title: String?, publisher: String?, updating: PlaceList?)
+}
+
+public enum IncomingPlaceMatch: Sendable, Equatable {
+  case matched(MapPlace, foundBy: ListSearchStep?)
+  case uncertain([MapPlace])
+  case notFound
+  case searchFailed
+  case skipped
+}
+
+public struct IncomingPlaceRow: Identifiable, Sendable, Equatable {
+  public var id: UUID
+  public var entry: ExtractedListEntry
+  public var match: IncomingPlaceMatch
+  public var existingListEntry: PlaceListEntry?
+  public var been: Bool
+  public var standing: PlaceStanding?
+  public var skippedMatch: IncomingPlaceMatch?
+  public var savedPlaceID: UUID?
+
+  public init(id: UUID = UUID(), entry: ExtractedListEntry, match: IncomingPlaceMatch,
+    existingListEntry: PlaceListEntry? = nil, been: Bool = false, standing: PlaceStanding? = nil) {
+    self.id = id; self.entry = entry; self.match = match; self.skippedMatch = nil; self.savedPlaceID = nil
+    self.existingListEntry = existingListEntry; self.been = been; self.standing = standing
+  }
+
+  public var needsReview: Bool {
+    switch match { case .uncertain, .notFound, .searchFailed: true; case .matched, .skipped: false }
+  }
+
+  public var matchedPlace: MapPlace? {
+    if case let .matched(place, _) = match { place } else { nil }
+  }
+
+  public var wasMatchedByNameOnly: Bool {
+    if case let .matched(_, foundBy) = match { foundBy == .name && entry.address != nil } else { false }
+  }
+}
+
+/// Review state shared by every source of incoming places. Only rows with a resolved place are writable.
+public struct IncomingPlaces: Sendable, Equatable {
+  public private(set) var origin: IncomingPlaceOrigin
+  public private(set) var rows: [IncomingPlaceRow]
+
+  public init(origin: IncomingPlaceOrigin, rows: [IncomingPlaceRow]) {
+    self.origin = origin; self.rows = rows
+  }
+
+  public mutating func setOrigin(_ origin: IncomingPlaceOrigin) { self.origin = origin }
+
+  public var importableRows: [IncomingPlaceRow] { rows.filter { if case .matched = $0.match { true } else { false } } }
+  public var canImport: Bool { rows.allSatisfy { !needsReview(rowID: $0.id) || isSkipped($0) } }
+  public var writeCount: Int { importableRows.count }
+
+  public var orderedRows: [IncomingPlaceRow] {
+    rows.sorted { lhs, rhs in
+      let leftNeedsReview = needsReview(rowID: lhs.id)
+      let rightNeedsReview = needsReview(rowID: rhs.id)
+      if leftNeedsReview != rightNeedsReview { return leftNeedsReview }
+      switch (lhs.entry.rank, rhs.entry.rank) {
+      case let (left?, right?) where left != right: return left < right
+      case (_?, nil): return true
+      case (nil, _?): return false
+      default: return lhs.entry.name.localizedStandardCompare(rhs.entry.name) == .orderedAscending
+      }
+    }
+  }
+
+  public mutating func resolve(rowID: UUID, to place: MapPlace) {
+    guard let index = rows.firstIndex(where: { $0.id == rowID }) else { return }
+    rows[index].match = .matched(place, foundBy: nil)
+    rows[index].existingListEntry = nil
+    rows[index].standing = nil
+    rows[index].savedPlaceID = nil
+    rows[index].been = false
+  }
+
+  public mutating func skip(rowID: UUID) {
+    guard let index = rows.firstIndex(where: { $0.id == rowID }), !isSkipped(rows[index]) else { return }
+    rows[index].skippedMatch = rows[index].match
+    rows[index].match = .skipped
+  }
+
+  public mutating func undoSkip(rowID: UUID) {
+    guard let index = rows.firstIndex(where: { $0.id == rowID }), case .skipped = rows[index].match else { return }
+    rows[index].match = rows[index].skippedMatch ?? .notFound
+    rows[index].skippedMatch = nil
+  }
+
+  public mutating func applyExisting(rowID: UUID, entry: PlaceListEntry, place: MapPlace, standing: PlaceStanding? = nil) {
+    guard let index = rows.firstIndex(where: { $0.id == rowID }) else { return }
+    rows[index].existingListEntry = entry
+    rows[index].match = .matched(place, foundBy: nil)
+    rows[index].standing = standing
+    if let standing, case .tried = standing { rows[index].been = true }
+  }
+
+  public mutating func setStanding(rowID: UUID, _ standing: PlaceStanding?) {
+    guard let index = rows.firstIndex(where: { $0.id == rowID }) else { return }
+    rows[index].standing = standing
+    if let standing, case .tried = standing { rows[index].been = true }
+  }
+
+  public mutating func setBeen(rowID: UUID, _ been: Bool) {
+    guard let index = rows.firstIndex(where: { $0.id == rowID }) else { return }
+    rows[index].been = been
+  }
+
+  public mutating func setSavedPlaceID(rowID: UUID, _ placeID: UUID?) {
+    guard let index = rows.firstIndex(where: { $0.id == rowID }) else { return }
+    rows[index].savedPlaceID = placeID
+  }
+
+  public func needsReview(rowID: UUID) -> Bool {
+    guard let row = rows.first(where: { $0.id == rowID }) else { return false }
+    return row.needsReview || duplicateRank(for: rowID) != nil
+  }
+
+  public func duplicateRank(for rowID: UUID) -> Int? {
+    guard let row = rows.first(where: { $0.id == rowID }), let place = row.matchedPlace else { return nil }
+    let key = identity(of: place)
+    let duplicates = rows.filter { $0.id != rowID && $0.matchedPlace.map { identity(of: $0) } == key }
+    guard !duplicates.isEmpty else { return nil }
+    let winner = ([row] + duplicates).sorted(by: Self.duplicateOrder).first
+    guard winner?.id != row.id else { return nil }
+    return winner?.entry.rank
+  }
+
+  private func isSkipped(_ row: IncomingPlaceRow) -> Bool {
+    if case .skipped = row.match { true } else { false }
+  }
+
+  private func identity(of place: MapPlace) -> String {
+    if let identifier = place.mapItemIdentifier { return "map:\(identifier)" }
+    let name = PlaceNameNormalization.normalized(place.name)
+    return "place:\(name)|\(place.latitude.rounded(toPlaces: 5))|\(place.longitude.rounded(toPlaces: 5))"
+  }
+
+  private static func duplicateOrder(_ lhs: IncomingPlaceRow, _ rhs: IncomingPlaceRow) -> Bool {
+    if (lhs.existingListEntry != nil) != (rhs.existingListEntry != nil) { return lhs.existingListEntry != nil }
+    switch (lhs.entry.rank, rhs.entry.rank) {
+    case let (left?, right?) where left != right: return left < right
+    case (_?, nil): return true
+    case (nil, _?): return false
+    default: return lhs.entry.name.localizedStandardCompare(rhs.entry.name) == .orderedAscending
+    }
+  }
+
+  public static func existingEntries(for incoming: [ExtractedListEntry], among existing: [PlaceListEntry]) -> [Int: PlaceListEntry] {
+    var available = existing.sorted { lhs, rhs in
+      switch (lhs.rank, rhs.rank) {
+      case let (left?, right?) where left != right: left < right
+      case (_?, nil): true
+      case (nil, _?): false
+      default: lhs.id.uuidString < rhs.id.uuidString
+      }
+    }
+    var result: [Int: PlaceListEntry] = [:]
+    for (index, entry) in incoming.enumerated().sorted(by: {
+      ($0.element.rank ?? Int.max, $0.offset) < ($1.element.rank ?? Int.max, $1.offset)
+    }) {
+      let name = PlaceNameNormalization.normalized(entry.name)
+      guard let matchIndex = available.firstIndex(where: {
+        PlaceNameNormalization.normalized($0.nameAsListed) == name
+      }) else { continue }
+      result[index] = available.remove(at: matchIndex)
+    }
+    return result
+  }
+}
+
+private extension Double {
+  func rounded(toPlaces places: Int) -> Int { Int((self * pow(10, Double(places))).rounded()) }
+}
+
+public struct PlaceListScore: Sendable, Equatable {
+  public var been: Int
+  public var ourPlaces: Int
+  public var notForUs: Int
+  public var total: Int
+
+  public init(been: Int, ourPlaces: Int, notForUs: Int, total: Int) {
+    self.been = been; self.ourPlaces = ourPlaces; self.notForUs = notForUs; self.total = total
+  }
+
+  public init(places: [Place]) {
+    total = places.count
+    been = places.filter { if case .tried = $0.standing { true } else { false } }.count
+    ourPlaces = places.filter { $0.standing == .tried(.ourPlace) }.count
+    notForUs = places.filter { $0.standing == .notForUs }.count
+  }
+}
+
+public struct PlaceListProjection: Sendable {
+  public struct Row: Identifiable, Sendable {
+    public var entry: PlaceListEntry
+    public var place: Place
+    public var id: UUID { entry.id }
+  }
+
+  public var rows: [Row]
+  public var notYetRows: [Row]
+  public var formerRows: [PlaceListEntry]
+  public var score: PlaceListScore
+
+  public init(entries: [PlaceListEntry], places: [Place]) {
+    let byID = Dictionary(places.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    let current = entries.filter { $0.leftOn == nil }.compactMap { entry in
+      byID[entry.placeID].map { Row(entry: entry, place: $0) }
+    }.sorted {
+      switch ($0.entry.rank, $1.entry.rank) {
+      case let (left?, right?) where left != right: left < right
+      case (_?, nil): true
+      case (nil, _?): false
+      default: $0.entry.nameAsListed.localizedStandardCompare($1.entry.nameAsListed) == .orderedAscending
+      }
+    }
+    rows = current
+    notYetRows = current.filter { if case .toTry = $0.place.standing { true } else { false } }
+    formerRows = entries.filter { $0.leftOn != nil }.sorted {
+      if $0.leftOn != $1.leftOn { return ($0.leftOn ?? .distantPast) > ($1.leftOn ?? .distantPast) }
+      return $0.nameAsListed.localizedStandardCompare($1.nameAsListed) == .orderedAscending
+    }
+    score = PlaceListScore(places: current.map(\.place))
+  }
+}
