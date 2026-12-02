@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-01 — M5 · S2c — Reading a list, unthrottled (`m5/s2c-reading-a-list-unthrottled`)
+
+- **Result:** List matching now makes one point-of-interest search per entry, paces request starts, uses printed addresses to settle near-misses, and preserves inline title text. Added invented fixtures for matching and title behavior.
+- **Verification:** Ran against 0257720 (pushed to origin/m5/s2c-reading-a-list-unthrottled). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. 184 BrightLightsLibrary tests passed across six suites; one known issue was reported. The fixture check, app test bundle, and iOS and macOS builds passed.
+- **Owed:** M5 S2c's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-01 — M5 S2b · Reading a list, tuned (`m5/s2b-reading-a-list-tuned`)
 
 - **Result:** Tuned list reading with frontier-key gating, address-aware paced MapKit matching and retries, overlapping parallel extraction, progress reporting, fragment-aware result retention, and responsive Capture toolbars.
