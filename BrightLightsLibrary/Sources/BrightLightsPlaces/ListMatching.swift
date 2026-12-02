@@ -136,6 +136,9 @@ enum StreetAddressNormalization {
     "circle": "cir", "cir": "cir",
     "square": "sq", "sq": "sq",
   ]
+  private static let directions: [String: String] = [
+    "east": "e", "west": "w", "north": "n", "south": "s",
+  ]
 
   static func matches(_ printedAddress: String, _ candidateAddress: String?) -> Bool {
     guard let candidateAddress,
@@ -155,17 +158,18 @@ enum StreetAddressNormalization {
     let street = address.split(separator: ",", maxSplits: 1).first.map(String.init) ?? address
     let folded = street.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
     var tokens = folded.split { !$0.isLetter && !$0.isNumber }.map(String.init)
-    guard !tokens.isEmpty else { return nil }
+    // A street address starts with its house number; without one there's nothing to settle on.
+    guard let first = tokens.first, first.first?.isNumber == true else { return nil }
     tokens = tokens.map { token in
-      token.replacingOccurrences(of: #"^(\d+)(?:st|nd|rd|th)$"#, with: "$1", options: .regularExpression)
+      let unordinal = token.replacingOccurrences(of: #"^(\d+)(?:st|nd|rd|th)$"#, with: "$1", options: .regularExpression)
+      return directions[unordinal] ?? unordinal
     }
-    if let suffixIndex = tokens.firstIndex(where: { streetSuffixes[$0] != nil }) {
+    // Cut what follows the street's suffix ("Ste 3"), but only once a street name precedes it:
+    // in "123 Avenue A", "Avenue" is the name, and "A" must stay.
+    if let suffixIndex = tokens.indices.dropFirst(2).first(where: { streetSuffixes[tokens[$0]] != nil }) {
       tokens = Array(tokens[...suffixIndex])
-      if let suffix = streetSuffixes[tokens[suffixIndex]] {
-        tokens[suffixIndex] = suffix
-      }
     }
-    return tokens
+    return tokens.map { streetSuffixes[$0] ?? $0 }
   }
 
   private static func placeNameWords(_ name: String) -> Set<String> {

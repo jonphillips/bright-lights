@@ -1,5 +1,5 @@
 import BrightLightsExtraction
-import BrightLightsPlaces
+@testable import BrightLightsPlaces
 import CustomDump
 import Clocks
 import Dependencies
@@ -206,6 +206,17 @@ import Testing
     #expect(result.matches[1] == .uncertain([rightStreet]))
     #expect(result.matches[2] == .uncertain([unrelatedName]))
     #expect(result.matches[3] == .matched(ordinalStreet))
+  }
+
+  @Test("street addresses compare house number, directions, suffixes and ordinals")
+  func streetAddressComparison() {
+    #expect(StreetAddressNormalization.matches(
+      "205 East Example Street", "205 E Example St, New York, NY 10002, United States"
+    ))
+    #expect(StreetAddressNormalization.matches("73-01 37th Road, Jackson Heights", "73-01 37th Rd, Queens, NY"))
+    #expect(StreetAddressNormalization.matches("12 Example Ave Ste 3", "12 Example Avenue, Queens, NY"))
+    #expect(!StreetAddressNormalization.matches("123 Avenue A", "123 Avenue B, New York, NY"))
+    #expect(!StreetAddressNormalization.matches("Example Avenue", "Example Ave, Queens, NY"))
   }
 
   @Test("retries a throttled MapKit search after thirty seconds")
