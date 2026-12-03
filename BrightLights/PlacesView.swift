@@ -142,7 +142,7 @@ struct PlacesView: View {
                 .font(.subheadline).foregroundStyle(.secondary)
               Spacer(minLength: 8)
               Button("Fill them in") {
-                  if let place = projection.placesMissingMeals.first { destination = .detail(place) }
+                if let place = projection.placesMissingMeals.first { destination = .detail(place) }
               }
               .font(.subheadline.weight(.semibold))
             }
@@ -293,7 +293,10 @@ struct PlacesView: View {
             let coordinate = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
             if selectedPlaceID == place.id {
               Annotation(place.name, coordinate: coordinate, anchor: .bottom) {
-                selectedPin(place)
+                Button { destination = .card(place.id, .pin) } label: {
+                  selectedPin(place).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
                   .popover(item: cardDestination(for: place.id, anchor: .pin)) { selection in card(for: selection) }
               }
               .annotationTitles(.hidden)
@@ -396,7 +399,7 @@ struct PlacesView: View {
     }
   }
 
-  private func cardDestination(for placeID: UUID, anchor: ListsModel.PlaceCardAnchor) -> Binding<PlaceDestination?> {
+  private func cardDestination(for placeID: UUID, anchor: PlaceCardAnchor) -> Binding<PlaceDestination?> {
     Binding(get: {
       if case let .card(id, currentAnchor) = destination, id == placeID, currentAnchor == anchor {
         destination
@@ -488,7 +491,7 @@ private enum PlacePane: String, CaseIterable, Identifiable {
 }
 
 private enum PlaceDestination: Identifiable, Equatable {
-  case card(Place.ID, ListsModel.PlaceCardAnchor)
+  case card(Place.ID, PlaceCardAnchor)
   case detail(Place)
 
   var id: String {

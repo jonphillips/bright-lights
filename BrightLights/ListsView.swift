@@ -185,7 +185,7 @@ private struct PlaceListDetailView: View {
         ForEach(visibleRows) { row in
           PlaceListRow(row: row, cover: covers[row.place.id],
             onOpen: { model.show(.card(row.place.id, .row)) }, onBeen: { beginBeen(row.place) })
-          .popover(item: cardDestination(for: row.place.id, anchor: .row)) { destination in card(for: destination) }
+            .popover(item: cardDestination(for: row.place.id, anchor: .row)) { destination in card(for: destination) }
             .contentShape(Rectangle())
             .contextMenu {
               Button("Open place") { model.show(.openPlace(row.place)) }
@@ -218,7 +218,10 @@ private struct PlaceListDetailView: View {
         let coordinate = CLLocationCoordinate2D(latitude: row.place.latitude, longitude: row.place.longitude)
         if case let .card(selectedID, _) = model.destination, selectedID == row.place.id {
           Annotation(row.place.name, coordinate: coordinate, anchor: .bottom) {
-            pin(row)
+            Button { model.show(.card(row.place.id, .pin)) } label: {
+              pin(row).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
               .popover(item: cardDestination(for: row.place.id, anchor: .pin)) { destination in card(for: destination) }
           }
           .annotationTitles(.hidden)
@@ -240,7 +243,7 @@ private struct PlaceListDetailView: View {
     }
   }
 
-  private func cardDestination(for placeID: UUID, anchor: ListsModel.PlaceCardAnchor) -> Binding<ListsModel.Destination?> {
+  private func cardDestination(for placeID: UUID, anchor: PlaceCardAnchor) -> Binding<ListsModel.Destination?> {
     Binding(get: {
       if case let .card(id, currentAnchor) = model.destination, id == placeID, currentAnchor == anchor {
         model.destination

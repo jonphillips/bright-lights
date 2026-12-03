@@ -6,11 +6,6 @@ import Observation
 @MainActor
 @Observable
 public final class ListsModel {
-  public enum PlaceCardAnchor: Sendable, Equatable {
-    case pin
-    case row
-  }
-
   public enum Destination: Identifiable, Equatable {
     case rename(PlaceList)
     case delete(PlaceList)

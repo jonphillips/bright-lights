@@ -1,6 +1,11 @@
 import BrightLightsSchema
 import Foundation
 
+public enum PlaceCardAnchor: Sendable, Equatable {
+  case pin
+  case row
+}
+
 public struct PlaceCardListEntry: Equatable, Sendable {
   public var entry: PlaceListEntry
   public var list: PlaceList
@@ -28,7 +33,7 @@ public struct PlaceCardContent: Equatable, Sendable {
   public var contextEntry: ListEntry?
   public var otherEntries: [ListEntry]
 
-  public init(place: Place, entries: [PlaceCardListEntry], listContext: PlaceList.ID? = nil, today: Date = .now) {
+  public init(place: Place, entries: [PlaceCardListEntry], listContext: PlaceList.ID? = nil, today: Date) {
     name = place.name
     kind = place.kind
     standing = PlaceCardWords.standing(place.standing)
