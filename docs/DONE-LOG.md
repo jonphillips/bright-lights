@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-03 — M6 · S2c — Ranked website pictures (`m6/s2c-page-images`)
+
+- **Result:** Adds up to four ranked website photos to a place and lets Jon or Wendy fill remaining slots and choose the cover.
+- **Verification:** Ran against aedaa16 (pushed to origin/m6/s2c-page-images). Passed: /Users/jon/code/bright-lights/scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
+- **Owed:** M6 S2c's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-02 — Pictures on places (`m6/s2a-pictures-on-places`)
 
 - **Result:** Adds synced place pictures from websites and Photos, with ordered covers, thumbnails, and removal.
