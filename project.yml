@@ -20,6 +20,8 @@ packages:
     path: ../jon-platform/packages/MapPlacesKit
   ImagingKit:
     path: ../jon-platform/packages/ImagingKit
+  PageImagesKit:
+    path: ../jon-platform/packages/PageImagesKit
   sqlite-data:
     path: ../jon-platform/Vendor/sqlite-data
   swift-dependencies:
@@ -94,6 +96,8 @@ targets:
         product: MapPlacesKit
       - package: ImagingKit
         product: ImagingKit
+      - package: PageImagesKit
+        product: PageImagesKit
       - package: sqlite-data
         product: SQLiteData
       - package: swift-dependencies

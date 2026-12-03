@@ -390,12 +390,15 @@ struct PlacesView: View {
     let finder = PlacePictureFinder()
     let database = database
     let now = dateNow
-    let id = uuid()
+    let idGenerator = uuid
+    let makeID: @Sendable () -> UUID = { idGenerator() }
     Task {
-      guard let result = try? await finder.find(websiteURL: place.websiteURL) else { return }
+      guard let results = try? await finder.find(websiteURL: place.websiteURL, limit: PlaceImageOperations.limit),
+        !results.isEmpty else { return }
+      let images = results.map { PlaceImageOperations.FoundImage(image: $0.image, sourceURL: $0.imageURL) }
       _ = try? await database.write { db in
-        try PlaceImageOperations.addIfNone(result.image, to: place.id, source: .website,
-          sourceURL: result.imageURL.absoluteString, now: now, id: id, in: db)
+        try PlaceImageOperations.addFoundIfNone(images, to: place.id, source: .website,
+          now: now, makeID: makeID, in: db)
       }
     }
   }

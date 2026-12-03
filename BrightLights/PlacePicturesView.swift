@@ -11,7 +11,7 @@ struct PlacePicturesSection: View {
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.date.now) private var dateNow
   @Dependency(\.uuid) private var uuid
-  @State private var isFindingPicture = false
+  @State private var isFindingPictures = false
   @State private var pictureMessage: String?
   @State private var skippedPhotoCount = 0
   @State private var pickedPhotos: [PhotosPickerItem] = []
@@ -27,18 +27,18 @@ struct PlacePicturesSection: View {
   private var orderedImages: [PlaceImage] { PlaceImageOrder.sorted(images) }
 
   var body: some View {
-    Section("Pictures") {
+    Section {
       ForEach(Array(orderedImages.enumerated()), id: \.element.id) { index, image in
         PlaceImageRowView(image: image, source: sourceTitle(image), isCover: index == 0,
           makeCover: { makeCover(image) }, remove: { removeImage(image) })
       }
       .onMove(perform: moveImages)
       if canFindPicture {
-        Button(action: findPicture) {
-          if isFindingPicture { Label("Finding a picture…", systemImage: "hourglass") }
-          else { Label("Find a picture", systemImage: "sparkle.magnifyingglass") }
+        Button(action: findPictures) {
+          if isFindingPictures { Label("Finding pictures…", systemImage: "hourglass") }
+          else { Label("Find pictures", systemImage: "sparkle.magnifyingglass") }
         }
-        .disabled(isFindingPicture)
+        .disabled(isFindingPictures)
       }
       if hasPhotoRoom {
         Button {
@@ -53,6 +53,10 @@ struct PlacePicturesSection: View {
       }
       if let pictureMessage { Text(pictureMessage).font(.footnote).foregroundStyle(.secondary) }
       if skippedPhotoCount > 0 { Text(skippedPhotoSummary).font(.footnote).foregroundStyle(.secondary) }
+    } header: {
+      Text("Pictures")
+    } footer: {
+      Text("Tap a picture to make it the cover.")
     }
     .onChange(of: pickedPhotos) { _, items in
       guard !items.isEmpty else { return }
@@ -97,25 +101,38 @@ struct PlacePicturesSection: View {
     } } catch { pictureMessage = error.localizedDescription } }
   }
 
-  private func findPicture() {
-    isFindingPicture = true
+  private func findPictures() {
+    isFindingPictures = true
     pictureMessage = nil
     skippedPhotoCount = 0
+    let skipping = Set(orderedImages.compactMap(\.sourceURL))
+    let limit = PlaceImageOperations.limit - orderedImages.count
+    let idGenerator = uuid
+    let makeID: @Sendable () -> UUID = { idGenerator() }
     Task {
-      defer { isFindingPicture = false }
+      defer { isFindingPictures = false }
       do {
-        let result = try await PlacePictureFinder().find(websiteURL: place.websiteURL)
-        if orderedImages.contains(where: { $0.sourceURL == result.imageURL.absoluteString }) {
-          pictureMessage = "That's already one of this place's pictures."
+        let results = try await PlacePictureFinder().find(
+          websiteURL: place.websiteURL, skipping: skipping, limit: limit
+        )
+        guard !results.isEmpty else {
+          pictureMessage = "No new pictures on the website."
           return
         }
-        let now = dateNow
-        let id = uuid()
-        _ = try await database.write { db in
-          try PlaceImageOperations.add(result.image, to: place.id, source: .website,
-            sourceURL: result.imageURL.absoluteString, now: now, id: id, in: db)
+        let foundImages = results.map {
+          PlaceImageOperations.FoundImage(image: $0.image, sourceURL: $0.imageURL)
         }
-      } catch { pictureMessage = error.localizedDescription }
+        let now = dateNow
+        let added = try await database.write { db in
+          try PlaceImageOperations.addFound(foundImages, to: place.id, source: .website,
+            now: now, makeID: makeID, in: db)
+        }
+        if added.isEmpty { pictureMessage = "No new pictures on the website." }
+      } catch PlacePictureFinder.Failure.noPicture {
+        pictureMessage = "No new pictures on the website."
+      } catch {
+        pictureMessage = error.localizedDescription
+      }
     }
   }
 
@@ -212,16 +229,21 @@ private struct PlaceImageRowView: View {
   let remove: () -> Void
 
   var body: some View {
-    HStack(spacing: 12) {
-      if let thumbnail = BrightLightsImage.image(data: image.thumbnail) {
-        thumbnail.resizable().scaledToFill().frame(width: 56, height: 56)
-          .clipShape(RoundedRectangle(cornerRadius: 7))
-      }
-      VStack(alignment: .leading, spacing: 4) {
-        if isCover { Text("Cover").font(.caption.weight(.semibold)) }
-        Text(source).font(.subheadline).foregroundStyle(isCover ? Color.primary : Color.secondary)
+    Button {
+      if !isCover { makeCover() }
+    } label: {
+      HStack(spacing: 12) {
+        if let thumbnail = BrightLightsImage.image(data: image.thumbnail) {
+          thumbnail.resizable().scaledToFill().frame(width: 56, height: 56)
+            .clipShape(RoundedRectangle(cornerRadius: 7))
+        }
+        VStack(alignment: .leading, spacing: 4) {
+          if isCover { Text("Cover").font(.caption.weight(.semibold)) }
+          Text(source).font(.subheadline).foregroundStyle(isCover ? Color.primary : Color.secondary)
+        }
       }
     }
+    .buttonStyle(.plain)
     .contextMenu {
       if !isCover { Button("Make cover", systemImage: "photo.badge.checkmark", action: makeCover) }
       Button("Remove", systemImage: "trash", role: .destructive, action: remove)

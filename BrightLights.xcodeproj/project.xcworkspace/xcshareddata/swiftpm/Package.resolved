@@ -1,5 +1,5 @@
 {
-  "originHash" : "ef0fceaea7bfbafaff4822108b01ec9a526e9f904684ec099d10ab4e0df30992",
+  "originHash" : "8434092fc25abb90b50120048037cb936ba2cd505d89d95cc1576723836adb81",
   "pins" : [
     {
       "identity" : "combine-schedulers",
@@ -143,6 +143,15 @@
       "state" : {
         "revision" : "050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf",
         "version" : "604.0.0"
+      }
+    },
+    {
+      "identity" : "swiftsoup",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/scinfu/SwiftSoup",
+      "state" : {
+        "revision" : "83ccafb50878ed7ea8886f4a3b107fa4caece252",
+        "version" : "2.14.5"
       }
     }
   ],
