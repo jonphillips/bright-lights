@@ -13,6 +13,7 @@ struct PlacesView: View {
   @FetchAll(PlaceVisit.order(by: \.day)) private var visits: [PlaceVisit]
   @FetchAll private var placeLists: [PlaceList]
   @FetchAll private var placeListEntries: [PlaceListEntry]
+  @FetchAll(PlaceImageCoverProjection.query) private var placeImageRows: [PlaceImageCoverRow]
   @FetchAll(SyncMetadata.where { $0.recordType.eq("households") }) private var metadata: [SyncMetadata]
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Dependency(\.defaultDatabase) private var database
@@ -46,6 +47,9 @@ struct PlacesView: View {
   }
   private var projection: PlaceCheckSheet {
     PlaceCheckSheet(places: householdPlaces, visits: visits, filter: placeFilter, today: dateNow)
+  }
+  private var placeImageCovers: [UUID: PlaceImageCover] {
+    PlaceImageCoverProjection.make(placeImageRows)
   }
 
   private var placeFilter: PlaceFilter {
@@ -113,7 +117,10 @@ struct PlacesView: View {
       }
     }
     .sheet(isPresented: $showingSearch) {
-      NavigationStack { AddPlaceView(householdID: household?.id) { place in placeForDetail = place } }
+      NavigationStack { AddPlaceView(householdID: household?.id) { place, isNew in
+        placeForDetail = place
+        if isNew { findPictureForNewPlace(place) }
+      } }
     }
     .sheet(item: $placeForDetail) { place in NavigationStack { PlaceDetailView(place: place) } }
     .alert("Places", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
@@ -150,6 +157,7 @@ struct PlacesView: View {
               .buttonStyle(.borderedProminent)
           }
         } else {
+          let covers = placeImageCovers
           ForEach(projection.groups) { group in
             Section(group.title) {
               ForEach(group.rows) { row in
@@ -157,7 +165,7 @@ struct PlacesView: View {
                   selectedPlaceID = row.place.id
                   placeForDetail = row.place
                 } label: {
-                  PlaceCheckSheetRowView(row: row)
+                  PlaceCheckSheetRowView(row: row, cover: covers[row.place.id])
                     .padding(.vertical, 3)
                     .background(selectedPlaceID == row.place.id ? Color.accentColor.opacity(0.08) : .clear)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -371,8 +379,24 @@ struct PlacesView: View {
       }
       selectedPlaceID = place.id
       placeForDetail = place
+      if place.id == captured.id { findPictureForNewPlace(place) }
     } catch {
       errorMessage = error.localizedDescription
+    }
+  }
+
+  private func findPictureForNewPlace(_ place: Place) {
+    guard place.websiteURL != nil else { return }
+    let finder = PlacePictureFinder()
+    let database = database
+    let now = dateNow
+    let id = uuid()
+    Task {
+      guard let result = try? await finder.find(websiteURL: place.websiteURL) else { return }
+      _ = try? await database.write { db in
+        try PlaceImageOperations.addIfNone(result.image, to: place.id, source: .website,
+          sourceURL: result.imageURL.absoluteString, now: now, id: id, in: db)
+      }
     }
   }
 }
@@ -436,6 +460,7 @@ private struct PlaceKindFilterButton: View {
 
 private struct PlaceCheckSheetRowView: View {
   let row: PlaceCheckSheet.Row
+  let cover: PlaceImageCover?
   private var detailParts: [String] {
     var parts: [String] = []
     let meals = Meal.allCases.filter(row.place.meals.values.contains).map(\.title).joined(separator: ", ")
@@ -452,7 +477,7 @@ private struct PlaceCheckSheetRowView: View {
   }
   var body: some View {
     HStack(spacing: 12) {
-      Image(systemName: row.place.kind.symbol).foregroundStyle(.secondary).frame(width: 22)
+      PlaceImageThumbnail(cover: cover, size: 44, symbol: row.place.kind.symbol)
       VStack(alignment: .leading, spacing: 3) {
         Text(row.place.name).font(.headline)
         if let listBadge = row.listBadge { Text(listBadge).font(.caption).foregroundStyle(.secondary) }
@@ -470,7 +495,7 @@ private struct AddPlaceView: View {
   @Dependency(\.uuid) private var uuid
   @Dependency(\.date.now) private var dateNow
   let householdID: UUID?
-  let onAdd: (Place) -> Void
+  let onAdd: (Place, Bool) -> Void
   @State private var errorMessage: String?
 
   var body: some View {
@@ -492,7 +517,7 @@ private struct AddPlaceView: View {
           try PlaceOperations.add(captured, kind: kind, householdID: householdID, now: now, id: newID, in: db)
         }
         dismiss()
-        onAdd(place)
+        onAdd(place, place.id == newID)
       } catch { errorMessage = error.localizedDescription }
     }
   }
@@ -575,6 +600,7 @@ struct PlaceDetailView: View {
 
   var body: some View {
     Form {
+      PlacePicturesHeader(place: livePlace ?? place)
       Section("Place") {
         TextField("Name", text: $name)
         PlaceKindPicker(selection: $kind)
@@ -592,6 +618,7 @@ struct PlaceDetailView: View {
         }
         TextField("Note", text: $note, axis: .vertical).lineLimit(2...6)
       }
+      PlacePicturesSection(place: livePlace ?? place)
       Section("When") {
         Picker("Season", selection: $whenKind) {
           Text("Always").tag(PlaceWhenKind.always)

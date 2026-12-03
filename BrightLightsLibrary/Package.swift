@@ -59,6 +59,7 @@ let package = Package(
       dependencies: [
         "BrightLightsExtraction",
         .product(name: "MapPlacesKit", package: "MapPlacesKit"),
+        .product(name: "ImagingKit", package: "ImagingKit"),
         .product(name: "SQLiteData", package: "sqlite-data"),
         .product(name: "Dependencies", package: "swift-dependencies")
       ],
@@ -88,6 +89,7 @@ let package = Package(
       name: "BrightLightsSchemaTests",
       dependencies: [
         "BrightLightsSchema", "BrightLightsExtraction",
+        .product(name: "ImagingKit", package: "ImagingKit"),
         .product(name: "SQLiteData", package: "sqlite-data"),
         .product(name: "CustomDump", package: "swift-custom-dump"),
         .product(name: "DependenciesTestSupport", package: "swift-dependencies")

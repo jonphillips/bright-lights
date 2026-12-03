@@ -113,6 +113,7 @@ private struct PlaceListDetailView: View {
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @FetchAll private var allEntries: [PlaceListEntry]
   @FetchAll private var places: [Place]
+  @FetchAll(PlaceImageCoverProjection.query) private var placeImageRows: [PlaceImageCoverRow]
   @State private var model = ListsModel()
   @Shared(.currentPersonID) private var currentPersonIDString
   @Dependency(\.date.now) private var dateNow
@@ -130,6 +131,9 @@ private struct PlaceListDetailView: View {
   }
   private var visibleRows: [PlaceListProjection.Row] {
     selectedFilter == .all ? projection.rows : projection.notYetRows
+  }
+  private var placeImageCovers: [UUID: PlaceImageCover] {
+    PlaceImageCoverProjection.make(placeImageRows)
   }
 
   var body: some View {
@@ -176,8 +180,9 @@ private struct PlaceListDetailView: View {
         }.pickerStyle(.segmented)
       }
       Section {
+        let covers = placeImageCovers
         ForEach(visibleRows) { row in
-          PlaceListRow(row: row, onBeen: { beginBeen(row.place) })
+          PlaceListRow(row: row, cover: covers[row.place.id], onBeen: { beginBeen(row.place) })
             .contentShape(Rectangle())
             .contextMenu {
               Button("Open place") { model.show(.openPlace(row.place)) }
@@ -254,12 +259,14 @@ private struct PlaceListDetailView: View {
 
 private struct PlaceListRow: View {
   let row: PlaceListProjection.Row
+  let cover: PlaceImageCover?
   let onBeen: () -> Void
   var body: some View {
     HStack(spacing: 10) {
       NavigationLink(destination: PlaceDetailView(place: row.place)) {
         HStack(spacing: 10) {
           Text(row.entry.rank.map(String.init) ?? "—").font(.caption.monospacedDigit()).frame(width: 34, alignment: .trailing)
+          PlaceImageThumbnail(cover: cover, symbol: row.place.kind.symbol)
           VStack(alignment: .leading, spacing: 3) {
             Text(row.entry.nameAsListed).font(.headline)
             if let details = row.entry.detailsAsListed { Text(details).font(.caption).foregroundStyle(.secondary) }

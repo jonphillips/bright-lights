@@ -156,20 +156,10 @@ public struct ExtractionEngine: Sendable {
   }
 
   static func jsonLDEvents(in document: PageDocument) throws -> [[String: Any]] {
-    var roots: [Any] = []
+    let roots: [Any]
     switch document {
-    case .json:
-      if let data = document.rawValue.data(using: .utf8) {
-        roots.append(try JSONSerialization.jsonObject(with: data))
-      }
-    case .html:
-      let pattern = #"(?is)<script\b[^>]*type=[\"']application/ld\+json[\"'][^>]*>(.*?)</script\s*>"#
-      for match in matches(pattern, in: document.rawValue) {
-        guard let data = match.data(using: .utf8), let value = try? JSONSerialization.jsonObject(with: data) else {
-          continue
-        }
-        roots.append(value)
-      }
+    case .json: roots = try JSONLDReader.roots(in: document.rawValue, isJSON: true)
+    case .html: roots = try JSONLDReader.roots(in: document.rawValue)
     }
 
     var events: [[String: Any]] = []

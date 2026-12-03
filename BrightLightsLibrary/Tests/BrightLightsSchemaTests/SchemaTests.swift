@@ -1,6 +1,7 @@
 import Dependencies
 import DependenciesTestSupport
 import Foundation
+import ImagingKit
 import BrightLightsExtraction
 import BrightLightsSchema
 import MapKit
@@ -128,7 +129,8 @@ struct SchemaTests {
     }
     #expect(fields.count == rows.count)
     let tables = Set(fields.map(\.0))
-    #expect(tables == ["households", "sources", "listings", "stays", "reactions", "tasteRecords", "people", "tasteNotes", "places", "placeVisits", "stayPlanItems", "placeLists", "placeListEntries"])
+    #expect(tables == ["households", "sources", "listings", "stays", "reactions", "tasteRecords", "people", "tasteNotes", "places", "placeVisits", "stayPlanItems", "placeLists", "placeListEntries", "placeImages"])
+    #expect(Set(fields.filter { $0.0 == "placeImages" }.map(\.1)).isSuperset(of: ["display_hash", "thumbnail_hash"]))
     try await database.read { db in
       for table in tables {
         let listed = Set(fields.filter { $0.0 == table }.map(\.1))
@@ -137,9 +139,84 @@ struct SchemaTests {
         #expect(columns.isSubset(of: listed))
         #expect(listed.subtracting(columns).allSatisfy {
           $0 == "sqlitedata_icloud_userModificationTime"
+            || ($0.hasSuffix("_hash") && columns.contains(String($0.dropLast(5))))
             || ($0.hasPrefix(metadataPrefix) && columns.contains(String($0.dropFirst(metadataPrefix.count))))
         })
       }
+    }
+  }
+
+  @Test func placeImageMigrationAndOperationsKeepAStableCoverOrder() async throws {
+    let household = Household(id: UUID())
+    let place = MapPlace(id: UUID(), name: "Sample Cafe", latitude: 40.7, longitude: -73.9)
+    let processed = ProcessedImage(display: Data([1, 2]), thumbnail: Data([3]), width: 1, height: 1)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      let saved = try PlaceOperations.add(place, kind: .food, householdID: household.id, in: db)
+      let first = try #require(try PlaceImageOperations.addIfNone(processed, to: saved.id, source: .photos,
+        now: Date(timeIntervalSince1970: 1), id: UUID(), in: db))
+      #expect(try PlaceImageOperations.addIfNone(processed, to: saved.id, source: .website,
+        now: Date(timeIntervalSince1970: 1.5), id: UUID(), in: db) == nil)
+      #expect(try PlaceImageOperations.addIfNone(processed, to: UUID(), source: .website,
+        now: Date(timeIntervalSince1970: 1.5), id: UUID(), in: db) == nil)
+      let second = try PlaceImageOperations.add(processed, to: saved.id, source: .website,
+        sourceURL: "https://example.test/photo.jpg", now: Date(timeIntervalSince1970: 2), id: UUID(), in: db)
+      #expect(try PlaceImageOperations.images(for: saved.id, in: db).map(\.id) == [first.id, second.id])
+      try PlaceImageOperations.makeCover(second.id, in: db)
+      #expect(try PlaceImageOperations.images(for: saved.id, in: db).map(\.id) == [second.id, first.id])
+      try PlaceImageOperations.move(placeID: saved.id, fromOffsets: IndexSet(integer: 0), toOffset: 2, in: db)
+      #expect(try PlaceImageOperations.images(for: saved.id, in: db).map(\.id) == [first.id, second.id])
+      try PlaceImageOperations.remove(first.id, in: db)
+      #expect(try PlaceImageOperations.images(for: saved.id, in: db).map(\.position) == [0])
+      let coverRows = try PlaceImageCoverProjection.query.fetchAll(db)
+      #expect(PlaceImageCoverProjection.make(coverRows)[saved.id]?.id == second.id)
+      for index in 0..<3 {
+        try PlaceImageOperations.add(processed, to: saved.id, source: .photos, now: Date(timeIntervalSince1970: Double(index + 3)), id: UUID(), in: db)
+      }
+      #expect(throws: PlaceImageError.full) {
+        try PlaceImageOperations.add(processed, to: saved.id, source: .photos, now: .now, id: UUID(), in: db)
+      }
+      try PlaceOperations.deletePlace(saved.id, in: db)
+      #expect(try PlaceImageOperations.images(for: saved.id, in: db).isEmpty)
+      #expect(throws: PlaceImageError.placeMissing) {
+        try PlaceImageOperations.add(processed, to: saved.id, source: .photos, now: .now, id: UUID(), in: db)
+      }
+    }
+    try await database.read { db in
+      let columns = Set(try db.columns(in: "placeImages").map(\.name))
+      #expect(columns == ["id", "placeID", "display", "thumbnail", "width", "height", "sourceKind", "sourceURL", "position", "createdAt"])
+      #expect(try db.indexes(on: "placeImages").contains { $0.name == "index_placeImages_on_placeID" && $0.columns == ["placeID"] })
+    }
+  }
+
+  @Test func tiedPicturePositionsReadInCreationOrderAndTheNextWriteRenumbers() async throws {
+    let household = Household(id: UUID())
+    let place = MapPlace(id: UUID(), name: "Sample Bakery", latitude: 40.7, longitude: -73.9)
+    let processed = ProcessedImage(display: Data([1, 2]), thumbnail: Data([3]), width: 1, height: 1)
+    let later = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+    let earlier = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      let saved = try PlaceOperations.add(place, kind: .food, householdID: household.id, in: db)
+      let withoutPictures = try PlaceOperations.add(
+        MapPlace(id: UUID(), name: "Pictureless Cafe", latitude: 40.71, longitude: -73.91),
+        kind: .food, householdID: household.id, in: db
+      )
+      // Two devices each added a cover offline, so both rows synced in at position 0.
+      for (id, seconds) in [(later, 20.0), (earlier, 10.0)] {
+        let row = PlaceImage(id: id, placeID: saved.id, image: processed, sourceKind: .photos,
+          position: 0, createdAt: Date(timeIntervalSince1970: seconds))
+        try PlaceImage.insert { PlaceImage.Draft(row) }.execute(db)
+      }
+      #expect(try PlaceImageOperations.images(for: saved.id, in: db).map(\.id) == [earlier, later])
+      let covers = PlaceImageCoverProjection.make(try PlaceImageCoverProjection.query.fetchAll(db))
+      #expect(covers[saved.id]?.id == earlier)
+      #expect(covers[withoutPictures.id] == nil)
+      let third = try PlaceImageOperations.add(processed, to: saved.id, source: .photos,
+        now: Date(timeIntervalSince1970: 30), id: UUID(), in: db)
+      let images = try PlaceImageOperations.images(for: saved.id, in: db)
+      #expect(images.map(\.id) == [earlier, later, third.id])
+      #expect(images.map(\.position) == [0, 1, 2])
     }
   }
 
@@ -972,9 +1049,17 @@ struct SchemaTests {
         updatedAt: Date(timeIntervalSince1970: 20)
       )
       try Reaction.insert { Reaction.Draft(reaction) }.execute(db)
+      let capturedPlace = MapPlace(id: UUID(), name: "New household cafe", latitude: 40.72, longitude: -73.94)
+      let savedPlace = try PlaceOperations.add(capturedPlace, kind: .food, householdID: newer.id, in: db)
+      let picture = try PlaceImageOperations.add(
+        ProcessedImage(display: Data([1]), thumbnail: Data([2]), width: 1, height: 1),
+        to: savedPlace.id, source: .photos, now: Date(timeIntervalSince1970: 99), id: UUID(), in: db
+      )
       let defaultHousehold = try Household.ensureDefault(in: db, sharing: { _ in .private })
       #expect(defaultHousehold.id == oldest.id)
       #expect(try Household.fetchAll(db).count == 1)
+      #expect(try Place.find(savedPlace.id).fetchOne(db)?.householdID == oldest.id)
+      #expect(try PlaceImage.find(picture.id).fetchOne(db)?.placeID == savedPlace.id)
       #expect(try Source.where { $0.householdID.neq(oldest.id) }.fetchCount(db) == 0)
       let rekeyedTasteID = TasteRecord.id(householdID: oldest.id, sourceRegistryID: "venue", stableKey: "show")
       #expect(try TasteRecord.fetchAll(db).filter { $0.stableKey == "show" }.count == 1)
