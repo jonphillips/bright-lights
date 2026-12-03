@@ -14,12 +14,14 @@ The order after it, which Jon confirmed on 2026-11-30: **M7** chat staging ([ADR
 - [x] **S1** — A shared imaging kit
 - [x] **S2a** — Pictures on places
 - [x] **S2c** — The website's pictures, Galavant's way
+- [ ] **S2d** — The list's words, on a place card
 - [ ] **S2b** — List photos
 - [ ] **S3** — Facets and labels
 - [ ] **S4** — Suggested labels
 
 Each slice is one dispatch, in this order. S2 became S2a and S2b on 2026-12-02. S2c was added on 2026-12-03 and
-runs before S2b. S1, S2a and S2c are expanded below.
+runs before S2b. S2d was added later on 2026-12-03, at Jon's ask, and runs before S2b because its TestFlight
+build carries S2b's measurement. S1, S2a, S2c and S2d are expanded below.
 The architect expands each later slice here before dispatching it. The goals and pinned decisions already written for S2b to S4 are part of this plan.
 
 **Merges:** S2a and S3 add synced tables, so Jon merges them. The architect merges the rest on approve, the
@@ -435,15 +437,110 @@ On the iPhone, the same place shows the same pictures in the same order.
 **Not in S2c:** Galavant's adoption of the kit, list photos (S2b, which keeps its single-photo door), and page
 images for any source other than a place's website.
 
+## S2d — The list's words, on a place card
+
+**Goal:** what a list says about a place, its commentary, shows wherever the place is opened. Tapping a pin or a
+row opens a **place card** as a popover, as Galavant's trip map does, not the half sheet. And **Read as list
+(test)** ships in TestFlight, so Jon can take S2b's measurement while travelling. Branch
+`m6/s2d-list-words-place-card`. No schema change, so the architect merges it.
+
+**What's there already.** Each list entry's commentary is read and stored: `ExtractedListEntry.blurb` is written to
+`placeListEntries.blurb` on import, and a re-import updates it (ADR-0011 D5). Only the import review shows it. The
+Times' 100 Best had a blurb on 97 of its 99 entries (M5 S2's report). So this slice is mostly display. The one
+change to capture is that the blurb must be the list's own words, whole.
+
+### Decisions pinned in this plan
+
+1. **The blurb is the commentary as printed, verbatim and whole.** `ListExtraction`'s model instructions say so:
+   every paragraph of the entry's commentary, in order and joined by a blank line, with no summary, no rewording,
+   and the street address still kept out. The `ItemList` rung's `description` is already taken as it is. The
+   model's reply limit and chunk size don't change. A cut-off reply is already reported, and the device pass checks
+   for one.
+2. **`PlaceCardContent`**, a pure projection in `BrightLightsPlaces`, takes a place, its current list entries (no
+   `leftOn`) with their lists, and an optional list context. It gives:
+   - the place's name, kind, standing and season. The standing is worded as `PlaceCheckSheet`'s group titles
+     ("High priority", "To try", "Someday", "Our place", "Would return", "Tried", "Once was enough", "Not for
+     us"), and the season as `PlaceCheckSheetRowView` words it ("Next on …", "Ended …", nothing when in season).
+     Both move into one function in `BrightLightsPlaces` that the check sheet, its row and the card all use, so
+     the words can't drift;
+   - **from a list's screen**, that list's entry first: rank, the name as listed, the details line, and the blurb;
+   - then each other current entry, in `PlaceList.order`: its badge text (`PlaceListMembership.badgeText`) and its
+     blurb. An entry with an empty or whitespace blurb shows its badge only.
+3. **`PlaceCard`**, the view, shows that content in a scroll view. At the top is the cover's display tier, fetched
+   for this one place, with the kind symbol when there's no picture. Below the text, **Website** opens the place's
+   website when it has one, and **Open place** opens the full `PlaceDetailView` the way that screen opens it
+   today. The card is read-only: Been, verdicts and edits stay where they are.
+4. **It's a popover on every device**, Galavant's way (`TripDetailContent`): `.popover`, with
+   `.presentationCompactAdaptation(.popover)` so the iPhone gets a popover, not a sheet, and a frame of
+   `idealWidth: 360, idealHeight: 520`. **Open place** dismisses the card before the detail opens.
+5. **What opens it:**
+   - **A pin**, on the list's map (`ListsView`) and the Places map (`PlacesView`). The card points at the pin. As
+     in Galavant's `PoolMapView`, the selected place is drawn as an `Annotation` styled like its marker (the same
+     rank monogram or symbol, and the same tint), and the rest stay `Marker`s. The popover is attached to that
+     annotation. If it doesn't present reliably from inside the map, anchor it on the map instead, at the pin's
+     point from `MapReader` (`attachmentAnchor: .rect(.rect(…))`), and say which in the PR. Apple Maps POIs keep
+     their `mapItemDetailPopover`.
+   - **A row**, in the list pane and on the Places check sheet. The card points at the row. The list row's
+     `NavigationLink` becomes a button, and its Been circle stays a separate button. The Places row's tap opens
+     the card in place of the detail sheet. On iPad, a row's card also draws that place's pin as selected.
+6. **One destination per screen.** `ListsModel.Destination` gains `.card(Place.ID, PlaceCardAnchor)`, where
+   `PlaceCardAnchor` is `.pin` or `.row`. `PlacesView`'s `placeForDetail` becomes a `Destination` enum with `.card`
+   and `.detail` cases, so the card and the detail can never both be up.
+7. **Read as list (test) ships in every build** (Jon, 2026-12-03, reversing M5 S2's "never in a release build").
+   It stays in Capture's **List tools** menu. Its report gains **Photos**, the number of entries with an image URL,
+   and **Photo hosts**, each host with its count. Share's JSON already carries each entry's `imageURL`.
+
+### The work
+
+1. The prompt change (item 1).
+2. `PlaceCardContent` and its tests.
+3. `PlaceCard`, its presentations from pins and rows on both screens, and the destination changes.
+4. The report's photo lines, with the `#if DEBUG` removed.
+5. Closeout.
+
+### Tests
+
+All list text is invented: the repo is public, so nothing is copied from the Times.
+- `PlaceCardContent`, from a list's screen: that list's entry comes first with its rank, name as listed, details
+  and blurb, and another list's entry follows with its badge and blurb.
+- With no list context: entries in `PlaceList.order`. A former entry (`leftOn` set) is left out, and a blank blurb
+  gives a badge with no text.
+- The shared standing and season words, for every standing (each to-try priority, each verdict and none, and not
+  for us) and every season state. The check sheet's existing grouping tests still pass.
+- The report counts photos and groups photo hosts, for an invented extraction with some image URLs missing.
+
+### Done when
+
+- `scripts/check-drift.sh` passes, and CI is green.
+- Closeout (ADR-0005 D16), with a device gate whose check is § S2d device pass, below.
+
+### S2d device pass
+
+On a TestFlight build:
+1. **On the iPad**, in Capture, open the Times' 100 Best Restaurants page and choose **Import as list** again.
+   Note whether any reply was cut off.
+2. Open the list. Tap a pin: a card points at it, with the rank, the name as listed, the details and the
+   commentary, in the Times' own words and whole. Tap **Open place**: the card closes and the place opens.
+3. Tap a row: the card points at the row, and on the iPad the place's pin shows as selected.
+4. On the Places map, tap a pin and then a row of a place on the list. Each card shows the list's badge and its
+   commentary.
+5. **On the iPhone**, repeat 2 and 4. The card is a popover, not a sheet.
+6. **For S2b:** on the same page, choose **Read as list (test)**, then paste the report's Photos and Photo hosts
+   lines into the PR, or Share the JSON to it. Keep the JSON out of the repo.
+
+**Not in S2d:** editing a blurb, a card for venues or listings, list photos (S2b), and any change to the import
+review.
+
 ## S2b — List photos
 
 **Goal:** a list's places get the list's own photos, at import and for lists imported before pictures existed.
 Its decisions are pinned above. The architect expands it after S2a merges.
 
 **Before expanding it, confirm the read finds photos.** `ExtractedListEntry.imageURL` comes from a list page's
-JSON-LD `image`, or from the model's read of the page's links. Neither has been measured on the Times' list, which
-is S2b's reason to exist. Jon runs **Read as list (test)** on that page in a Debug build, and the architect counts
-the entries that carry an image URL. If few do, S2b is rethought, not dispatched.
+JSON-LD `image`, or from the model's read of the page's links. M5 S2's first reader returned one for 99 of 99
+Times entries, but the reader has changed since (M5 S2b, S2d), and that count didn't show whether the URLs are
+the Times' photos. S2d's device pass step 6 takes the measure from TestFlight, with each photo's host. If few
+entries carry one, or the hosts aren't the Times' image hosts, S2b is rethought, not dispatched.
 
 **Already settled for its expansion:** S2b writes through S2a's `addIfNone` with source `list`, so a place with a
 picture is never touched. The photos are fetched one at a time after the import's write, outside its transaction,
