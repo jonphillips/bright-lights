@@ -46,16 +46,17 @@ public struct PlacePictureFinder: Sendable {
         components.query = nil
         let response = try? await client.fetch(components.url!)
         if response?.statusCode == 403 || response?.statusCode == 429 { throw Failure.blocked }
-        let text = response.flatMap { $0.statusCode == 200 ? String(data: $0.data, encoding: .utf8) : nil } ?? ""
+        let text = response.flatMap { $0.statusCode == 200 ? String(decoding: $0.data, as: UTF8.self) : nil } ?? ""
         rules = RobotsRules(text: text)
-        await PictureRobotsCache.shared.set(rules!, for: host)
+        // A robots.txt that didn't answer allows this find, but isn't remembered: the next find asks again.
+        if response != nil { await PictureRobotsCache.shared.set(rules!, for: host) }
       }
       guard rules!.allows(pageURL) else { throw Failure.disallowed }
       let page = try await client.fetch(pageURL)
       if page.statusCode == 429 || page.statusCode == 403 { throw Failure.blocked }
       guard (200..<300).contains(page.statusCode), page.contentType?.lowercased().contains("text/html") == true,
-        let html = String(data: page.data, encoding: .utf8),
-        let imageURL = PreviewImageReader.imageURL(in: html, pageURL: page.effectiveURL) else { throw Failure.noPicture }
+        let imageURL = PreviewImageReader.imageURL(in: String(decoding: page.data, as: UTF8.self),
+          pageURL: page.effectiveURL) else { throw Failure.noPicture }
       let image = try await client.fetch(imageURL)
       if image.statusCode == 403 || image.statusCode == 429 { throw Failure.blocked }
       guard (200..<300).contains(image.statusCode) else { throw Failure.unreachable }

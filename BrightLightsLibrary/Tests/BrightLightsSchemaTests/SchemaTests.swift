@@ -130,6 +130,7 @@ struct SchemaTests {
     #expect(fields.count == rows.count)
     let tables = Set(fields.map(\.0))
     #expect(tables == ["households", "sources", "listings", "stays", "reactions", "tasteRecords", "people", "tasteNotes", "places", "placeVisits", "stayPlanItems", "placeLists", "placeListEntries", "placeImages"])
+    #expect(Set(fields.filter { $0.0 == "placeImages" }.map(\.1)).isSuperset(of: ["display_hash", "thumbnail_hash"]))
     try await database.read { db in
       for table in tables {
         let listed = Set(fields.filter { $0.0 == table }.map(\.1))
@@ -174,6 +175,30 @@ struct SchemaTests {
       let columns = Set(try db.columns(in: "placeImages").map(\.name))
       #expect(columns == ["id", "placeID", "display", "thumbnail", "width", "height", "sourceKind", "sourceURL", "position", "createdAt"])
       #expect(try db.indexes(on: "placeImages").contains { $0.name == "index_placeImages_on_placeID" && $0.columns == ["placeID"] })
+    }
+  }
+
+  @Test func tiedPicturePositionsReadInCreationOrderAndTheNextWriteRenumbers() async throws {
+    let household = Household(id: UUID())
+    let place = MapPlace(id: UUID(), name: "Sample Bakery", latitude: 40.7, longitude: -73.9)
+    let processed = ProcessedImage(display: Data([1, 2]), thumbnail: Data([3]), width: 1, height: 1)
+    let later = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+    let earlier = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      let saved = try PlaceOperations.add(place, kind: .food, householdID: household.id, in: db)
+      // Two devices each added a cover offline, so both rows synced in at position 0.
+      for (id, seconds) in [(later, 20.0), (earlier, 10.0)] {
+        let row = PlaceImage(id: id, placeID: saved.id, image: processed, sourceKind: .photos,
+          position: 0, createdAt: Date(timeIntervalSince1970: seconds))
+        try PlaceImage.insert { PlaceImage.Draft(row) }.execute(db)
+      }
+      #expect(try PlaceImageOperations.images(for: saved.id, in: db).map(\.id) == [earlier, later])
+      let third = try PlaceImageOperations.add(processed, to: saved.id, source: .photos,
+        now: Date(timeIntervalSince1970: 30), id: UUID(), in: db)
+      let images = try PlaceImageOperations.images(for: saved.id, in: db)
+      #expect(images.map(\.id) == [earlier, later, third.id])
+      #expect(images.map(\.position) == [0, 1, 2])
     }
   }
 

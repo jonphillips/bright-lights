@@ -30,9 +30,16 @@ public struct PlaceImage: Identifiable, Equatable, Sendable {
   }
 }
 
-public enum PlaceImageError: Error, Equatable, Sendable {
+public enum PlaceImageError: Error, LocalizedError, Equatable, Sendable {
   case full
   case placeMissing
+
+  public var errorDescription: String? {
+    switch self {
+    case .full: "A place can have up to \(PlaceImageOperations.limit) pictures."
+    case .placeMissing: "This place has been deleted."
+    }
+  }
 }
 
 public enum PlaceImageOrder {
@@ -56,6 +63,7 @@ public enum PlaceImageOperations {
     guard images.count < limit else { throw PlaceImageError.full }
     let row = PlaceImage(id: id, placeID: placeID, image: image, sourceKind: source,
       sourceURL: sourceURL, position: images.count, createdAt: now)
+    try save(images, in: db)
     try PlaceImage.upsert { PlaceImage.Draft(row) }.execute(db)
     return row
   }
@@ -97,10 +105,11 @@ public enum PlaceImageOperations {
     PlaceImageOrder.sorted(try PlaceImage.where { $0.placeID.eq(placeID) }.fetchAll(db))
   }
 
+  /// Renumbers the place's pictures 0, 1, 2… in the given order. Only a row whose position changes is written,
+  /// so an unchanged picture isn't re-sent to CloudKit.
   private static func save(_ images: [PlaceImage], in db: Database) throws {
-    for (position, var image) in images.enumerated() {
-      image.position = position
-      try PlaceImage.upsert { PlaceImage.Draft(image) }.execute(db)
+    for (position, image) in images.enumerated() where image.position != position {
+      try PlaceImage.where { $0.id.eq(image.id) }.update { $0.position = position }.execute(db)
     }
   }
 }

@@ -33,4 +33,10 @@ import Testing
     #expect(PreviewImageReader.imageURL(in: "<meta property='og:image' content='ftp://example.test/photo'>",
       pageURL: URL(string: "https://example.test")!) == nil)
   }
+
+  @Test func aPrefixedAttributeDoesNotStandInForTheRealOne() {
+    let html = #"<meta data-name="twitter:image" name="description" content="Sample"><meta data-content="https://cdn.example.test/wrong.jpg" property="og:image" content="https://cdn.example.test/right.jpg">"#
+    #expect(PreviewImageReader.imageURL(in: html, pageURL: URL(string: "https://example.test")!)?.absoluteString
+      == "https://cdn.example.test/right.jpg")
+  }
 }

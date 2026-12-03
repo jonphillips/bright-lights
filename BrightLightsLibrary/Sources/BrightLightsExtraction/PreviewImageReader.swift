@@ -57,7 +57,7 @@ public enum PreviewImageReader {
   }
 
   private static func attribute(_ name: String, in tag: String) -> String? {
-    let pattern = #"(?i)\b\#(name)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))"#
+    let pattern = #"(?i)(?<![\w-])\#(name)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))"#
     guard let regex = try? NSRegularExpression(pattern: pattern),
       let match = regex.firstMatch(in: tag, range: NSRange(tag.startIndex..., in: tag)) else { return nil }
     for index in 1...3 { if let range = Range(match.range(at: index), in: tag) { return String(tag[range]) } }

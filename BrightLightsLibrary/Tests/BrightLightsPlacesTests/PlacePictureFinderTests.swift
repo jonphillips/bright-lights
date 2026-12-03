@@ -52,6 +52,23 @@ import Testing
     ])
   }
 
+  @Test func anUnansweredRobotsRequestAllowsButIsAskedAgainNextTime() async throws {
+    let recorder = FetchRecorder()
+    await withDependencies {
+      $0.pictureFetchClient = PictureFetchClient(fetch: { url in
+        await recorder.record(url)
+        if url.path == "/robots.txt" { throw URLError(.notConnectedToInternet) }
+        return PictureFetchResponse(data: Data("<html></html>".utf8), statusCode: 200, effectiveURL: url,
+          contentType: "text/html")
+      })
+    } operation: {
+      let finder = PlacePictureFinder()
+      _ = try? await finder.find(websiteURL: "https://pictures-offline-robots.example.test/venue")
+      _ = try? await finder.find(websiteURL: "https://pictures-offline-robots.example.test/venue")
+    }
+    #expect(await recorder.urls.map(\.path) == ["/robots.txt", "/venue", "/robots.txt", "/venue"])
+  }
+
   @Test func robotsRateLimitIsReportedAsBlocked() async throws {
     let result = await withDependencies {
       $0.pictureFetchClient = PictureFetchClient(fetch: { url in
