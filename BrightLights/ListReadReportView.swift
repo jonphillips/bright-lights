@@ -34,6 +34,8 @@ struct ListReadReport: Identifiable, Codable, Sendable {
   var droppedNamelessCount: Int
   var detailsCount: Int
   var blurbCount: Int
+  var photosCount: Int
+  var photoHosts: [String: Int]
   var matchedCount: Int
   var uncertainCount: Int
   var notFoundCount: Int
@@ -60,6 +62,13 @@ struct ListReadReport: Identifiable, Codable, Sendable {
     droppedNamelessCount = extraction.droppedNamelessCount
     detailsCount = extraction.entries.filter { $0.details != nil }.count
     blurbCount = extraction.entries.filter { $0.blurb != nil }.count
+    let photoEntries = extraction.entries.compactMap { entry -> URL? in
+      guard let value = entry.imageURL?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+      return URL(string: value)
+    }
+    photosCount = photoEntries.count
+    photoHosts = Dictionary(grouping: photoEntries.compactMap { $0.host?.lowercased() }, by: { $0 })
+      .mapValues(\.count)
     modelCalls = extraction.modelCalls
     inputTokens = extraction.inputTokens
     outputTokens = extraction.outputTokens
@@ -121,6 +130,9 @@ struct ListReadReportView: View {
           LabeledContent("Skipped ranks", value: report.skippedRanks.map(String.init).joined(separator: ", ").ifEmpty("None"))
           LabeledContent("Dropped nameless", value: "\(report.droppedNamelessCount)")
           LabeledContent("Details / blurbs", value: "\(report.detailsCount) / \(report.blurbCount)")
+          LabeledContent("Photos", value: "\(report.photosCount)")
+          LabeledContent("Photo hosts", value: report.photoHosts.sorted { $0.key < $1.key }
+            .map { "\($0.key) · \($0.value)" }.joined(separator: ", ").ifEmpty("None"))
           LabeledContent("Throttle retries", value: "\(report.throttleRetries)")
           LabeledContent("Matched / uncertain / missing / failed", value: "\(report.matchedCount) / \(report.uncertainCount) / \(report.notFoundCount) / \(report.searchFailedCount)")
           LabeledContent("Model calls", value: "\(report.modelCalls)")

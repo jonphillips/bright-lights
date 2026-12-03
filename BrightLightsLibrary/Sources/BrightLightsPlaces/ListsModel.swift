@@ -6,10 +6,16 @@ import Observation
 @MainActor
 @Observable
 public final class ListsModel {
+  public enum PlaceCardAnchor: Sendable, Equatable {
+    case pin
+    case row
+  }
+
   public enum Destination: Identifiable, Equatable {
     case rename(PlaceList)
     case delete(PlaceList)
     case been(Place)
+    case card(Place.ID, PlaceCardAnchor)
     case openPlace(Place)
     case error(String)
     public var id: String {
@@ -17,6 +23,7 @@ public final class ListsModel {
       case let .rename(list): "rename-\(list.id)"
       case let .delete(list): "delete-\(list.id)"
       case let .been(place): "been-\(place.id)"
+      case let .card(id, anchor): "card-\(id)-\(anchor)"
       case let .openPlace(place): "place-\(place.id)"
       case .error: "error"
       }

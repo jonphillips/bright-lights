@@ -171,12 +171,10 @@ struct CaptureScreen: View {
             model.readCurrentPageAsList(purpose: .importList)
           }
           .disabled(model.isReadingList || model.page.url == nil)
-          #if DEBUG
           Button(model.isReadingList ? "Reading…" : "Read as list (test)") {
             model.readCurrentPageAsList(purpose: .report)
           }
           .disabled(model.isReadingList || model.page.url == nil)
-          #endif
         } label: {
           Label("List tools", systemImage: "list.number")
         }

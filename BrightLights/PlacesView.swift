@@ -19,7 +19,7 @@ struct PlacesView: View {
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.date.now) private var dateNow
   @Dependency(\.uuid) private var uuid
-  @State private var placeForDetail: Place?
+  @State private var destination: PlaceDestination?
   @State private var showingSearch = false
   @State private var selectedPlaceID: Place.ID?
   @State private var mapCamera: MapCameraPosition = .region(Self.initialMapRegion)
@@ -118,11 +118,12 @@ struct PlacesView: View {
     }
     .sheet(isPresented: $showingSearch) {
       NavigationStack { AddPlaceView(householdID: household?.id) { place, isNew in
-        placeForDetail = place
+        destination = .detail(place)
         if isNew { findPictureForNewPlace(place) }
       } }
     }
-    .sheet(item: $placeForDetail) { place in NavigationStack { PlaceDetailView(place: place) } }
+    .sheet(item: Binding(get: { if case let .detail(place) = destination { place } else { nil } },
+      set: { if $0 == nil { destination = nil } })) { place in NavigationStack { PlaceDetailView(place: place) } }
     .alert("Places", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
       Button("OK", role: .cancel) { errorMessage = nil }
     } message: { Text(errorMessage ?? "") }
@@ -141,7 +142,7 @@ struct PlacesView: View {
                 .font(.subheadline).foregroundStyle(.secondary)
               Spacer(minLength: 8)
               Button("Fill them in") {
-                if let place = projection.placesMissingMeals.first { placeForDetail = place }
+                  if let place = projection.placesMissingMeals.first { destination = .detail(place) }
               }
               .font(.subheadline.weight(.semibold))
             }
@@ -163,7 +164,7 @@ struct PlacesView: View {
               ForEach(group.rows) { row in
                 Button {
                   selectedPlaceID = row.place.id
-                  placeForDetail = row.place
+                  destination = .card(row.place.id, .row)
                 } label: {
                   PlaceCheckSheetRowView(row: row, cover: covers[row.place.id])
                     .padding(.vertical, 3)
@@ -171,6 +172,7 @@ struct PlacesView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
+                .popover(item: cardDestination(for: row.place.id, anchor: .row)) { selection in card(for: selection) }
                 .listRowBackground(selectedPlaceID == row.place.id ? Color.accentColor.opacity(0.08) : nil)
               }
             }
@@ -288,10 +290,19 @@ struct PlacesView: View {
       MapReader { proxy in
         Map(position: $mapCamera, selection: $mapSelection) {
           ForEach(filteredPlaces) { place in
-            Marker(place.name, systemImage: place.kind.symbol,
-              coordinate: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude))
+            let coordinate = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
+            if selectedPlaceID == place.id {
+              Annotation(place.name, coordinate: coordinate, anchor: .bottom) {
+                selectedPin(place)
+                  .popover(item: cardDestination(for: place.id, anchor: .pin)) { selection in card(for: selection) }
+              }
+              .annotationTitles(.hidden)
               .tint(markerTint(for: place))
-              .tag(place.id)
+            } else {
+              Marker(place.name, systemImage: place.kind.symbol, coordinate: coordinate)
+                .tint(markerTint(for: place))
+                .tag(place.id)
+            }
           }
         }
         .modifier(MapPOIDetailModifier(selectedMapItem: $selectedMapItem))
@@ -340,8 +351,8 @@ struct PlacesView: View {
     guard let mapSelection else { return }
     if let id = mapSelection.value {
       selectedPlaceID = id
-      if let place = filteredPlaces.first(where: { $0.id == id }) {
-        placeForDetail = place
+      if filteredPlaces.contains(where: { $0.id == id }) {
+        destination = .card(id, .pin)
       }
     } else if let feature = mapSelection.feature, feature.kind == .pointOfInterest {
       selectedMapItem = await MapPlaceResolver.mapItem(for: feature)
@@ -378,11 +389,41 @@ struct PlacesView: View {
         )
       }
       selectedPlaceID = place.id
-      placeForDetail = place
+      destination = .detail(place)
       if place.id == captured.id { findPictureForNewPlace(place) }
     } catch {
       errorMessage = error.localizedDescription
     }
+  }
+
+  private func cardDestination(for placeID: UUID, anchor: ListsModel.PlaceCardAnchor) -> Binding<PlaceDestination?> {
+    Binding(get: {
+      if case let .card(id, currentAnchor) = destination, id == placeID, currentAnchor == anchor {
+        destination
+      } else { nil }
+    },
+      set: { if $0 == nil { destination = nil } })
+  }
+
+  @ViewBuilder
+  private func card(for selection: PlaceDestination) -> some View {
+    if case let .card(id, _) = selection, let place = places.first(where: { $0.id == id }) {
+      let linked = placeListEntries.filter { $0.placeID == id }.compactMap { entry in
+        placeLists.first(where: { $0.id == entry.listID }).map { PlaceCardListEntry(entry: entry, list: $0) }
+      }
+      PlaceCard(place: place, content: PlaceCardContent(place: place, entries: linked, today: dateNow),
+        cover: placeImageCovers[id]) { destination = .detail(place) }
+    }
+  }
+
+  private func selectedPin(_ place: Place) -> some View {
+    VStack(spacing: -5) {
+      Image(systemName: place.kind.symbol).font(.system(size: 16, weight: .semibold))
+        .foregroundStyle(.white).frame(width: 34, height: 34).background(markerTint(for: place), in: Circle())
+      Image(systemName: "triangle.fill").font(.system(size: 10)).rotationEffect(.degrees(180))
+        .foregroundStyle(markerTint(for: place))
+    }
+    .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
   }
 
   private func findPictureForNewPlace(_ place: Place) {
@@ -446,6 +487,18 @@ private enum PlacePane: String, CaseIterable, Identifiable {
   var title: String { rawValue.capitalized }
 }
 
+private enum PlaceDestination: Identifiable, Equatable {
+  case card(Place.ID, ListsModel.PlaceCardAnchor)
+  case detail(Place)
+
+  var id: String {
+    switch self {
+    case let .card(placeID, anchor): "card-\(placeID)-\(anchor)"
+    case let .detail(place): "detail-\(place.id)"
+    }
+  }
+}
+
 private struct PlaceKindFilterButton: View {
   let filter: PlaceFilter.Kind
   let isSelected: Bool
@@ -471,11 +524,7 @@ private struct PlaceCheckSheetRowView: View {
     if case .tried = row.place.standing, let date = row.lastVisit {
       parts.append("Last visit \(date.formatted(Date.FormatStyle(timeZone: Calendar.newYork.timeZone).month(.abbreviated).day()))")
     }
-    switch row.season {
-    case .always, .inSeason: break
-    case let .outOfSeason(nextOn): parts.append("Next on \(shortNYDate(nextOn))")
-    case let .ended(on): parts.append("Ended \(shortNYDate(on))")
-    }
+    if let season = PlaceCardWords.season(row.season) { parts.append(season) }
     return parts
   }
   var body: some View {
