@@ -63,6 +63,16 @@ public enum PlaceImageOrder {
 public enum PlaceImageOperations {
   public static let limit = 4
 
+  public struct FoundImage: Equatable, Sendable {
+    public var image: ProcessedImage
+    public var sourceURL: URL
+
+    public init(image: ProcessedImage, sourceURL: URL) {
+      self.image = image
+      self.sourceURL = sourceURL
+    }
+  }
+
   @discardableResult
   public static func add(_ image: ProcessedImage, to placeID: UUID, source: PlaceImageSource,
     sourceURL: String? = nil, now: Date, id: UUID, in db: Database) throws -> PlaceImage {
@@ -84,6 +94,50 @@ public enum PlaceImageOperations {
       sourceURL: sourceURL, position: 0, createdAt: now)
     try PlaceImage.upsert { PlaceImage.Draft(row) }.execute(db)
     return row
+  }
+
+  /// Adds discovered website pictures only when the place still has no pictures.
+  /// The existence and empty-gallery checks share the caller's transaction.
+  @discardableResult
+  public static func addFoundIfNone(
+    _ foundImages: [FoundImage], to placeID: UUID, source: PlaceImageSource, now: Date,
+    makeID: @Sendable () -> UUID, in db: Database
+  ) throws -> [PlaceImage] {
+    guard try Place.find(placeID).fetchOne(db) != nil,
+      try images(for: placeID, in: db).isEmpty
+    else { return [] }
+
+    var added: [PlaceImage] = []
+    var seen = Set<String>()
+    for found in foundImages.prefix(limit) where seen.insert(found.sourceURL.absoluteString).inserted {
+      added.append(try add(
+        found.image, to: placeID, source: source, sourceURL: found.sourceURL.absoluteString,
+        now: now, id: makeID(), in: db
+      ))
+    }
+    return added
+  }
+
+  /// Appends discovered pictures in order, skipping URLs already present and
+  /// stopping when the place reaches its four-picture limit.
+  @discardableResult
+  public static func addFound(
+    _ foundImages: [FoundImage], to placeID: UUID, source: PlaceImageSource, now: Date,
+    makeID: @Sendable () -> UUID, in db: Database
+  ) throws -> [PlaceImage] {
+    guard try Place.find(placeID).fetchOne(db) != nil else { throw PlaceImageError.placeMissing }
+    let existing = try images(for: placeID, in: db)
+    var seen = Set(existing.compactMap(\.sourceURL))
+    var added: [PlaceImage] = []
+    for found in foundImages where added.count < limit - existing.count {
+      guard seen.insert(found.sourceURL.absoluteString).inserted else { continue }
+      let image = try add(
+        found.image, to: placeID, source: source, sourceURL: found.sourceURL.absoluteString,
+        now: now, id: makeID(), in: db
+      )
+      added.append(image)
+    }
+    return added
   }
 
   public static func makeCover(_ id: UUID, in db: Database) throws {

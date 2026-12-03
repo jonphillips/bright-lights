@@ -220,6 +220,53 @@ struct SchemaTests {
     }
   }
 
+  @Test func foundWebsiteImagesWriteInOrderFillRoomAndSkipDuplicateURLs() async throws {
+    let household = Household(id: UUID())
+    let place = MapPlace(id: UUID(), name: "Found Cafe", latitude: 40.7, longitude: -73.9)
+    let existing = ProcessedImage(display: Data([1]), thumbnail: Data([2]), width: 640, height: 480)
+    let urls = (1...5).map { URL(string: "https://example.test/photo\($0).jpg")! }
+    let found = urls.map { PlaceImageOperations.FoundImage(image: existing, sourceURL: $0) }
+
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      let saved = try PlaceOperations.add(place, kind: .food, householdID: household.id, in: db)
+      let inserted = try PlaceImageOperations.addFoundIfNone(
+        Array(found.prefix(3)), to: saved.id, source: .website, now: Date(timeIntervalSince1970: 1),
+        makeID: { UUID() }, in: db
+      )
+      #expect(inserted.map(\.sourceURL) == urls.prefix(3).map(\.absoluteString))
+      #expect(inserted.map(\.position) == [0, 1, 2])
+      #expect(try PlaceImageOperations.addFoundIfNone(
+        [found[3]], to: saved.id, source: .website, now: .now, makeID: { UUID() }, in: db
+      ).isEmpty)
+
+      let appended = try PlaceImageOperations.addFound(
+        [found[0], found[3], found[4]], to: saved.id, source: .website,
+        now: Date(timeIntervalSince1970: 2), makeID: { UUID() }, in: db
+      )
+      #expect(appended.map(\.sourceURL) == [urls[3].absoluteString])
+      let images = try PlaceImageOperations.images(for: saved.id, in: db)
+      #expect(images.map(\.sourceURL) == urls.prefix(4).map(\.absoluteString))
+      #expect(images.map(\.position) == [0, 1, 2, 3])
+
+      let emptyPlace = try PlaceOperations.add(
+        MapPlace(id: UUID(), name: "No Picture Cafe", latitude: 40.71, longitude: -73.91),
+        kind: .food, householdID: household.id, in: db
+      )
+      #expect(try PlaceImageOperations.addFoundIfNone(
+        found, to: emptyPlace.id, source: .website, now: .now, makeID: { UUID() }, in: db
+      ).count == PlaceImageOperations.limit)
+      #expect(try PlaceImageOperations.addFoundIfNone(
+        found, to: UUID(), source: .website, now: .now, makeID: { UUID() }, in: db
+      ).isEmpty)
+      #expect(throws: PlaceImageError.placeMissing) {
+        try PlaceImageOperations.addFound(
+          found, to: UUID(), source: .website, now: .now, makeID: { UUID() }, in: db
+        )
+      }
+    }
+  }
+
   @Test func migrationV11AddsNullableShortNameToPlaceLists() async throws {
     try await database.read { db in
       let listColumns = Set(try db.columns(in: "placeLists").map(\.name))

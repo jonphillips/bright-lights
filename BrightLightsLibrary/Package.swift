@@ -17,6 +17,7 @@ let package = Package(
     .package(path: "../../jon-platform/packages/WebExtractorKit"),
     .package(path: "../../jon-platform/packages/MapPlacesKit"),
     .package(path: "../../jon-platform/packages/ImagingKit"),
+    .package(path: "../../jon-platform/packages/PageImagesKit"),
     .package(url: "https://github.com/pointfreeco/swift-custom-dump", from: "1.3.3"),
     .package(url: "https://github.com/pointfreeco/swift-dependencies", from: "1.0.0")
   ],
@@ -51,6 +52,7 @@ let package = Package(
         "BrightLightsSchema", "BrightLightsExtraction",
         .product(name: "MapPlacesKit", package: "MapPlacesKit"),
         .product(name: "ImagingKit", package: "ImagingKit"),
+        .product(name: "PageImagesKit", package: "PageImagesKit"),
         .product(name: "Dependencies", package: "swift-dependencies")
       ]
     ),
@@ -103,6 +105,7 @@ let package = Package(
       name: "BrightLightsPlacesTests",
       dependencies: [
         "BrightLightsPlaces", "BrightLightsSchema", "BrightLightsExtraction",
+        .product(name: "PageImagesKit", package: "PageImagesKit"),
         .product(name: "DependenciesTestSupport", package: "swift-dependencies"),
         .product(name: "CustomDump", package: "swift-custom-dump")
       ]
