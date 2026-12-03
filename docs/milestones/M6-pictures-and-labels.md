@@ -13,15 +13,17 @@ The order after it, which Jon confirmed on 2026-11-30: **M7** chat staging ([ADR
 
 - [x] **S1** — A shared imaging kit
 - [x] **S2a** — Pictures on places
+- [ ] **S2c** — The website's pictures, Galavant's way
 - [ ] **S2b** — List photos
 - [ ] **S3** — Facets and labels
 - [ ] **S4** — Suggested labels
 
-Each slice is one dispatch, in this order. S2 became S2a and S2b on 2026-12-02. S1 and S2a are expanded below.
+Each slice is one dispatch, in this order. S2 became S2a and S2b on 2026-12-02. S2c was added on 2026-12-03 and
+runs before S2b. S1, S2a and S2c are expanded below.
 The architect expands each later slice here before dispatching it. The goals and pinned decisions already written for S2b to S4 are part of this plan.
 
-**Merges:** S2a and S3 add synced tables, so Jon merges them. The architect merges the rest on approve, S1's
-jon-platform PR included, once it has rerun that PR's verification.
+**Merges:** S2a and S3 add synced tables, so Jon merges them. The architect merges the rest on approve, the
+jon-platform PRs of S1 and S2c included, once it has rerun that PR's verification.
 
 ## The schema, all of it, pinned now
 
@@ -310,6 +312,128 @@ and on Wendy's phone, the same place shows the same pictures in the same order. 
 no error, and no **Find a picture**.
 
 **Not in S2a:** list photos (S2b), a map callout, chat's door (M7), and lens cards (M8).
+
+## S2c — The website's pictures, Galavant's way
+
+**Goal:** a place added with a website gets up to four of the site's real photographs, best first, never its logo,
+and Jon or Wendy tap one to make it the cover. **Find a picture** fills the room left the same way. Branches
+`m6/s2c-page-images` in jon-platform and in Bright Lights. ADR-0012 Amendment 1 is the decision.
+
+This dispatch's code lands in jon-platform first, so it follows jon-platform `agent-collaboration.md` § Dispatches
+whose code lands in jon-platform, as S1 did. The package PR comes first. Once it merges, the Bright Lights PR adopts
+it and closes out. There's no schema change, so the architect merges both.
+
+### Decisions pinned in this plan
+
+**The package, `PageImagesKit`**
+
+1. **`packages/PageImagesKit`**, one library and target, on iOS 26 and macOS 26. It depends on SwiftSoup (by URL,
+   `from: "2.7.0"`, as Galavant pins it) and swift-dependencies (as the other packages take it). It's domain-free:
+   HTML and bytes in, URLs and scores out. No fetching.
+2. **What moves from `galavant/GalavantLibrary`**, with its comments, and Galavant's ADR references kept as the
+   origin:
+   - `GalavantCapture/BodyImageExtractor.swift` and `ImageFiltering.swift`, as they are.
+   - The image-only parts of `JSONLDExtractor` (`image` as a string, an array, or an `ImageObject`'s `url` or
+     `contentUrl`, through `@graph`), `MetaExtractor` (`og:image`, `og:image:url`, `og:image:secure_url`,
+     `twitter:image`, `twitter:image:src`) and `MicrodataExtractor` (`itemprop="image"`), and `ParseBuilder`'s
+     `addImage` with its URL resolution. These become one small internal accumulator in place of `ParseBuilder`.
+   - `GalavantPlaces/ImageRanking.swift`, `ImageRecommender.swift`, and `PlaceEnricher`'s `imageDimensions(in:)`.
+   Galavant's own files don't change. Its adoption is owed, and the PR records it in `EXTRACTION-NOTES.md` and
+   `SEAM-LEDGER.md`, as `ImagingKit`'s did.
+3. **The public surface:**
+   - `PageImageCandidates.urls(inHTML:pageURL:) -> [URL]`: Galavant's passes in Galavant's order (JSON-LD, meta,
+     microdata, then the body), each URL resolved against `pageURL`, kept only if `ImageFiltering` finds it
+     relevant, and de-duplicated in order.
+   - `ImageRanking.ordered(_:)` and `ImageRankingCandidate`, unchanged, with the 400 px floor.
+   - `ImageRecommender` as a dependency, unchanged: Vision's aesthetics score with utility images demoted, and a
+     flat 0.5 test value.
+   - `ImageDimensions.read(_ data: Data) -> (width: Int, height: Int)?`, unchanged.
+
+**Bright Lights**
+
+4. **`PreviewImageReader` is retired,** with its tests. `JSONLDReader` stays, since the extraction engine uses it.
+5. **`PlacePictureFinder.find(websiteURL:skipping:limit:)`** returns up to `limit` results, best first, each a
+   `ProcessedImage` and its image URL. `skipping` is the place's existing `sourceURL`s.
+   1. `robots.txt` and the page, exactly as S2a: the same rules, cache, `https` upgrade, and failures.
+   2. `PageImageCandidates.urls` on the page's HTML against its `effectiveURL`, minus anything in `skipping`.
+   3. Download candidates in order, one at a time, **at most eight**, each capped at 10 MB by the fetch client.
+      A candidate that fails, isn't 2xx, is over the cap, has no readable dimensions, or is under 400 px is
+      skipped, not fatal. Each one kept gets its `ImageRecommender` score.
+   4. `ImageRanking.ordered`, then process the first `limit` with `ImagingKit` off the main actor, skipping any
+      that won't process.
+
+   At most ten requests per find. `Failure` becomes `.noWebsite`, `.disallowed`, `.blocked`, `.unreachable` and
+   `.noPicture` (nothing usable). `.tooLarge` and `.notAPicture` go, since one bad candidate no longer ends a
+   find.
+6. **Writing several at once.** `PlaceImageOperations` gains a `FoundImage` (a `ProcessedImage` and its
+   `sourceURL`) and two operations that take an ordered list and an ID generator:
+   - `addFoundIfNone(_:to:source:now:makeID:in:)` is the add-time door. It writes the list in order, up to four,
+     only when the place exists and has no pictures, all read inside the transaction. The first is the cover.
+   - `addFound(_:to:source:now:makeID:in:)` is Find a picture's door. It appends in order until the place has four,
+     skips any whose `sourceURL` the place already has (checked inside the transaction), and ignores the rest.
+     A missing place throws `.placeMissing`.
+
+   Single-picture `add` and `addIfNone` stay: Photos and S2b use them.
+7. **On add,** `PlacesView` asks the finder for four and writes through `addFoundIfNone`. A failure stays silent.
+8. **Find a picture** becomes **Find pictures**, and its progress label becomes "Finding pictures…". It asks for
+   the room left, skipping the place's `sourceURL`s, and writes through `addFound`. When nothing new is found, it
+   says "No new pictures on the website." Any failure shows its message.
+9. **Choosing the cover:** tapping a row in the Pictures section makes it the cover, and the section's footer says
+   "Tap a picture to make it the cover." The context menu's **Make cover** and **Remove** stay, as does the
+   swipe to remove.
+
+### The work
+
+1. **jon-platform PR** (`M6 · S2c — Page images kit`, linking this section): the package, its tests, the
+   `EXTRACTION-NOTES.md` row, the `SEAM-LEDGER.md` update (Galavant's adoption owed), and the package listed in
+   `README.md`'s package tree and its paragraph on shared packages.
+2. **Bright Lights PR**, after the package PR merges: the dependency in `BrightLightsLibrary` (for
+   `BrightLightsPlaces`) and `project.yml`, items 4 to 9, and closeout.
+
+### Tests
+
+All HTML is invented and all images are generated in the test. Bright Lights is public, so nothing is copied from
+Galavant's fixtures.
+- **Package:** the order (JSON-LD, then meta, then microdata, then the body). The body passes: lazy `data-src`,
+  the first `srcset` entry, an inline `background-image`, a `<style>` block, `data-bg`, and a `<noscript>` image.
+  Hygiene drops a `…/logo.png` and an `…/icon-192.png`. Relative and protocol-relative URLs resolve, and
+  duplicates collapse. `ImageRanking` drops an image under 400 px, puts a higher score first, and keeps candidate
+  order on a tie. `ImageDimensions` reads a generated PNG.
+- **Bright Lights finder**, with a stubbed fetch client and recommender:
+  - A page whose `og:image` is a logo, plus three body photos, returns the photos best-score first.
+  - Twelve candidates make at most eight image requests.
+  - A URL in `skipping` gets no request.
+  - `limit` is respected.
+  - A 404, an over-cap image, and bytes that aren't an image are each skipped while the rest succeed.
+  - All candidates failing gives `.noPicture`.
+  - S2a's `robots.txt` and page tests still pass.
+- **Operations:**
+  - `addFoundIfNone` writes three in order, with the first as cover, and does nothing for a place with one or a
+    missing place.
+  - `addFound` stops at four, skips a duplicate `sourceURL`, and throws `.placeMissing`.
+
+### Done when
+
+- jon-platform: the PR lists what ran, as that section requires: `scripts/quiet-run swift test --package-path
+  packages/PageImagesKit` and the iOS Simulator compile from `packages/PageImagesKit`.
+- Bright Lights: `scripts/check-drift.sh` passes, and CI is green.
+- Closeout (ADR-0005 D16), with a device gate whose check is § S2c device pass, below.
+
+### S2c device pass
+
+On a TestFlight build, on the iPad:
+1. Remove the logo from the place that got one in S2a, then tap **Find pictures**. Up to four of the site's
+   photographs arrive, with no logo, and a photo is the cover.
+2. Add a new restaurant from Apple Maps that has a website. Within a few seconds its detail shows up to four
+   pictures, "From" its site.
+3. Tap another picture to make it the cover. The Places row and the list row show it.
+4. Remove two, then **Find pictures**. It fills the room, and says "No new pictures on the website." when there's
+   nothing new.
+
+On the iPhone, the same place shows the same pictures in the same order.
+
+**Not in S2c:** Galavant's adoption of the kit, list photos (S2b, which keeps its single-photo door), and page
+images for any source other than a place's website.
 
 ## S2b — List photos
 
