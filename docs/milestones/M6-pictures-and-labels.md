@@ -21,7 +21,7 @@ The order after it, which Jon confirmed on 2026-11-30: **M7** chat staging ([ADR
 
 Each slice is one dispatch, in this order. S2 became S2a and S2b on 2026-12-02. S2c was added on 2026-12-03 and
 runs before S2b. S2d was added later on 2026-12-03, at Jon's ask, and runs before S2b because its TestFlight
-build carries S2b's measurement. S1, S2a, S2c and S2d are expanded below.
+build carries S2b's measurement. S1, S2a, S2c, S2d and S2b are expanded below.
 The architect expands each later slice here before dispatching it. The goals and pinned decisions already written for S2b to S4 are part of this plan.
 
 **Merges:** S2a and S3 add synced tables, so Jon merges them. The architect merges the rest on approve, the
@@ -534,17 +534,129 @@ review.
 ## S2b — List photos
 
 **Goal:** a list's places get the list's own photos, at import and for lists imported before pictures existed.
-Its decisions are pinned above. The architect expands it after S2a merges.
+Branch `m6/s2b-list-photos`. No schema change, so the architect merges it.
 
-**Before expanding it, confirm the read finds photos.** `ExtractedListEntry.imageURL` comes from a list page's
-JSON-LD `image`, or from the model's read of the page's links. M5 S2's first reader returned one for 99 of 99
-Times entries, but the reader has changed since (M5 S2b, S2d), and that count didn't show whether the URLs are
-the Times' photos. S2d's device pass step 6 takes the measure from TestFlight, with each photo's host. If few
-entries carry one, or the hosts aren't the Times' image hosts, S2b is rethought, not dispatched.
+**The measurement (S2d's device pass, step 6, 2026-12-03).** Read as list (test) on the Times' 100 Best found 102
+entries, all 102 with an image URL, all on `static01.nyt.com`, and 101 distinct. The one repeat is Lei, read twice
+(ranked #76, and again unranked). Each file is named for its restaurant, so these are the list's own photos, not a
+page image repeated. `static01.nyt.com/robots.txt` allows `/images/` to every agent; it disallows only
+`/images/*.jpg?*noindex=1*`. Two of the URLs carry a resizing query (`?width=600&quality=75…`).
 
-**Already settled for its expansion:** S2b writes through S2a's `addIfNone` with source `list`, so a place with a
-picture is never touched. The photos are fetched one at a time after the import's write, outside its transaction,
-and the review closes without waiting. The photo host's `robots.txt` is read once per run.
+**What's there already.** `ExtractedListEntry.imageURL` is read but dropped at import. `PlaceImageOperations.addIfNone`
+writes one picture only when the place has none (S2a). `PictureFetchClient` fetches with Bright Lights' user agent
+and a byte cap (S2a). `IncomingPlaces.existingEntries(for:among:)` pairs a fresh read's entries with a list's saved
+entries without searching Maps (M5's re-import). An import already keeps one entry per place, so Lei's second
+reading becomes no second entry, and the review flags it as a duplicate.
+
+### Decisions pinned in this plan
+
+1. **`PlaceListPhoto`**, in `BrightLightsSchema` beside `PlaceListImportEntry`: a place ID and an image URL string.
+   Both doors produce a list of them, and one runner fetches them.
+2. **The import door.** `PlaceListImportEntry` gains `imageURL: String?`, carried from the extracted entry and never
+   stored. `PlaceListOperations.importList` returns a `PlaceListImportResult`: the list, and a `PlaceListPhoto` for
+   each entry **new to the list** whose image URL isn't blank, in the import's order. New means the list had no
+   entry for that place before this import, current or former, so a place that left and came back isn't new. A
+   place that already has pictures still appears; the runner skips it. `ListImportModel.importButtonTapped`
+   returns the result.
+3. **The review closes without waiting.** `ListImportReviewView` takes an `onImported` closure and calls it with the
+   result after its write, then dismisses. `CaptureScreen` passes one that hands the photos to `BrowserModel`,
+   which outlives the sheet and owns the run.
+4. **The Add list photos door.** **Add list photos** is in a list's context menu in Lists, next to **Open page**.
+   It opens the list's page in Capture (`router.capture`, as **Open page** does) and arms a read for that list. One
+   second after the page finishes loading, as the passive capture waits, Capture starts the read if the loaded
+   page's canonical URL (`PlaceListPageIdentity`) is the list's. Otherwise it disarms without reading. The same item is in Capture's
+   **List tools** menu when the current page is a saved list's page, for a second try without leaving Capture.
+   - The read is `ListReadPurpose.listPhotos(PlaceList.ID)`: the same extraction, with the same progress, then **no
+     Maps search**. Its entries are paired with the list's current entries (no `leftOn`) by
+     `IncomingPlaces.existingEntries(for:among:)`, and each pair with a non-blank image URL becomes a
+     `PlaceListPhoto` for the saved entry's place. Unpaired entries are counted, not searched.
+   - Any current entry whose place has no pictures counts, new or not. That is what makes this an explicit way
+     back for a place whose pictures were removed (ADR-0012 D6), alongside Find pictures.
+5. **`ListPhotoFetcher`**, in `BrightLightsPlaces`, takes the photos and runs them through `PictureFetchClient`,
+   the database, `date`, `uuid` and `continuousClock` dependencies. It returns a `ListPhotoSummary`. In order:
+   - **One request per place.** The first photo for a place wins, and the rest are dropped before any request.
+   - **Skip without a request** a place that already has a picture or no longer exists, read just before its turn.
+   - **`robots.txt` once per host per run**, held for the run only, not in the finder's app-wide cache. A 403 or
+     429 stops the run as blocked. Any other failure allows, as S2a's does. A photo whose path the rules
+     disallow is skipped and counted. The rules are checked against the URL as given, so a disallowed URL is
+     never retried without its query.
+   - **Only `http` and `https`** URLs, upgraded from `http` to `https` as the finder does.
+   - **The full size first.** A URL with a query is tried first without it, and as given only when that fails
+     (non-2xx, over the cap, or not an image). Every other URL is tried once.
+   - **Each image capped at 10 MB**, and processed with `ImagingKit` off the main actor. There's no ranking and no
+     size floor: the list chose the photo.
+   - **Written through `addIfNone`** with source `list` and the URL actually fetched as `sourceURL`, each in its own
+     short write. A picture added or synced during the run wins.
+   - **A pause between image requests** of `max(1 s, the host's crawl-delay)`, from the clock, so the Times' list
+     takes two to three minutes.
+   - **A 403 or 429 on an image** stops the run as blocked. Any other failure is counted, and the run goes on.
+   - **Cancellation** stops between photos. What's written stays, and the next run skips those places.
+
+   `ListPhotoSummary` carries `added`, `alreadyHadPicture`, `failed`, `disallowed`, `unpaired` (0 at import) and
+   `stopped` (`nil` or `.blocked(host)`).
+6. **Where the run lives.** `BrowserModel` holds the one run, as a `ListPhotoRunState` enum: `.idle`,
+   `.running(progress, task)` or `.finished(ListPhotoSummary)`. It isn't tied to the page, so navigating in
+   Capture doesn't cancel it. While a run is going, **Add list photos** is disabled in both menus, and a new
+   import's photos wait for it to finish, then run. Capture shows its progress in the read's capsule when no read
+   is showing ("List photos: 12 of 98"). The summary shows in the same capsule until it's tapped or ten seconds
+   pass, for example "Added 97 list photos · 3 had one · 2 failed", with an added "Stopped: static01.nyt.com
+   blocked the request" when it stopped. An import with no photos to fetch shows nothing.
+7. **No new manners.** The fetch uses the S2a client's user agent, ephemeral session and no cookies. It reads the
+   photo host's `robots.txt`, makes at most two requests per photo, and never sends a login.
+
+### The work
+
+1. `BrightLightsSchema`: `PlaceListPhoto`, `PlaceListImportEntry.imageURL`, `PlaceListImportResult`, and
+   `importList`'s new return (items 1, 2).
+2. `BrightLightsPlaces`: `ListImportModel`'s carry of the image URL and its new return; the pairing for Add list
+   photos, as a pure function; `ListPhotoFetcher` and `ListPhotoSummary` (2, 4, 5).
+3. The app: `ListImportReviewView`'s `onImported`; `BrowserModel`'s `.listPhotos` purpose, armed read and run
+   state; the two **Add list photos** items; Capture's progress and summary (3, 4, 6).
+4. Closeout.
+
+### Tests
+
+All list text and URLs are invented, and all images are generated in the test. The repo is public.
+- **Import:** a new list returns a photo for each entry with an image URL, in order, and none for blank ones. On a
+  re-import, a known entry and a returning former entry give no photo, and an entry new to the list does. Two
+  readings that become one entry give one photo.
+- **Pairing:** a fresh read against a list's entries gives a photo per paired current entry with a URL, skips former
+  entries, counts the unpaired, and makes no search.
+- **`ListPhotoFetcher`**, with a stubbed fetch client, an immediate clock and an in-memory database:
+  - It adds a photo to each place without one, as source `list` with the fetched URL, in order.
+  - A place with a picture, or a deleted place, gets no image request.
+  - Two photos for one place make one request.
+  - `robots.txt` is read once per host per run: twice across two hosts, and again on a second run.
+  - A disallowed path is skipped and counted.
+  - A 429 on `robots.txt`, or on an image, stops the run as blocked, and the photos already written stay.
+  - A URL with a query is fetched without it first, and falls back to the URL as given on a 404.
+  - Over-cap bytes, and bytes that aren't an image, are counted as failed, and the run goes on.
+  - A `data:` or `ftp:` URL is counted as failed with no request.
+  - Cancelling mid-run keeps what was written.
+- **The run state** (app tests, as `BrowserListReadTests` does): an import's photos queued behind a running run
+  start when it finishes; navigating doesn't cancel a run; the armed read starts only on the list's own page.
+
+### Done when
+
+- `scripts/check-drift.sh` passes, and CI is green.
+- Closeout (ADR-0005 D16), with a device gate whose check is § S2b device pass, below.
+
+### S2b device pass
+
+On a TestFlight build, on the iPad:
+1. In Lists, open the Times' 100 Best list's context menu and choose **Add list photos**. Capture opens the page,
+   reads it, then shows "List photos: n of …" while it runs, and a summary at the end. The list's rows fill in with
+   thumbnails, and a place's detail says "From a list".
+2. Choose **Add list photos** again. It reads the page, then finds every place already has a picture: the summary
+   adds none.
+3. Remove one place's pictures, then **Add list photos** once more: that place gets its list photo back.
+4. Import a list you haven't imported before, if its Read as list (test) report shows Photos. The review closes at
+   once, and the new places get their photos while you keep browsing.
+5. On the iPhone and Wendy's phone, the same places show the same photos.
+
+**Not in S2b:** a picture for a list entry that wasn't matched to a place, a list's photo replacing a website or
+Photos picture, list photos for venues, storing an entry's image URL, and any change to how Read as list (test)
+reports.
 
 ## S3 — Facets and labels
 
