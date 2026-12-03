@@ -12,7 +12,7 @@ import Testing
   @Test func robotsDisallowStopsBeforeFetchingThePlacePage() async throws {
     let recorder = FetchRecorder()
     let result = await withDependencies {
-      $0.pictureFetchClient = PictureFetchClient(fetch: { url in
+      $0.pictureFetchClient = PictureFetchClient(fetch: { url, _ in
         await recorder.record(url)
         return PictureFetchResponse(data: Data("User-agent: *\nDisallow: /branch".utf8), statusCode: 200,
           effectiveURL: url, contentType: "text/plain")
@@ -31,7 +31,7 @@ import Testing
   @Test func missingRobotsAllowsHTTPSRetryAndStopsWithoutPreview() async throws {
     let recorder = FetchRecorder()
     let result = await withDependencies {
-      $0.pictureFetchClient = PictureFetchClient(fetch: { url in
+      $0.pictureFetchClient = PictureFetchClient(fetch: { url, _ in
         await recorder.record(url)
         let isRobots = url.path == "/robots.txt"
         return PictureFetchResponse(data: Data((isRobots ? "" : "<html><title>Sample</title></html>").utf8),
@@ -55,7 +55,7 @@ import Testing
   @Test func anUnansweredRobotsRequestAllowsButIsAskedAgainNextTime() async throws {
     let recorder = FetchRecorder()
     await withDependencies {
-      $0.pictureFetchClient = PictureFetchClient(fetch: { url in
+      $0.pictureFetchClient = PictureFetchClient(fetch: { url, _ in
         await recorder.record(url)
         if url.path == "/robots.txt" { throw URLError(.notConnectedToInternet) }
         return PictureFetchResponse(data: Data("<html></html>".utf8), statusCode: 200, effectiveURL: url,
@@ -71,7 +71,7 @@ import Testing
 
   @Test func robotsRateLimitIsReportedAsBlocked() async throws {
     let result = await withDependencies {
-      $0.pictureFetchClient = PictureFetchClient(fetch: { url in
+      $0.pictureFetchClient = PictureFetchClient(fetch: { url, _ in
         PictureFetchResponse(data: Data(), statusCode: 429, effectiveURL: url, contentType: nil)
       })
     } operation: {
@@ -84,11 +84,55 @@ import Testing
     #expect(result == .blocked)
   }
 
+  @Test func nonHTMLWebsitePageHasNoPicture() async throws {
+    let result = await withDependencies {
+      $0.pictureFetchClient = PictureFetchClient(fetch: { url, _ in
+        PictureFetchResponse(data: Data("{}".utf8), statusCode: 200, effectiveURL: url,
+          contentType: url.path == "/robots.txt" ? "text/plain" : "application/json")
+      })
+    } operation: {
+      do {
+        _ = try await PlacePictureFinder().find(websiteURL: "https://pictures-json-page.example.test/restaurant")
+        return nil as PlacePictureFinder.Failure?
+      } catch let failure as PlacePictureFinder.Failure { return failure }
+      catch { return nil }
+    }
+    #expect(result == .noPicture)
+  }
+
+  @Test func relativePreviewUsesRedirectedPageURL() async throws {
+    let recorder = FetchRecorder()
+    let result = await withDependencies {
+      $0.pictureFetchClient = PictureFetchClient(fetch: { url, _ in
+        await recorder.record(url)
+        if url.path == "/robots.txt" {
+          return PictureFetchResponse(data: Data(), statusCode: 404, effectiveURL: url, contentType: "text/plain")
+        }
+        if url.path == "/restaurant" {
+          let html = #"<meta property="og:image" content="../images/photo.jpg">"#
+          return PictureFetchResponse(data: Data(html.utf8), statusCode: 200,
+            effectiveURL: URL(string: "https://pictures-redirected.example.test/menus/branch/page")!,
+            contentType: "text/html")
+        }
+        return PictureFetchResponse(data: Data("bad image".utf8), statusCode: 200,
+          effectiveURL: url, contentType: "image/jpeg")
+      })
+    } operation: {
+      do {
+        _ = try await PlacePictureFinder().find(websiteURL: "https://pictures-redirected.example.test/restaurant")
+        return nil as PlacePictureFinder.Failure?
+      } catch let failure as PlacePictureFinder.Failure { return failure }
+      catch { return nil }
+    }
+    #expect(result == .notAPicture)
+    #expect(await recorder.urls.last?.absoluteString == "https://pictures-redirected.example.test/menus/images/photo.jpg")
+  }
+
   @Test func successfulFindMakesThreeRequestsAndCachesRobotsRules() async throws {
     let recorder = FetchRecorder()
     let png = try generatedPNG()
     try await withDependencies {
-      $0.pictureFetchClient = PictureFetchClient(fetch: { url in
+      $0.pictureFetchClient = PictureFetchClient(fetch: { url, _ in
         await recorder.record(url)
         switch url.path {
         case "/robots.txt":
@@ -120,7 +164,7 @@ import Testing
 
   private func failureForImage(_ data: Data, host: String) async -> PlacePictureFinder.Failure? {
     await withDependencies {
-      $0.pictureFetchClient = PictureFetchClient(fetch: { url in
+      $0.pictureFetchClient = PictureFetchClient(fetch: { url, maxBytes in
         switch url.path {
         case "/robots.txt":
           return PictureFetchResponse(data: Data(), statusCode: 404, effectiveURL: url, contentType: nil)
@@ -128,6 +172,7 @@ import Testing
           let html = #"<meta property="og:image" content="https://cdn.example.test/photo.png">"#
           return PictureFetchResponse(data: Data(html.utf8), statusCode: 200, effectiveURL: url, contentType: "text/html")
         default:
+          if let maxBytes, data.count > maxBytes { throw PictureFetchError.tooLarge }
           return PictureFetchResponse(data: data, statusCode: 200, effectiveURL: url, contentType: "image/png")
         }
       })

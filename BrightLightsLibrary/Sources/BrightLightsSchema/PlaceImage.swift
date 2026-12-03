@@ -42,8 +42,16 @@ public enum PlaceImageError: Error, LocalizedError, Equatable, Sendable {
   }
 }
 
+public protocol PlaceImageOrderable {
+  var id: UUID { get }
+  var position: Int { get }
+  var createdAt: Date { get }
+}
+
+extension PlaceImage: PlaceImageOrderable {}
+
 public enum PlaceImageOrder {
-  public static func sorted(_ images: [PlaceImage]) -> [PlaceImage] {
+  public static func sorted<Image: PlaceImageOrderable>(_ images: [Image]) -> [Image] {
     images.sorted {
       if $0.position != $1.position { return $0.position < $1.position }
       if $0.createdAt != $1.createdAt { return $0.createdAt < $1.createdAt }
@@ -120,8 +128,25 @@ public struct PlaceImageCover: Identifiable, Equatable, Sendable {
   public var thumbnail: Data
 }
 
+@Selection
+public struct PlaceImageCoverRow: Identifiable, Equatable, Sendable, PlaceImageOrderable {
+  public var id: UUID
+  public var placeID: UUID
+  public var thumbnail: Data
+  public var position: Int
+  public var createdAt: Date
+}
+
 public enum PlaceImageCoverProjection {
-  public static func make(_ images: [PlaceImage]) -> [UUID: PlaceImageCover] {
+  public static let query = {
+    PlaceImage.order(by: \.position)
+      .select { PlaceImageCoverRow.Columns(
+        id: $0.id, placeID: $0.placeID, thumbnail: $0.thumbnail,
+        position: $0.position, createdAt: $0.createdAt
+      ) }
+  }()
+
+  public static func make(_ images: [PlaceImageCoverRow]) -> [Place.ID: PlaceImageCover] {
     Dictionary(grouping: images, by: \.placeID).compactMapValues { rows in
       guard let first = PlaceImageOrder.sorted(rows).first else { return nil }
       return PlaceImageCover(id: first.id, placeID: first.placeID, thumbnail: first.thumbnail)

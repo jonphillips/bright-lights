@@ -44,7 +44,7 @@ public struct PlacePictureFinder: Sendable {
         var components = URLComponents(url: pageURL, resolvingAgainstBaseURL: false)!
         components.path = "/robots.txt"
         components.query = nil
-        let response = try? await client.fetch(components.url!)
+        let response = try? await client.fetch(components.url!, nil)
         if response?.statusCode == 403 || response?.statusCode == 429 { throw Failure.blocked }
         let text = response.flatMap { $0.statusCode == 200 ? String(decoding: $0.data, as: UTF8.self) : nil } ?? ""
         rules = RobotsRules(text: text)
@@ -52,12 +52,17 @@ public struct PlacePictureFinder: Sendable {
         if response != nil { await PictureRobotsCache.shared.set(rules!, for: host) }
       }
       guard rules!.allows(pageURL) else { throw Failure.disallowed }
-      let page = try await client.fetch(pageURL)
+      let page = try await client.fetch(pageURL, nil)
       if page.statusCode == 429 || page.statusCode == 403 { throw Failure.blocked }
       guard (200..<300).contains(page.statusCode), page.contentType?.lowercased().contains("text/html") == true,
         let imageURL = PreviewImageReader.imageURL(in: String(decoding: page.data, as: UTF8.self),
           pageURL: page.effectiveURL) else { throw Failure.noPicture }
-      let image = try await client.fetch(imageURL)
+      let image: PictureFetchResponse
+      do {
+        image = try await client.fetch(imageURL, 10 * 1024 * 1024)
+      } catch PictureFetchError.tooLarge {
+        throw Failure.tooLarge
+      }
       if image.statusCode == 403 || image.statusCode == 429 { throw Failure.blocked }
       guard (200..<300).contains(image.statusCode) else { throw Failure.unreachable }
       guard image.data.count <= 10 * 1024 * 1024 else { throw Failure.tooLarge }

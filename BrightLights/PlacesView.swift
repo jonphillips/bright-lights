@@ -13,6 +13,7 @@ struct PlacesView: View {
   @FetchAll(PlaceVisit.order(by: \.day)) private var visits: [PlaceVisit]
   @FetchAll private var placeLists: [PlaceList]
   @FetchAll private var placeListEntries: [PlaceListEntry]
+  @FetchAll(PlaceImageCoverProjection.query) private var placeImageRows: [PlaceImageCoverRow]
   @FetchAll(SyncMetadata.where { $0.recordType.eq("households") }) private var metadata: [SyncMetadata]
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Dependency(\.defaultDatabase) private var database
@@ -46,6 +47,9 @@ struct PlacesView: View {
   }
   private var projection: PlaceCheckSheet {
     PlaceCheckSheet(places: householdPlaces, visits: visits, filter: placeFilter, today: dateNow)
+  }
+  private var placeImageCovers: [UUID: PlaceImageCover] {
+    PlaceImageCoverProjection.make(placeImageRows)
   }
 
   private var placeFilter: PlaceFilter {
@@ -160,7 +164,7 @@ struct PlacesView: View {
                   selectedPlaceID = row.place.id
                   placeForDetail = row.place
                 } label: {
-                  PlaceCheckSheetRowView(row: row)
+                  PlaceCheckSheetRowView(row: row, cover: placeImageCovers[row.place.id])
                     .padding(.vertical, 3)
                     .background(selectedPlaceID == row.place.id ? Color.accentColor.opacity(0.08) : .clear)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -455,6 +459,7 @@ private struct PlaceKindFilterButton: View {
 
 private struct PlaceCheckSheetRowView: View {
   let row: PlaceCheckSheet.Row
+  let cover: PlaceImageCover?
   private var detailParts: [String] {
     var parts: [String] = []
     let meals = Meal.allCases.filter(row.place.meals.values.contains).map(\.title).joined(separator: ", ")
@@ -471,7 +476,7 @@ private struct PlaceCheckSheetRowView: View {
   }
   var body: some View {
     HStack(spacing: 12) {
-      PlaceImageThumbnail(placeID: row.place.id, size: 44, symbol: row.place.kind.symbol)
+      PlaceImageThumbnail(cover: cover, size: 44, symbol: row.place.kind.symbol)
       VStack(alignment: .leading, spacing: 3) {
         Text(row.place.name).font(.headline)
         if let listBadge = row.listBadge { Text(listBadge).font(.caption).foregroundStyle(.secondary) }
@@ -594,7 +599,7 @@ struct PlaceDetailView: View {
 
   var body: some View {
     Form {
-      PlacePicturesView(place: livePlace ?? place)
+      PlacePicturesHeader(place: livePlace ?? place)
       Section("Place") {
         TextField("Name", text: $name)
         PlaceKindPicker(selection: $kind)
@@ -612,6 +617,7 @@ struct PlaceDetailView: View {
         }
         TextField("Note", text: $note, axis: .vertical).lineLimit(2...6)
       }
+      PlacePicturesSection(place: livePlace ?? place)
       Section("When") {
         Picker("Season", selection: $whenKind) {
           Text("Always").tag(PlaceWhenKind.always)

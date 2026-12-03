@@ -26,6 +26,14 @@ import Testing
       == "https://cdn.example.test/usable.jpg")
   }
 
+  @Test func readsJSONLDImageStringAndReturnsNilWhenNoPreviewExists() {
+    let html = #"<script type="application/ld+json">{"image":"/restaurant.jpg"}</script>"#
+    #expect(PreviewImageReader.imageURL(in: html, pageURL: URL(string: "https://example.test/page")!)?.absoluteString
+      == "https://example.test/restaurant.jpg")
+    #expect(PreviewImageReader.imageURL(in: "<html><title>Sample place</title></html>",
+      pageURL: URL(string: "https://example.test")!) == nil)
+  }
+
   @Test func ignoresNonHTTPAndDataURLsAndSupportsLegacyTwitterSource() {
     let html = #"<meta property="og:image" content="data:image/png;base64,AA"><meta name="twitter:image:src" content="https://cdn.example.test/legacy.jpg">"#
     #expect(PreviewImageReader.imageURL(in: html, pageURL: URL(string: "https://example.test")!)?.absoluteString

@@ -6,7 +6,7 @@ import PhotosUI
 import SQLiteData
 import SwiftUI
 
-struct PlacePicturesView: View {
+struct PlacePicturesSection: View {
   @FetchAll private var images: [PlaceImage]
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.date.now) private var dateNow
@@ -15,6 +15,7 @@ struct PlacePicturesView: View {
   @State private var pictureMessage: String?
   @State private var skippedPhotoCount = 0
   @State private var pickedPhotos: [PhotosPickerItem] = []
+  @State private var showingPhotosPicker = false
 
   let place: Place
 
@@ -26,44 +27,37 @@ struct PlacePicturesView: View {
   private var orderedImages: [PlaceImage] { PlaceImageOrder.sorted(images) }
 
   var body: some View {
-    Group {
-      if !orderedImages.isEmpty {
-        Section {
-          TabView {
-            ForEach(orderedImages) { image in
-              PlaceImagePage(image: image, source: sourceTitle(image))
-            }
-          }
-          #if os(iOS)
-            .tabViewStyle(.page)
-          #endif
-          .frame(height: 285)
-          .listRowInsets(EdgeInsets())
-        }
+    Section("Pictures") {
+      ForEach(Array(orderedImages.enumerated()), id: \.element.id) { index, image in
+        PlaceImageRowView(image: image, source: sourceTitle(image), isCover: index == 0,
+          makeCover: { makeCover(image) }, remove: { removeImage(image) })
       }
-      Section("Pictures") {
-        ForEach(Array(orderedImages.enumerated()), id: \.element.id) { index, image in
-          PlaceImageRowView(image: image, source: sourceTitle(image), isCover: index == 0,
-            makeCover: { makeCover(image) }, remove: { removeImage(image) })
+      .onMove(perform: moveImages)
+      if canFindPicture {
+        Button(action: findPicture) {
+          if isFindingPicture { Label("Finding a picture…", systemImage: "hourglass") }
+          else { Label("Find a picture", systemImage: "sparkle.magnifyingglass") }
         }
-        .onMove(perform: moveImages)
-        if canFindPicture {
-          Button(action: findPicture) {
-            if isFindingPicture { Label("Finding a picture…", systemImage: "hourglass") }
-            else { Label("Find a picture", systemImage: "sparkle.magnifyingglass") }
-          }
-          .disabled(isFindingPicture)
-        }
-        if hasPhotoRoom {
-          PhotosPicker(selection: $pickedPhotos, maxSelectionCount: photoRoom, matching: .images) {
-            Label("Add from Photos", systemImage: "photo.on.rectangle.angled")
-          }
-        }
-        if let pictureMessage { Text(pictureMessage).font(.footnote).foregroundStyle(.secondary) }
-        if skippedPhotoCount > 0 { Text(skippedPhotoSummary).font(.footnote).foregroundStyle(.secondary) }
+        .disabled(isFindingPicture)
       }
+      if hasPhotoRoom {
+        Button {
+          pictureMessage = nil
+          skippedPhotoCount = 0
+          showingPhotosPicker = true
+        } label: {
+          Label("Add from Photos", systemImage: "photo.on.rectangle.angled")
+        }
+        .photosPicker(isPresented: $showingPhotosPicker, selection: $pickedPhotos,
+          maxSelectionCount: photoRoom, matching: .images)
+      }
+      if let pictureMessage { Text(pictureMessage).font(.footnote).foregroundStyle(.secondary) }
+      if skippedPhotoCount > 0 { Text(skippedPhotoSummary).font(.footnote).foregroundStyle(.secondary) }
     }
-    .onChange(of: pickedPhotos) { _, items in Task { await addPhotos(items) } }
+    .onChange(of: pickedPhotos) { _, items in
+      guard !items.isEmpty else { return }
+      Task { await photosSelected(items) }
+    }
   }
 
   private var canFindPicture: Bool {
@@ -106,6 +100,7 @@ struct PlacePicturesView: View {
   private func findPicture() {
     isFindingPicture = true
     pictureMessage = nil
+    skippedPhotoCount = 0
     Task {
       defer { isFindingPicture = false }
       do {
@@ -124,6 +119,12 @@ struct PlacePicturesView: View {
     }
   }
 
+  private func photosSelected(_ items: [PhotosPickerItem]) async {
+    pictureMessage = nil
+    skippedPhotoCount = 0
+    await addPhotos(items)
+  }
+
   private func addPhotos(_ items: [PhotosPickerItem]) async {
     guard !items.isEmpty else { return }
     var skipped = 0
@@ -139,10 +140,53 @@ struct PlacePicturesView: View {
         _ = try await database.write { db in
           try PlaceImageOperations.add(processed, to: place.id, source: .photos, now: now, id: id, in: db)
         }
+      } catch PlaceImageError.full {
+        pictureMessage = PlaceImageError.full.localizedDescription
+        break
       } catch { skipped += 1 }
     }
     skippedPhotoCount = skipped
     pickedPhotos = []
+  }
+}
+
+struct PlacePicturesHeader: View {
+  @FetchAll private var images: [PlaceImage]
+  let place: Place
+
+  init(place: Place) {
+    self.place = place
+    _images = FetchAll(PlaceImage.where { $0.placeID.eq(place.id) }.order(by: \.position))
+  }
+
+  private var orderedImages: [PlaceImage] { PlaceImageOrder.sorted(images) }
+
+  var body: some View {
+    if !orderedImages.isEmpty {
+      Section {
+        TabView {
+          ForEach(orderedImages) { image in
+            PlaceImagePage(image: image, source: sourceTitle(image))
+          }
+        }
+        #if os(iOS)
+          .tabViewStyle(.page)
+        #endif
+        .frame(height: 285)
+        .listRowInsets(EdgeInsets())
+      }
+    }
+  }
+
+  private func sourceTitle(_ image: PlaceImage) -> String {
+    switch image.sourceKind {
+    case .photos: return "From Photos"
+    case .list: return "From a list"
+    case .chat: return "From a chat"
+    case .website:
+      let host = URL(string: place.websiteURL ?? "")?.host?.replacingOccurrences(of: "^www\\.", with: "", options: .regularExpression)
+      return "From \(host ?? "website")"
+    }
   }
 }
 

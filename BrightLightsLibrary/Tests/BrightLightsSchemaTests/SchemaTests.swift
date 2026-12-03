@@ -153,7 +153,12 @@ struct SchemaTests {
     try await database.write { db in
       try Household.insert { Household.Draft(household) }.execute(db)
       let saved = try PlaceOperations.add(place, kind: .food, householdID: household.id, in: db)
-      let first = try PlaceImageOperations.add(processed, to: saved.id, source: .photos, now: Date(timeIntervalSince1970: 1), id: UUID(), in: db)
+      let first = try #require(try PlaceImageOperations.addIfNone(processed, to: saved.id, source: .photos,
+        now: Date(timeIntervalSince1970: 1), id: UUID(), in: db))
+      #expect(try PlaceImageOperations.addIfNone(processed, to: saved.id, source: .website,
+        now: Date(timeIntervalSince1970: 1.5), id: UUID(), in: db) == nil)
+      #expect(try PlaceImageOperations.addIfNone(processed, to: UUID(), source: .website,
+        now: Date(timeIntervalSince1970: 1.5), id: UUID(), in: db) == nil)
       let second = try PlaceImageOperations.add(processed, to: saved.id, source: .website,
         sourceURL: "https://example.test/photo.jpg", now: Date(timeIntervalSince1970: 2), id: UUID(), in: db)
       #expect(try PlaceImageOperations.images(for: saved.id, in: db).map(\.id) == [first.id, second.id])
@@ -163,11 +168,17 @@ struct SchemaTests {
       #expect(try PlaceImageOperations.images(for: saved.id, in: db).map(\.id) == [first.id, second.id])
       try PlaceImageOperations.remove(first.id, in: db)
       #expect(try PlaceImageOperations.images(for: saved.id, in: db).map(\.position) == [0])
-      #expect(PlaceImageCoverProjection.make(try PlaceImageOperations.images(for: saved.id, in: db))[saved.id]?.id == second.id)
+      let coverRows = try PlaceImageCoverProjection.query.fetchAll(db)
+      #expect(PlaceImageCoverProjection.make(coverRows)[saved.id]?.id == second.id)
       for index in 0..<3 {
         try PlaceImageOperations.add(processed, to: saved.id, source: .photos, now: Date(timeIntervalSince1970: Double(index + 3)), id: UUID(), in: db)
       }
       #expect(throws: PlaceImageError.full) {
+        try PlaceImageOperations.add(processed, to: saved.id, source: .photos, now: .now, id: UUID(), in: db)
+      }
+      try PlaceOperations.deletePlace(saved.id, in: db)
+      #expect(try PlaceImageOperations.images(for: saved.id, in: db).isEmpty)
+      #expect(throws: PlaceImageError.placeMissing) {
         try PlaceImageOperations.add(processed, to: saved.id, source: .photos, now: .now, id: UUID(), in: db)
       }
     }
@@ -187,6 +198,10 @@ struct SchemaTests {
     try await database.write { db in
       try Household.insert { Household.Draft(household) }.execute(db)
       let saved = try PlaceOperations.add(place, kind: .food, householdID: household.id, in: db)
+      let withoutPictures = try PlaceOperations.add(
+        MapPlace(id: UUID(), name: "Pictureless Cafe", latitude: 40.71, longitude: -73.91),
+        kind: .food, householdID: household.id, in: db
+      )
       // Two devices each added a cover offline, so both rows synced in at position 0.
       for (id, seconds) in [(later, 20.0), (earlier, 10.0)] {
         let row = PlaceImage(id: id, placeID: saved.id, image: processed, sourceKind: .photos,
@@ -194,6 +209,9 @@ struct SchemaTests {
         try PlaceImage.insert { PlaceImage.Draft(row) }.execute(db)
       }
       #expect(try PlaceImageOperations.images(for: saved.id, in: db).map(\.id) == [earlier, later])
+      let covers = PlaceImageCoverProjection.make(try PlaceImageCoverProjection.query.fetchAll(db))
+      #expect(covers[saved.id]?.id == earlier)
+      #expect(covers[withoutPictures.id] == nil)
       let third = try PlaceImageOperations.add(processed, to: saved.id, source: .photos,
         now: Date(timeIntervalSince1970: 30), id: UUID(), in: db)
       let images = try PlaceImageOperations.images(for: saved.id, in: db)
@@ -1031,9 +1049,17 @@ struct SchemaTests {
         updatedAt: Date(timeIntervalSince1970: 20)
       )
       try Reaction.insert { Reaction.Draft(reaction) }.execute(db)
+      let capturedPlace = MapPlace(id: UUID(), name: "New household cafe", latitude: 40.72, longitude: -73.94)
+      let savedPlace = try PlaceOperations.add(capturedPlace, kind: .food, householdID: newer.id, in: db)
+      let picture = try PlaceImageOperations.add(
+        ProcessedImage(display: Data([1]), thumbnail: Data([2]), width: 1, height: 1),
+        to: savedPlace.id, source: .photos, now: Date(timeIntervalSince1970: 99), id: UUID(), in: db
+      )
       let defaultHousehold = try Household.ensureDefault(in: db, sharing: { _ in .private })
       #expect(defaultHousehold.id == oldest.id)
       #expect(try Household.fetchAll(db).count == 1)
+      #expect(try Place.find(savedPlace.id).fetchOne(db)?.householdID == oldest.id)
+      #expect(try PlaceImage.find(picture.id).fetchOne(db)?.placeID == savedPlace.id)
       #expect(try Source.where { $0.householdID.neq(oldest.id) }.fetchCount(db) == 0)
       let rekeyedTasteID = TasteRecord.id(householdID: oldest.id, sourceRegistryID: "venue", stableKey: "show")
       #expect(try TasteRecord.fetchAll(db).filter { $0.stableKey == "show" }.count == 1)
