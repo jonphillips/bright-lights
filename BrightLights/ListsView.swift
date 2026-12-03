@@ -180,8 +180,9 @@ private struct PlaceListDetailView: View {
         }.pickerStyle(.segmented)
       }
       Section {
+        let covers = placeImageCovers
         ForEach(visibleRows) { row in
-          PlaceListRow(row: row, cover: placeImageCovers[row.place.id], onBeen: { beginBeen(row.place) })
+          PlaceListRow(row: row, cover: covers[row.place.id], onBeen: { beginBeen(row.place) })
             .contentShape(Rectangle())
             .contextMenu {
               Button("Open place") { model.show(.openPlace(row.place)) }

@@ -157,6 +157,7 @@ struct PlacesView: View {
               .buttonStyle(.borderedProminent)
           }
         } else {
+          let covers = placeImageCovers
           ForEach(projection.groups) { group in
             Section(group.title) {
               ForEach(group.rows) { row in
@@ -164,7 +165,7 @@ struct PlacesView: View {
                   selectedPlaceID = row.place.id
                   placeForDetail = row.place
                 } label: {
-                  PlaceCheckSheetRowView(row: row, cover: placeImageCovers[row.place.id])
+                  PlaceCheckSheetRowView(row: row, cover: covers[row.place.id])
                     .padding(.vertical, 3)
                     .background(selectedPlaceID == row.place.id ? Color.accentColor.opacity(0.08) : .clear)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
