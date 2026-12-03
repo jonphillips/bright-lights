@@ -34,17 +34,18 @@ public struct PlaceCheckSheet: Equatable, Sendable {
     self.placesMissingMeals = placesMissingMeals
     missingMealsCount = filter.kind == .food && filter.meal != .any ? placesMissingMeals.count : 0
     let lastVisits = Dictionary(grouping: visits, by: \.placeID).mapValues { $0.map(\.day).max() }
-    let priorities: [(title: String, matches: (Place) -> Bool)] = [
-      ("High priority", { if case .toTry(.high) = $0.standing { true } else { false } }),
-      ("To try", { if case .toTry(.normal) = $0.standing { true } else { false } }),
-      ("Someday", { if case .toTry(.someday) = $0.standing { true } else { false } }),
-      ("Our place", { if case .tried(.ourPlace) = $0.standing { true } else { false } }),
-      ("Would return", { if case .tried(.wouldReturn) = $0.standing { true } else { false } }),
-      ("Tried", { if case .tried(nil) = $0.standing { true } else { false } }),
-      ("Once was enough", { if case .tried(.onceWasEnough) = $0.standing { true } else { false } }),
-      ("Not for us", { $0.standing == .notForUs })
+    let priorities: [(PlaceStanding, (Place) -> Bool)] = [
+      (.toTry(.high), { if case .toTry(.high) = $0.standing { true } else { false } }),
+      (.toTry(.normal), { if case .toTry(.normal) = $0.standing { true } else { false } }),
+      (.toTry(.someday), { if case .toTry(.someday) = $0.standing { true } else { false } }),
+      (.tried(.ourPlace), { if case .tried(.ourPlace) = $0.standing { true } else { false } }),
+      (.tried(.wouldReturn), { if case .tried(.wouldReturn) = $0.standing { true } else { false } }),
+      (.tried(nil), { if case .tried(nil) = $0.standing { true } else { false } }),
+      (.tried(.onceWasEnough), { if case .tried(.onceWasEnough) = $0.standing { true } else { false } }),
+      (.notForUs, { $0.standing == .notForUs })
     ]
-    groups = priorities.compactMap { title, matches in
+    groups = priorities.compactMap { standing, matches in
+      let title = PlaceCardWords.standing(standing)
       let rows = filteredPlaces.filter(matches).sorted {
         let order = $0.name.localizedStandardCompare($1.name)
         return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
@@ -55,6 +56,33 @@ public struct PlaceCheckSheet: Equatable, Sendable {
       }
       return rows.isEmpty ? nil : Group(title: title, rows: rows)
     }
+  }
+}
+
+public enum PlaceCardWords {
+  public static func standing(_ standing: PlaceStanding) -> String {
+    switch standing {
+    case .toTry(.high): "High priority"
+    case .toTry(.normal): "To try"
+    case .toTry(.someday): "Someday"
+    case .tried(.ourPlace): "Our place"
+    case .tried(.wouldReturn): "Would return"
+    case .tried(nil): "Tried"
+    case .tried(.onceWasEnough): "Once was enough"
+    case .notForUs: "Not for us"
+    }
+  }
+
+  public static func season(_ season: PlaceSeason) -> String? {
+    switch season {
+    case .always, .inSeason: nil
+    case let .outOfSeason(nextOn): "Next on \(date(nextOn))"
+    case let .ended(on): "Ended \(date(on))"
+    }
+  }
+
+  private static func date(_ value: Date) -> String {
+    value.formatted(Date.FormatStyle(timeZone: TimeZone(identifier: "America/New_York")!).month(.abbreviated).day())
   }
 }
 

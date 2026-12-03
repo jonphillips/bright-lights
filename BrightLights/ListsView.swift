@@ -112,6 +112,7 @@ struct ListsView: View {
 private struct PlaceListDetailView: View {
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @FetchAll private var allEntries: [PlaceListEntry]
+  @FetchAll private var allLists: [PlaceList]
   @FetchAll private var places: [Place]
   @FetchAll(PlaceImageCoverProjection.query) private var placeImageRows: [PlaceImageCoverRow]
   @State private var model = ListsModel()
@@ -163,8 +164,8 @@ private struct PlaceListDetailView: View {
     } message: { if case let .error(message) = model.destination { Text(message) } }
     .onChange(of: mapSelection) { _, selection in
       guard let selection else { return }
-      if let id = selection.value, let row = visibleRows.first(where: { $0.place.id == id }) {
-        model.show(.openPlace(row.place))
+      if let id = selection.value, visibleRows.contains(where: { $0.place.id == id }) {
+        model.show(.card(id, .pin))
       }
       mapSelection = nil
     }
@@ -182,7 +183,9 @@ private struct PlaceListDetailView: View {
       Section {
         let covers = placeImageCovers
         ForEach(visibleRows) { row in
-          PlaceListRow(row: row, cover: covers[row.place.id], onBeen: { beginBeen(row.place) })
+          PlaceListRow(row: row, cover: covers[row.place.id],
+            onOpen: { model.show(.card(row.place.id, .row)) }, onBeen: { beginBeen(row.place) })
+            .popover(item: cardDestination(for: row.place.id, anchor: .row)) { destination in card(for: destination) }
             .contentShape(Rectangle())
             .contextMenu {
               Button("Open place") { model.show(.openPlace(row.place)) }
@@ -213,19 +216,64 @@ private struct PlaceListDetailView: View {
     Map(position: $mapCamera, selection: $mapSelection) {
       ForEach(visibleRows) { row in
         let coordinate = CLLocationCoordinate2D(latitude: row.place.latitude, longitude: row.place.longitude)
-        Group {
-          switch row.pinGlyph {
-          case let .rank(rank): Marker(row.place.name, monogram: Text(String(rank)), coordinate: coordinate)
-          case let .symbol(symbol): Marker(row.place.name, systemImage: symbol, coordinate: coordinate)
+        if case let .card(selectedID, _) = model.destination, selectedID == row.place.id {
+          Annotation(row.place.name, coordinate: coordinate, anchor: .bottom) {
+            Button { model.show(.card(row.place.id, .pin)) } label: {
+              pin(row).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .popover(item: cardDestination(for: row.place.id, anchor: .pin)) { destination in card(for: destination) }
           }
+          .annotationTitles(.hidden)
+          .tint(pinTint(row))
+        } else {
+          Group {
+            switch row.pinGlyph {
+            case let .rank(rank): Marker(row.place.name, monogram: Text(String(rank)), coordinate: coordinate)
+            case let .symbol(symbol): Marker(row.place.name, systemImage: symbol, coordinate: coordinate)
+            }
+          }
+          .tint(pinTint(row))
+          .tag(row.place.id)
         }
-        .tint(pinTint(row))
-        .tag(row.place.id)
       }
     }
     .overlay {
       if visibleRows.isEmpty { ContentUnavailableView("No places to map", systemImage: "map") }
     }
+  }
+
+  private func cardDestination(for placeID: UUID, anchor: PlaceCardAnchor) -> Binding<ListsModel.Destination?> {
+    Binding(get: {
+      if case let .card(id, currentAnchor) = model.destination, id == placeID, currentAnchor == anchor {
+        model.destination
+      } else { nil }
+    }, set: { if $0 == nil { model.show(nil) } })
+  }
+
+  @ViewBuilder
+  private func card(for destination: ListsModel.Destination) -> some View {
+    if case let .card(id, _) = destination, let row = visibleRows.first(where: { $0.place.id == id }) {
+      let linked = allEntries.filter { $0.placeID == id }.compactMap { entry in
+        allLists.first(where: { $0.id == entry.listID }).map { PlaceCardListEntry(entry: entry, list: $0) }
+      }
+      PlaceCard(place: row.place, content: PlaceCardContent(place: row.place, entries: linked, listContext: list.id, today: dateNow),
+        cover: placeImageCovers[id]) { model.show(.openPlace(row.place)) }
+    }
+  }
+
+  private func pin(_ row: PlaceListProjection.Row) -> some View {
+    VStack(spacing: -5) {
+      Group {
+        switch row.pinGlyph {
+        case let .rank(rank): Text(String(rank)).font(.caption.weight(.bold))
+        case let .symbol(symbol): Image(systemName: symbol).font(.system(size: 16, weight: .semibold))
+        }
+      }
+      .foregroundStyle(.white).frame(width: 34, height: 34).background(pinTint(row), in: Circle())
+      Image(systemName: "triangle.fill").font(.system(size: 10)).rotationEffect(.degrees(180)).foregroundStyle(pinTint(row))
+    }
+    .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
   }
 
   private func pinTint(_ row: PlaceListProjection.Row) -> Color {
@@ -260,10 +308,11 @@ private struct PlaceListDetailView: View {
 private struct PlaceListRow: View {
   let row: PlaceListProjection.Row
   let cover: PlaceImageCover?
+  let onOpen: () -> Void
   let onBeen: () -> Void
   var body: some View {
     HStack(spacing: 10) {
-      NavigationLink(destination: PlaceDetailView(place: row.place)) {
+      Button(action: onOpen) {
         HStack(spacing: 10) {
           Text(row.entry.rank.map(String.init) ?? "—").font(.caption.monospacedDigit()).frame(width: 34, alignment: .trailing)
           PlaceImageThumbnail(cover: cover, symbol: row.place.kind.symbol)
@@ -273,7 +322,9 @@ private struct PlaceListRow: View {
             if let verdict = verdictText(row.place.standing) { Text(verdict).font(.caption).foregroundStyle(.secondary) }
           }
         }
+        .contentShape(Rectangle())
       }
+      .buttonStyle(.plain)
       Spacer()
       switch row.place.standing {
       case .tried: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)

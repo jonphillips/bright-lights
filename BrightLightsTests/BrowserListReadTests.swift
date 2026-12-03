@@ -80,6 +80,23 @@ struct BrowserListReadTests {
     if case .finished = model.listReadState {} else { Issue.record("Late progress changed the state") }
   }
 
+  @Test("the list report counts photo URLs and groups their hosts")
+  func photoReportCountsURLsAndHosts() {
+    let extraction = ListExtractionResult(entries: [
+      ExtractedListEntry(name: "One", imageURL: "https://images.example/one.jpg"),
+      ExtractedListEntry(name: "Two", imageURL: "https://images.example/two.jpg"),
+      ExtractedListEntry(name: "Three", imageURL: "https://cdn.example/three.jpg"),
+      ExtractedListEntry(name: "Missing"),
+      ExtractedListEntry(name: "Blank", imageURL: ""),
+      ExtractedListEntry(name: "Whitespace", imageURL: " \n ")
+    ], rung: .itemList)
+    let report = ListReadReport(extraction: extraction,
+      matching: ListMatchingResult(matches: [], throttleRetries: 0), readingElapsed: 0, matchingElapsed: 0)
+
+    #expect(report.photosCount == 3)
+    #expect(report.photoHosts == ["images.example": 2, "cdn.example": 1])
+  }
+
   private var pageURL: URL { URL(string: "https://example.com/list")! }
   private var otherURL: URL { URL(string: "https://example.com/other")! }
 
