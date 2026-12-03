@@ -1,6 +1,6 @@
 # ADR-0012: Place pictures — Galavant's image tiers, from the list, the website, a chat or Photos
 
-*Status: proposed — 2026-11-30. Summary: A place can have pictures, stored the way Galavant stores an idea's
+*Status: proposed — 2026-11-30, amended 2026-12-03 (Amendment 1). Summary: A place can have pictures, stored the way Galavant stores an idea's
 (Galavant ADR-0009): a display copy of about 300 KB and a thumbnail, both synced inline in their own table. A picture
 comes from a list entry's photo, the place's own website, a chat that staged the place, or Photos. The processing
 code is lifted from Galavant into jon-platform, never copied. Pictures make places, lists and lenses something to
@@ -69,3 +69,25 @@ image in their page's metadata.
 - **A seam lift:** `ImagingKit` moves into jon-platform with a `SEAM-LEDGER.md` row and an `EXTRACTION-NOTES.md`
   row, and Galavant's adoption is recorded as owed.
 - M6 builds it, after M5.
+
+## Amendment 1 — the website's pictures, Galavant's way (proposed 2026-12-03)
+
+S2a read only a page's preview image, and on restaurant sites that's often the logo. Jon's first device check on
+2026-12-03 got a logo, and no choice. Galavant had already found this: its `BodyImageExtractor` notes that "a page's
+`og:image` is often just a logo, while the good photographs are gallery / CSS-background images." D2's last two
+sentences were the wrong call. Jon expected Galavant's behavior, and on 2026-12-03 he chose it: "Get the 4 pictures
+and I can choose one."
+
+1. **Galavant's page-image pipeline is lifted into a jon-platform package, `PageImagesKit`.** It holds the candidate
+   harvest (structured data, meta tags, microdata, then the page body's images, lazy-loaded, responsive, CSS
+   backgrounds and `<noscript>` fallbacks), the URL hygiene filter that drops logos, icons and sprites, the size
+   floor, and the on-device Vision ranking that sinks utility images. Galavant keeps its copy until it adopts the
+   kit, as with `ImagingKit`. This replaces D2's "Galavant's SwiftSoup page-image pipeline isn't lifted."
+2. **A website fetch keeps up to four pictures,** the place's limit, best first. The cover is Vision's pick, and
+   Jon or Wendy choose another by tapping it (D6). This replaces D3's website bullet: one page request, as
+   before, then the page's candidate images, one at a time, at most eight per fetch. The page's own images are
+   what a browser loads with it, so their hosts' `robots.txt` isn't read.
+3. **Find a picture fills the room left** from the same pipeline, skipping images the place already has. A removed
+   picture can come back this way, which is D6's explicit way back.
+
+No schema change. Pictures already fetched stay until they're removed by hand.
