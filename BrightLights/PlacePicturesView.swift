@@ -123,10 +123,11 @@ struct PlacePicturesSection: View {
           PlaceImageOperations.FoundImage(image: $0.image, sourceURL: $0.imageURL)
         }
         let now = dateNow
-        _ = try await database.write { db in
+        let added = try await database.write { db in
           try PlaceImageOperations.addFound(foundImages, to: place.id, source: .website,
             now: now, makeID: makeID, in: db)
         }
+        if added.isEmpty { pictureMessage = "No new pictures on the website." }
       } catch PlacePictureFinder.Failure.noPicture {
         pictureMessage = "No new pictures on the website."
       } catch {
