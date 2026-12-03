@@ -237,14 +237,12 @@ struct CaptureScreen: View {
         NavigationStack { ListImportReviewView(payload: payload) }
       }
     }
-    #if DEBUG
     .sheet(item: Binding(
       get: { model.listReadReport },
       set: { if case nil = $0 { model.dismissListReadReport() } }
     )) { report in
       ListReadReportView(report: report)
     }
-    #endif
     .alert("Couldn't read list", isPresented: Binding(
       get: { model.listReadError != nil }, set: { if !$0 { model.dismissListReadError() } }
     )) {
