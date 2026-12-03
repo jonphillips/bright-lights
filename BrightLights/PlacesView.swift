@@ -297,7 +297,7 @@ struct PlacesView: View {
                   selectedPin(place).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                  .popover(item: cardDestination(for: place.id, anchor: .pin)) { selection in card(for: selection) }
+                .popover(item: cardDestination(for: place.id, anchor: .pin)) { selection in card(for: selection) }
               }
               .annotationTitles(.hidden)
               .tint(markerTint(for: place))

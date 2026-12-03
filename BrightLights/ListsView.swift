@@ -222,7 +222,7 @@ private struct PlaceListDetailView: View {
               pin(row).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-              .popover(item: cardDestination(for: row.place.id, anchor: .pin)) { destination in card(for: destination) }
+            .popover(item: cardDestination(for: row.place.id, anchor: .pin)) { destination in card(for: destination) }
           }
           .annotationTitles(.hidden)
           .tint(pinTint(row))
