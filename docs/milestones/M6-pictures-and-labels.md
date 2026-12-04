@@ -21,7 +21,7 @@ The order after it, which Jon confirmed on 2026-11-30: **M7** chat staging ([ADR
 
 Each slice is one dispatch, in this order. S2 became S2a and S2b on 2026-12-02. S2c was added on 2026-12-03 and
 runs before S2b. S2d was added later on 2026-12-03, at Jon's ask, and runs before S2b because its TestFlight
-build carries S2b's measurement. S1, S2a, S2c, S2d, S2b and S3 are expanded below.
+build carries S2b's measurement. S1, S2a, S2c, S2d, S2b, S3 and S4 are expanded below.
 The architect expands each later slice here before dispatching it. The goals and pinned decisions already written for S2b to S4 are part of this plan.
 
 **Merges:** S2a and S3 add synced tables, so Jon merges them. The architect merges the rest on approve, the
@@ -832,18 +832,114 @@ labels on venues or listings, chat's vocabulary tool (M7), and lenses (M8).
 ## S4 — Suggested labels
 
 **Goal:** labels arrive mostly as suggestions, and the places that already exist get a pass, so the first lenses
-aren't empty. Branch `m6/s4-suggested-labels`.
+aren't empty. Branch `m6/s4-suggested-labels`. No schema change, so the architect merges it.
+
+**What's there already.** S3's `PlaceVocabulary.read`, `PlaceLabel.normalized`, `PlaceLabelOperations` (`createLabel`,
+`assign`, `assign(…replacingFacet:)`) and `LabelPickerModel`, which already finds the Neighborhood facet by
+`seedKey`. `TastePrompt` is the house model call: `ModelRequest(tier: .frontierPreferred, …, responseFormat:
+.jsonSchema(…))`, a defensive parse that degrades to nothing, and `FrontierResolver` to tell whether a key exists. A
+place's list entries carry `detailsAsListed` and `blurb`. A place stores its pin and an address string, and no
+neighborhood: see [ADR-0013 Amendment 1](../decisions/0013-facets-and-labels.md#amendment-1--neighborhood-from-nycs-map-2026-12-04).
 
 ### Decisions pinned in this plan
 
-- **The suggester** in `BrightLightsPlaces` returns `[LabelSuggestion]` for a place, each either an existing label or
-  a **new** one with its facet and the closest existing label. Sources, in ADR-0013 D5's order: Neighborhood from
-  the place's Apple Maps address, the list entries' details lines, and then the model.
-- **The model call** goes through `LLMClientKit` structured output with the place's name, kind, meals, list
-  blurbs, note, and `PlaceVocabulary`. The prompt requires existing labels where they fit. It runs when a place's
-  detail opens and has no labels, and in the pass below. Never during browsing.
-- **In the detail,** suggestions show as chips under Labels, with **Accept all**. New labels show as "New: …" and
-  need their own tap.
-- **The labeling pass** is in Settings → Labels: **Suggest labels for places with none** walks those places a
-  screen at a time, each with its suggestions, **Accept all**, and Next.
-- **Coverage shows:** Settings → Labels shows how many places have no labels, which is the work list.
+**The sources**
+
+1. **`LabelSuggestion`** in `BrightLightsPlaces`: a facet (or loose), and either `.existing(labelID)` or
+   `.new(name, closest: labelID?)`, with its source (`map`, `list`, `model`). Suggestions are never stored
+   (ADR-0013 D5).
+2. **Neighborhood from NYC's map** (ADR-0013 Amendment 1).
+   - **The data:** NYC Department of City Planning's 2020 Neighborhood Tabulation Areas, from NYC Open Data.
+     `scripts/nyc-neighborhoods` downloads the GeoJSON once, keeps the residential areas (the dataset's own type
+     field says which; parks, cemeteries and airports are dropped), simplifies each boundary to about 10 m, and
+     writes `BrightLightsPlaces/Resources/nyc-neighborhoods.json`: each area's name and polygons, under 1 MB. The
+     script, its source URL and the download date are committed, and a `README` beside the resource credits the
+     source. Settings → About gets the line "Neighborhood boundaries: NYC Department of City Planning".
+   - **The lookup:** `NYCNeighborhoods.name(at:)` in `BrightLightsPlaces`, pure, point-in-polygon over the resource,
+     loaded once. A name loses a trailing parenthetical ("Bedford-Stuyvesant (West)" reads "Bedford-Stuyvesant").
+     Outside every area it returns nil.
+   - It's matched by normalized name to the Neighborhood facet's labels: `.existing` when one matches, otherwise
+     `.new`. It's suggested only while the place has no Neighborhood label.
+3. **The list's words.** Each of the place's list entries' `detailsAsListed` is split on "·" and ",", trimmed, and
+   each piece matched by normalized name against the Cuisine and Neighborhood facets' labels, `.existing` only. A
+   piece that matches nothing is dropped: the model sees the details line and proposes new labels from it.
+4. **The model**, `LabelSuggester` in `BrightLightsPlaces`, a `DependencyKey` in the `TastePrompt` pattern
+   (`testValue` returns nothing):
+   - **In:** the place's name, kind, meals, address, note, each list entry's details line and blurb (each blurb cut
+     to 600 characters), the map's neighborhood when there is one, and the vocabulary's facets with their labels.
+   - **The prompt** says: use an existing label whenever one fits; a facet must be one of those given, or loose;
+     at most six labels; no Neighborhood when one is given; nothing about price, hours or quality.
+   - **Out:** `.jsonSchema(name: "place_labels")`, `{"labels": [{"facet": "<facet name, or empty for loose>",
+     "name": "…"}]}`. The parse matches the facet by normalized name (an unknown facet drops the row) and the label
+     by normalized name within it, then becomes `.existing` or `.new`. Malformed output gives no suggestions.
+   - **When there's no key** (`FrontierResolver` finds none), the model source is skipped and the others still
+     show.
+5. **Combining**, `LabelSuggestions.combine(…)` in `BrightLightsPlaces`, pure: map, then list, then model, the
+   first of any duplicate (same facet, same normalized name) winning; nothing already on the place; at most one
+   Neighborhood. **`closest`** for a `.new` suggestion is the label in the same facet whose normalized name is
+   nearest by edit distance, when that's at most a quarter of the longer name (rounded up); otherwise none.
+
+**Where they show**
+
+6. **In the detail,** under Labels, a row of chips: an existing label shows its name, a new one "New: Szechuan",
+   with its closest beside it as "Sichuan?". A tap on an existing chip, or on "Sichuan?", assigns it. A tap on a
+   New chip creates the label in its facet and assigns it. Neighborhood goes through `assign(…replacingFacet:)`.
+   **Accept all** takes every existing-label suggestion; New chips stay for their own tap (ADR-0013 D6).
+   - The map and list sources show whenever they have something. **The model runs only when the place has no
+     labels**, once per place for the app's run (results held in memory, in the app), and shows a small progress
+     line while it runs. Never during browsing: rows, the map and the Places list never compute suggestions.
+   - All of it lives in a `PlaceLabelSuggestionsModel` in `BrightLightsPlaces`, with `@Dependency` for the
+     database, `date.now`, `uuid` and `LabelSuggester`.
+7. **The labeling pass,** in Settings → Labels: **Suggest labels for places with none** opens a screen that walks
+   those places by name, one at a time: the place's name, kind, address and cover thumbnail, its suggestions as
+   in the detail, **Accept all**, and **Next**. It fetches the next place's suggestions while the current one is
+   showing, never more than one ahead. Places marked Not for us are left out. The last place's Next ends the pass.
+   It runs on a `LabelingPassModel` in `BrightLightsPlaces`.
+8. **Coverage:** Settings → Labels shows "12 places have no labels" above the pass's button, the same set the pass
+   walks, Not for us excluded.
+
+### The work
+
+1. `scripts/nyc-neighborhoods`, the resource and its `README`, and `NYCNeighborhoods` (2).
+2. `BrightLightsPlaces`: `LabelSuggestion`, the list-words matcher, `LabelSuggester`, `LabelSuggestions.combine`,
+   `PlaceLabelSuggestionsModel` and `LabelingPassModel` (1, 3 to 7).
+3. The app: the detail's chips and Accept all, the pass screen, coverage, and the About line (6 to 8).
+4. ADR-0013's amendment is in this plan. Closeout.
+
+### Tests
+
+Package, with every place and list text invented. Coordinates may be real NYC points: they're public geography.
+- `NYCNeighborhoods`: a point in Williamsburg names Williamsburg; a point in a park and one in New Jersey give nil;
+  "Bedford-Stuyvesant (West)" reads "Bedford-Stuyvesant". The resource loads and is under 1 MB.
+- The list's words: "Sichuan, Noodles · $ · Williamsburg" against labels Sichuan and Williamsburg gives both as
+  existing; "$" and an unknown cuisine give nothing.
+- `LabelSuggester` with a `StubModelClient`: the request carries the vocabulary and the place's words and uses
+  `place_labels`; an existing name in another case and with accents becomes `.existing`; an unknown facet is dropped;
+  a new name gets `closest` within the distance and none beyond it; malformed JSON gives nothing; no key makes no
+  request.
+- `combine`: map beats model for one Neighborhood; duplicates collapse; labels on the place are left out.
+- `PlaceLabelSuggestionsModel`: the model runs only for a place with no labels, once per run; Accept all assigns
+  only existing labels; a New tap creates and assigns; a Neighborhood accept replaces the old one.
+- `LabelingPassModel`: walks unlabeled places by name without Not for us; prefetches one ahead; the count matches
+  coverage.
+
+### Done when
+
+- `scripts/check-drift.sh` passes, and CI is green.
+- Closeout (ADR-0005 D16), with a device gate whose check is § S4 device pass, below.
+
+### S4 device pass
+
+On a TestFlight build, on the iPad, with a frontier key set:
+1. Open a Williamsburg restaurant with no labels: a Neighborhood chip "Williamsburg" (New, the first time) shows at
+   once, and model chips follow within a few seconds, existing labels by name and new ones as "New: …".
+2. Tap the New Neighborhood chip, then **Accept all**: the labels land, and new chips stay until tapped.
+3. Open a second Williamsburg place: Williamsburg now shows as an existing label.
+4. On a place from the Times' list whose details line names a cuisine you have as a label, that label shows.
+5. Settings → Labels shows how many places have no labels. Run the pass for five places with Accept all and Next;
+   the count drops by the places that got labels.
+6. Remove the key: a place with no labels still shows its Neighborhood chip, and no model chips.
+7. Settings → About shows the boundaries' credit.
+
+**Not in S4:** suggestions for venues or listings, model suggestions for a place that has labels, a stored or
+dismissed suggestion, neighborhoods outside NYC from any map, chat's vocabulary tool (M7), and lenses (M8).

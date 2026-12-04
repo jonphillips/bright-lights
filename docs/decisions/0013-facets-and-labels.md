@@ -6,6 +6,9 @@ of their own from the start, which is where Yes Chef ended up after its first de
 seeded, and Jon and Wendy can add more. Suggestions come from Apple Maps, from a list's details line, and from the
 model, always matched against the labels already in use, and a tap accepts them. Kind and meals stay as they are.*
 
+*Amended 2026-12-04 (Amendment 1, below) while planning M6 S4: Neighborhood suggestions come from NYC's own
+neighborhood map, bundled in the app, not from Apple Maps.*
+
 ## Context
 
 Jon asked on 2026-11-30 for "a mix of facets and freeform", as in Yes Chef: facets such as neighborhood and cuisine,
@@ -42,7 +45,8 @@ What Yes Chef learned:
    beside them and never replace them.
 5. **Suggestions, never automatic writes.** A place's detail shows suggested labels as chips, and a tap accepts one.
    **Accept all** takes every suggestion for a place. Sources, in order:
-   - **Neighborhood from Apple Maps,** when the place's address data names one. It's matched to an existing
+   - **Neighborhood from Apple Maps,** when the place's address data names one. *(Amendment 1: from NYC's
+     neighborhood map instead.)* It's matched to an existing
      Neighborhood label, or offered as a new one.
    - **The list's own words.** An entry's details line ("Pakistani, Indian · $ · Queens") is split and matched
      against Cuisine and Neighborhood labels. This reads the list's words without copying them into the place, so
@@ -78,3 +82,17 @@ What Yes Chef learned:
 - **Lenses become possible** (ADR-0015), and so does a chat that labels what it stages (ADR-0014).
 - **Coverage is the real work,** as Yes Chef found (ADR-0050 D6). M6 includes a pass that suggests labels for the
   places that already exist, so the first lenses aren't empty.
+
+## Amendment 1 — Neighborhood from NYC's map (2026-12-04)
+
+**Why.** MapKit's current address API (`MKAddressRepresentations`, iOS 26) names a city and its borough ("Brooklyn"),
+not a neighborhood. Only the old placemark's sub-locality did, and `MKMapItem.placemark` is deprecated since iOS 26.
+
+**Decision (Jon, 2026-12-04).** The Neighborhood suggestion comes from NYC's **2020 Neighborhood Tabulation Areas**,
+the Department of City Planning's public map on NYC Open Data, bundled in the app as simplified boundaries. A place's
+pin is looked up in it on the device: offline, free, and the same answer every time. Parks, cemeteries and airports
+give no suggestion. Outside NYC the map has nothing, and the model may propose a Neighborhood as it does other labels.
+The rest of D5 and D6 holds: the name is matched against the Neighborhood labels in use, or offered as **New**.
+
+**Rejected:** the deprecated placemark (it warns now and may go), and the model alone (it guesses at the edges of
+neighborhoods, where a lens most needs it to be right).
