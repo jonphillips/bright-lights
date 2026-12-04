@@ -42,7 +42,7 @@ public final class LabelPickerModel {
       return !hasExactMatch(facet.labels)
     }
     return !hasExactMatch(vocabulary.looseLabels)
-      || vocabulary.facets.contains(where: { !hasExactMatch($0.labels) })
+      && !vocabulary.facets.contains(where: { hasExactMatch($0.labels) })
   }
 
   public func neighborhoodFacetID(in vocabulary: PlaceVocabulary) -> UUID? {

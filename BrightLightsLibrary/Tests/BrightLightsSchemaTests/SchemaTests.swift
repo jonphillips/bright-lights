@@ -215,6 +215,33 @@ struct SchemaTests {
     }
   }
 
+  @Test func sharedByMeHouseholdIsSeeded() async throws {
+    try await database.write { db in
+      let household = Household(id: UUID(), createdAt: Date(timeIntervalSince1970: 1))
+      try Household.insert { Household.Draft(household) }.execute(db)
+      _ = try Household.ensureDefault(in: db, sharing: { _ in .sharedByMe }, now: Date(timeIntervalSince1970: 10))
+      let facets = try PlaceFacet.where { $0.householdID.eq(household.id) }.fetchAll(db)
+      #expect(Set(facets.map(\.id)) == Set(PlaceFacetSeed.allCases.map { PlaceFacet.seededID(householdID: household.id, seed: $0) }))
+    }
+  }
+
+  @Test func recreatingARenamedLabelsOldNameGetsARandomID() async throws {
+    let household = Household(id: UUID())
+    let now = Date(timeIntervalSince1970: 10)
+    let fallback = UUID()
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      let original = try PlaceLabelOperations.createLabel(name: "Sample", facetID: nil, householdID: household.id,
+        now: now, id: { UUID() }, in: db)
+      #expect(original.id == PlaceLabel.id(householdID: household.id, facetID: nil, normalizedName: "sample"))
+      try PlaceLabelOperations.rename(original.id, to: "Renamed sample", now: now, in: db)
+      let recreated = try PlaceLabelOperations.createLabel(name: "Sample", facetID: nil, householdID: household.id,
+        now: now, id: { fallback }, in: db)
+      #expect(recreated.id == fallback)
+      #expect(try PlaceLabel.find(original.id).fetchOne(db)?.name == "Renamed sample")
+    }
+  }
+
   @Test func defaultHouseholdSeedsStableFacets() async throws {
     try await database.write { db in
       let household = try Household.ensureDefault(in: db, sharing: { _ in .private }, now: Date(timeIntervalSince1970: 10), ids: { UUID() })

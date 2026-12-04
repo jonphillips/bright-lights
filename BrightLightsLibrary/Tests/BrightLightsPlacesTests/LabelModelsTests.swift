@@ -27,6 +27,7 @@ struct LabelModelsTests {
     #expect(model.shouldOfferCreate(in: vocabulary, scopeFacetID: nil))
     model.searchText = "sichuan"
     #expect(!model.shouldOfferCreate(in: vocabulary, scopeFacetID: facet.id))
+    #expect(!model.shouldOfferCreate(in: vocabulary, scopeFacetID: nil))
     model.searchText = " noodles! "
     #expect(model.shouldOfferCreate(in: vocabulary, scopeFacetID: nil))
     #expect(!model.shouldOfferCreate(in: vocabulary, scopeFacetID: UUID()))
