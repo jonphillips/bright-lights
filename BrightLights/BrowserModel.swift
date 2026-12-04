@@ -55,7 +55,7 @@ final class BrowserModel {
   private(set) var listImportPayload: ListImportPayload?
   private(set) var listPhotoRunState: ListPhotoRunState = .idle
   private var armedListPhotoRead: (id: PlaceList.ID, pageURL: String)?
-  private var listPhotoTask: Task<Void, Never>?
+  private var listPhotoDismissTask: Task<Void, Never>?
   private var queuedListPhotos: [(photos: [PlaceListPhoto], unpaired: Int)] = []
 
   var isReadingList: Bool {
@@ -238,6 +238,8 @@ final class BrowserModel {
   }
 
   func dismissListPhotoMessage() {
+    listPhotoDismissTask?.cancel()
+    listPhotoDismissTask = nil
     if case .finished = listPhotoRunState { listPhotoRunState = .idle }
   }
 
@@ -257,6 +259,8 @@ final class BrowserModel {
   private func runListPhotos(_ photos: [PlaceListPhoto], unpaired: Int) {
     let photos = ListPhotoFetcher.uniquePhotos(photos)
     guard !photos.isEmpty else { return }
+    listPhotoDismissTask?.cancel()
+    listPhotoDismissTask = nil
     let task = Task { @MainActor [weak self] in
       guard let self else { return }
       let summary: ListPhotoSummary
@@ -276,8 +280,8 @@ final class BrowserModel {
         let next = self.queuedListPhotos.removeFirst()
         self.runListPhotos(next.photos, unpaired: next.unpaired)
       } else {
-        Task { @MainActor [weak self, clock] in
-          try? await clock.sleep(for: .seconds(10))
+        self.listPhotoDismissTask = Task { @MainActor [weak self, clock] in
+          do { try await clock.sleep(for: .seconds(10)) } catch { return }
           self?.dismissListPhotoMessage()
         }
       }
