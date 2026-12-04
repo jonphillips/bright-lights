@@ -6,7 +6,7 @@ History, newest first. The PR that completes a dispatch adds its entry naming it
 ## 2026-12-04 — M6 S3: Facets and labels (`m6/s3-facets-and-labels`)
 
 - **Result:** Added the synced facet, label, and assignment schema, deterministic vocabulary operations, and place labeling, filtering, and management screens. Household startup seeds and converges labels; the shared vocabulary read supports filtering and later consumers.
-- **Verification:** Ran against a2a2385 (pushed to origin/m6/s3-facets-and-labels). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. The check-report fixture passed and the app test bundle compiled.
+- **Verification:** Ran against 415c869. `scripts/check-drift.sh` passed: SwiftLint (0 violations), 249 BrightLightsLibrary tests (one known issue), check-report fixture, app test bundle compilation, and iOS/macOS builds. Failed: none.
 - **Owed:** M6 S3's device gate, in [device-passes.md](device-passes.md).
 
 ## 2026-12-03 — M6 · S2b: List photos (`m6/s2b-list-photos`)
