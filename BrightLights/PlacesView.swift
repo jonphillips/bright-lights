@@ -616,6 +616,7 @@ private struct AddPlaceView: View {
 struct PlaceDetailView: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(AppRouter.self) private var router
+  @Environment(PlaceLabelSuggestionsModel.self) private var labelSuggestionsModel
   @FetchOne var livePlace: Place?
   @FetchAll(PlaceVisit.order(by: \.day)) private var allVisits: [PlaceVisit]
   @FetchAll private var allLists: [PlaceList]
@@ -728,6 +729,21 @@ struct PlaceDetailView: View {
       }
       PlacePicturesSection(place: livePlace ?? place)
       Section("Labels") {
+        if labelSuggestionsModel.isSuggesting(placeID: place.id) {
+          Text("Suggesting labels…").font(.caption).foregroundStyle(.secondary)
+        }
+        if !labelSuggestionsModel.suggestions(for: place.id).isEmpty {
+          ScrollView(.horizontal) {
+            HStack {
+              ForEach(labelSuggestionsModel.suggestions(for: place.id)) { suggestion in
+                suggestionButtons(suggestion)
+              }
+            }
+          }
+          Button("Accept all") {
+            Task { await labelSuggestionsModel.acceptExisting(placeID: place.id, authorID: UUID(uuidString: currentPersonIDString)) }
+          }
+        }
         ForEach(labeledFacets) { facet in
           Button {
             labelPickerScope = facet.id
@@ -793,6 +809,7 @@ struct PlaceDetailView: View {
       }
       Section { Button("Delete place", role: .destructive) { showingDelete = true } }
     }
+    .task { await labelSuggestionsModel.load(placeID: place.id) }
     .navigationTitle(livePlace?.name ?? place.name)
     .environment(\.calendar, .newYork)
     .environment(\.timeZone, Calendar.newYork.timeZone)
@@ -830,6 +847,40 @@ struct PlaceDetailView: View {
     .alert("Couldn't save place", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
       Button("OK", role: .cancel) { errorMessage = nil }
     } message: { Text(errorMessage ?? "") }
+    .alert("Couldn't load label suggestions", isPresented: Binding(
+      get: { labelSuggestionsModel.errorMessage != nil }, set: { if !$0 { labelSuggestionsModel.clearError() } }
+    )) {
+      Button("OK", role: .cancel) { labelSuggestionsModel.clearError() }
+    } message: { Text(labelSuggestionsModel.errorMessage ?? "") }
+  }
+
+  private func suggestionTitle(_ suggestion: LabelSuggestion) -> String {
+    switch suggestion.value {
+    case let .existing(id):
+      return placeVocabulary.facets.flatMap(\.labels).first(where: { $0.id == id })?.name
+        ?? placeVocabulary.looseLabels.first(where: { $0.id == id })?.name ?? "Label"
+    case let .new(name, _): return "New: \(name)"
+    }
+  }
+
+  @ViewBuilder
+  private func suggestionButtons(_ suggestion: LabelSuggestion) -> some View {
+    Button(suggestionTitle(suggestion)) {
+      Task { await labelSuggestionsModel.accept(suggestion, placeID: place.id, authorID: UUID(uuidString: currentPersonIDString)) }
+    }
+    .buttonStyle(.bordered)
+    if case let .new(_, closest?) = suggestion.value, let name = labelName(closest) {
+      Button("\(name)?") {
+        let accepted = LabelSuggestion(facetID: suggestion.facetID, value: .existing(closest), source: suggestion.source)
+        Task { await labelSuggestionsModel.accept(accepted, placeID: place.id, authorID: UUID(uuidString: currentPersonIDString)) }
+      }
+      .buttonStyle(.bordered)
+    }
+  }
+
+  private func labelName(_ id: UUID) -> String? {
+    placeVocabulary.facets.flatMap(\.labels).first(where: { $0.id == id })?.name
+      ?? placeVocabulary.looseLabels.first(where: { $0.id == id })?.name
   }
 
   private func save() {

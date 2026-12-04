@@ -1,5 +1,6 @@
 import BrightLightsPlaces
 import BrightLightsSchema
+import Sharing
 import SQLiteData
 import SwiftUI
 
@@ -8,6 +9,7 @@ struct LabelsSettingsView: View {
   @FetchAll private var allFacets: [PlaceFacet]
   @FetchAll private var allLabels: [PlaceLabel]
   @FetchAll private var assignments: [PlaceLabelAssignment]
+  @FetchAll private var allPlaces: [Place]
   @State private var model: LabelsSettingsModel?
   @State private var nameDraft = ""
 
@@ -18,6 +20,12 @@ struct LabelsSettingsView: View {
     PlaceVocabulary.make(householdID: householdID, facets: allFacets, labels: allLabels, assignments: assignments)
   }
   private var labelByID: [UUID: PlaceLabel] { Dictionary(uniqueKeysWithValues: allLabels.map { ($0.id, $0) }) }
+  private var unlabeledCount: Int {
+    let assigned = Set(assignments.compactMap { assignment in
+      allLabels.first(where: { $0.id == assignment.labelID })?.householdID == householdID ? assignment.placeID : nil
+    })
+    return allPlaces.filter { $0.householdID == householdID && $0.standing != .notForUs && !assigned.contains($0.id) }.count
+  }
   private var deletePromptMessage: String {
     if case .deleteFacet = model?.destination { return "Its labels become loose." }
     if case let .deleteLabel(id) = model?.destination {
@@ -28,6 +36,13 @@ struct LabelsSettingsView: View {
   }
   var body: some View {
     List {
+      Section {
+        Text("\(unlabeledCount) places have no labels")
+          .foregroundStyle(.secondary)
+        NavigationLink("Suggest labels for places with none") {
+          LabelingPassView(householdID: householdID)
+        }
+      }
       Section("Facets") {
         ForEach(facets) { facet in facetRow(facet) }
         .onMove { offsets, offset in Task { await model?.moveFacets(fromOffsets: offsets, toOffset: offset) } }
@@ -145,6 +160,85 @@ struct LabelsSettingsView: View {
       }
       model?.destination = nil
     }
+  }
+}
+
+private struct LabelingPassView: View {
+  let householdID: UUID
+  @State private var model: LabelingPassModel
+  @FetchAll(PlaceImageCoverProjection.query) private var imageRows: [PlaceImageCoverRow]
+  @Shared(.currentPersonID) private var currentPersonID = ""
+
+  init(householdID: UUID) {
+    self.householdID = householdID
+    _model = State(initialValue: LabelingPassModel(householdID: householdID))
+  }
+
+  private var covers: [UUID: PlaceImageCover] { PlaceImageCoverProjection.make(imageRows) }
+  var body: some View {
+    Group {
+      if model.isFinished {
+        ContentUnavailableView("All caught up", systemImage: "tag", description: Text("Every place has labels."))
+      } else if let place = model.place {
+        List {
+          Section {
+            HStack(spacing: 12) {
+              PlaceImageThumbnail(cover: covers[place.id], symbol: "mappin.and.ellipse")
+              VStack(alignment: .leading) {
+                Text(place.name).font(.headline)
+                Text(place.kind.rawValue.capitalized).font(.subheadline).foregroundStyle(.secondary)
+                if let address = place.address, !address.isEmpty { Text(address).font(.caption).foregroundStyle(.secondary) }
+              }
+            }
+          }
+          Section("Suggested labels") {
+            if model.isLoading { Text("Suggesting labels…").font(.caption).foregroundStyle(.secondary) }
+            ForEach(model.suggestions) { suggestion in
+              suggestionButtons(suggestion)
+            }
+            if model.suggestions.isEmpty && !model.isLoading { Text("No suggestions for this place.").foregroundStyle(.secondary) }
+          }
+          Section {
+            Button("Accept all") { Task { await model.acceptExisting(authorID: UUID(uuidString: currentPersonID)) } }
+            Button("Next") { Task { await model.next() } }
+          }
+        }
+      } else {
+        ProgressView()
+      }
+    }
+    .navigationTitle("Labeling pass")
+    .task { await model.start() }
+    .alert("Couldn't prepare the labeling pass", isPresented: Binding(
+      get: { model.errorMessage != nil }, set: { if !$0 { model.clearError() } }
+    )) {
+      Button("OK", role: .cancel) { model.clearError() }
+    } message: { Text(model.errorMessage ?? "") }
+  }
+
+  private func title(for suggestion: LabelSuggestion) -> String {
+    switch suggestion.value {
+    case let .existing(id):
+      return model.vocabulary.facets.flatMap(\.labels).first(where: { $0.id == id })?.name
+        ?? model.vocabulary.looseLabels.first(where: { $0.id == id })?.name ?? "Label"
+    case let .new(name, _): return "New: \(name)"
+    }
+  }
+
+  @ViewBuilder
+  private func suggestionButtons(_ suggestion: LabelSuggestion) -> some View {
+    Button(title(for: suggestion)) { Task { await model.accept(suggestion, authorID: UUID(uuidString: currentPersonID)) } }
+    if case let .new(_, closest?) = suggestion.value, let name = labelName(closest) {
+      Button("\(name)?") {
+        let accepted = LabelSuggestion(facetID: suggestion.facetID, value: .existing(closest), source: suggestion.source)
+        Task { await model.accept(accepted, authorID: UUID(uuidString: currentPersonID)) }
+      }
+    }
+  }
+
+  private func labelName(_ id: UUID) -> String? {
+    model.vocabulary.facets.flatMap(\.labels).first(where: { $0.id == id })?.name
+      ?? model.vocabulary.looseLabels.first(where: { $0.id == id })?.name
   }
 }
 
