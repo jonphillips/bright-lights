@@ -8,6 +8,7 @@ import SwiftUI
 
 struct ListsView: View {
   @Environment(AppRouter.self) private var router
+  @Environment(BrowserModel.self) private var browserModel
   @FetchAll(PlaceList.order(by: \.title)) private var lists: [PlaceList]
   @FetchAll private var entries: [PlaceListEntry]
   @FetchAll private var places: [Place]
@@ -55,6 +56,8 @@ struct ListsView: View {
           Button("Open page", systemImage: "safari") {
             if let url = URL(string: list.pageURL) { router.capture(url) }
           }
+          Button("Add list photos", systemImage: "photo") { router.captureListPhotos(list) }
+            .disabled(browserModel.isFetchingListPhotos)
           Button("Delete list", systemImage: "trash", role: .destructive) { model.show(.delete(list)) }
         }
       }

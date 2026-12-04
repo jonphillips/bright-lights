@@ -337,9 +337,12 @@ struct SchemaTests {
       let first = try PlaceListOperations.importList(householdID: household.id, listID: listID,
         title: "Sample list", publisher: "Sample publisher", pageURL: "https://example.com/list/", entries: [
           PlaceListImportEntry(place: mapPlace, kind: .coffee, rank: 8, nameAsListed: "Example Cafe",
-            detailsAsListed: "Coffee · Brooklyn", addressAsListed: "12 Main St", blurb: "A sample", been: true)
+            detailsAsListed: "Coffee · Brooklyn", addressAsListed: "12 Main St", blurb: "A sample",
+            imageURL: " https://images.example/cafe.jpg ", been: true)
         ], now: day1, ids: UUID.init, in: db)
-      #expect(first.id == listID)
+      #expect(first.list.id == listID)
+      #expect(first.photos == [PlaceListPhoto(placeID: try #require(try PlaceListEntry.fetchAll(db).first?.placeID),
+        imageURL: "https://images.example/cafe.jpg")])
       let original = try PlaceListEntry.fetchAll(db).first!
       let place = try Place.find(original.placeID).fetchOne(db)!
       #expect(place.kind == .coffee)
@@ -350,8 +353,9 @@ struct SchemaTests {
           PlaceListImportEntry(place: mapPlace, kind: .food, rank: 3, nameAsListed: "The Example Cafe",
             detailsAsListed: "Updated details", been: false)
         ], now: day2, ids: UUID.init, in: db)
-      #expect(updated.id == listID)
-      #expect(updated.title == "Sample list")
+      #expect(updated.list.id == listID)
+      #expect(updated.list.title == "Sample list")
+      #expect(updated.photos.isEmpty)
       let revised = try PlaceListEntry.fetchAll(db).first!
       #expect(revised.id == original.id)
       #expect(revised.firstSeenOn == original.firstSeenOn)
@@ -436,8 +440,8 @@ struct SchemaTests {
       for list in [newer, older] { try PlaceList.insert { PlaceList.Draft(list) }.execute(db) }
       let updated = try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "New title",
         publisher: nil, pageURL: "https://EXAMPLE.com/list?edition=3", entries: [], now: .now, ids: UUID.init, in: db)
-      #expect(updated.id == older.id)
-      #expect(updated.title == "Older")
+      #expect(updated.list.id == older.id)
+      #expect(updated.list.title == "Older")
       try PlaceListOperations.rename(older.id, title: "Renamed", publisher: "Publisher", now: .now, in: db)
       #expect(try PlaceList.find(older.id).fetchOne(db)?.publisher == "Publisher")
       try PlaceListOperations.delete(older.id, in: db)
@@ -459,10 +463,10 @@ struct SchemaTests {
         title: "Private", publisher: nil, pageURL: "https://example.com/private", entries: [
           PlaceListImportEntry(place: privatePlace, kind: .food, rank: 1, nameAsListed: privatePlace.name)
         ], now: now, ids: UUID.init, in: db)
-      let privateEntry = try PlaceListEntry.where { $0.listID.eq(privateList.id) }.fetchOne(db)!
+      let privateEntry = try PlaceListEntry.where { $0.listID.eq(privateList.list.id) }.fetchOne(db)!
       let privateSurvivor = try Household.ensureDefault(in: db) { _ in .private }
       #expect(privateSurvivor.id == privateRoot.id)
-      #expect(try PlaceList.find(privateList.id).fetchOne(db)?.householdID == privateRoot.id)
+      #expect(try PlaceList.find(privateList.list.id).fetchOne(db)?.householdID == privateRoot.id)
       #expect(try PlaceListEntry.find(privateEntry.id).fetchOne(db) != nil)
 
       let sharedRoot = Household(id: UUID(), createdAt: Date(timeIntervalSince1970: 2))
@@ -476,14 +480,14 @@ struct SchemaTests {
         title: "Shared", publisher: nil, pageURL: "https://example.com/shared", entries: [
           PlaceListImportEntry(place: sharedPlace, kind: .food, rank: 1, nameAsListed: sharedPlace.name)
         ], now: now, ids: UUID.init, in: db)
-      let sharedEntry = try PlaceListEntry.where { $0.listID.eq(sharedList.id) }.fetchOne(db)!
+      let sharedEntry = try PlaceListEntry.where { $0.listID.eq(sharedList.list.id) }.fetchOne(db)!
       let sharedSurvivor = try Household.ensureDefault(in: db) { household in
         if household.id == sharedRoot.id { .sharedWithMe }
         else if household.id == sharedLoser.id { .sharedByMe }
         else { .private }
       }
       #expect(sharedSurvivor.id == sharedRoot.id)
-      #expect(try PlaceList.find(sharedList.id).fetchOne(db) == nil)
+      #expect(try PlaceList.find(sharedList.list.id).fetchOne(db) == nil)
       #expect(try PlaceListEntry.find(sharedEntry.id).fetchOne(db) == nil)
     }
   }

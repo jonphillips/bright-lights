@@ -11,8 +11,10 @@ struct ListImportReviewView: View {
   @FetchAll private var places: [Place]
   @FetchAll(Household.order(by: \.createdAt)) private var households: [Household]
   @State private var model: ListImportModel
+  let onImported: ([PlaceListPhoto]) -> Void
 
-  init(payload: ListImportPayload) {
+  init(payload: ListImportPayload, onImported: @escaping ([PlaceListPhoto]) -> Void = { _ in }) {
+    self.onImported = onImported
     _model = State(initialValue: ListImportModel(
       extraction: payload.extraction, matching: payload.matching, pageURL: payload.pageURL
     ))
@@ -137,7 +139,8 @@ struct ListImportReviewView: View {
     guard let household = households.first else { return }
     Task {
       do {
-        _ = try await model.importButtonTapped(householdID: household.id)
+        let result = try await model.importButtonTapped(householdID: household.id)
+        onImported(result.photos)
         dismiss()
       } catch { model.showError(error.localizedDescription) }
     }

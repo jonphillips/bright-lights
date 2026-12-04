@@ -88,6 +88,28 @@ struct IncomingPlacesTests {
     #expect(matches[1]?.rank == 9)
   }
 
+  @Test func listPhotoPairingIncludesOnlyCurrentMatchedEntriesWithNonblankURLs() {
+    let day = Date(timeIntervalSince1970: 10)
+    let listID = UUID()
+    let firstPlace = UUID()
+    let formerPlace = UUID()
+    let existing = [
+      PlaceListEntry(id: UUID(), listID: listID, placeID: firstPlace, rank: 1, nameAsListed: "Cafe",
+        firstSeenOn: day, createdAt: day, updatedAt: day),
+      PlaceListEntry(id: UUID(), listID: listID, placeID: formerPlace, rank: 2, nameAsListed: "Former",
+        firstSeenOn: day, leftOn: day, createdAt: day, updatedAt: day)
+    ]
+    let pairing = IncomingPlaces.listPhotos(for: [
+      ExtractedListEntry(rank: 1, name: "Cafe", imageURL: " https://images.example/cafe.jpg "),
+      ExtractedListEntry(rank: 2, name: "Former", imageURL: "https://images.example/former.jpg"),
+      ExtractedListEntry(rank: 3, name: "Unmatched", imageURL: "https://images.example/new.jpg"),
+      ExtractedListEntry(rank: 4, name: "No photo", imageURL: "  ")
+    ], among: existing)
+
+    #expect(pairing.photos == [PlaceListPhoto(placeID: firstPlace, imageURL: "https://images.example/cafe.jpg")])
+    #expect(pairing.unpaired == 3)
+  }
+
   @Test func duplicateMatchesNeedResolutionAndSkipCanBeUndone() {
     let place = MapPlace(id: UUID(), name: "Example", latitude: 40.7, longitude: -73.9, mapItemIdentifier: "same")
     var review = IncomingPlaces(origin: .list(pageURL: "https://example.com", title: nil, publisher: nil, updating: nil), rows: [

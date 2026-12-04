@@ -120,7 +120,7 @@ public final class ListImportModel {
   public func duplicateRank(rowID: UUID) -> Int? { incoming.duplicateRank(for: rowID) }
 
   @discardableResult
-  public func importButtonTapped(householdID: UUID) async throws -> PlaceList {
+  public func importButtonTapped(householdID: UUID) async throws -> PlaceListImportResult {
     guard incoming.canImport else { throw ListImportError.unresolvedRows }
     isImporting = true
     defer { isImporting = false }
@@ -136,7 +136,8 @@ public final class ListImportModel {
       return PlaceListImportEntry(place: place, savedPlaceID: row.savedPlaceID ?? row.existingListEntry?.placeID,
         kind: PlaceKind(pointOfInterestCategory: place.pointOfInterestCategory),
         rank: row.entry.rank, nameAsListed: row.entry.name, detailsAsListed: row.entry.details,
-        addressAsListed: row.entry.address, blurb: row.entry.blurb, been: row.been)
+        addressAsListed: row.entry.address, blurb: row.entry.blurb,
+        imageURL: row.entry.imageURL, been: row.been)
     }
     return try await database.write { db in
       try PlaceListOperations.importList(householdID: householdID, listID: listID, title: listTitle,

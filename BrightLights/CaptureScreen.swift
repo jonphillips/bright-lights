@@ -18,6 +18,7 @@ struct CaptureScreen: View {
   @FetchAll private var tasteRecords: [TasteRecord]
   @FetchAll private var tasteNotes: [TasteNote]
   @FetchAll private var people: [Person]
+  @FetchAll private var placeLists: [PlaceList]
   @State private var showingReport = false
   @State private var showingListImport = false
   @State private var showingFlagPrompt = false
@@ -42,6 +43,9 @@ struct CaptureScreen: View {
       tasteRecordIDs: Set(tasteRecords.map(\.id)), now: .now
     )
     let currentNewCount = model.currentRoundsSource.map { newProjection.count(for: $0.id) } ?? 0
+    let currentList = model.page.url.flatMap { url in
+      placeLists.first { PlaceListPageIdentity.canonical($0.pageURL) == PlaceListPageIdentity.canonical(url.absoluteString) }
+    }
     WebBrowserView(
       page: model.page,
       accessory: { page in
@@ -123,7 +127,16 @@ struct CaptureScreen: View {
     )
     .navigationTitle("Capture")
     .overlay {
-      if model.isReadingList, let progress = model.listReadProgress {
+      if let photoMessage = model.listPhotoMessage {
+        VStack {
+          Button(photoMessage) { model.dismissListPhotoMessage() }
+            .font(.callout).padding(16)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+          Spacer()
+        }
+        .padding(.top, 20)
+        .transition(.opacity)
+      } else if model.isReadingList, let progress = model.listReadProgress {
         VStack {
           ProgressView(progress)
             .padding(16)
@@ -167,6 +180,12 @@ struct CaptureScreen: View {
         }
         .accessibilityLabel(router.inspectorPresented ? "Hide sources due" : "Show sources due")
         Menu {
+          if let currentList {
+            Button(model.isFetchingListPhotos ? "Adding list photos…" : "Add list photos") {
+              model.readCurrentPageAsList(purpose: .listPhotos(currentList.id))
+            }
+            .disabled(model.isFetchingListPhotos || model.isReadingList)
+          }
           Button(model.isReadingList ? "Reading…" : "Import as list") {
             model.readCurrentPageAsList(purpose: .importList)
           }
@@ -203,8 +222,9 @@ struct CaptureScreen: View {
       passiveCaptureTask?.cancel()
       passiveCaptureTask = Task {
         try? await Task.sleep(for: .seconds(1))
-        guard !Task.isCancelled, model.page.url == url, !model.page.isLoading,
-          let html = await model.page.currentDOM(), !html.isEmpty else { return }
+        guard !Task.isCancelled, model.page.url == url, !model.page.isLoading else { return }
+        model.beginArmedListPhotoRead(at: url)
+        guard let html = await model.page.currentDOM(), !html.isEmpty else { return }
         await model.captureAutomatically(at: url, html: html, sources: sources)
       }
     }
@@ -234,7 +254,7 @@ struct CaptureScreen: View {
     }
     .sheet(isPresented: $showingListImport) {
       if let payload = model.listImportPayload {
-        NavigationStack { ListImportReviewView(payload: payload) }
+        NavigationStack { ListImportReviewView(payload: payload) { photos in model.addListPhotos(photos) } }
       }
     }
     .sheet(item: Binding(
