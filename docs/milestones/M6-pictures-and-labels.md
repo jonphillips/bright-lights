@@ -21,7 +21,7 @@ The order after it, which Jon confirmed on 2026-11-30: **M7** chat staging ([ADR
 
 Each slice is one dispatch, in this order. S2 became S2a and S2b on 2026-12-02. S2c was added on 2026-12-03 and
 runs before S2b. S2d was added later on 2026-12-03, at Jon's ask, and runs before S2b because its TestFlight
-build carries S2b's measurement. S1, S2a, S2c, S2d and S2b are expanded below.
+build carries S2b's measurement. S1, S2a, S2c, S2d, S2b and S3 are expanded below.
 The architect expands each later slice here before dispatching it. The goals and pinned decisions already written for S2b to S4 are part of this plan.
 
 **Merges:** S2a and S3 add synced tables, so Jon merges them. The architect merges the rest on approve, the
@@ -661,21 +661,173 @@ reports.
 ## S3 — Facets and labels
 
 **Goal:** Jon and Wendy put labels on places, filter by them, and manage the vocabulary. Branch `m6/s3-labels`.
+**Adds three synced tables, so Jon merges it,** after the architect's CloudKit steps (jon-platform
+`persistence-and-sync.md` § Adding a synced table or column).
+
+**What's there already.** `Household.ensureDefault` converges households at launch, repointing a private loser's
+children and leaving a shared loser's to its cascade. `PlaceListEntry.id(listID:placeID:)` is the derived-ID
+pattern (SHA-256 of the parts, shaped as a UUID). `PlaceFilter` in `BrightLightsPlaces` is Places' pure filter,
+with device-local choices in `@Shared(.appStorage)`. The place detail is a `Form` in `PlacesView.swift`, and
+standing changes record `authorID` from `@Shared(.currentPersonID)`. Settings is `SettingsView`'s sections.
 
 ### Decisions pinned in this plan
 
-- **Schema:** the three label tables, exactly as pinned above, with Neighborhood and Cuisine seeded in
-  `Household.ensureDefault`.
-- **`PlaceLabelOperations`** in `BrightLightsSchema` is the only writer: create a label (in a facet or loose),
-  assign, unassign, rename, merge, move between facets, delete; create, rename, reorder and delete facets.
-- **`PlaceVocabulary`** is ADR-0013 D8's one function: facets in order, each with its labels and place counts,
-  then loose labels with counts. S4's suggester and M7's `get_vocabulary` both call it.
-- **The place detail** gets a **Labels** section: each facet with its labels as chips (Neighborhood as a single
-  choice, the rest multiple), then loose labels, and **Add label**, which searches the vocabulary and offers to
-  create one. Creating needs a facet choice or Loose.
-- **Places' filters** gain a **Labels** control: pick labels, grouped by facet, combined by ADR-0013 D9's rules.
-  The combination is a pure function in `BrightLightsPlaces` that M8's `PlaceQuery` grows from.
-- **Settings → Labels** manages the vocabulary (ADR-0013 D7).
+**The tables**
+
+1. **Schema:** `placeFacets`, `placeLabels` and `placeLabelAssignments` as pinned above, in migration "Add labels
+   v13", with `index_placeFacets_on_householdID`, `index_placeLabels_on_householdID`,
+   `index_placeLabels_on_facetID`, `index_placeLabelAssignments_on_placeID` and
+   `index_placeLabelAssignments_on_labelID`. `PlaceFacet`, `PlaceLabel` and `PlaceLabelAssignment` are `@Table`
+   structs. `seedKey` is a `PlaceFacetSeed` enum (`neighborhood`, `cuisine`), stored as its string. All three join
+   the `SyncEngine`'s tables and `cloudkit-expected-fields.txt`. Facets and labels ride the household's share
+   (one FK, to `households`); assignments ride their place's (one FK, to `places`), and `facetID` and `labelID`
+   are loose UUIDs.
+2. **Derived IDs**, each a static `id(…)` in the `PlaceListEntry.id` pattern:
+   - a seeded facet: `PlaceFacet.seededID(householdID:seed:)`;
+   - a label: `PlaceLabel.id(householdID:facetID:normalizedName:)`, with `none` for a loose label's facet;
+   - an assignment: `PlaceLabelAssignment.id(placeID:labelID:)`.
+3. **Normalizing** is `PlaceLabel.normalized(_:)` in `BrightLightsSchema`: lowercase, fold diacritics, drop
+   punctuation, collapse whitespace, trim. Every match of a label name uses it. A name that normalizes to empty
+   is refused (`PlaceLabelError.emptyName`).
+4. **Seeding:** `Household.ensureDefault` inserts Neighborhood (position 0) and Cuisine (position 1) for the
+   survivor when it has no facet with that `seedKey`, with the seeded IDs, **only when the survivor is `.private`
+   or `.sharedByMe`**. A `.sharedWithMe` household's facets come from its owner, so Wendy's device never writes a
+   default name over a rename of Jon's that hasn't synced down yet.
+
+**The one writer**
+
+5. **`PlaceLabelOperations`** in `BrightLightsSchema` is the only writer of the three tables. Every operation is
+   one transaction, takes `now` (and `ids` where it inserts), and sets `updatedAt` on what it changes.
+   - **`createLabel(name:facetID:householdID:…)`** returns the existing label when one with the same normalized
+     name is already in that facet (or loose), and creates nothing. Otherwise it inserts with the derived ID, or
+     a random one when a renamed label already holds that ID (a renamed label keeps its ID).
+   - **`assign(labelID:to:authorID:…)`** upserts the derived-ID assignment, so a second assign is a no-op.
+     **`assign(labelID:to:replacingFacet:…)`** first removes the place's other labels in that facet: the
+     Neighborhood editor uses it (ADR-0013 D3). **`unassign`** deletes the derived row.
+   - **`rename`** keeps the ID. A rename to a name another label in the same facet already has throws
+     `.nameTaken(existingID)`, and the UI offers Merge.
+   - **`merge(_:into:)`** rewrites each of A's assignments as B's derived-ID row (keeping its `authorID` and
+     `createdAt`), skips places that already have B, deletes A's rows, then deletes A. Merging a label into itself
+     is refused. B keeps its facet.
+   - **`move(_:toFacet:)`** (a facet, or `nil` for loose) keeps the ID, and throws `.nameTaken` when the target
+     already has the name.
+   - **`delete(label:)`** deletes its assignments, then the label.
+   - **Facets:** `createFacet`, `renameFacet`, `moveFacets(fromOffsets:toOffset:)` (renumbering 0…n−1, as
+     pictures do), and `deleteFacet`, which throws `.seededFacet` for a seeded one. Deleting a facet makes its
+     labels loose, merging any whose name a loose label already has into that loose label, then deletes the
+     facet.
+6. **Convergence** (CloudKit law 3: no unique indexes, so two devices offline can make duplicates):
+   - **Survivors**, by one total order each: seeded facets per (household, `seedKey`), the seeded ID first, then
+     `createdAt`, then `id`; other facets per (household, normalized name), by `createdAt` then `id`; labels per
+     (household, facet, normalized name), by `createdAt` then `id`.
+   - **`PlaceLabelOperations.converge(householdID:in:)`** moves each losing facet's labels to its survivor, then
+     merges each losing label into its survivor (as `merge`), then deletes the losers. It runs in the app's launch
+     write, after `ensureDefault`.
+   - **`ensureDefault`'s private repoint** moves the loser's facets and labels to the survivor, then runs
+     `converge` for the survivor, so the loser's seeded facets and same-named labels merge into the survivor's.
+     The shared rule needs nothing: the loser's facets and labels go with it by cascade, and assignments ride
+     their places.
+   - **Reads never write.** The vocabulary picks the same survivors and maps a loser's ID to its survivor's, so a
+     duplicate that hasn't been converged yet reads as one label.
+
+**Reading it**
+
+7. **`PlaceVocabulary`** in `BrightLightsSchema` is ADR-0013 D8's one read: `PlaceVocabulary.read(householdID:in:)`
+   returns the facets in position order, each with its labels by name and the count of places carrying each,
+   then the loose labels with counts, plus the map from any label ID to its survivor's. S4's suggester and M7's
+   `get_vocabulary` call it. A place's labels read through the same map.
+8. **`PlaceLabelFilter`** in `BrightLightsPlaces` is the combination (ADR-0013 D9), pure: given the selected label
+   IDs and the vocabulary, a place matches when, for each facet with a selected label, it carries one of that
+   facet's selected labels (OR inside a facet), and it carries every selected loose label (AND across facets and
+   loose labels). Nothing selected matches everything. `PlaceFilter` gains `labels: PlaceLabelFilter` and a
+   place's label IDs, and applies it wherever it applies today, list and map. M8's `PlaceQuery` grows from it.
+
+**The app**
+
+9. **The detail's Labels section**, after Place: one row per facet that has labels on this place, "Cuisine" with
+   "Sichuan, Noodles" as its value, and one "Labels" row for loose ones. A row's tap opens the picker filtered to
+   that facet. Then **Add label**, which opens the picker over the whole vocabulary.
+10. **The picker**, `LabelPickerView` on a `LabelPickerModel` in `BrightLightsPlaces`: a search field, then the
+    matching labels grouped by facet with checkmarks for the place's, where a tap toggles. Neighborhood's labels
+    (the facet whose `seedKey` is `neighborhood`) choose one, through `assign(…replacingFacet:)`; every other
+    facet and loose labels allow several. When the search text matches no label's normalized name, the last row
+    is **Create "Szechuan"…**, which asks for a facet (each facet, then Loose) and creates and assigns it.
+11. **Places' filters** gain a **Labels** button beside More, "Labels" or "Labels · 2" when some are chosen. It
+    opens a sheet (a popover on iPad) of the vocabulary's facets and loose labels with checkmarks, and **Clear**.
+    The choice is device-local, `@Shared(.appStorage("brightLightsPlaceLabelFilter"))`, as the list choice is. A
+    label that no longer exists reads as unselected.
+12. **Settings → Labels** (ADR-0013 D7), a new Labels section with one link, on a `LabelsSettingsModel` with one
+    `Destination` enum for its sheets and alerts:
+    - **Facets** first, in order, reordered by dragging. A row's context menu has **Rename** and, unless seeded,
+      **Delete** (confirmed: "Its labels become loose"). **Add facet** is in the toolbar.
+    - Then one section per facet, then **Loose**, each label with its place count. A label row's context menu
+      has **Rename**, **Merge into…** (a picker of every other label), **Move to…** (each other facet, or Loose)
+      and **Delete**. Swipe is **Delete**. Delete confirms with the place count ("Leaves 4 places").
+    - A `.nameTaken` from Rename or Move offers **Merge** into the label that has the name.
+
+### The work
+
+1. `BrightLightsSchema`: the migration, the three types and `PlaceFacetSeed`, the derived IDs, normalizing,
+   seeding, the repoint and `converge`, `PlaceLabelOperations` and `PlaceLabelError`, `PlaceVocabulary`, the sync
+   tables, and `cloudkit-expected-fields.txt` (items 1 to 7).
+2. `BrightLightsPlaces`: `PlaceLabelFilter` and `PlaceFilter`'s use of it, `LabelPickerModel`, and
+   `LabelsSettingsModel` (8, 10, 12).
+3. The app: the launch write's `converge`, the Labels section, the picker, the filter button and sheet, and
+   Settings → Labels (6, 9 to 12).
+4. Closeout.
+
+### Tests
+
+Package, with every name invented:
+- Migration v13 creates the tables and indexes, and the expected-fields test covers all three.
+- Normalizing: "Sichuan", " sichuan ", "Sìchuān" and "Sichuan!" match; "  !! " is refused.
+- `ensureDefault` seeds both facets once for a private household, seeds a `.sharedByMe` survivor, and seeds
+  nothing for a `.sharedWithMe` one.
+- `createLabel` returns the existing label for a matching name in the same facet, makes a separate one in another
+  facet or loose, and gets a random ID when a renamed label holds the derived one.
+- `assign` twice makes one row; `assign(…replacingFacet:)` leaves one Neighborhood label on the place and keeps
+  its Cuisine labels; `unassign` removes it.
+- `rename` keeps the ID and throws `.nameTaken` on a taken name. `merge` moves A's places to B, skips a place that
+  has both, keeps `authorID`, deletes A, and refuses A into A. `move` keeps the ID and throws `.nameTaken`.
+  `delete(label:)` deletes its assignments. `deleteFacet` refuses a seeded facet, makes the rest loose, and merges
+  a collision with an existing loose label. `moveFacets` renumbers.
+- Convergence, with seeded duplicates: two labels with one name in one facet, two custom facets with one name,
+  and two seeded Cuisine facets each converge to the survivor by the pinned order, with every assignment on the
+  survivor and none lost. Before `converge`, `PlaceVocabulary` already reads them as one, with combined counts,
+  and writes nothing.
+- Household convergence: a private loser's labels and facets end up on the survivor, its Cuisine merged into the
+  survivor's Cuisine with its labels, and a same-named label merged. A shared loser's go by cascade.
+- `PlaceVocabulary`: facet order, labels by name, counts of distinct places, loose labels last.
+- `PlaceLabelFilter`: none selected matches all; two Cuisine labels match either; Cuisine plus Neighborhood needs
+  both; a loose label is required; a deleted label's ID is ignored. `PlaceFilter` combines it with kind and
+  standing.
+- `LabelPickerModel`: search matches by normalized name; Create appears only with no exact match; creating needs a
+  facet or Loose and assigns. `LabelsSettingsModel`: `.nameTaken` routes to the Merge offer.
+
+### Done when
+
+- `scripts/check-drift.sh` passes, and CI is green.
+- The architect has run the CloudKit steps for the three tables and Jon has OK'd the diff, before the merge.
+- Closeout (ADR-0005 D16), with a device gate whose check is § S3 device pass, below.
+
+### S3 device pass
+
+Jon deploys the three tables to Production, runs `testflight`, and installs on the iPad and iPhone, **the iPad
+first** (it seeds the household's facets). On the iPad:
+1. Settings → Labels shows Neighborhood and Cuisine, neither deletable. Add a facet, Vibe, and drag it above
+   Cuisine.
+2. On a restaurant, **Add label**: choose a Neighborhood, then choose another and see it replace the first. Create
+   "Sichuan" in Cuisine and "takeout" loose. Its Labels section shows both rows.
+3. On a second restaurant, type "sichuan": the picker offers the existing label, not Create.
+4. In Places, **Labels**: Sichuan shows both restaurants; Sichuan plus the first Neighborhood shows one; adding
+   takeout keeps the one that has it. The map shows the same places. Clear.
+5. In Settings → Labels, rename Sichuan to "Szechuan", create "Sichuan" again on a third place, then merge it into
+   Szechuan: all three places carry Szechuan. Delete Vibe: its labels show under Loose.
+6. On the iPhone and Wendy's phone, the same labels and facets show, in the same order, on the same places. Wendy
+   adds a label; it shows on the iPad.
+
+**Not in S3:** suggestions of any kind and the coverage count (S4), labels on the place card or a list's rows,
+labels on venues or listings, chat's vocabulary tool (M7), and lenses (M8).
 
 ## S4 — Suggested labels
 
