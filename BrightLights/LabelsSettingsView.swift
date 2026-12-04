@@ -1,6 +1,5 @@
 import BrightLightsPlaces
 import BrightLightsSchema
-import Dependencies
 import SQLiteData
 import SwiftUI
 
@@ -9,9 +8,6 @@ struct LabelsSettingsView: View {
   @FetchAll private var allFacets: [PlaceFacet]
   @FetchAll private var allLabels: [PlaceLabel]
   @FetchAll private var assignments: [PlaceLabelAssignment]
-  @Dependency(\.defaultDatabase) private var database
-  @Dependency(\.date.now) private var dateNow
-  @Dependency(\.uuid) private var uuid
   @State private var model: LabelsSettingsModel?
   @State private var nameDraft = ""
 
@@ -42,17 +38,17 @@ struct LabelsSettingsView: View {
       if !vocabulary.looseLabels.isEmpty {
         Section("Loose") { ForEach(vocabulary.looseLabels) { label in labelRow(label) } }
       }
-      Section { Button("Add facet", systemImage: "plus") { begin(.createFacet) } }
     }
     .navigationTitle("Labels")
+    .toolbar {
+      ToolbarItem(placement: .primaryAction) { Button("Add facet", systemImage: "plus") { begin(.createFacet) } }
 #if os(iOS)
-    .toolbar { EditButton() }
+      ToolbarItem(placement: .secondaryAction) { EditButton() }
 #endif
+    }
     .task {
       if model == nil {
-        let now = dateNow
-        let makeID = uuid
-        model = LabelsSettingsModel(database: database, householdID: householdID, now: { now }, makeID: { makeID() })
+        model = LabelsSettingsModel(householdID: householdID)
       }
     }
     .modifier(LabelsSettingsPrompts(model: $model, nameDraft: $nameDraft,

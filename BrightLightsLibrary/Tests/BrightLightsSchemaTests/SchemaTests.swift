@@ -222,6 +222,181 @@ struct SchemaTests {
       #expect(facets.count == 2)
       #expect(facets.first(where: { $0.seedKey == .neighborhood })?.id == PlaceFacet.seededID(householdID: household.id, seed: .neighborhood))
       #expect(facets.first(where: { $0.seedKey == .cuisine })?.position == 1)
+      #expect(facets.first(where: { $0.seedKey == .cuisine })?.name == PlaceFacetSeed.cuisine.title)
+      #expect(Set(facets.compactMap(\.seedKey)) == Set(PlaceFacetSeed.allCases))
+    }
+  }
+
+  @Test func labelsV13TablesAndIndexesExist() async throws {
+    try await database.read { db in
+      #expect(Set(try db.columns(in: "placeFacets").map(\.name)) == ["id", "householdID", "name", "seedKey", "position", "createdAt", "updatedAt"])
+      #expect(Set(try db.columns(in: "placeLabels").map(\.name)) == ["id", "householdID", "facetID", "name", "createdAt", "updatedAt"])
+      #expect(Set(try db.columns(in: "placeLabelAssignments").map(\.name)) == ["id", "placeID", "labelID", "authorID", "createdAt"])
+      let indexes = Set(try ["placeFacets", "placeLabels", "placeLabelAssignments"].flatMap { try db.indexes(on: $0).map(\.name) })
+      #expect(indexes.isSuperset(of: ["index_placeFacets_on_householdID", "index_placeLabels_on_householdID",
+        "index_placeLabels_on_facetID", "index_placeLabelAssignments_on_placeID", "index_placeLabelAssignments_on_labelID"]))
+    }
+  }
+
+  @Test func labelOperationsRejectNormalizeMoveMergeAndDelete() async throws {
+    let household = Household(id: UUID())
+    let now = Date(timeIntervalSince1970: 100)
+    let placeA = MapPlace(id: UUID(), name: "A", latitude: 40, longitude: -73)
+    let placeB = MapPlace(id: UUID(), name: "B", latitude: 40, longitude: -73)
+    let authorID = UUID()
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      let a = try PlaceOperations.add(placeA, kind: .food, householdID: household.id, now: now, id: UUID(), in: db)
+      let b = try PlaceOperations.add(placeB, kind: .food, householdID: household.id, now: now, id: UUID(), in: db)
+      let seeded = try PlaceLabelOperations.createFacet(name: " Cuisine ", householdID: household.id, now: now, id: UUID(), in: db)
+      let loose = try PlaceLabelOperations.createLabel(name: "Extra", facetID: nil, householdID: household.id,
+        now: now, id: { UUID() }, in: db)
+      #expect(loose.name == "Extra")
+      #expect(throws: PlaceLabelError.emptyName) {
+        try PlaceLabelOperations.createLabel(name: "  !! ", facetID: nil, householdID: household.id, now: now, id: { UUID() }, in: db)
+      }
+      let normalized = try PlaceLabelOperations.createLabel(name: " Sìchuān! ", facetID: seeded.id,
+        householdID: household.id, now: now, id: { UUID() }, in: db)
+      #expect(normalized.name == "Sìchuān!")
+      #expect(try PlaceLabelOperations.createLabel(name: "sichuan", facetID: seeded.id,
+        householdID: household.id, now: now, id: { UUID() }, in: db).id == normalized.id)
+      let collision = try PlaceLabelOperations.createLabel(name: "Sichuan", facetID: nil,
+        householdID: household.id, now: now, id: { UUID() }, in: db)
+      try PlaceLabelOperations.assign(labelID: normalized.id, to: a.id, authorID: authorID, now: now, in: db)
+      try PlaceLabelOperations.assign(labelID: collision.id, to: b.id, authorID: authorID, now: now, in: db)
+      #expect(throws: PlaceLabelError.nameTaken(normalized.id)) { try PlaceLabelOperations.move(collision.id, toFacet: seeded.id, now: now, in: db) }
+      let target = try PlaceLabelOperations.createLabel(name: "Different", facetID: seeded.id,
+        householdID: household.id, now: now, id: { UUID() }, in: db)
+      try PlaceLabelOperations.assign(labelID: target.id, to: b.id, authorID: nil, now: now, in: db)
+      try PlaceLabelOperations.merge(normalized.id, into: target.id, now: now.addingTimeInterval(1), in: db)
+      #expect(try PlaceLabelAssignment.where { $0.labelID.eq(target.id) }.fetchAll(db).map(\.placeID).count == 2)
+      #expect(try PlaceLabelAssignment.where { $0.labelID.eq(target.id) && $0.placeID.eq(a.id) }.fetchOne(db)?.authorID == authorID)
+      let alternate = try PlaceLabelOperations.createLabel(name: "Alternate", facetID: seeded.id,
+        householdID: household.id, now: now, id: { UUID() }, in: db)
+      try PlaceLabelOperations.assign(labelID: alternate.id, to: a.id, authorID: authorID, now: now, in: db)
+      try PlaceLabelOperations.assign(labelID: target.id, to: a.id, replacingFacet: seeded.id,
+        authorID: authorID, now: now, in: db)
+      #expect(try PlaceLabelAssignment.where { $0.placeID.eq(a.id) }.fetchAll(db).map(\.labelID) == [target.id])
+      #expect(throws: PlaceLabelError.sameLabel) { try PlaceLabelOperations.merge(target.id, into: target.id, now: now, in: db) }
+      try PlaceLabelOperations.delete(label: collision.id, in: db)
+      #expect(try PlaceLabelAssignment.where { $0.labelID.eq(collision.id) }.fetchAll(db).isEmpty)
+      try PlaceLabelOperations.unassign(labelID: target.id, from: a.id, in: db)
+      #expect(try PlaceLabelAssignment.where { $0.labelID.eq(target.id) && $0.placeID.eq(a.id) }.fetchOne(db) == nil)
+      try PlaceLabelOperations.rename(target.id, to: "  Renamed  ", now: now, in: db)
+      #expect(try PlaceLabel.find(target.id).fetchOne(db)?.name == "Renamed")
+      #expect(throws: PlaceLabelError.emptyName) { try PlaceLabelOperations.rename(target.id, to: " !! ", now: now, in: db) }
+      try PlaceLabelOperations.delete(label: loose.id, in: db)
+    }
+  }
+
+  @Test func facetOperationsDeduplicateRefuseSeedAndLoosenLabels() async throws {
+    let household = Household(id: UUID())
+    let now = Date(timeIntervalSince1970: 100)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      let neighborhood = PlaceFacet(id: PlaceFacet.seededID(householdID: household.id, seed: .neighborhood),
+        householdID: household.id, name: PlaceFacetSeed.neighborhood.title, seedKey: .neighborhood,
+        position: 0, createdAt: now, updatedAt: now)
+      try PlaceFacet.insert { PlaceFacet.Draft(neighborhood) }.execute(db)
+      try PlaceFacet.insert { PlaceFacet.Draft(PlaceFacet(id: UUID(), householdID: household.id, name: "Cuisine",
+        position: 2, createdAt: now, updatedAt: now)) }.execute(db)
+      let cuisine = try PlaceFacet.where { $0.householdID.eq(household.id) && $0.name.eq("Cuisine") }.fetchOne(db)!
+      #expect(try PlaceLabelOperations.createFacet(name: " cuisine ", householdID: household.id, now: now, id: UUID(), in: db).id == cuisine.id)
+      let loose = try PlaceLabelOperations.createLabel(name: "Sichuan", facetID: nil, householdID: household.id, now: now, id: { UUID() }, in: db)
+      let attached = try PlaceLabelOperations.createLabel(name: "Sichuan", facetID: cuisine.id, householdID: household.id, now: now, id: { UUID() }, in: db)
+      try PlaceLabelOperations.deleteFacet(cuisine.id, now: now, in: db)
+      #expect(try PlaceFacet.find(cuisine.id).fetchOne(db) == nil)
+      #expect(try PlaceLabel.find(attached.id).fetchOne(db) == nil)
+      #expect(try PlaceLabel.find(loose.id).fetchOne(db) != nil)
+      #expect(throws: PlaceLabelError.seededFacet) { try PlaceLabelOperations.deleteFacet(neighborhood.id, now: now, in: db) }
+      let blank = try PlaceLabelOperations.createFacet(name: " New facet ", householdID: household.id, now: now, id: UUID(), in: db)
+      #expect(blank.name == "New facet")
+      #expect(throws: PlaceLabelError.emptyName) { try PlaceLabelOperations.createFacet(name: " !! ", householdID: household.id, now: now, id: UUID(), in: db) }
+      #expect(throws: PlaceLabelError.nameTaken(neighborhood.id)) { try PlaceLabelOperations.renameFacet(blank.id, to: " Neighborhood ", now: now, in: db) }
+      try PlaceLabelOperations.moveFacets(fromOffsets: IndexSet(integer: 1), toOffset: 0, householdID: household.id, now: now, in: db)
+      let positions = try PlaceFacet.where { $0.householdID.eq(household.id) }.fetchAll(db).map(\.position)
+      #expect(positions.sorted() == Array(0..<positions.count))
+    }
+  }
+
+  @Test func convergenceCoalescesDuplicateFacetsLabelsAndAssignments() async throws {
+    let household = Household(id: UUID())
+    let now = Date(timeIntervalSince1970: 100)
+    let place = MapPlace(id: UUID(), name: "Noodles", latitude: 40, longitude: -73)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      let saved = try PlaceOperations.add(place, kind: .food, householdID: household.id, now: now, id: UUID(), in: db)
+      let seededID = PlaceFacet.seededID(householdID: household.id, seed: .cuisine)
+      let seeded = PlaceFacet(id: seededID, householdID: household.id, name: "Cuisine", seedKey: .cuisine, position: 0, createdAt: now, updatedAt: now)
+      let seededDuplicate = PlaceFacet(id: UUID(), householdID: household.id, name: "Cuisine", seedKey: .cuisine, position: 1, createdAt: now, updatedAt: now)
+      let customA = PlaceFacet(id: UUID(), householdID: household.id, name: "Style", position: 2, createdAt: now, updatedAt: now)
+      let customB = PlaceFacet(id: UUID(), householdID: household.id, name: " style ", position: 3, createdAt: now, updatedAt: now)
+      for facet in [seeded, seededDuplicate, customA, customB] { try PlaceFacet.insert { PlaceFacet.Draft(facet) }.execute(db) }
+      let first = PlaceLabel(id: UUID(), householdID: household.id, facetID: seeded.id, name: "Curry", createdAt: now, updatedAt: now)
+      let second = PlaceLabel(id: UUID(), householdID: household.id, facetID: seededDuplicate.id, name: "curry", createdAt: now.addingTimeInterval(1), updatedAt: now)
+      let third = PlaceLabel(id: UUID(), householdID: household.id, facetID: customB.id, name: "Modern", createdAt: now, updatedAt: now)
+      for label in [first, second, third] { try PlaceLabel.insert { PlaceLabel.Draft(label) }.execute(db) }
+      try PlaceLabelAssignment.insert { PlaceLabelAssignment.Draft(PlaceLabelAssignment(id: PlaceLabelAssignment.id(placeID: saved.id, labelID: second.id), placeID: saved.id, labelID: second.id, authorID: nil, createdAt: now)) }.execute(db)
+      let before = try PlaceVocabulary.read(householdID: household.id, in: db)
+      #expect(before.survivorIDs[second.id] == first.id)
+      #expect(before.facets.first(where: { $0.seedKey == .cuisine })?.labels.count == 1)
+      try PlaceLabelOperations.converge(householdID: household.id, now: now.addingTimeInterval(5), in: db)
+      #expect(try PlaceFacet.find(seededDuplicate.id).fetchOne(db) == nil)
+      #expect(try PlaceFacet.where { $0.householdID.eq(household.id) }.fetchAll(db)
+        .filter { $0.seedKey == nil && PlaceLabel.normalized($0.name) == "style" }.count == 1)
+      #expect(try PlaceLabel.find(second.id).fetchOne(db) == nil)
+      #expect(try PlaceLabel.find(first.id).fetchOne(db) != nil)
+      #expect(try PlaceLabelAssignment.where { $0.labelID.eq(first.id) }.fetchAll(db).count == 1)
+      let vocabulary = try PlaceVocabulary.read(householdID: household.id, in: db)
+      #expect(vocabulary.facets.count == 2)
+      #expect(vocabulary.facets.first(where: { $0.seedKey == .cuisine })?.labels.count == 1)
+    }
+  }
+
+  @Test func privateHouseholdRepointMergesFacetsAndLabelsWhileIncomingShareCascadesLoser() async throws {
+    let survivor = Household(id: UUID(), createdAt: Date(timeIntervalSince1970: 1))
+    let loser = Household(id: UUID(), createdAt: Date(timeIntervalSince1970: 2))
+    let now = Date(timeIntervalSince1970: 100)
+    let place = MapPlace(id: UUID(), name: "Cafe", latitude: 40, longitude: -73)
+    try await database.write { db in
+      for household in [survivor, loser] { try Household.insert { Household.Draft(household) }.execute(db) }
+      let saved = try PlaceOperations.add(place, kind: .food, householdID: loser.id, now: now, id: UUID(), in: db)
+      for household in [survivor, loser] {
+        for seed in PlaceFacetSeed.allCases {
+          let facet = PlaceFacet(id: PlaceFacet.seededID(householdID: household.id, seed: seed), householdID: household.id,
+            name: seed.title, seedKey: seed, position: seed == .neighborhood ? 0 : 1, createdAt: now, updatedAt: now)
+          try PlaceFacet.insert { PlaceFacet.Draft(facet) }.execute(db)
+          if seed == .cuisine {
+            let label = PlaceLabel(id: UUID(), householdID: household.id, facetID: facet.id, name: "Sichuan", createdAt: now, updatedAt: now)
+            try PlaceLabel.insert { PlaceLabel.Draft(label) }.execute(db)
+            if household.id == loser.id {
+              try PlaceLabelAssignment.insert { PlaceLabelAssignment.Draft(PlaceLabelAssignment(
+                id: PlaceLabelAssignment.id(placeID: saved.id, labelID: label.id), placeID: saved.id,
+                labelID: label.id, authorID: nil, createdAt: now)) }.execute(db)
+            }
+          }
+        }
+      }
+      _ = try Household.ensureDefault(in: db, sharing: { _ in .private }, now: now)
+      #expect(try PlaceFacet.where { $0.householdID.eq(survivor.id) }.fetchAll(db).count == 2)
+      #expect(try PlaceLabel.where { $0.householdID.eq(survivor.id) }.fetchAll(db).count == 1)
+      #expect(try PlaceLabelAssignment.fetchAll(db).count == 1)
+      #expect(try Household.find(loser.id).fetchOne(db) == nil)
+    }
+
+    let sharedOwner = Household(id: UUID(), createdAt: Date(timeIntervalSince1970: 3))
+    let sharedLoser = Household(id: UUID(), createdAt: Date(timeIntervalSince1970: 4))
+    let sharedPlace = MapPlace(id: UUID(), name: "Shared cafe", latitude: 40, longitude: -73)
+    try await database.write { db in
+      for household in [sharedOwner, sharedLoser] { try Household.insert { Household.Draft(household) }.execute(db) }
+      _ = try PlaceOperations.add(sharedPlace, kind: .food, householdID: sharedLoser.id, now: now, id: UUID(), in: db)
+      let stranded = PlaceLabel(id: UUID(), householdID: sharedLoser.id, name: "Private", createdAt: now, updatedAt: now)
+      try PlaceLabel.insert { PlaceLabel.Draft(stranded) }.execute(db)
+      _ = try Household.ensureDefault(in: db, sharing: { $0.id == sharedOwner.id ? .sharedWithMe : .private }, now: now)
+      #expect(try Household.find(sharedLoser.id).fetchOne(db) == nil)
+      #expect(try PlaceLabel.find(stranded.id).fetchOne(db) == nil)
+      #expect(try Place.where { $0.householdID.eq(sharedLoser.id) }.fetchAll(db).isEmpty)
+      #expect(try PlaceFacet.where { $0.householdID.eq(sharedOwner.id) }.fetchAll(db).isEmpty)
     }
   }
 

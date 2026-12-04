@@ -149,6 +149,15 @@ import Testing
     #expect(!matches([sichuan.id, williamsburg.id], placeB))
     #expect(matches([takeout.id], placeB))
     #expect(matches([UUID()], placeB))
+
+    let combined = PlaceCheckSheet(places: [placeA, placeB], visits: [], filter: PlaceFilter(
+      kind: .food, standing: .toTry, labels: PlaceLabelFilter(selectedIDs: [sichuan.id]),
+      labelIDs: ids, vocabulary: vocabulary))
+    #expect(combined.filteredPlaces.map(\.id) == [placeA.id])
+    let wrongStanding = PlaceCheckSheet(places: [placeA, placeB], visits: [], filter: PlaceFilter(
+      kind: .food, standing: .tried, labels: PlaceLabelFilter(selectedIDs: [sichuan.id]),
+      labelIDs: ids, vocabulary: vocabulary))
+    #expect(wrongStanding.filteredPlaces.isEmpty)
   }
 
   @Test func standingChoicesFilterOrdinaryPlaces() {

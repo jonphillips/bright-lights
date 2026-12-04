@@ -81,12 +81,22 @@ private func derivedID(_ input: String) -> UUID {
     bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
 }
 
-public enum PlaceLabelError: Error, Equatable, Sendable {
+public enum PlaceLabelError: Error, Equatable, Sendable, LocalizedError {
   case emptyName
   case nameTaken(UUID)
   case seededFacet
   case sameLabel
   case missingLabel
+
+  public var errorDescription: String? {
+    switch self {
+    case .emptyName: "Enter a name."
+    case .nameTaken: "A label or facet with that name already exists."
+    case .seededFacet: "Default facets can’t be deleted."
+    case .sameLabel: "Choose a different label."
+    case .missingLabel: "This label no longer exists."
+    }
+  }
 }
 
 public enum PlaceLabelOperations {
@@ -113,7 +123,11 @@ public enum PlaceLabelOperations {
 
   public static func assign(labelID: UUID, to placeID: UUID, replacingFacet facetID: UUID,
     authorID: UUID?, now: Date, in db: Database) throws {
-    let labels = try PlaceLabel.where { $0.facetID.eq(facetID) }.fetchAll(db)
+    let facetIDs = try equivalentFacetIDs(facetID, in: db)
+    let labels = try PlaceLabel.fetchAll(db).filter { label in
+      guard let labelFacetID = label.facetID else { return false }
+      return facetIDs.contains(labelFacetID)
+    }
     let labelIDs = labels.map(\.id).filter { $0 != labelID }
     if !labelIDs.isEmpty {
       try PlaceLabelAssignment.where { $0.placeID.eq(placeID) && $0.labelID.in(labelIDs) }.delete().execute(db)
@@ -122,8 +136,9 @@ public enum PlaceLabelOperations {
   }
 
   public static func unassign(labelID: UUID, from placeID: UUID, in db: Database) throws {
-    let assignmentID = PlaceLabelAssignment.id(placeID: placeID, labelID: labelID)
-    try PlaceLabelAssignment.where { $0.id.eq(assignmentID) }.delete().execute(db)
+    guard let label = try PlaceLabel.find(labelID).fetchOne(db) else { return }
+    let labelIDs = try equivalentLabelIDs(label, in: db)
+    try PlaceLabelAssignment.where { $0.placeID.eq(placeID) && $0.labelID.in(labelIDs) }.delete().execute(db)
   }
 
   public static func rename(_ id: UUID, to name: String, now: Date, in db: Database) throws {
@@ -132,23 +147,28 @@ public enum PlaceLabelOperations {
     guard !normalized.isEmpty else { throw PlaceLabelError.emptyName }
     if let other = try PlaceLabel.where({ $0.householdID.eq(current.householdID) && $0.facetID.eq(current.facetID) }).fetchAll(db)
       .first(where: { $0.id != id && PlaceLabel.normalized($0.name) == normalized }) { throw PlaceLabelError.nameTaken(other.id) }
-    try PlaceLabel.where { $0.id.eq(id) }.update { $0.name = #bind(name); $0.updatedAt = #bind(now) }.execute(db)
+    let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    try PlaceLabel.where { $0.id.eq(id) }.update { $0.name = #bind(trimmedName); $0.updatedAt = #bind(now) }.execute(db)
   }
 
   public static func merge(_ sourceID: UUID, into targetID: UUID, now: Date, in db: Database) throws {
     guard sourceID != targetID else { throw PlaceLabelError.sameLabel }
-    guard let source = try PlaceLabel.find(sourceID).fetchOne(db), try PlaceLabel.find(targetID).fetchOne(db) != nil else { throw PlaceLabelError.missingLabel }
+    guard let source = try PlaceLabel.find(sourceID).fetchOne(db), let target = try PlaceLabel.find(targetID).fetchOne(db) else { throw PlaceLabelError.missingLabel }
     let targetPlaces = Set(try PlaceLabelAssignment.where { $0.labelID.eq(targetID) }.fetchAll(db).map(\.placeID))
+    var didMoveAssignment = false
     for assignment in try PlaceLabelAssignment.where({ $0.labelID.eq(sourceID) }).fetchAll(db) {
       if !targetPlaces.contains(assignment.placeID) {
         let moved = PlaceLabelAssignment(id: PlaceLabelAssignment.id(placeID: assignment.placeID, labelID: targetID), placeID: assignment.placeID,
           labelID: targetID, authorID: assignment.authorID, createdAt: assignment.createdAt)
         try PlaceLabelAssignment.upsert { PlaceLabelAssignment.Draft(moved) }.execute(db)
+        didMoveAssignment = true
       }
     }
     try PlaceLabelAssignment.where { $0.labelID.eq(sourceID) }.delete().execute(db)
     try PlaceLabel.find(source.id).delete().execute(db)
-    _ = now
+    if didMoveAssignment {
+      try PlaceLabel.where { $0.id.eq(target.id) }.update { $0.updatedAt = #bind(now) }.execute(db)
+    }
   }
 
   public static func move(_ id: UUID, toFacet facetID: UUID?, now: Date, in db: Database) throws {
@@ -164,14 +184,26 @@ public enum PlaceLabelOperations {
   }
 
   public static func createFacet(name: String, householdID: UUID, now: Date, id: UUID, in db: Database) throws -> PlaceFacet {
+    let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    let normalized = PlaceLabel.normalized(trimmedName)
+    guard !normalized.isEmpty else { throw PlaceLabelError.emptyName }
     let facets = try PlaceFacet.where { $0.householdID.eq(householdID) }.fetchAll(db)
-    let row = PlaceFacet(id: id, householdID: householdID, name: name, position: facets.map(\.position).max().map { $0 + 1 } ?? 0, createdAt: now, updatedAt: now)
+    if let existing = facets.first(where: { PlaceLabel.normalized($0.name) == normalized }) { return existing }
+    let row = PlaceFacet(id: id, householdID: householdID, name: trimmedName, position: facets.map(\.position).max().map { $0 + 1 } ?? 0, createdAt: now, updatedAt: now)
     try PlaceFacet.insert { PlaceFacet.Draft(row) }.execute(db)
     return row
   }
 
   public static func renameFacet(_ id: UUID, to name: String, now: Date, in db: Database) throws {
-    try PlaceFacet.where { $0.id.eq(id) }.update { $0.name = #bind(name); $0.updatedAt = #bind(now) }.execute(db)
+    guard let current = try PlaceFacet.find(id).fetchOne(db) else { return }
+    let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    let normalized = PlaceLabel.normalized(trimmedName)
+    guard !normalized.isEmpty else { throw PlaceLabelError.emptyName }
+    let facets = try PlaceFacet.where { $0.householdID.eq(current.householdID) }.fetchAll(db)
+    if let other = facets.first(where: { $0.id != id && PlaceLabel.normalized($0.name) == normalized }) {
+      throw PlaceLabelError.nameTaken(other.id)
+    }
+    try PlaceFacet.where { $0.id.eq(id) }.update { $0.name = #bind(trimmedName); $0.updatedAt = #bind(now) }.execute(db)
   }
 
   public static func moveFacets(fromOffsets: IndexSet, toOffset: Int, householdID: UUID, now: Date, in db: Database) throws {
@@ -186,9 +218,14 @@ public enum PlaceLabelOperations {
   }
 
   public static func deleteFacet(_ id: UUID, now: Date, in db: Database) throws {
-    guard let facet = try PlaceFacet.find(id).fetchOne(db) else { return }
-    guard facet.seedKey == nil else { throw PlaceLabelError.seededFacet }
-    let labels = try PlaceLabel.where { $0.facetID.eq(id) }.fetchAll(db)
+    guard let selectedFacet = try PlaceFacet.find(id).fetchOne(db) else { return }
+    guard selectedFacet.seedKey == nil else { throw PlaceLabelError.seededFacet }
+    try converge(householdID: selectedFacet.householdID, now: now, in: db)
+    let facets = try PlaceFacet.where { $0.householdID.eq(selectedFacet.householdID) }.fetchAll(db)
+    guard let facet = facets.first(where: { $0.id == id })
+      ?? facets.first(where: { $0.seedKey == nil && PlaceLabel.normalized($0.name) == PlaceLabel.normalized(selectedFacet.name) })
+    else { return }
+    let labels = try PlaceLabel.where { $0.facetID.eq(facet.id) }.fetchAll(db)
     let householdLabels: [PlaceLabel] = try PlaceLabel.where { $0.householdID.eq(facet.householdID) }.fetchAll(db)
     let looseLabels = householdLabels.filter { $0.facetID == nil }
     let allLabels = looseLabels.sorted { left, right in
@@ -200,7 +237,7 @@ public enum PlaceLabelOperations {
         try merge(label.id, into: loose.id, now: now, in: db)
       } else { try move(label.id, toFacet: nil, now: now, in: db) }
     }
-    try PlaceFacet.find(id).delete().execute(db)
+    try PlaceFacet.find(facet.id).delete().execute(db)
     try converge(householdID: facet.householdID, now: now, in: db)
   }
 
@@ -225,6 +262,26 @@ public enum PlaceLabelOperations {
       let ordered = group.sorted { $0.createdAt == $1.createdAt ? $0.id.uuidString < $1.id.uuidString : $0.createdAt < $1.createdAt }
       for loser in ordered.dropFirst() { try merge(loser.id, into: ordered[0].id, now: now, in: db) }
     }
+  }
+
+  private static func equivalentFacetIDs(_ facetID: UUID, in db: Database) throws -> Set<UUID> {
+    guard let selected = try PlaceFacet.find(facetID).fetchOne(db) else { return [facetID] }
+    let facets = try PlaceFacet.where { $0.householdID.eq(selected.householdID) }.fetchAll(db)
+    return Set(facets.filter { candidate in
+      if let seed = selected.seedKey { return candidate.seedKey == seed }
+      return candidate.seedKey == nil && PlaceLabel.normalized(candidate.name) == PlaceLabel.normalized(selected.name)
+    }.map(\.id))
+  }
+
+  private static func equivalentLabelIDs(_ label: PlaceLabel, in db: Database) throws -> Set<UUID> {
+    let facetIDs: Set<UUID>
+    if let facetID = label.facetID { facetIDs = try equivalentFacetIDs(facetID, in: db) } else { facetIDs = [] }
+    let labels = try PlaceLabel.where { $0.householdID.eq(label.householdID) }.fetchAll(db)
+    return Set(labels.filter { candidate in
+      guard PlaceLabel.normalized(candidate.name) == PlaceLabel.normalized(label.name) else { return false }
+      if label.facetID == nil { return candidate.facetID == nil }
+      return candidate.facetID.map(facetIDs.contains) ?? false
+    }.map(\.id))
   }
 }
 

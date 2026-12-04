@@ -176,7 +176,7 @@ public struct Household: Identifiable, Equatable, Sendable {
     let existing = try PlaceFacet.where { $0.householdID.eq(household.id) }.fetchAll(db)
     for seed in PlaceFacetSeed.allCases where !existing.contains(where: { $0.seedKey == seed }) {
       let row = PlaceFacet(id: PlaceFacet.seededID(householdID: household.id, seed: seed), householdID: household.id,
-        name: seed.title == "Neighborhood" ? "Neighborhood" : "Cuisine", seedKey: seed,
+        name: seed.title, seedKey: seed,
         position: seed == .neighborhood ? 0 : 1, createdAt: now, updatedAt: now)
       try PlaceFacet.insert { PlaceFacet.Draft(row) }.execute(db)
     }
