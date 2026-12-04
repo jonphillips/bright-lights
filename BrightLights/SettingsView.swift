@@ -160,6 +160,7 @@ struct SettingsView: View {
       #endif
       Section("About") {
         LabeledContent("App", value: "Bright Lights")
+        LabeledContent("Neighborhood boundaries", value: "NYC Department of City Planning")
       }
       Section("Model") {
         Picker("Provider", selection: $modelProvider) {

@@ -5,6 +5,7 @@ import SwiftUI
 import BrightLightsSchema
 import Sharing
 import BrightLightsTaste
+import BrightLightsPlaces
 
 enum AppScreen: String, CaseIterable, Identifiable {
   case whileHere
@@ -58,6 +59,7 @@ struct AppContainer: View {
   @State private var filter = WhatsOnFilter.picked
   @State private var browserModel: BrowserModel
   @State private var sourceFixesModel = SourceFixesModel()
+  @State private var labelSuggestionsModel = PlaceLabelSuggestionsModel()
 
   init() {
     let browserModel = BrowserModel()
@@ -104,6 +106,7 @@ struct AppContainer: View {
     }
     .environment(browserModel)
     .environment(sourceFixesModel)
+    .environment(labelSuggestionsModel)
     .environment(router)
     .onAppear {
       if let restored = AppScreen(rawValue: storedSelection) { router.selection = restored }

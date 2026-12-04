@@ -53,9 +53,12 @@ let package = Package(
         .product(name: "MapPlacesKit", package: "MapPlacesKit"),
         .product(name: "ImagingKit", package: "ImagingKit"),
         .product(name: "PageImagesKit", package: "PageImagesKit"),
+        .product(name: "LLMClientKit", package: "LLMClientKit"),
         .product(name: "SQLiteData", package: "sqlite-data"),
         .product(name: "Dependencies", package: "swift-dependencies")
-      ]
+      ],
+      exclude: ["Resources/README.md"],
+      resources: [.copy("Resources/nyc-neighborhoods.json")]
     ),
     .target(
       name: "BrightLightsSchema",
@@ -106,6 +109,7 @@ let package = Package(
       name: "BrightLightsPlacesTests",
       dependencies: [
         "BrightLightsPlaces", "BrightLightsSchema", "BrightLightsExtraction",
+        .product(name: "LLMClientKit", package: "LLMClientKit"),
         .product(name: "PageImagesKit", package: "PageImagesKit"),
         .product(name: "DependenciesTestSupport", package: "swift-dependencies"),
         .product(name: "CustomDump", package: "swift-custom-dump")

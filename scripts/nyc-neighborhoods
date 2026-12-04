@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Fetch and simplify NYC DCP's residential 2020 NTA polygons."""
+import json
+import math
+import urllib.request
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+URL = "https://data.cityofnewyork.us/resource/9nt8-h7nd.geojson?$limit=50000&$select=ntaname,ntatype,the_geom"
+
+
+def distance(point, start, end):
+    x, y = point
+    x1, y1 = start
+    x2, y2 = end
+    if (x1, y1) == (x2, y2):
+        return math.hypot(x - x1, y - y1)
+    t = max(0, min(1, ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / ((x2 - x1) ** 2 + (y2 - y1) ** 2)))
+    return math.hypot(x - (x1 + t * (x2 - x1)), y - (y1 + t * (y2 - y1)))
+
+
+def simplify(points, tolerance=0.00009):
+    if len(points) <= 4:
+        return points
+    best, index = 0, 0
+    for i in range(1, len(points) - 1):
+        value = distance(points[i], points[0], points[-1])
+        if value > best:
+            best, index = value, i
+    if best <= tolerance:
+        return [points[0], points[-1]]
+    left = simplify(points[: index + 1], tolerance)
+    right = simplify(points[index:], tolerance)
+    return left[:-1] + right
+
+
+def polygon_parts(geometry):
+    if geometry["type"] == "Polygon":
+        return [geometry["coordinates"]]
+    return geometry["coordinates"]
+
+
+def main():
+    request = urllib.request.Request(URL, headers={"User-Agent": "BrightLights personal app data preparation"})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        source = json.load(response)
+    areas = []
+    for feature in source["features"]:
+        props = feature["properties"]
+        if str(props.get("ntatype")) != "0":
+            continue
+        rings = []
+        for polygon in polygon_parts(feature["geometry"]):
+            rings.append([simplify(ring) for ring in polygon])
+        name = props["ntaname"].split(" (")[0]
+        areas.append({"name": name, "polygons": rings})
+    destination = ROOT / "BrightLightsLibrary/Sources/BrightLightsPlaces/Resources/nyc-neighborhoods.json"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(json.dumps({"source": URL, "downloaded": date.today().isoformat(), "areas": areas}, separators=(",", ":")) + "\n")
+    print(f"Source: {URL}\nDownloaded: {date.today().isoformat()}\nAreas: {len(areas)}\nBytes: {destination.stat().st_size}\nWrote: {destination}")
+
+
+if __name__ == "__main__":
+    main()
