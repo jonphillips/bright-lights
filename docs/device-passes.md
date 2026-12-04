@@ -23,4 +23,5 @@ D15).
 - **M6 S2a:** Deploy placeImages to Production, install TestFlight on iPad and iPhone, verify website fetch and Find a picture, Photos import, cover and reorder, thumbnails, sync with Wendy, and a dropped pin without picture controls. ([M6](milestones/M6-pictures-and-labels.md))
 - **M6 S2c:** Complete the § S2c device pass on TestFlight iPad and iPhone: find and refill photos, add a restaurant, change its cover, and confirm the same order on both devices. ([M6](milestones/M6-pictures-and-labels.md))
 - **M6 S2d:** Complete the § S2d device pass on TestFlight iPad and iPhone, including commentary fidelity and the photo report. ([M6](milestones/M6-pictures-and-labels.md))
+- **M6 S2b:** On the iPad, complete the S2b device pass in the milestone brief, including repeat fetch, restoring a removed picture, import handoff, and cross-device sync. ([M6](milestones/M6-pictures-and-labels.md))
 

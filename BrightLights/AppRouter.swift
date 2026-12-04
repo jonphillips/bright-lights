@@ -45,6 +45,12 @@ final class AppRouter {
     browserModel.open(url)
   }
 
+  func captureListPhotos(_ list: PlaceList) {
+    guard let url = URL(string: list.pageURL) else { return }
+    browserModel.armListPhotoRead(for: list)
+    capture(url)
+  }
+
   func selectSource(_ source: Source) {
     inspectorPresented = false
     capture(source)

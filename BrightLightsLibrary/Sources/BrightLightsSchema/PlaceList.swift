@@ -67,14 +67,30 @@ public struct PlaceListImportEntry: Sendable, Equatable {
   public var detailsAsListed: String?
   public var addressAsListed: String?
   public var blurb: String?
+  public var imageURL: String?
   public var been: Bool
 
   public init(place: MapPlace, savedPlaceID: UUID? = nil, kind: PlaceKind, rank: Int?, nameAsListed: String,
-    detailsAsListed: String? = nil, addressAsListed: String? = nil, blurb: String? = nil, been: Bool = false) {
+    detailsAsListed: String? = nil, addressAsListed: String? = nil, blurb: String? = nil,
+    imageURL: String? = nil, been: Bool = false) {
     self.place = place; self.savedPlaceID = savedPlaceID; self.kind = kind; self.rank = rank; self.nameAsListed = nameAsListed
     self.detailsAsListed = detailsAsListed; self.addressAsListed = addressAsListed
-    self.blurb = blurb; self.been = been
+    self.blurb = blurb; self.imageURL = imageURL; self.been = been
   }
+}
+
+public struct PlaceListPhoto: Sendable, Equatable {
+  public var placeID: UUID
+  public var imageURL: String
+
+  public init(placeID: UUID, imageURL: String) { self.placeID = placeID; self.imageURL = imageURL }
+}
+
+public struct PlaceListImportResult: Sendable, Equatable {
+  public var list: PlaceList
+  public var photos: [PlaceListPhoto]
+
+  public init(list: PlaceList, photos: [PlaceListPhoto]) { self.list = list; self.photos = photos }
 }
 
 extension PlaceList {
@@ -91,7 +107,7 @@ public enum PlaceListOperations {
   public static func importList(
     householdID: UUID, listID: UUID, title: String, publisher: String?, pageURL: String,
     entries: [PlaceListImportEntry], now: Date, ids: () -> UUID, in db: Database
-  ) throws -> PlaceList {
+  ) throws -> PlaceListImportResult {
     let canonicalURL = PlaceListPageIdentity.canonical(pageURL)
     let allLists = try PlaceList.where { $0.householdID.eq(householdID) }.fetchAll(db)
     let matchingLists = allLists.filter { PlaceListPageIdentity.canonical($0.pageURL) == canonicalURL }
@@ -104,14 +120,14 @@ public enum PlaceListOperations {
     if list == nil { updated.title = title; updated.publisher = publisher; updated.pageURL = canonicalURL }
     try PlaceList.upsert { PlaceList.Draft(updated) }.execute(db)
 
-    try reconcileEntries(list: updated, entries: entries, householdID: householdID, now: now, ids: ids, in: db)
-    return updated
+    let photos = try reconcileEntries(list: updated, entries: entries, householdID: householdID, now: now, ids: ids, in: db)
+    return PlaceListImportResult(list: updated, photos: photos)
   }
 
   private static func reconcileEntries(
     list: PlaceList, entries: [PlaceListImportEntry], householdID: UUID, now: Date,
     ids: () -> UUID, in db: Database
-  ) throws {
+  ) throws -> [PlaceListPhoto] {
     let today = StayRules.normalized(now, calendar: Calendar(identifier: .gregorian))
     let oldEntries = try PlaceListEntry.where { $0.listID.eq(list.id) }.fetchAll(db)
     var oldByPlace: [UUID: PlaceListEntry] = [:]
@@ -136,12 +152,16 @@ public enum PlaceListOperations {
     }
     var keptIDs = Set<UUID>()
     var resolvedPlaceIDs = Set<UUID>()
+    var photos: [PlaceListPhoto] = []
     let orderedWinners = winners.values.sorted { Self.importOrder($0.0, $1.0) }
     for (incoming, place) in orderedWinners {
       resolvedPlaceIDs.insert(place.id)
       let entryID = PlaceListEntry.id(listID: list.id, placeID: place.id)
       keptIDs.insert(entryID)
       let existing = oldByPlace[place.id]
+      if existing == nil, let imageURL = incoming.imageURL?.trimmingCharacters(in: .whitespacesAndNewlines), !imageURL.isEmpty {
+        photos.append(PlaceListPhoto(placeID: place.id, imageURL: imageURL))
+      }
       let row = PlaceListEntry(id: entryID, listID: list.id, placeID: place.id,
         rank: incoming.rank, nameAsListed: incoming.nameAsListed,
         detailsAsListed: incoming.detailsAsListed, addressAsListed: incoming.addressAsListed,
@@ -155,6 +175,7 @@ public enum PlaceListOperations {
     for row in oldEntries where !keptIDs.contains(row.id) && row.leftOn == nil && !resolvedPlaceIDs.contains(row.placeID) {
       try PlaceListEntry.find(row.id).update { $0.leftOn = #bind(today); $0.updatedAt = #bind(now) }.execute(db)
     }
+    return photos
   }
 
   private static func importPlace(_ incoming: PlaceListImportEntry, householdID: UUID, now: Date,

@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-03 — M6 · S2b: List photos (`m6/s2b-list-photos`)
+
+- **Result:** List imports now hand off photos for new list entries, and saved lists can fetch their own photos through the Lists and Capture actions. Fetches follow per-run robots rules and writes use addIfNone.
+- **Verification:** Ran against b7462d2 (pushed to origin/m6/s2b-list-photos). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -only-testing:BrightLightsTests/BrowserListReadTests test; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; scripts/check-drift.sh. Failed: none.
+- **Owed:** M6 S2b's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-03 — The list’s words, on a place card (`m6/s2d-the-list-s-words-on-a-place-card`)
 
 - **Result:** Added verbatim list commentary to a shared place card opened from list and Places rows and map pins. The always-shipped list read report now counts photo URLs and groups their hosts.

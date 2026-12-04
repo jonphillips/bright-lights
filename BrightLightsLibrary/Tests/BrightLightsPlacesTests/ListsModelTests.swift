@@ -71,7 +71,7 @@ struct ListsModelTests {
           PlaceListImportEntry(place: mapPlace, kind: .coffee, rank: 1, nameAsListed: "No ID Cafe")
         ], now: .now, ids: UUID.init, in: db)
     }
-    let originalEntry = try await database.read { db in try PlaceListEntry.where { $0.listID.eq(initial.id) }.fetchOne(db)! }
+    let originalEntry = try await database.read { db in try PlaceListEntry.where { $0.listID.eq(initial.list.id) }.fetchOne(db)! }
     let savedPlace = try await database.read { db in try Place.find(originalEntry.placeID).fetchOne(db)! }
     #expect(savedPlace.mapItemIdentifier == nil)
 
@@ -85,7 +85,7 @@ struct ListsModelTests {
     #expect(model.incoming.rows.first?.savedPlaceID == savedPlace.id)
     _ = try await model.importButtonTapped(householdID: household.id)
 
-    let finalRows = try await database.read { db in try PlaceListEntry.where { $0.listID.eq(initial.id) }.fetchAll(db) }
+    let finalRows = try await database.read { db in try PlaceListEntry.where { $0.listID.eq(initial.list.id) }.fetchAll(db) }
     let finalPlaces = try await database.read { db in try Place.fetchAll(db) }
     #expect(finalRows.count == 1)
     #expect(finalRows.first?.id == originalEntry.id)
@@ -103,12 +103,12 @@ struct ListsModelTests {
           PlaceListImportEntry(place: mapPlace, kind: .coffee, rank: 1, nameAsListed: "Old name")
         ], now: .now, ids: UUID.init, in: db)
     }
-    let originalEntry = try await database.read { db in try PlaceListEntry.where { $0.listID.eq(list.id) }.fetchOne(db)! }
+    let originalEntry = try await database.read { db in try PlaceListEntry.where { $0.listID.eq(list.list.id) }.fetchOne(db)! }
     let savedPlace = try await database.read { db in try Place.find(originalEntry.placeID).fetchOne(db)! }
 
     let model = ListImportModel(extraction: ListExtractionResult(
       entries: [ExtractedListEntry(rank: 2, name: "New name")], rung: .itemList),
-      matching: ListMatchingResult(matches: [.notFound], throttleRetries: 0), pageURL: list.pageURL)
+      matching: ListMatchingResult(matches: [.notFound], throttleRetries: 0), pageURL: list.list.pageURL)
     let lists = try await database.read { db in try PlaceList.fetchAll(db) }
     let entries = try await database.read { db in try PlaceListEntry.fetchAll(db) }
     let places = try await database.read { db in try Place.fetchAll(db) }
@@ -134,7 +134,7 @@ struct ListsModelTests {
     _ = try await model.importButtonTapped(householdID: household.id)
     let final = try await database.read { db in try PlaceListEntry.find(originalEntry.id).fetchOne(db) }
     #expect(final?.leftOn == nil)
-    #expect(try await database.read { db in try PlaceListEntry.where { $0.listID.eq(list.id) }.fetchAll(db).count } == 1)
+    #expect(try await database.read { db in try PlaceListEntry.where { $0.listID.eq(list.list.id) }.fetchAll(db).count } == 1)
   }
 
   @Test func updateTitleCountsEntriesThatLeftTheList() {

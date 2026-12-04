@@ -46,6 +46,10 @@ public struct IncomingPlaceRow: Identifiable, Sendable, Equatable {
 
 /// Review state shared by every source of incoming places. Only rows with a resolved place are writable.
 public struct IncomingPlaces: Sendable, Equatable {
+  public struct ListPhotoPairing: Sendable, Equatable {
+    public var photos: [PlaceListPhoto]
+    public var unpaired: Int
+  }
   public private(set) var origin: IncomingPlaceOrigin
   public private(set) var rows: [IncomingPlaceRow]
 
@@ -173,6 +177,17 @@ public struct IncomingPlaces: Sendable, Equatable {
       result[index] = available.remove(at: matchIndex)
     }
     return result
+  }
+
+  public static func listPhotos(for incoming: [ExtractedListEntry], among existing: [PlaceListEntry]) -> ListPhotoPairing {
+    let current = existing.filter { $0.leftOn == nil }
+    let matches = existingEntries(for: incoming, among: current)
+    let photos = incoming.enumerated().compactMap { index, entry -> PlaceListPhoto? in
+      guard let saved = matches[index], let imageURL = entry.imageURL?.trimmingCharacters(in: .whitespacesAndNewlines),
+        !imageURL.isEmpty else { return nil }
+      return PlaceListPhoto(placeID: saved.placeID, imageURL: imageURL)
+    }
+    return ListPhotoPairing(photos: photos, unpaired: incoming.count - matches.count)
   }
 }
 

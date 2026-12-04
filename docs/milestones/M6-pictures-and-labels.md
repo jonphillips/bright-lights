@@ -15,7 +15,7 @@ The order after it, which Jon confirmed on 2026-11-30: **M7** chat staging ([ADR
 - [x] **S2a** — Pictures on places
 - [x] **S2c** — The website's pictures, Galavant's way
 - [x] **S2d** — The list's words, on a place card
-- [ ] **S2b** — List photos
+- [x] **S2b** — List photos
 - [ ] **S3** — Facets and labels
 - [ ] **S4** — Suggested labels
 
