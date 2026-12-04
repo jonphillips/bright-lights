@@ -16,6 +16,7 @@ public enum BrightLightsDatabaseMigrations {
     registerPlaceListsV10(on: &migrator)
     registerPlaceListShortNameV11(on: &migrator)
     registerPlaceImagesV12(on: &migrator)
+    registerPlaceLabelsV13(on: &migrator)
     return migrator
   }
 
@@ -167,6 +168,34 @@ public enum BrightLightsDatabaseMigrations {
           "position" INTEGER NOT NULL, "createdAt" TEXT NOT NULL
         ) STRICT;
         CREATE INDEX "index_placeImages_on_placeID" ON "placeImages"("placeID");
+        """)
+    }
+  }
+
+  private static func registerPlaceLabelsV13(on migrator: inout DatabaseMigrator) {
+    migrator.registerMigration("Add labels v13") { db in
+      try db.execute(sql: """
+        CREATE TABLE "placeFacets" (
+          "id" TEXT PRIMARY KEY NOT NULL,
+          "householdID" TEXT NOT NULL REFERENCES "households"("id") ON DELETE CASCADE,
+          "name" TEXT NOT NULL, "seedKey" TEXT, "position" INTEGER NOT NULL,
+          "createdAt" TEXT NOT NULL, "updatedAt" TEXT NOT NULL
+        ) STRICT;
+        CREATE TABLE "placeLabels" (
+          "id" TEXT PRIMARY KEY NOT NULL,
+          "householdID" TEXT NOT NULL REFERENCES "households"("id") ON DELETE CASCADE,
+          "facetID" TEXT, "name" TEXT NOT NULL, "createdAt" TEXT NOT NULL, "updatedAt" TEXT NOT NULL
+        ) STRICT;
+        CREATE TABLE "placeLabelAssignments" (
+          "id" TEXT PRIMARY KEY NOT NULL,
+          "placeID" TEXT NOT NULL REFERENCES "places"("id") ON DELETE CASCADE,
+          "labelID" TEXT NOT NULL, "authorID" TEXT, "createdAt" TEXT NOT NULL
+        ) STRICT;
+        CREATE INDEX "index_placeFacets_on_householdID" ON "placeFacets"("householdID");
+        CREATE INDEX "index_placeLabels_on_householdID" ON "placeLabels"("householdID");
+        CREATE INDEX "index_placeLabels_on_facetID" ON "placeLabels"("facetID");
+        CREATE INDEX "index_placeLabelAssignments_on_placeID" ON "placeLabelAssignments"("placeID");
+        CREATE INDEX "index_placeLabelAssignments_on_labelID" ON "placeLabelAssignments"("labelID");
         """)
     }
   }

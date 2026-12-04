@@ -129,7 +129,7 @@ struct SchemaTests {
     }
     #expect(fields.count == rows.count)
     let tables = Set(fields.map(\.0))
-    #expect(tables == ["households", "sources", "listings", "stays", "reactions", "tasteRecords", "people", "tasteNotes", "places", "placeVisits", "stayPlanItems", "placeLists", "placeListEntries", "placeImages"])
+    #expect(tables == ["households", "sources", "listings", "stays", "reactions", "tasteRecords", "people", "tasteNotes", "places", "placeVisits", "stayPlanItems", "placeLists", "placeListEntries", "placeImages", "placeFacets", "placeLabels", "placeLabelAssignments"])
     #expect(Set(fields.filter { $0.0 == "placeImages" }.map(\.1)).isSuperset(of: ["display_hash", "thumbnail_hash"]))
     try await database.read { db in
       for table in tables {
@@ -186,6 +186,42 @@ struct SchemaTests {
       let columns = Set(try db.columns(in: "placeImages").map(\.name))
       #expect(columns == ["id", "placeID", "display", "thumbnail", "width", "height", "sourceKind", "sourceURL", "position", "createdAt"])
       #expect(try db.indexes(on: "placeImages").contains { $0.name == "index_placeImages_on_placeID" && $0.columns == ["placeID"] })
+    }
+  }
+
+  @Test func labelsNormalizeAssignAndReadDistinctPlaceCounts() async throws {
+    let household = Household(id: UUID())
+    let now = Date(timeIntervalSince1970: 1_000)
+    let place = MapPlace(id: UUID(), name: "Sample Restaurant", latitude: 40.7, longitude: -73.9)
+    let authorID = UUID()
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      let savedPlace = try PlaceOperations.add(place, kind: .food, householdID: household.id, now: now, id: UUID(), in: db)
+      let facet = try PlaceLabelOperations.createFacet(name: "Cuisine", householdID: household.id, now: now, id: UUID(), in: db)
+      let label = try PlaceLabelOperations.createLabel(name: "Sìchuān!", facetID: facet.id,
+        householdID: household.id, now: now, id: { UUID() }, in: db)
+      let same = try PlaceLabelOperations.createLabel(name: " sichuan ", facetID: facet.id,
+        householdID: household.id, now: now, id: { UUID() }, in: db)
+      #expect(same.id == label.id)
+      try PlaceLabelOperations.assign(labelID: label.id, to: savedPlace.id, authorID: authorID, now: now, in: db)
+      try PlaceLabelOperations.assign(labelID: label.id, to: savedPlace.id, authorID: nil, now: now.addingTimeInterval(5), in: db)
+      let rows = try PlaceLabelAssignment.where { $0.placeID.eq(savedPlace.id) }.fetchAll(db)
+      #expect(rows.count == 1)
+      #expect(rows.first?.authorID == authorID)
+      let vocabulary = try PlaceVocabulary.read(householdID: household.id, in: db)
+      #expect(vocabulary.facets.first?.labels.first?.name == "Sìchuān!")
+      #expect(vocabulary.facets.first?.labels.first?.placeCount == 1)
+      #expect(vocabulary.survivorIDs[label.id] == label.id)
+    }
+  }
+
+  @Test func defaultHouseholdSeedsStableFacets() async throws {
+    try await database.write { db in
+      let household = try Household.ensureDefault(in: db, sharing: { _ in .private }, now: Date(timeIntervalSince1970: 10), ids: { UUID() })
+      let facets = try PlaceFacet.where { $0.householdID.eq(household.id) }.fetchAll(db)
+      #expect(facets.count == 2)
+      #expect(facets.first(where: { $0.seedKey == .neighborhood })?.id == PlaceFacet.seededID(householdID: household.id, seed: .neighborhood))
+      #expect(facets.first(where: { $0.seedKey == .cuisine })?.position == 1)
     }
   }
 

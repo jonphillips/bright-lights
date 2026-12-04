@@ -85,6 +85,11 @@ struct SettingsView: View {
             value: person.id == currentPersonID ? "You" : "")
         }
       }
+      Section("Places") {
+        if let household {
+          NavigationLink("Labels") { LabelsSettingsView(householdID: household.id) }
+        }
+      }
       .onAppear(perform: loadCurrentPersonName)
       .onDisappear(perform: saveCurrentPersonName)
       .onChange(of: currentPerson?.id) { _, _ in loadCurrentPersonName() }
