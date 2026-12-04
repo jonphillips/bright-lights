@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-04 — M6 S3: Facets and labels (`m6/s3-facets-and-labels`)
+
+- **Result:** Added the synced facet, label, and assignment schema, deterministic vocabulary operations, and place labeling, filtering, and management screens. Household startup seeds and converges labels; the shared vocabulary read supports filtering and later consumers.
+- **Verification:** Ran against 415c869. `scripts/check-drift.sh` passed: SwiftLint (0 violations), 249 BrightLightsLibrary tests (one known issue), check-report fixture, app test bundle compilation, and iOS/macOS builds. Failed: none.
+- **Owed:** M6 S3's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-03 — M6 · S2b: List photos (`m6/s2b-list-photos`)
 
 - **Result:** List imports now hand off photos for new list entries, and saved lists can fetch their own photos through the Lists and Capture actions. Fetches follow per-run robots rules and writes use addIfNone.

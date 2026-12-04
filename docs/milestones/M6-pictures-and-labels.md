@@ -16,7 +16,7 @@ The order after it, which Jon confirmed on 2026-11-30: **M7** chat staging ([ADR
 - [x] **S2c** — The website's pictures, Galavant's way
 - [x] **S2d** — The list's words, on a place card
 - [x] **S2b** — List photos
-- [ ] **S3** — Facets and labels
+- [x] **S3** — Facets and labels
 - [ ] **S4** — Suggested labels
 
 Each slice is one dispatch, in this order. S2 became S2a and S2b on 2026-12-02. S2c was added on 2026-12-03 and

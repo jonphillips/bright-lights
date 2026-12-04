@@ -13,6 +13,9 @@ struct PlacesView: View {
   @FetchAll(PlaceVisit.order(by: \.day)) private var visits: [PlaceVisit]
   @FetchAll private var placeLists: [PlaceList]
   @FetchAll private var placeListEntries: [PlaceListEntry]
+  @FetchAll private var placeFacets: [PlaceFacet]
+  @FetchAll private var placeLabels: [PlaceLabel]
+  @FetchAll private var placeLabelAssignments: [PlaceLabelAssignment]
   @FetchAll(PlaceImageCoverProjection.query) private var placeImageRows: [PlaceImageCoverRow]
   @FetchAll(SyncMetadata.where { $0.recordType.eq("households") }) private var metadata: [SyncMetadata]
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -29,12 +32,14 @@ struct PlacesView: View {
   @State private var mapPressStartedAt: Date?
   @State private var mapPressStartLocation: CGPoint?
   @State private var errorMessage: String?
+  @State private var showingLabelFilter = false
   @Shared(.appStorage("brightLightsPlaceKindFilter")) private var kindFilterRaw = PlaceFilter.Kind.all.rawValue
   @Shared(.appStorage("brightLightsPlaceMealFilter")) private var mealFilterRaw = PlaceFilter.MealChoice.any.rawValue
   @Shared(.appStorage("brightLightsPlaceStandingFilter")) private var standingFilterRaw = PlaceFilter.Standing.everything.rawValue
   @Shared(.appStorage("brightLightsShowNotForUsPlaces")) private var includesNotForUs = false
   @Shared(.appStorage("brightLightsHideOutOfSeason")) private var hidesOutOfSeason = false
   @Shared(.appStorage("brightLightsPlaceListFilter")) private var listFilterRaw = PlaceFilter.ListChoice.anyPlace.storedValue
+  @Shared(.appStorage("brightLightsPlaceLabelFilter")) private var labelFilterRaw = ""
 
   private static let initialMapRegion = MKCoordinateRegion(
     center: CLLocationCoordinate2D(latitude: 40.72, longitude: -73.96),
@@ -51,12 +56,23 @@ struct PlacesView: View {
   private var placeImageCovers: [UUID: PlaceImageCover] {
     PlaceImageCoverProjection.make(placeImageRows)
   }
+  private var vocabulary: PlaceVocabulary {
+    guard let household else { return .empty }
+    return PlaceVocabulary.make(householdID: household.id, facets: placeFacets, labels: placeLabels,
+      assignments: placeLabelAssignments)
+  }
+  private var selectedLabelIDs: Set<UUID> {
+    Set(labelFilterRaw.split(separator: ",").compactMap { UUID(uuidString: String($0)) })
+  }
 
   private var placeFilter: PlaceFilter {
     PlaceFilter(
       kind: kindFilter, meal: mealFilter, standing: standingFilter,
       includesNotForUs: includesNotForUs, hidesOutOfSeason: hidesOutOfSeason,
-      listChoice: listChoice, memberships: listMemberships, today: dateNow
+      listChoice: listChoice, memberships: listMemberships, today: dateNow,
+      labels: PlaceLabelFilter(selectedIDs: selectedLabelIDs),
+      labelIDs: Dictionary(grouping: placeLabelAssignments, by: \.placeID).mapValues { Set($0.map(\.labelID)) },
+      vocabulary: vocabulary
     )
   }
   private var listMemberships: [UUID: [PlaceListMembership]] {
@@ -124,6 +140,18 @@ struct PlacesView: View {
     }
     .sheet(item: Binding(get: { if case let .detail(place) = destination { place } else { nil } },
       set: { if $0 == nil { destination = nil } })) { place in NavigationStack { PlaceDetailView(place: place) } }
+    .sheet(isPresented: $showingLabelFilter) {
+      NavigationStack {
+        PlaceLabelFilterSheet(vocabulary: vocabulary, selectedIDs: Binding(
+          get: { selectedLabelIDs }, set: { value in
+            $labelFilterRaw.withLock { $0 = value.sorted { $0.uuidString < $1.uuidString }.map(\.uuidString).joined(separator: ",") }
+          }
+        ))
+      }
+      #if os(iOS)
+      .presentationDetents([.medium, .large])
+      #endif
+    }
     .alert("Places", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
       Button("OK", role: .cancel) { errorMessage = nil }
     } message: { Text(errorMessage ?? "") }
@@ -267,6 +295,13 @@ struct PlacesView: View {
           }
         }
         .fixedSize()
+        Button {
+          showingLabelFilter = true
+        } label: {
+          Label(selectedLabelIDs.isEmpty ? "Labels" : "Labels · \(selectedLabelIDs.count)", systemImage: "tag")
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
       }
       .padding(.horizontal)
     }
@@ -585,6 +620,9 @@ struct PlaceDetailView: View {
   @FetchAll(PlaceVisit.order(by: \.day)) private var allVisits: [PlaceVisit]
   @FetchAll private var allLists: [PlaceList]
   @FetchAll private var allListEntries: [PlaceListEntry]
+  @FetchAll private var allFacets: [PlaceFacet]
+  @FetchAll private var allLabels: [PlaceLabel]
+  @FetchAll private var allLabelAssignments: [PlaceLabelAssignment]
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.date.now) private var dateNow
   @Dependency(\.uuid) private var uuid
@@ -602,6 +640,8 @@ struct PlaceDetailView: View {
   @State private var onceStart: Date
   @State private var onceEnd: Date
   @State private var showingVisit = false
+  @State private var showingLabelPicker = false
+  @State private var labelPickerScope: UUID?
   @State private var showingAddToStay = false
   @State private var showingDelete = false
   @State private var errorMessage: String?
@@ -609,6 +649,19 @@ struct PlaceDetailView: View {
 
   let place: Place
   private var visits: [PlaceVisit] { allVisits.filter { $0.placeID == place.id }.sorted { $0.day > $1.day } }
+  private var placeVocabulary: PlaceVocabulary {
+    PlaceVocabulary.make(householdID: place.householdID, facets: allFacets, labels: allLabels,
+      assignments: allLabelAssignments)
+  }
+  private var placeLabels: Set<UUID> {
+    Set(allLabelAssignments.filter { $0.placeID == place.id }.compactMap { placeVocabulary.survivorIDs[$0.labelID] })
+  }
+  private var labeledFacets: [PlaceVocabulary.Facet] {
+    placeVocabulary.facets.filter { facet in facet.labels.contains(where: { placeLabels.contains($0.id) }) }
+  }
+  private var loosePlaceLabels: [PlaceVocabulary.Label] {
+    placeVocabulary.looseLabels.filter { placeLabels.contains($0.id) }
+  }
   private var memberships: [PlaceListMembership] {
     PlaceListMembershipProjection.make(lists: allLists, entries: allListEntries)[place.id, default: []]
   }
@@ -674,6 +727,30 @@ struct PlaceDetailView: View {
         TextField("Note", text: $note, axis: .vertical).lineLimit(2...6)
       }
       PlacePicturesSection(place: livePlace ?? place)
+      Section("Labels") {
+        ForEach(labeledFacets) { facet in
+          Button {
+            labelPickerScope = facet.id
+            showingLabelPicker = true
+          } label: {
+            LabeledContent(facet.name, value: facet.labels.filter { placeLabels.contains($0.id) }.map(\.name).formatted())
+          }
+          .buttonStyle(.plain)
+        }
+        if !loosePlaceLabels.isEmpty {
+          Button {
+            labelPickerScope = nil
+            showingLabelPicker = true
+          } label: {
+            LabeledContent("Labels", value: loosePlaceLabels.map(\.name).formatted())
+          }
+          .buttonStyle(.plain)
+        }
+        Button("Add label", systemImage: "plus") {
+          labelPickerScope = nil
+          showingLabelPicker = true
+        }
+      }
       Section("When") {
         Picker("Season", selection: $whenKind) {
           Text("Always").tag(PlaceWhenKind.always)
@@ -731,6 +808,9 @@ struct PlaceDetailView: View {
           ProgressView("Loading place…")
         }
       }
+    }
+    .sheet(isPresented: $showingLabelPicker) {
+      NavigationStack { LabelPickerView(placeID: place.id, householdID: place.householdID, scopeFacetID: labelPickerScope) }
     }
     .sheet(isPresented: $showingAddToStay) {
       NavigationStack { AddPlaceToStayView(place: livePlace ?? place) }

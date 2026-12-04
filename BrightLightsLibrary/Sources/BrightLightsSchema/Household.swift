@@ -25,17 +25,22 @@ public struct Household: Identifiable, Equatable, Sendable {
   }
 
   public static func ensureDefault(
-    in db: Database, sharing: (Household) -> HouseholdSharing
+    in db: Database, sharing: (Household) -> HouseholdSharing,
+    now: Date = .now, ids: () -> UUID = { UUID() }
   ) throws -> Household {
     let households = try Household.fetchAll(db)
     if households.isEmpty {
-      let created = Household(id: UUID())
+      let created = Household(id: ids(), createdAt: now)
       try Household.insert { Household.Draft(created) }.execute(db)
+      try seedFacets(for: created, sharing: .private, now: now, in: db)
       return created
     }
     let survivor = Household.survivor(in: households, sharing: sharing)
     let losers = households.filter { $0.id != survivor.id }
-    if losers.isEmpty { return survivor }
+    if losers.isEmpty {
+      try seedFacets(for: survivor, sharing: sharing(survivor), now: now, in: db)
+      return survivor
+    }
 
     let survivorSharing = sharing(survivor)
     for loser in losers {
@@ -44,8 +49,13 @@ public struct Household: Identifiable, Equatable, Sendable {
         // move local data across a share boundary and leak it to the other person.
       } else {
         try repoint(loser, to: survivor, in: db)
+        try repointLabels(from: loser, to: survivor, now: now, in: db)
       }
       try Household.find(loser.id).delete().execute(db)
+    }
+    try seedFacets(for: survivor, sharing: survivorSharing, now: now, in: db)
+    if survivorSharing == .private {
+      try PlaceLabelOperations.converge(householdID: survivor.id, now: now, in: db)
     }
     return survivor
   }
@@ -151,6 +161,24 @@ public struct Household: Identifiable, Equatable, Sendable {
         try TasteNote.where { $0.authorID.eq(person.id) }
           .update { $0.authorID = #bind(newID) }.execute(db)
       }
+    }
+  }
+
+  private static func repointLabels(from loser: Household, to survivor: Household, now: Date, in db: Database) throws {
+    try PlaceFacet.where { $0.householdID.eq(loser.id) }
+      .update { $0.householdID = #bind(survivor.id); $0.updatedAt = #bind(now) }.execute(db)
+    try PlaceLabel.where { $0.householdID.eq(loser.id) }
+      .update { $0.householdID = #bind(survivor.id); $0.updatedAt = #bind(now) }.execute(db)
+  }
+
+  private static func seedFacets(for household: Household, sharing: HouseholdSharing, now: Date, in db: Database) throws {
+    guard sharing == .private || sharing == .sharedByMe else { return }
+    let existing = try PlaceFacet.where { $0.householdID.eq(household.id) }.fetchAll(db)
+    for seed in PlaceFacetSeed.allCases where !existing.contains(where: { $0.seedKey == seed }) {
+      let row = PlaceFacet(id: PlaceFacet.seededID(householdID: household.id, seed: seed), householdID: household.id,
+        name: seed.title, seedKey: seed,
+        position: seed == .neighborhood ? 0 : 1, createdAt: now, updatedAt: now)
+      try PlaceFacet.insert { PlaceFacet.Draft(row) }.execute(db)
     }
   }
 

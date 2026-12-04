@@ -119,6 +119,47 @@ import Testing
     }
   }
 
+  @Test func labelFiltersOrWithinFacetAndAndAcrossFacetsAndLooseLabels() {
+    let now = Date(timeIntervalSince1970: 1)
+    let cuisine = PlaceFacet(id: UUID(), householdID: householdID, name: "Cuisine", position: 0, createdAt: now, updatedAt: now)
+    let neighborhood = PlaceFacet(id: UUID(), householdID: householdID, name: "Neighborhood", position: 1, createdAt: now, updatedAt: now)
+    let sichuan = PlaceLabel(id: UUID(), householdID: householdID, facetID: cuisine.id, name: "Sichuan", createdAt: now, updatedAt: now)
+    let noodles = PlaceLabel(id: UUID(), householdID: householdID, facetID: cuisine.id, name: "Noodles", createdAt: now, updatedAt: now)
+    let williamsburg = PlaceLabel(id: UUID(), householdID: householdID, facetID: neighborhood.id, name: "Williamsburg", createdAt: now, updatedAt: now)
+    let takeout = PlaceLabel(id: UUID(), householdID: householdID, name: "takeout", createdAt: now, updatedAt: now)
+    let placeA = makePlace(name: "A")
+    let placeB = makePlace(name: "B")
+    let assignments = [
+      PlaceLabelAssignment(id: UUID(), placeID: placeA.id, labelID: sichuan.id, createdAt: now),
+      PlaceLabelAssignment(id: UUID(), placeID: placeA.id, labelID: williamsburg.id, createdAt: now),
+      PlaceLabelAssignment(id: UUID(), placeID: placeA.id, labelID: takeout.id, createdAt: now),
+      PlaceLabelAssignment(id: UUID(), placeID: placeB.id, labelID: noodles.id, createdAt: now),
+      PlaceLabelAssignment(id: UUID(), placeID: placeB.id, labelID: takeout.id, createdAt: now)
+    ]
+    let vocabulary = PlaceVocabulary.make(householdID: householdID, facets: [cuisine, neighborhood],
+      labels: [sichuan, noodles, williamsburg, takeout], assignments: assignments)
+    let ids = Dictionary(grouping: assignments, by: \.placeID).mapValues { Set($0.map(\.labelID)) }
+    func matches(_ selected: Set<UUID>, _ place: Place) -> Bool {
+      PlaceLabelFilter(selectedIDs: selected).includes(ids[place.id, default: []], vocabulary: vocabulary)
+    }
+
+    #expect(matches([], placeA))
+    #expect(matches([sichuan.id, noodles.id], placeA))
+    #expect(matches([sichuan.id, williamsburg.id], placeA))
+    #expect(!matches([sichuan.id, williamsburg.id], placeB))
+    #expect(matches([takeout.id], placeB))
+    #expect(matches([UUID()], placeB))
+
+    let combined = PlaceCheckSheet(places: [placeA, placeB], visits: [], filter: PlaceFilter(
+      kind: .food, standing: .toTry, labels: PlaceLabelFilter(selectedIDs: [sichuan.id]),
+      labelIDs: ids, vocabulary: vocabulary))
+    #expect(combined.filteredPlaces.map(\.id) == [placeA.id])
+    let wrongStanding = PlaceCheckSheet(places: [placeA, placeB], visits: [], filter: PlaceFilter(
+      kind: .food, standing: .tried, labels: PlaceLabelFilter(selectedIDs: [sichuan.id]),
+      labelIDs: ids, vocabulary: vocabulary))
+    #expect(wrongStanding.filteredPlaces.isEmpty)
+  }
+
   @Test func standingChoicesFilterOrdinaryPlaces() {
     let toTry = makePlace(name: "To try", standing: .toTry(.high))
     let tried = makePlace(name: "Tried", standing: .tried(.ourPlace))

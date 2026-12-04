@@ -33,6 +33,7 @@ extension DependencyValues {
       tables: Household.self, Source.self, Listing.self, Stay.self, Reaction.self, TasteRecord.self, Person.self,
       TasteNote.self, Place.self, PlaceVisit.self, StayPlanItem.self, PlaceList.self, PlaceListEntry.self,
       PlaceImage.self,
+      PlaceFacet.self, PlaceLabel.self, PlaceLabelAssignment.self,
       containerIdentifier: "iCloud.com.jonphillips.BrightLights",
       startImmediately: false
     )

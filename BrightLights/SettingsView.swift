@@ -93,6 +93,11 @@ struct SettingsView: View {
         currentPersonNameDraft = value
         savedPersonName = value
       }
+      Section("Labels") {
+        if let household {
+          NavigationLink("Labels") { LabelsSettingsView(householdID: household.id) }
+        }
+      }
       Section("Taste") {
         NavigationLink("Taste notes") { TasteNotesView() }
         LabeledContent("Suggestion provider", value: suggestionProviderName)

@@ -53,6 +53,7 @@ let package = Package(
         .product(name: "MapPlacesKit", package: "MapPlacesKit"),
         .product(name: "ImagingKit", package: "ImagingKit"),
         .product(name: "PageImagesKit", package: "PageImagesKit"),
+        .product(name: "SQLiteData", package: "sqlite-data"),
         .product(name: "Dependencies", package: "swift-dependencies")
       ]
     ),
