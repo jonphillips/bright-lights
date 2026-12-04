@@ -109,6 +109,7 @@ let package = Package(
       name: "BrightLightsPlacesTests",
       dependencies: [
         "BrightLightsPlaces", "BrightLightsSchema", "BrightLightsExtraction",
+        .product(name: "LLMClientKit", package: "LLMClientKit"),
         .product(name: "PageImagesKit", package: "PageImagesKit"),
         .product(name: "DependenciesTestSupport", package: "swift-dependencies"),
         .product(name: "CustomDump", package: "swift-custom-dump")

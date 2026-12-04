@@ -13,11 +13,10 @@ public struct LabelSuggestion: Equatable, Sendable, Identifiable {
   public var facetID: UUID?
   public var value: Value
   public var source: Source
-  public var id: String { "\(facetID?.uuidString ?? "loose")|\(displayName)" }
-  public var displayName: String {
+  public var id: String {
     switch value {
-    case let .existing(id): "\(id)"
-    case let .new(name, _): name
+    case let .existing(id): "label|\(id.uuidString)"
+    case let .new(name, _): "\(facetID?.uuidString ?? "loose")|\(PlaceLabel.normalized(name))"
     }
   }
   public init(facetID: UUID?, value: Value, source: Source) {
@@ -113,9 +112,10 @@ extension LabelSuggester: DependencyKey {
         let rawFacet = row["facet"] else { return nil }
       let facet = input.vocabulary.facets.first { PlaceLabel.normalized($0.name) == PlaceLabel.normalized(rawFacet) }
       guard rawFacet.isEmpty || facet != nil else { return nil }
-      let existing = facet?.labels.first { PlaceLabel.normalized($0.name) == PlaceLabel.normalized(name) }
+      let existing = (facet?.labels ?? input.vocabulary.looseLabels)
+        .first { PlaceLabel.normalized($0.name) == PlaceLabel.normalized(name) }
       if let existing { return LabelSuggestion(facetID: facet?.id, value: .existing(existing.id), source: .model) }
-      let closest = facet.flatMap { LabelSuggestions.closestLabelID(to: name, in: $0.labels) }
+      let closest = LabelSuggestions.closestLabelID(to: name, in: facet?.labels ?? input.vocabulary.looseLabels)
       return LabelSuggestion(facetID: facet?.id, value: .new(name: name, closest: closest), source: .model)
     }.prefix(6).map { $0 }
   }
@@ -137,5 +137,87 @@ public extension DependencyValues {
   var labelSuggester: LabelSuggester {
     get { self[LabelSuggester.self] }
     set { self[LabelSuggester.self] = newValue }
+  }
+}
+
+public struct PlaceLabelSuggestionContext: Sendable {
+  public var input: LabelSuggester.Input
+  public var assigned: Set<UUID>
+  public init(input: LabelSuggester.Input, assigned: Set<UUID>) { self.input = input; self.assigned = assigned }
+}
+
+public struct LabelSuggestionGatherer: Sendable {
+  @Dependency(\.labelSuggester) private var suggester
+  @Dependency(\.apiKeyStore) private var apiKeyStore
+  public init() {}
+
+  @MainActor
+  public func gather(_ context: PlaceLabelSuggestionContext,
+    onLocalSuggestions: @MainActor ([LabelSuggestion]) -> Void = { _ in },
+    onModelRequest: @MainActor () -> Void = {}) async -> [LabelSuggestion] {
+    let input = context.input
+    let neighborhoodAssigned = context.assigned.contains { id in
+      input.vocabulary.facets.first(where: { $0.seedKey == .neighborhood })?.labels.contains(where: { $0.id == id }) == true
+    }
+    let map = neighborhoodAssigned ? [] : (LabelSuggestions.neighborhood(name: input.neighborhood, vocabulary: input.vocabulary).map { [$0] } ?? [])
+    let list = LabelSuggestions.matchListWords(input.entries, vocabulary: input.vocabulary)
+    let local = LabelSuggestions.combine(map: map, list: list, model: [], assigned: context.assigned,
+      vocabulary: input.vocabulary)
+    onLocalSuggestions(local)
+    let hasFrontier = FrontierResolver().resolve(isConfigured: { apiKeyStore.key($0) != nil }) != nil
+    guard context.assigned.isEmpty, hasFrontier else { return local }
+    onModelRequest()
+    let model = await suggester(input)
+    return LabelSuggestions.combine(map: map, list: list, model: model, assigned: context.assigned,
+      vocabulary: input.vocabulary)
+  }
+}
+
+extension LabelSuggestionGatherer: DependencyKey {
+  public static let liveValue = Self()
+  public static let testValue = Self()
+}
+
+public extension DependencyValues {
+  var labelSuggestionGatherer: LabelSuggestionGatherer {
+    get { self[LabelSuggestionGatherer.self] }
+    set { self[LabelSuggestionGatherer.self] = newValue }
+  }
+}
+
+public enum PlaceLabelSuggestionOperations {
+  public static func context(placeID: UUID, in db: Database) throws -> PlaceLabelSuggestionContext? {
+    guard let place = try Place.find(placeID).fetchOne(db) else { return nil }
+    let vocabulary = try PlaceVocabulary.read(householdID: place.householdID, in: db)
+    let assignments = try PlaceLabelAssignment.where { $0.placeID.eq(placeID) }.fetchAll(db)
+    let assigned = Set(assignments.map { vocabulary.survivorIDs[$0.labelID] ?? $0.labelID })
+    let entries = try PlaceListEntry.where { $0.placeID.eq(placeID) && $0.leftOn.is(nil) }.fetchAll(db)
+    let neighborhood = NYCNeighborhoods.name(at: place.latitude, longitude: place.longitude)
+    return PlaceLabelSuggestionContext(input: .init(place: place, entries: entries,
+      neighborhood: neighborhood, vocabulary: vocabulary), assigned: assigned)
+  }
+
+  public static func unlabeledPlaces(_ places: [Place], assignments: [PlaceLabelAssignment], householdID: UUID) -> [Place] {
+    let assignedPlaceIDs = Set(assignments.map(\.placeID))
+    return places.filter { $0.householdID == householdID && $0.standing != .notForUs && !assignedPlaceIDs.contains($0.id) }
+      .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+  }
+
+  public static func accept(_ suggestion: LabelSuggestion, placeID: UUID, authorID: UUID?, now: Date,
+    id: () -> UUID, in db: Database) throws {
+    guard let place = try Place.find(placeID).fetchOne(db) else { return }
+    let labelID: UUID
+    switch suggestion.value {
+    case let .existing(existingID): labelID = existingID
+    case let .new(name, _):
+      labelID = try PlaceLabelOperations.createLabel(name: name, facetID: suggestion.facetID,
+        householdID: place.householdID, now: now, id: id, in: db).id
+    }
+    if let facetID = suggestion.facetID, try PlaceFacet.find(facetID).fetchOne(db)?.seedKey == .neighborhood {
+      try PlaceLabelOperations.assign(labelID: labelID, to: placeID, replacingFacet: facetID,
+        authorID: authorID, now: now, in: db)
+    } else {
+      try PlaceLabelOperations.assign(labelID: labelID, to: placeID, authorID: authorID, now: now, in: db)
+    }
   }
 }

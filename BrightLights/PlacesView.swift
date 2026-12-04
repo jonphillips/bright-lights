@@ -740,8 +740,10 @@ struct PlaceDetailView: View {
               }
             }
           }
-          Button("Accept all") {
-            Task { await labelSuggestionsModel.acceptExisting(placeID: place.id, authorID: UUID(uuidString: currentPersonIDString)) }
+          if labelSuggestionsModel.suggestions(for: place.id).contains(where: { if case .existing = $0.value { true } else { false } }) {
+            Button("Accept all") {
+              Task { await labelSuggestionsModel.acceptExisting(placeID: place.id, authorID: UUID(uuidString: currentPersonIDString)) }
+            }
           }
         }
         ForEach(labeledFacets) { facet in
@@ -847,7 +849,7 @@ struct PlaceDetailView: View {
     .alert("Couldn't save place", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
       Button("OK", role: .cancel) { errorMessage = nil }
     } message: { Text(errorMessage ?? "") }
-    .alert("Couldn't load label suggestions", isPresented: Binding(
+    .alert("Couldn't save label", isPresented: Binding(
       get: { labelSuggestionsModel.errorMessage != nil }, set: { if !$0 { labelSuggestionsModel.clearError() } }
     )) {
       Button("OK", role: .cancel) { labelSuggestionsModel.clearError() }

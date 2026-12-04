@@ -21,10 +21,7 @@ struct LabelsSettingsView: View {
   }
   private var labelByID: [UUID: PlaceLabel] { Dictionary(uniqueKeysWithValues: allLabels.map { ($0.id, $0) }) }
   private var unlabeledCount: Int {
-    let assigned = Set(assignments.compactMap { assignment in
-      allLabels.first(where: { $0.id == assignment.labelID })?.householdID == householdID ? assignment.placeID : nil
-    })
-    return allPlaces.filter { $0.householdID == householdID && $0.standing != .notForUs && !assigned.contains($0.id) }.count
+    PlaceLabelSuggestionOperations.unlabeledPlaces(allPlaces, assignments: assignments, householdID: householdID).count
   }
   private var deletePromptMessage: String {
     if case .deleteFacet = model?.destination { return "Its labels become loose." }
@@ -199,7 +196,9 @@ private struct LabelingPassView: View {
             if model.suggestions.isEmpty && !model.isLoading { Text("No suggestions for this place.").foregroundStyle(.secondary) }
           }
           Section {
-            Button("Accept all") { Task { await model.acceptExisting(authorID: UUID(uuidString: currentPersonID)) } }
+            if model.suggestions.contains(where: { if case .existing = $0.value { true } else { false } }) {
+              Button("Accept all") { Task { await model.acceptExisting(authorID: UUID(uuidString: currentPersonID)) } }
+            }
             Button("Next") { Task { await model.next() } }
           }
         }
