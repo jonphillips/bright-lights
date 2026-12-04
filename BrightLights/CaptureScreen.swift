@@ -127,19 +127,19 @@ struct CaptureScreen: View {
     )
     .navigationTitle("Capture")
     .overlay {
-      if let photoMessage = model.listPhotoMessage {
+      if model.isReadingList, let progress = model.listReadProgress {
         VStack {
-          Button(photoMessage) { model.dismissListPhotoMessage() }
-            .font(.callout).padding(16)
+          ProgressView(progress)
+            .padding(16)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
           Spacer()
         }
         .padding(.top, 20)
         .transition(.opacity)
-      } else if model.isReadingList, let progress = model.listReadProgress {
+      } else if let photoMessage = model.listPhotoMessage {
         VStack {
-          ProgressView(progress)
-            .padding(16)
+          Button(photoMessage) { model.dismissListPhotoMessage() }
+            .font(.callout).padding(16)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
           Spacer()
         }

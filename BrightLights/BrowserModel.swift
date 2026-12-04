@@ -23,7 +23,7 @@ enum ListReadPurpose: Equatable { case report, importList, listPhotos(PlaceList.
 
 enum ListPhotoRunState {
   case idle
-  case running(completed: Int, total: Int)
+  case running(completed: Int, total: Int, task: Task<Void, Never>)
   case finished(ListPhotoSummary)
 }
 
@@ -41,7 +41,6 @@ final class BrowserModel {
   @ObservationIgnored @Dependency(\.apiKeyStore) private var apiKeyStore
   @ObservationIgnored @Dependency(\.uuid) private var uuid
   @ObservationIgnored @Dependency(\.continuousClock) private var clock
-  @ObservationIgnored @Dependency(\.date.now) private var dateNow
   let page = WebPage.browser(contentMode: .desktop)
   private let captureEngine = BrowserCapture()
   var currentRoundsSource: Source?
@@ -176,10 +175,17 @@ final class BrowserModel {
         await self.updateListReadProgress("Reading the page: chunk \(completed) of \(total)", id: id)
       }
       let readingElapsed = Date.now.timeIntervalSince(readingStart)
-      await self.updateListReadProgress("Matching 0 of \(extraction.entries.count)", id: id)
-      let matchingStart = Date.now
-      let matching = try await matchListEntries(extraction.entries, pageURL: url, readID: id)
-      let matchingElapsed = Date.now.timeIntervalSince(matchingStart)
+      let matching: ListMatchingResult
+      let matchingElapsed: TimeInterval
+      if case .listPhotos = purpose {
+        matching = ListMatchingResult(matches: [], throttleRetries: 0)
+        matchingElapsed = 0
+      } else {
+        await self.updateListReadProgress("Matching 0 of \(extraction.entries.count)", id: id)
+        let matchingStart = Date.now
+        matching = try await matchListEntries(extraction.entries, pageURL: url, readID: id, purpose: purpose)
+        matchingElapsed = Date.now.timeIntervalSince(matchingStart)
+      }
       if purpose == .importList {
         await self.setListImportPayload(ListImportPayload(id: id, extraction: extraction, matching: matching,
           pageURL: url.absoluteString))
@@ -194,11 +200,17 @@ final class BrowserModel {
 
   func armListPhotoRead(for list: PlaceList) { armedListPhotoRead = (list.id, list.pageURL) }
 
-  func beginArmedListPhotoRead(at url: URL) {
+  func beginArmedListPhotoRead(at url: URL, startRead: (PlaceList.ID) -> Void) {
     guard let armed = armedListPhotoRead else { return }
     armedListPhotoRead = nil
     guard PlaceListPageIdentity.canonical(armed.pageURL) == PlaceListPageIdentity.canonical(url.absoluteString) else { return }
-    readCurrentPageAsList(purpose: .listPhotos(armed.id))
+    startRead(armed.id)
+  }
+
+  func beginArmedListPhotoRead(at url: URL) {
+    beginArmedListPhotoRead(at: url) { [weak self] listID in
+      self?.readCurrentPageAsList(purpose: .listPhotos(listID))
+    }
   }
 
   func addListPhotos(_ photos: [PlaceListPhoto], unpaired: Int = 0) {
@@ -213,7 +225,7 @@ final class BrowserModel {
   var listPhotoMessage: String? {
     switch listPhotoRunState {
     case .idle: return nil
-    case let .running(completed, total): return "List photos: \(completed) of \(total)"
+    case let .running(completed, total, _): return "List photos: \(completed) of \(total)"
     case let .finished(summary):
       var pieces = ["Added \(summary.added) list photos"]
       if summary.alreadyHadPicture > 0 { pieces.append("\(summary.alreadyHadPicture) had one") }
@@ -243,31 +255,43 @@ final class BrowserModel {
   }
 
   private func runListPhotos(_ photos: [PlaceListPhoto], unpaired: Int) {
-    listPhotoTask?.cancel()
-    listPhotoRunState = .running(completed: 0, total: photos.count)
-    listPhotoTask = Task { @MainActor [weak self] in
+    let photos = ListPhotoFetcher.uniquePhotos(photos)
+    guard !photos.isEmpty else { return }
+    let task = Task { @MainActor [weak self] in
       guard let self else { return }
-      let summary = try? await ListPhotoFetcher().fetch(photos, unpaired: unpaired) { completed, total in
-        await MainActor.run { self.listPhotoRunState = .running(completed: completed, total: total) }
+      let summary: ListPhotoSummary
+      do {
+        summary = try await ListPhotoFetcher().fetch(photos, unpaired: unpaired) { completed, total in
+          await MainActor.run {
+            if case let .running(_, _, task) = self.listPhotoRunState {
+              self.listPhotoRunState = .running(completed: completed, total: total, task: task)
+            }
+          }
+        }
+      } catch {
+        summary = ListPhotoSummary(failed: photos.count, unpaired: unpaired)
       }
-      guard !Task.isCancelled else { return }
-      if let summary { self.listPhotoRunState = .finished(summary) }
+      self.listPhotoRunState = .finished(summary)
       if !self.queuedListPhotos.isEmpty {
         let next = self.queuedListPhotos.removeFirst()
         self.runListPhotos(next.photos, unpaired: next.unpaired)
       } else {
-        try? await self.clock.sleep(for: .seconds(10))
-        self.dismissListPhotoMessage()
+        Task { @MainActor [weak self, clock] in
+          try? await clock.sleep(for: .seconds(10))
+          self?.dismissListPhotoMessage()
+        }
       }
     }
+    listPhotoRunState = .running(completed: 0, total: photos.count, task: task)
   }
 
   private func setListImportPayload(_ payload: ListImportPayload) {
     listImportPayload = payload
   }
 
-  private func matchListEntries(_ incoming: [ExtractedListEntry], pageURL: URL, readID: UUID) async throws -> ListMatchingResult {
-    if case .listPhotos = listReadPurpose {
+  private func matchListEntries(_ incoming: [ExtractedListEntry], pageURL: URL, readID: UUID,
+    purpose: ListReadPurpose) async throws -> ListMatchingResult {
+    if case .listPhotos = purpose {
       return ListMatchingResult(matches: [], throttleRetries: 0)
     }
     let pageKey = PlaceListPageIdentity.canonical(pageURL.absoluteString)

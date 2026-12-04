@@ -31,6 +31,11 @@ public struct ListPhotoFetcher: Sendable {
 
   public init() {}
 
+  public static func uniquePhotos(_ photos: [PlaceListPhoto]) -> [PlaceListPhoto] {
+    var seen = Set<UUID>()
+    return photos.filter { seen.insert($0.placeID).inserted }
+  }
+
   private enum ImageResult {
     case added
     case alreadyHadPicture
@@ -41,8 +46,7 @@ public struct ListPhotoFetcher: Sendable {
   public func fetch(_ photos: [PlaceListPhoto], unpaired: Int = 0,
     progress: @escaping @Sendable (Int, Int) async -> Void = { _, _ in }) async throws -> ListPhotoSummary {
     var summary = ListPhotoSummary(unpaired: unpaired)
-    var seen = Set<UUID>()
-    let photos = photos.filter { seen.insert($0.placeID).inserted }
+    let photos = Self.uniquePhotos(photos)
     var rulesByHost: [String: RobotsRules] = [:]
     var delayByHost: [String: TimeInterval] = [:]
     var imageRequests = 0
@@ -50,10 +54,13 @@ public struct ListPhotoFetcher: Sendable {
     for (index, photo) in photos.enumerated() {
       if Task.isCancelled { break }
       await progress(index, photos.count)
-      let state = try await database.read { db in
-        (try Place.find(photo.placeID).fetchOne(db) != nil,
-          try PlaceImage.where { $0.placeID.eq(photo.placeID) }.fetchCount(db) > 0)
-      }
+      let state: (Bool, Bool)
+      do {
+        state = try await database.read { db in
+          (try Place.find(photo.placeID).fetchOne(db) != nil,
+            try PlaceImage.where { $0.placeID.eq(photo.placeID) }.fetchCount(db) > 0)
+        }
+      } catch { summary.failed += 1; continue }
       guard state.0 else { continue }
       if state.1 { summary.alreadyHadPicture += 1; continue }
       guard let source = URL(string: photo.imageURL), let sourceHost = source.host,
@@ -86,6 +93,7 @@ public struct ListPhotoFetcher: Sendable {
         result = try await fetchImage(photo, candidates: candidates, host: host,
           delay: delayByHost[host] ?? 1, previousRequests: imageRequests)
       } catch is CancellationError { break }
+      catch { summary.failed += 1; continue }
       imageRequests += result.requests
       switch result.result {
       case .added: summary.added += 1

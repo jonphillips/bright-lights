@@ -429,6 +429,46 @@ struct SchemaTests {
     }
   }
 
+  @Test func listImportReturnsOnlyOnePhotoForEachPlaceNewToTheList() async throws {
+    let household = Household(id: UUID())
+    let returning = MapPlace(id: UUID(), name: "Returning Cafe", latitude: 40.7, longitude: -73.9,
+      mapItemIdentifier: "returning-cafe")
+    let added = MapPlace(id: UUID(), name: "New Cafe", latitude: 40.71, longitude: -73.91,
+      mapItemIdentifier: "new-cafe")
+    let listID = UUID()
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      let first = try PlaceListOperations.importList(householdID: household.id, listID: listID,
+        title: "Sample", publisher: nil, pageURL: "https://example.com/list", entries: [
+          PlaceListImportEntry(place: returning, kind: .coffee, rank: 1, nameAsListed: returning.name,
+            imageURL: "https://images.example/returning.jpg")
+        ], now: .now, ids: UUID.init, in: db)
+      #expect(first.photos.count == 1)
+
+      let known = try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "Ignored",
+        publisher: nil, pageURL: "https://example.com/list", entries: [
+          PlaceListImportEntry(place: returning, kind: .coffee, rank: 1, nameAsListed: returning.name,
+            imageURL: "https://images.example/known-new-url.jpg")
+        ], now: .now, ids: UUID.init, in: db)
+      #expect(known.photos.isEmpty)
+
+      _ = try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "Ignored",
+        publisher: nil, pageURL: "https://example.com/list", entries: [], now: .now, ids: UUID.init, in: db)
+      let returningAndDuplicateNew = try PlaceListOperations.importList(householdID: household.id, listID: UUID(),
+        title: "Ignored", publisher: nil, pageURL: "https://example.com/list", entries: [
+          PlaceListImportEntry(place: returning, kind: .coffee, rank: 1, nameAsListed: returning.name,
+            imageURL: "https://images.example/returning-again.jpg"),
+          PlaceListImportEntry(place: added, kind: .coffee, rank: 2, nameAsListed: "New Cafe",
+            imageURL: "https://images.example/new-first.jpg"),
+          PlaceListImportEntry(place: added, kind: .coffee, rank: 3, nameAsListed: "The New Cafe",
+            imageURL: "https://images.example/new-duplicate.jpg")
+        ], now: .now, ids: UUID.init, in: db)
+      #expect(returningAndDuplicateNew.photos.count == 1)
+      #expect(returningAndDuplicateNew.photos.first?.imageURL == "https://images.example/new-first.jpg")
+      #expect(try PlaceListEntry.where { $0.listID.eq(listID) }.fetchAll(db).filter { $0.leftOn == nil }.count == 2)
+    }
+  }
+
   @Test func importUpdatesOldestDuplicateCanonicalPageIdentity() async throws {
     let household = Household(id: UUID())
     let older = PlaceList(id: UUID(), householdID: household.id, title: "Older", pageURL: "https://example.com/list",
