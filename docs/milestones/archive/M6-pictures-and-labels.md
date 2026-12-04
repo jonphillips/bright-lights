@@ -2,11 +2,11 @@
 
 *Architect, 2026-11-30. Arc: from places that are a name, a kind and a pin to places with pictures and labels, so
 they're worth browsing and a lens or a chat has something to work with. Decisions:
-[ADR-0012](../decisions/0012-place-pictures.md) and [ADR-0013](../decisions/0013-facets-and-labels.md). It starts
+[ADR-0012](../../decisions/0012-place-pictures.md) and [ADR-0013](../../decisions/0013-facets-and-labels.md). It starts
 after M5. The repo is public, so every fixture uses invented places and generated images.*
 
-The order after it, which Jon confirmed on 2026-11-30: **M7** chat staging ([ADR-0014](../decisions/0014-chat-stages-places.md)),
-**M8** lenses ([ADR-0015](../decisions/0015-place-lenses.md)), **M9** opening hours and booking windows
+The order after it, which Jon confirmed on 2026-11-30: **M7** chat staging ([ADR-0014](../../decisions/0014-chat-stages-places.md)),
+**M8** lenses ([ADR-0015](../../decisions/0015-place-lenses.md)), **M9** opening hours and booking windows
 (`open-questions.md`). Each gets its milestone file when the one before it closes.
 
 ## Slice ledger
@@ -17,7 +17,7 @@ The order after it, which Jon confirmed on 2026-11-30: **M7** chat staging ([ADR
 - [x] **S2d** — The list's words, on a place card
 - [x] **S2b** — List photos
 - [x] **S3** — Facets and labels
-- [ ] **S4** — Suggested labels
+- [x] **S4** — Suggested labels
 
 Each slice is one dispatch, in this order. S2 became S2a and S2b on 2026-12-02. S2c was added on 2026-12-03 and
 runs before S2b. S2d was added later on 2026-12-03, at Jon's ask, and runs before S2b because its TestFlight
@@ -839,7 +839,7 @@ aren't empty. Branch `m6/s4-suggested-labels`. No schema change, so the architec
 `seedKey`. `TastePrompt` is the house model call: `ModelRequest(tier: .frontierPreferred, …, responseFormat:
 .jsonSchema(…))`, a defensive parse that degrades to nothing, and `FrontierResolver` to tell whether a key exists. A
 place's list entries carry `detailsAsListed` and `blurb`. A place stores its pin and an address string, and no
-neighborhood: see [ADR-0013 Amendment 1](../decisions/0013-facets-and-labels.md#amendment-1--neighborhood-from-nycs-map-2026-12-04).
+neighborhood: see [ADR-0013 Amendment 1](../../decisions/0013-facets-and-labels.md#amendment-1--neighborhood-from-nycs-map-2026-12-04).
 
 ### Decisions pinned in this plan
 

@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-04 — M6 S4 suggested place labels (`m6/s4-suggested-labels`)
+
+- **Result:** Places receive neighborhood, list, and model label suggestions; accepted labels are written explicitly, and Settings provides a coverage count and sequential labeling pass.
+- **Verification:** Ran against 6b0bc5b (pushed to origin/m6/s4-suggested-labels). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
+- **Owed:** M6 S4's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-04 — M6 S3: Facets and labels (`m6/s3-facets-and-labels`)
 
 - **Result:** Added the synced facet, label, and assignment schema, deterministic vocabulary operations, and place labeling, filtering, and management screens. Household startup seeds and converges labels; the shared vocabulary read supports filtering and later consumers.
