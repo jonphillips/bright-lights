@@ -74,7 +74,7 @@ public enum PlaceCardWords {
     }
   }
 
-  public static func season(_ season: PlaceSeason, today: Date = .now) -> String? {
+  public static func season(_ season: PlaceSeason, today: Date) -> String? {
     return switch season {
     case .always: nil
     case let .inSeason(endsOn?): inSeasonEnd(endsOn, today: today)
@@ -98,7 +98,7 @@ public enum PlaceCardWords {
     return calendar
   }()
 
-  private static func date(_ value: Date) -> String {
+  public static func date(_ value: Date) -> String {
     value.formatted(Date.FormatStyle(timeZone: TimeZone(identifier: "America/New_York")!).month(.abbreviated).day())
   }
 }

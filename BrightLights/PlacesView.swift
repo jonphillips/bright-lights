@@ -923,14 +923,12 @@ struct PlaceDetailView: View {
   private var placeMetadataSeasonStatus: String {
     switch PlaceSeason.resolve(currentWhen, today: dateNow, calendar: .newYork) {
     case .always: "Always"
-    case let .inSeason(endsOn?): "In season · ends \(seasonDate(endsOn))"
+    case let .inSeason(endsOn?): "In season · ends \(PlaceCardWords.date(endsOn))"
     case .inSeason(nil): "In season"
-    case let .outOfSeason(nextOn): "Out of season · next on \(seasonDate(nextOn))"
-    case let .ended(on): "Ended \(seasonDate(on))"
+    case let .outOfSeason(nextOn): "Out of season · next on \(PlaceCardWords.date(nextOn))"
+    case let .ended(on): "Ended \(PlaceCardWords.date(on))"
     }
   }
-
-  private func seasonDate(_ date: Date) -> String { date.formatted(.dateTime.month(.abbreviated).day()) }
 
   private func placeAction(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
     Button(action: action) { VStack(spacing: 4) { Image(systemName: systemImage); Text(title).font(.caption).lineLimit(1).minimumScaleFactor(0.75) } }
