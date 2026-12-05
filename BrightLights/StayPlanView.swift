@@ -228,7 +228,9 @@ struct StayPlanView: View {
     }
     .contextMenu {
       Button("Change day or meal", systemImage: "pencil") { editingPin = planned }
-      Button("Log another visit", systemImage: "plus") { visitingPlace = planned }
+      if planned.visit != nil {
+        Button("Log another visit", systemImage: "plus") { visitingPlace = planned }
+      }
       Button("Remove from stay", systemImage: "pin.slash", role: .destructive) { remove(planned) }
     }
   }
