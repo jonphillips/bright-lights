@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-05 — Device-pass round 2 fixes (`effort/device-pass-round-2`)
+
+- **Result:** Fixed the navigation path crash on New and Lists, corrected the visited-pin action, and completed the remaining Capture, place, map, stay, errands, and taste fixes.
+- **Verification:** Ran against fe97572 (pushed to origin/effort/device-pass-round-2). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -configuration Debug -destination platform=iOS Simulator,id=11F8A1E5-CFF9-4117-8564-D60BDED65BB6 -onlyUsePackageVersionsFromResolvedFile -only-testing:BrightLightsUITests/NavigationAndReviewUITests/testLeavingNewAndListsForSettingsDoesN. Failed: none. C passed on iPad simulator with ten New and ten Lists cycles. D UI automation was not run: the seeded source did not activate from the Capture inspector; Jon verifies the iPad review/save flow on TestFlight.
+- **Owed:** effort's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-05 — M7 S2: Staging places (`m7/s2-staging-places`)
 
 - **Result:** Added the BL-PLACES v1 decoder and label check, the stage_places inbox tool, and Mac launch setup for the Chat Access inbox.

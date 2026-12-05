@@ -64,7 +64,7 @@ struct ScreenList: View {
     nonmutating set { $sortModeRaw.withLock { $0 = newValue.rawValue } }
   }
   private var doneTitle: String {
-    selectedCount == 0 ? "Clear all \(visibleIDs.count)" : "Keep \(selectedCount) · Clear \(visibleClearedCount)"
+    "Keep \(selectedCount) · Clear \(visibleClearedCount)"
   }
 
   var body: some View {
@@ -105,32 +105,24 @@ struct ScreenList: View {
         .accessibilityValue(kept.contains(listing.id) ? "Kept" : "Not kept")
       }
     }
-    .navigationTitle(source.name)
-    .toolbar {
-      if let onCancel {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Back", action: onCancel)
-        }
+    .safeAreaInset(edge: .top, spacing: 0) {
+      HStack {
+        if let onCancel { Button("Back", action: onCancel) }
+        Text(source.name).font(.headline).lineLimit(1)
+        Spacer(minLength: 8)
+        sortMenu
       }
-      ToolbarItem(placement: .confirmationAction) {
-        Button(doneTitle) { saveScreen() }
-      }
-      ToolbarItem(placement: .primaryAction) {
-        Menu {
-          Picker("Sort", selection: Binding(
-            get: { sortMode }, set: { sortMode = $0 }
-          )) {
-            Text("Likely first").tag(ScreenSortMode.likelyFirst)
-            Text("By date").tag(ScreenSortMode.byDate)
-          }
-        } label: {
-          Label {
-            HStack { Text("Sort"); Image(systemName: "chevron.down") }
-          } icon: {
-            Image(systemName: "arrow.up.arrow.down")
-          }
-        }
-      }
+      .padding(.horizontal)
+      .padding(.vertical, 10)
+      .background(.bar)
+    }
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      Button(doneTitle) { saveScreen() }
+        .buttonStyle(.borderedProminent)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+        .background(.bar)
     }
     .onChange(of: tasteRecords) { _, records in
       tasteCounts = TasteCounts(records: records.filter { $0.householdID == source.householdID })
@@ -139,6 +131,23 @@ struct ScreenList: View {
     .alert("Couldn't save screen", isPresented: $showingError) {
       Button("OK", role: .cancel) {}
     } message: { Text(errorMessage) }
+  }
+
+  private var sortMenu: some View {
+    Menu {
+          Picker("Sort", selection: Binding(
+            get: { sortMode }, set: { sortMode = $0 }
+          )) {
+            Text("Likely first").tag(ScreenSortMode.likelyFirst)
+            Text("By date").tag(ScreenSortMode.byDate)
+          }
+    } label: {
+      Label {
+        HStack { Text("Sort"); Image(systemName: "chevron.down") }
+      } icon: {
+        Image(systemName: "arrow.up.arrow.down")
+      }
+    }
   }
 
   private func toggle(_ id: Listing.ID) {

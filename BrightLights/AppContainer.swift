@@ -55,7 +55,6 @@ struct AppContainer: View {
   @FetchAll private var reactions: [Reaction]
   @FetchAll private var tasteRecords: [TasteRecord]
   @State private var router: AppRouter
-  @State private var newPath: [Source.ID] = []
   @State private var filter = WhatsOnFilter.picked
   @State private var browserModel: BrowserModel
   @State private var sourceFixesModel = SourceFixesModel()
@@ -112,7 +111,7 @@ struct AppContainer: View {
       if let restored = AppScreen(rawValue: storedSelection) { router.selection = restored }
       else { router.selection = defaultScreen }
     }
-    .onChange(of: router.selection) { _, value in storedSelection = value?.rawValue ?? "" }
+    .onChange(of: router.selection) { _, newValue in storedSelection = newValue?.rawValue ?? "" }
     .onChange(of: horizontalSizeClass, initial: true) { _, sizeClass in
       router.setRegularWidth(sizeClass != .compact)
     }
@@ -125,7 +124,7 @@ struct AppContainer: View {
     case .comingUp: WhatsOnScreen(mode: .comingUp, filter: $filter)
     case .places: PlacesView()
     case .lists: ListsView(path: $router.listsPath)
-    case .new: NewScreen(path: $newPath)
+    case .new: NewScreen(path: $router.newPath)
     case .capture: CaptureScreen()
     case .stays: StaysView()
     case .sources: SourcesView()
@@ -135,11 +134,11 @@ struct AppContainer: View {
   @ViewBuilder
   private func navigationStack(for screen: AppScreen) -> some View {
     if screen == .new {
-      NavigationStack(path: $newPath) { destination(for: screen) }
+      NavigationStack(path: $router.newPath) { destination(for: screen) }.id(screen)
     } else if screen == .lists {
-      NavigationStack(path: $router.listsPath) { destination(for: screen) }
+      NavigationStack(path: $router.listsPath) { destination(for: screen) }.id(screen)
     } else {
-      NavigationStack { destination(for: screen) }
+      NavigationStack { destination(for: screen) }.id(screen)
     }
   }
 
@@ -195,12 +194,23 @@ private struct NewScreen: View {
           source: source, listings: rows, tasteRecords: tasteRecords,
           tasteNotes: tasteNotes, people: people,
           unscreenedListingIDs: Set(projection.groups.flatMap(\.listings).map(\.id)),
-          onDone: { path.removeAll() }
+          onDone: { path.removeAll() }, onCancel: { if !path.isEmpty { path.removeLast() } }
         )
+        .modifier(HideScreenListNavigationBar())
       } else {
         ContentUnavailableView("Source unavailable", systemImage: "building.2")
       }
     }
+  }
+}
+
+private struct HideScreenListNavigationBar: ViewModifier {
+  func body(content: Content) -> some View {
+    #if os(iOS)
+    content.toolbar(.hidden, for: .navigationBar)
+    #else
+    content
+    #endif
   }
 }
 
@@ -450,6 +460,8 @@ struct ListingDetailView: View {
   let item: WhatsOnItem
   @FetchAll private var reactions: [Reaction]
   @FetchAll private var listingSources: [Source]
+  @FetchAll private var listingTasteNotes: [TasteNote]
+  @FetchAll private var listingPeople: [Person]
   @State private var note: String
   @State private var tasteNoteDestination: TasteNoteDestination?
   @State private var showingError = false
@@ -501,6 +513,16 @@ struct ListingDetailView: View {
         }
       }
       Section("Taste") {
+        ForEach(matchingTasteNotes) { note in
+          Button { tasteNoteDestination = .edit(note) } label: {
+            VStack(alignment: .leading, spacing: 4) {
+              Text(note.body).frame(maxWidth: .infinity, alignment: .leading)
+              Text("\(tasteNoteAuthor(note)) · \(note.subject ?? "")")
+                .font(.caption).foregroundStyle(.secondary)
+            }
+          }
+          .buttonStyle(.plain)
+        }
         if let source = listingSources.first {
           Button("Add taste note") {
             let performers = TasteCounts.performerNames(item.listing.performers)
@@ -516,6 +538,18 @@ struct ListingDetailView: View {
     }
     .alert("Couldn't save reaction", isPresented: $showingError) { Button("OK", role: .cancel) {} } message: { Text(errorMessage) }
     .onChange(of: currentReaction?.note) { _, value in note = value ?? "" }
+  }
+
+  private var matchingTasteNotes: [TasteNote] {
+    guard let source = listingSources.first else { return [] }
+    return ListingDisplay.matchingTasteNotes(
+      listingTasteNotes, householdID: source.householdID,
+      performerNames: TasteCounts.performerNames(item.listing.performers), venueName: source.name
+    )
+  }
+
+  private func tasteNoteAuthor(_ note: TasteNote) -> String {
+    listingPeople.first(where: { Optional($0.id) == note.authorID })?.displayName ?? "Unknown"
   }
 
   private func save(_ kind: ReactionKind) {

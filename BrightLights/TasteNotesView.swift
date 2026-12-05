@@ -172,26 +172,36 @@ struct TasteNoteEditorView: View {
   private var isBodyEmpty: Bool {
     draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
+  private var isReadOnly: Bool {
+    guard let note = destination.note else { return false }
+    return !note.isEditable(by: UUID(uuidString: currentPersonIDString))
+  }
 
   var body: some View {
     Form {
       Section {
         StackedFormField(title: "Subject") {
           TextField("Subject", text: $draft.subject)
+            .disabled(isReadOnly)
         }
         StackedFormField(title: "Note") {
           TextEditor(text: $draft.body)
             .frame(minHeight: 180)
             .accessibilityLabel("Note")
+            .disabled(isReadOnly)
         }
       }
     }
-    .navigationTitle(destination.note == nil ? "New taste note" : "Edit taste note")
+    .navigationTitle(isReadOnly ? "Taste note" : destination.note == nil ? "New taste note" : "Edit taste note")
     .toolbar {
-      ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-      ToolbarItem(placement: .confirmationAction) {
-        Button("Save", action: save)
-          .disabled(isBodyEmpty || isSaving)
+      if isReadOnly {
+        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+      } else {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Save", action: save)
+            .disabled(isBodyEmpty || isSaving)
+        }
       }
     }
     .alert("Couldn't save taste note", isPresented: Binding(

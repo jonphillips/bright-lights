@@ -1,5 +1,6 @@
 import Foundation
 import BrightLightsTaste
+import BrightLightsSchema
 
 enum ListingDisplay {
   private static let newYorkTimeZone = TimeZone(identifier: "America/New_York")!
@@ -14,5 +15,14 @@ enum ListingDisplay {
 
   static func performerNames(_ json: String) -> String {
     TasteCounts.performerNames(json).joined(separator: ", ")
+  }
+
+  static func matchingTasteNotes(
+    _ notes: [TasteNote], householdID: UUID, performerNames: [String], venueName: String
+  ) -> [TasteNote] {
+    let subjects = Set((performerNames + [venueName]).map { $0.lowercased() })
+    return notes.filter { note in
+      note.householdID == householdID && note.subject.map { subjects.contains($0.lowercased()) } == true
+    }.sorted { $0.updatedAt > $1.updatedAt }
   }
 }
