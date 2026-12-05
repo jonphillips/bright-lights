@@ -235,7 +235,7 @@ struct CaptureScreen: View {
   private func captureAccessory(page: WebPage, newProjection: NewProjection, currentNewCount: Int) -> some View {
     let current = model.currentRoundsSource
     let next = projection.next(after: current?.id)
-    let isChecked = current.map { source in projection.upToDate.contains(where: { $0.id == source.id }) } ?? false
+    let isChecked = current.map(isSourceChecked) ?? false
     let nextStep = RoundsProjection.nextStep(
       isReading: model.isReading, unscreenedCount: currentNewCount, sourceIsChecked: isChecked
     )
@@ -244,10 +244,10 @@ struct CaptureScreen: View {
     let nextIsNext = nextStep == .next && current != nil
     VStack(spacing: 6) {
       if model.report != nil {
-        Button(captureStatus(currentNewCount: currentNewCount)) { showingReport = true }
+        Button(captureStatus(currentNewCount: currentNewCount, isSourceChecked: isChecked)) { showingReport = true }
           .font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
       } else {
-        Text(captureStatus(currentNewCount: currentNewCount))
+        Text(captureStatus(currentNewCount: currentNewCount, isSourceChecked: isChecked))
           .font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
       }
       ViewThatFits(in: .horizontal) {
@@ -265,14 +265,15 @@ struct CaptureScreen: View {
     }
   }
 
-  private func captureStatus(currentNewCount: Int) -> String {
+  private func captureStatus(currentNewCount: Int, isSourceChecked: Bool) -> String {
     if let message = sourceFixes.confirmationMessage { return message }
     if let error = model.captureError { return error }
     if model.isReading { return "Reading…" }
     if let report = model.report {
       if report.listings.isEmpty { return "\(report.sourceName) · no listings on this page" }
       if currentNewCount > 0 { return "\(report.sourceName) · \(report.listings.count) listings · \(currentNewCount) new to review" }
-      return "\(report.sourceName) · \(report.listings.count) listings · done"
+      if isSourceChecked { return "\(report.sourceName) · done" }
+      return "\(report.sourceName) · \(report.listings.count) listings · nothing new"
     }
     return model.currentRoundsSource?.name ?? "Choose a source to begin the round"
   }
@@ -289,7 +290,8 @@ struct CaptureScreen: View {
       }
       .disabled(model.isReading || page.url == nil)
       captureStep(currentNewCount > 0 ? "Review \(currentNewCount)" : "Review", systemImage: "checklist",
-        compact: compact, prominent: reviewIsNext, complete: currentNewCount == 0) {
+        compact: compact, prominent: reviewIsNext, complete: current != nil && model.report != nil && currentNewCount == 0,
+        badgeCount: currentNewCount) {
         if let current { openScreen(current, from: newProjection) }
       }
       .disabled(current == nil || currentNewCount == 0)
@@ -312,9 +314,9 @@ struct CaptureScreen: View {
       .modifier(CaptureStepButtonStyle(prominent: nextIsNext))
       .lineLimit(1).fixedSize(horizontal: true, vertical: false)
       .tint(nextIsNext ? .accentColor : nil)
-      .accessibilityLabel(next == nil ? "Round done" : "Next: \(next!.name)")
+      .accessibilityLabel(next.map { "Next: \($0.name)" } ?? "Round done")
       Menu {
-        if let current, !isSourceChecked(current) {
+        if compact, let current, !isSourceChecked(current) {
           Button("Done", systemImage: "checkmark.circle") { model.markChecked(current) }
         }
         ForEach(sourcesForActions(page.url)) { source in
@@ -336,13 +338,14 @@ struct CaptureScreen: View {
 
   private func captureStep(
     _ title: String, systemImage: String, compact: Bool, prominent: Bool, complete: Bool,
+    badgeCount: Int? = nil,
     action: @escaping () -> Void
   ) -> some View {
     Button(action: action) {
       if compact {
         Image(systemName: complete ? "checkmark" : systemImage)
           .overlay(alignment: .topTrailing) {
-            if title.hasPrefix("Review "), let count = Int(title.dropFirst("Review ".count)), count > 0 {
+            if let count = badgeCount, count > 0 {
               Text("\(count)").font(.caption2.weight(.bold)).offset(x: 9, y: -7)
             }
           }
