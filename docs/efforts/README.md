@@ -9,4 +9,3 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [device-pass-round-2](device-pass-round-2.md) | ADR-0005, ADR-0010 D3, M4 | Ready |

@@ -8,9 +8,9 @@ pins open their card again, and Add place sits at the tapped place. A stay plan'
 Smaller fixes: month names, season wording, deleting a dropped pin, choosing the errands list, and a taste note
 showing on its listing. No schema change.
 
-**Implements:** [ADR-0005](../decisions/0005-rounds-and-browser-capture.md) (rounds and capture),
-[ADR-0010](../decisions/0010-taste-suggests-jon-decides.md) D3 (taste notes), M4's places, map and stay plan
-([M4](../milestones/archive/M4-places.md)), and jon-platform `ui-and-platforms.md` § Controls. Branch
+**Implements:** [ADR-0005](../../decisions/0005-rounds-and-browser-capture.md) (rounds and capture),
+[ADR-0010](../../decisions/0010-taste-suggests-jon-decides.md) D3 (taste notes), M4's places, map and stay plan
+([M4](../../milestones/archive/M4-places.md)), and jon-platform `ui-and-platforms.md` § Controls. Branch
 `effort/device-pass-round-2`.
 
 **Order of work:** C and D first (the two bugs), then A, E, I and H, then the rest. One PR, with commits per
