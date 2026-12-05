@@ -1,3 +1,4 @@
+import Foundation
 import MapPlacesKit
 import BrightLightsSchema
 import Testing
