@@ -135,9 +135,10 @@
       "personal_relevance": "Early-stage indie rock/pop discoveries",
       "content_mode": "event",
       "website": "https://babysallright.com",
-      "listing_url": "https://babysallright.com",
+      "listing_url": "https://wl.seetickets.us/BabysAllRightBrooklyn",
       "registered_hosts": [
-        "babysallright.com"
+        "babysallright.com",
+        "wl.seetickets.us"
       ],
       "mode": "manual",
       "method": "manual",
@@ -145,7 +146,7 @@
       "operational_status": "active_site_response",
       "horizon_days_observed": null,
       "extraction_focus": "music calendar, artist, genre, ticket links",
-      "note": "Homepage contained no event listings. Its Calendar link points to SeeTickets; that host was not checked in this pass, so weekly manual review."
+      "note": "Homepage was navigation and branding only. Its Calendar link points to this SeeTickets page, whose host was not fetched in this pass; weekly manual review."
     },
     {
       "id": "kings-theatre",

@@ -35,6 +35,9 @@ struct SchemaTests {
       }
       let forestHills = try #require(byID["forest-hills"])
       #expect(forestHills.listingURL == "https://foresthillsstadium.com/calendar")
+      let babysAllRight = try #require(byID["babys-all-right"])
+      #expect(babysAllRight.listingURL == "https://wl.seetickets.us/BabysAllRightBrooklyn")
+      #expect(babysAllRight.registeredHosts.contains("wl.seetickets.us"))
       let gotham = try #require(byID["gotham-comedy"])
       #expect(gotham.mode == .automated)
       #expect(gotham.method == "model_chunked")

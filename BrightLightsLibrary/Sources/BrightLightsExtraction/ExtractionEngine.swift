@@ -99,7 +99,9 @@ public struct ExtractionEngine: Sendable {
     let modelResult = try await extractWithModel(document, sourceURL: sourceURL, source: source, now: now)
     warnings.append(contentsOf: Self.warnings(for: modelResult))
     if modelResult.listings.isEmpty { warnings.append("Model extraction returned no usable listings.") }
-    if !modelResult.complete { warnings.append("Model output hit the token limit; some listings may be missing.") }
+    if modelResult.truncatedParts > 0 {
+      warnings.append("Model output hit the token limit; some listings may be missing.")
+    }
     return .init(listings: Self.deduplicated(modelResult.listings), warnings: warnings, complete: modelResult.complete)
   }
 
@@ -115,7 +117,8 @@ public struct ExtractionEngine: Sendable {
     now: Date
   ) async throws -> (
     listings: [ExtractedListing], droppedExcludedHosts: Int, droppedMissingTitles: Int,
-    droppedDateOnlyStarts: Int, droppedInvalidDates: Int, complete: Bool
+    droppedDateOnlyStarts: Int, droppedInvalidDates: Int, invalidResponseParts: Int,
+    truncatedParts: Int, complete: Bool
   ) {
     let schema = Self.modelSchema()
     let today = Self.newYorkDate(now)
@@ -123,6 +126,8 @@ public struct ExtractionEngine: Sendable {
     var droppedMissingTitles = 0
     var droppedDateOnlyStarts = 0
     var droppedInvalidDates = 0
+    var invalidResponseParts = 0
+    var truncatedParts = 0
     var listings: [ExtractedListing] = []
     var complete = true
     let chunks = Self.modelChunks(in: document.rawValue)
@@ -135,8 +140,15 @@ public struct ExtractionEngine: Sendable {
         responseFormat: .jsonSchema(name: "event_listings", schema: schema)
       )
       let response = try await modelClient.complete(request)
-      complete = complete && response.stopReason != "max_tokens" && response.stopReason != "max_output_tokens"
-      guard let rows = Self.modelRows(from: response.text) else { continue }
+      if response.stopReason == "max_tokens" || response.stopReason == "max_output_tokens" {
+        complete = false
+        truncatedParts += 1
+      }
+      guard let rows = Self.modelRows(from: response.text) else {
+        complete = false
+        invalidResponseParts += 1
+        continue
+      }
       for row in rows {
         if Self.hasExcludedHost(Self.string(row["eventURL"]), in: source.excludedHosts) {
           droppedExcludedHosts += 1
@@ -153,7 +165,8 @@ public struct ExtractionEngine: Sendable {
         }
       }
     }
-    return (listings, droppedExcludedHosts, droppedMissingTitles, droppedDateOnlyStarts, droppedInvalidDates, complete)
+    return (listings, droppedExcludedHosts, droppedMissingTitles, droppedDateOnlyStarts, droppedInvalidDates,
+      invalidResponseParts, truncatedParts, complete)
   }
 
   static func jsonLDEvents(in document: PageDocument) throws -> [[String: Any]] {
@@ -425,13 +438,17 @@ public struct ExtractionEngine: Sendable {
 
   private static func warnings(for result: (
     listings: [ExtractedListing], droppedExcludedHosts: Int, droppedMissingTitles: Int,
-    droppedDateOnlyStarts: Int, droppedInvalidDates: Int, complete: Bool
+    droppedDateOnlyStarts: Int, droppedInvalidDates: Int, invalidResponseParts: Int, truncatedParts: Int,
+    complete: Bool
   )) -> [String] {
     var warnings: [String] = []
     if result.droppedExcludedHosts > 0 { warnings.append("Dropped \(result.droppedExcludedHosts) listings on excluded hosts") }
     if result.droppedMissingTitles > 0 { warnings.append("Dropped \(result.droppedMissingTitles) model listings with no title") }
     if result.droppedDateOnlyStarts > 0 { warnings.append("Dropped \(result.droppedDateOnlyStarts) model listings with date-only starts") }
     if result.droppedInvalidDates > 0 { warnings.append("Dropped \(result.droppedInvalidDates) model listings with invalid dates or times") }
+    if result.invalidResponseParts > 0 {
+      warnings.append("Model output for a page part was not valid structured data; extraction may be incomplete.")
+    }
     return warnings
   }
 

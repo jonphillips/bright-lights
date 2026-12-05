@@ -119,7 +119,7 @@ import Testing
   @Test("model extraction chunks listing cards, deduplicates overlap, and records truncation")
   func modelChunkingAndOverlap() async throws {
     func card(_ title: String) -> String {
-      #"<article class="event-card"><h2>"# + title + "</h2><p>" + String(repeating: "detail ", count: 180) + "</p></article>"
+      #"<article class="event-card"><h2>"# + title + "</h2><p>" + String(repeating: "detail ", count: 1_350) + "</p></article>"
     }
     let html = "<main>" + card("Invented First") + card("Invented Middle") + card("Invented Last") + "</main>"
     let chunks = ExtractionEngine.modelChunks(in: html)
@@ -151,6 +151,74 @@ import Testing
     #expect(titles == ["Invented First", "Invented Middle", "Invented Last"])
     #expect(!result.complete)
     #expect(result.warnings.contains("Model output hit the token limit; some listings may be missing."))
+
+    let thirtyOneListings = (1...31).map { #"<article class="event-card">Invented #\#($0)</article>"# }.joined()
+    let cappedChunks = ExtractionEngine.modelChunks(in: thirtyOneListings)
+    #expect(cappedChunks.count == 2)
+    #expect(cappedChunks[0].text.components(separatedBy: "Invented #").count - 1 == 30)
+    #expect(cappedChunks[1].text.contains("Invented #30"))
+    #expect(cappedChunks[1].text.contains("Invented #31"))
+  }
+
+  @Test("nav-heavy pages retain all text instead of selecting menu classes as event records")
+  func navHeavyPageKeepsListings() {
+    let navigation = (1...20).map { #"<li class="menu-item"><a href="/menu/\#($0)">Menu \#($0)</a></li>"# }.joined()
+    let listings = (1...5).map { #"<article class="event-card"><h2>Invented Listing \#($0)</h2><p>Thursday at 8 PM</p></article>"# }.joined()
+    let chunks = ExtractionEngine.modelChunks(in: "<nav>\(navigation)</nav><main>\(listings)</main>", limit: 400)
+    let combinedText = chunks.map(\.text).joined(separator: " ")
+    #expect(combinedText.contains("Menu 20"))
+    for index in 1...5 { #expect(combinedText.contains("Invented Listing \(index)")) }
+  }
+
+  @Test("every text chunk keeps the links from its own HTML blocks")
+  func linksStayWithTheirChunks() {
+    let paragraphs = (1...40).map { index in
+      #"<p><a href="https://example.com/event/\#(index)">Invented Show \#(index)</a> \#(String(repeating: "detail ", count: 20))</p>"#
+    }.joined()
+    let chunks = ExtractionEngine.modelChunks(in: paragraphs, limit: 500)
+    #expect(chunks.count > 1)
+    #expect(chunks.allSatisfy { !$0.links.isEmpty })
+    let linkedEvents = chunks.flatMap { $0.links.components(separatedBy: .newlines) }
+    #expect(Set(linkedEvents).count == 40)
+    for index in 1...40 { #expect(linkedEvents.contains { $0.contains("/event/\(index)") }) }
+  }
+
+  @Test("large listing units do not create a chunk containing only overlap")
+  func largeListingUnitsAvoidOverlapOnlyChunk() {
+    let cards = (1...3).map { index in
+      #"<article class="event-card"><h2>Invented Large Listing \#(index)</h2><p>\#(String(repeating: "detail ", count: 285))</p></article>"#
+    }.joined()
+    let chunks = ExtractionEngine.modelChunks(in: cards, limit: 2_500)
+    #expect(chunks.count == 3)
+    for index in 1...3 {
+      #expect(chunks[index - 1].text.contains("Invented Large Listing \(index)"))
+      #expect(!chunks[index - 1].text.contains("Invented Large Listing \(index == 3 ? 1 : index + 1)"))
+    }
+  }
+
+  @Test("a page part with invalid structured output marks the result incomplete")
+  func invalidModelPartMarksIncomplete() async throws {
+    let html = (1...40).map { index in
+      "<p>Invented listing \(index): " + String(repeating: "detail ", count: 140) + "</p>"
+    }.joined()
+    let recorder = ModelRequestRecorder()
+    let result = try await withDependencies {
+      $0.modelClient = StubModelClient { request in
+        await recorder.save(request)
+        if request.messages.first?.text.contains("Part 1 of 2") == true {
+          return ModelResponse(text: #"{"listings":[]}"#)
+        }
+        return ModelResponse(text: "not JSON")
+      }
+    } operation: {
+      try await ExtractionEngine().extract(.html(html), sourceURL: sourceURL,
+        source: .init(id: "invented-invalid-part"))
+    }
+    let requests = await recorder.requests
+    #expect(requests.count == 2)
+    #expect(!result.complete)
+    #expect(result.warnings.contains("Model output for a page part was not valid structured data; extraction may be incomplete."))
+    #expect(!result.warnings.contains("Model output hit the token limit; some listings may be missing."))
   }
 
   @Test("model rung maps recorded structured output, NYC time and multi-day runs")
