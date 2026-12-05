@@ -1,6 +1,7 @@
 # ADR-0014: Chat stages places — a helper on the Mac mini reads our vocabulary and stages labeled places for review
 
-*Status: proposed — 2026-11-30; Amendment 1 (planning reads) proposed 2026-12-02. Summary: A chat in ChatGPT, Claude or Codex can read what Bright Lights knows (the
+*Status: proposed — 2026-11-30; Amendment 1 (planning reads) proposed 2026-12-02; Amendment 2 (the helper is its
+own package) proposed 2026-12-05. Summary: A chat in ChatGPT, Claude or Codex can read what Bright Lights knows (the
 facets and labels in use, the lists, and which places we have and how they stand) and **stage** a set of places,
 each with suggested labels in our own vocabulary, an image link and a reason. The staged set waits on Jon's devices
 in the same review that imports a list (ADR-0011 D8), and one tap imports it. The helper is embedded in Bright
@@ -133,3 +134,24 @@ it would use these same reads.
 
 **Consequences:** no synced schema change. M7 gains one slice for the planning reads, after the staging slices,
 and its live pass asks the "where tonight" question against a real stay.
+
+## Amendment 2 — the helper is its own package (2026-12-05)
+
+Written with [M7](../milestones/M7-chat-staging.md). D1 said the helper is embedded in the Mac app's bundle, and
+D2 left open whether a helper launched by `tunnel-client` can read the app's database.
+
+1. **The helper is `BrightLightsMCP`, a top-level package with one executable, installed by `install-mcp-helper`,**
+   as Galavant's is. That script is the one installer for every app (jon-platform ADR-0009 D2): it finds the repo's
+   `*MCP` package and installs to `~/.local/bin`, a path `tunnel-client` accepts. Embedding would need a second
+   Xcode target, a copy phase and its own signing, for nothing the helper uses: Bright Lights' Mac app isn't
+   sandboxed, so the helper reads the database by path, and it writes the iCloud Drive inbox by path, as
+   Galavant's helper does.
+2. **The cost, and its guard.** Installing the app no longer updates the helper. So the helper compares the store's
+   applied migrations with its own before every call, and a mismatch is an error that tells the chat to run
+   `install-mcp-helper` on the mini. A helper that reads a newer schema never guesses.
+3. **D2's direct read is the plan.** The helper opens the app's store read-only, from the same path function the app
+   uses. M7 S1's device pass is the first time it runs under `tunnel-client`. Only if that fails does D2's export
+   become a slice.
+
+**Considered and rejected:** embedding as D1 had it, for the reason in point 1. A helper that ships inside the app
+would update with it, but the migration check gives the same safety with one installer.

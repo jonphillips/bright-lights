@@ -18,7 +18,7 @@ jon-platform `docs/adr/`.
 | [0011](0011-place-lists.md) | Place lists: a published list we follow, every entry a place, the check mark is the place's standing, and our score on it | accepted |
 | [0012](0012-place-pictures.md) | Place pictures: Galavant's image tiers, from a list, the website, a chat or Photos, processed by a lifted `ImagingKit`; the website's pictures found by a lifted `PageImagesKit` (Amendment 1) | proposed |
 | [0013](0013-facets-and-labels.md) | Facets and labels: facets are rows, a label belongs to one or none, and the model only suggests against our vocabulary | proposed |
-| [0014](0014-chat-stages-places.md) | Chat stages places: an MCP helper on the mini reads our vocabulary and stages labeled places for review | proposed |
+| [0014](0014-chat-stages-places.md) | Chat stages places: an MCP helper on the mini reads our vocabulary and stages labeled places for review; the chat also plans (Amendment 1); the helper is its own package (Amendment 2) | proposed |
 | [0015](0015-place-lenses.md) | Place lenses: a saved query with shelves, beside the lists | proposed |
 
 Status changes to **accepted** when Jon merges the plan PR that proposes it.
