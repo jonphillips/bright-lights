@@ -28,3 +28,13 @@ D15).
 - **M7 S1:** On the mini, install Bright Lights from main and install the helper; in ChatGPT on the iPad, verify vocabulary, Williamsburg not-yet results, and a list score against the app, and report any database open failure. ([M7](milestones/M7-chat-staging.md))
 - **M7 S2:** On the mini, install the helper from main. In ChatGPT on the iPad, stage five invented Sichuan places in Flushing; confirm get_vocabulary runs first, stage_places asks first, and the result reports matched and new labels. Confirm one file with the blplaces extension appears in the iCloud Chat Access inbox. Correct a new label to an existing label and stage again; confirm only one file remains. ([M7](milestones/M7-chat-staging.md))
 
+## Progress
+
+Jon's run of 2026-12-05, on the iPad with build 94. A gate above clears only once its iPhone, Wendy and timed parts
+pass too. What the run turned up is [device-pass-round-2](efforts/device-pass-round-2.md).
+
+- **Passed on the iPad:** M5 S1; M3 S2; M3 S3 (the two-week agreement report is still owed); M4 S2; M4 S3;
+  device-pass-fixes (the map part); M4 S4; M4 S5, except Didn't get to and Move to next stay, which need an ended
+  stay; M4 S6.
+- **Not yet:** the M2 cutover's Wendy and push steps, M3 S1 (after a week of screening), M5 S2d (simulator), M5 S3
+  to M6 S4 (the Times list, pictures and labels), every iPhone and Wendy check, and the Mac's nightly reports.
