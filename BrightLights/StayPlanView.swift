@@ -65,7 +65,7 @@ struct StayPlanView: View {
           }
         }
       }
-      Section("This stay") {
+      Section {
         let undatedErrands = errandsModel.undatedErrands(for: stay, among: stays, now: dateNow)
         ForEach(undatedErrands) { errand in errandRow(errand) }
         if projection.thisStay.isEmpty && undatedErrands.isEmpty {
@@ -82,8 +82,11 @@ struct StayPlanView: View {
             Button("Add errand", systemImage: "plus") { errandsModel.addButtonTapped() }
           }
         }
+      } header: {
+        Text("This stay")
+      } footer: {
         if let listName = errandsModel.selectedListName {
-          Text("Errands from Reminders · \(listName)").font(.caption).foregroundStyle(.secondary)
+          Text("Errands from Reminders · \(listName)")
         }
       }
       if !projection.onOnlyNow.isEmpty {
@@ -232,7 +235,7 @@ struct StayPlanView: View {
 
   private func visitVerdict(_ place: Place) -> String? {
     guard case let .tried(verdict?) = place.standing else { return nil }
-    switch verdict {
+    return switch verdict {
     case .ourPlace: "Our place"
     case .wouldReturn: "Would return"
     case .onceWasEnough: "Once was enough"

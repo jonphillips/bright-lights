@@ -33,6 +33,7 @@ struct SettingsView: View {
   @State private var currentPersonNameDraft = ""
   @State private var savedPersonName: String?
   @State private var errandsModel = StayErrandsModel()
+  @State private var showingErrandsListPicker = false
   @Shared(.checkerDeviceID) private var deviceIDString
   @Shared(.checkerEnabled) private var checkerEnabled
   @Shared(.checkerRegistrationError) private var checkerRegistrationError
@@ -101,7 +102,9 @@ struct SettingsView: View {
       }
       Section("Errands") {
         Button {
-          Task { await errandsModel.setupButtonTapped() }
+          Task {
+            showingErrandsListPicker = await errandsModel.prepareRemindersListPicker()
+          }
         } label: {
           LabeledContent("Reminders list", value: errandsModel.selectedListName
             ?? (errandsModel.selectedListID.isEmpty ? "None" : "Unavailable"))
@@ -191,14 +194,14 @@ struct SettingsView: View {
     .sheet(item: $sharedRecord) { CloudSharingView(sharedRecord: $0) }
 #endif
     .task { await refreshSyncStatus(); errandsModel.refreshLists() }
-    .sheet(item: $errandsModel.destination) { destination in
-      switch destination {
-      case .remindersListPicker:
-        RemindersListPicker(lists: errandsModel.lists) { errandsModel.listSelected($0) }
-      case .quickAdd:
-        ContentUnavailableView("Errands are managed in a stay plan", systemImage: "checklist")
-      }
+    .sheet(isPresented: $showingErrandsListPicker) {
+      RemindersListPicker(lists: errandsModel.lists) { errandsModel.listSelected($0) }
     }
+    .alert("Reminders", isPresented: Binding(
+      get: { errandsModel.errorMessage != nil }, set: { if !$0 { errandsModel.errorMessage = nil } }
+    )) {
+      Button("OK", role: .cancel) { errandsModel.errorMessage = nil }
+    } message: { Text(errandsModel.errorMessage ?? "") }
     .onChange(of: syncEngine.isSynchronizing) { _, _ in
       Task { await refreshSyncStatus() }
     }
