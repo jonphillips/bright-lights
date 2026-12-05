@@ -17,10 +17,12 @@ final class StayErrandsModel {
   var errorMessage: String?
 
   var selectedListID: String { remindersListID }
+  var selectedListName: String? { lists.first(where: { $0.id == selectedListID })?.title }
   var shouldOfferSetup: Bool { selectedListID.isEmpty || access != .authorized }
 
   func task() async {
     access = remindersClient.access()
+    if access == .authorized { lists = remindersClient.lists() }
     let listID = selectedListID
     guard access == .authorized, !listID.isEmpty else {
       errands = []
@@ -34,7 +36,16 @@ final class StayErrandsModel {
     catch { handle(error, listID: listID) }
   }
 
+  func refreshLists() {
+    access = remindersClient.access()
+    lists = access == .authorized ? remindersClient.lists() : []
+  }
+
   func setupButtonTapped() async {
+    if await prepareRemindersListPicker() { destination = .remindersListPicker }
+  }
+
+  func prepareRemindersListPicker() async -> Bool {
     do {
       access = remindersClient.access()
       if access == .notDetermined {
@@ -42,11 +53,14 @@ final class StayErrandsModel {
       }
       guard access == .authorized else {
         errorMessage = "Allow Reminders access in Settings to show errands in the stay plan."
-        return
+        return false
       }
       lists = remindersClient.lists()
-      destination = .remindersListPicker
-    } catch { errorMessage = error.localizedDescription }
+      return true
+    } catch {
+      errorMessage = error.localizedDescription
+      return false
+    }
   }
 
   func listSelected(_ listID: String) {

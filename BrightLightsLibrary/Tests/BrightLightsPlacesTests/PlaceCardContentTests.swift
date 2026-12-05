@@ -56,7 +56,7 @@ import Testing
     let today = fixedDate("2026-12-03")
     let cases: [(PlaceWhen, String?)] = [
       (.always, nil),
-      (.once(from: fixedDate("2026-12-01"), to: fixedDate("2026-12-05")), nil),
+      (.once(from: fixedDate("2026-12-01"), to: fixedDate("2026-12-05")), "Ends Dec 5"),
       (.once(from: fixedDate("2026-12-10"), to: fixedDate("2026-12-12")), "Next on Dec 10"),
       (.once(from: fixedDate("2026-11-01"), to: fixedDate("2026-11-02")), "Ended Nov 2")
     ]
@@ -65,6 +65,14 @@ import Testing
       let content = PlaceCardContent(place: makePlace(when: when), entries: [], today: today)
       #expect(content.season == expected)
     }
+  }
+
+  @Test func yearlySeasonEndingWithinDeadlineWindowAppearsOnCard() {
+    let today = fixedDate("2026-12-05")
+    let park = makePlace(when: .yearly(from: MonthDay(month: 11, day: 20), to: MonthDay(month: 1, day: 5)))
+    let later = makePlace(when: .yearly(from: MonthDay(month: 11, day: 20), to: MonthDay(month: 4, day: 5)))
+    #expect(PlaceCardWords.season(PlaceSeason.resolve(park.when, today: today), today: today) == "Ends Jan 5")
+    #expect(PlaceCardWords.season(PlaceSeason.resolve(later.when, today: today), today: today) == nil)
   }
 
   private func makePlace(standing: PlaceStanding = .toTry(.normal), when: PlaceWhen = .always) -> Place {

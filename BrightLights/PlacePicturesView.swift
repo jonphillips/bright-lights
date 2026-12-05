@@ -189,7 +189,7 @@ struct PlacePicturesHeader: View {
         #if os(iOS)
           .tabViewStyle(.page)
         #endif
-        .frame(height: 285)
+        .frame(height: 160)
         .listRowInsets(EdgeInsets())
       }
     }

@@ -33,6 +33,11 @@ struct BrightLightsApp: App {
           try PlaceLabelOperations.converge(householdID: household.id, now: .now, in: db)
           try Source.syncFromRegistry(in: db, sharing: sharing)
           _ = try TasteRecord.backfill(in: db)
+          #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-BrightLightsNavigationUITest") {
+              try seedNavigationUITestData(householdID: household.id, in: db)
+            }
+          #endif
         }
       }
     } catch {
@@ -103,6 +108,43 @@ private func bindCurrentPerson(_ recordName: String?, _ household: Household, in
   @Shared(.currentPersonID) var currentPersonID
   $currentPersonID.withLock { $0 = id.uuidString }
 }
+
+#if DEBUG
+// UI-test fixture only: Release builds, TestFlight included, never contain it.
+private func seedNavigationUITestData(householdID: UUID, in db: Database) throws {
+  let now = Date.now
+  let sourceID = UUID(uuidString: "00000000-0000-4000-8000-000000000094")!
+  let source = Source(
+    id: sourceID, householdID: householdID, registryID: "fictional-navigation-ui-test",
+    name: "Fictional Navigation Test Source", type: "performance", priority: "core", area: "Example",
+    mode: .manual, method: "fixture", listingURL: "https://example.com/events", registeredHosts: "[]",
+    cadence: "monthly", createdAt: now
+  )
+  try Source.upsert { Source.Draft(source) }.execute(db)
+  let listingID = UUID(uuidString: "00000000-0000-4000-8000-000000000095")!
+  let listing = Listing(
+    id: listingID, sourceID: sourceID, stableKey: "fictional-navigation-ui-test",
+    title: "Fictional Navigation Test Listing", startsAt: now.addingTimeInterval(86_400),
+    rung: .adapter, capturedBy: .browser, firstSeenAt: now, updatedAt: now
+  )
+  try Listing.upsert { Listing.Draft(listing) }.execute(db)
+  for reaction in try Reaction.where({ $0.listingID.eq(listingID) }).fetchAll(db) {
+    try Reaction.find(reaction.id).delete().execute(db)
+  }
+  let tasteRecordID = TasteRecord.id(
+    householdID: householdID, sourceRegistryID: source.registryID, stableKey: listing.stableKey
+  )
+  if try TasteRecord.find(tasteRecordID).fetchOne(db) != nil {
+    try TasteRecord.find(tasteRecordID).delete().execute(db)
+  }
+  let listID = UUID(uuidString: "00000000-0000-4000-8000-000000000096")!
+  let list = PlaceList(
+    id: listID, householdID: householdID, title: "Fictional Navigation Test List",
+    pageURL: "https://example.com/list", importedAt: now, createdAt: now, updatedAt: now
+  )
+  try PlaceList.upsert { PlaceList.Draft(list) }.execute(db)
+}
+#endif
 
 #if os(iOS)
 @MainActor

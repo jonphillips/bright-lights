@@ -128,6 +128,7 @@ targets:
     scheme:
       testTargets:
         - BrightLightsTests
+        - BrightLightsUITests
       preActions:
         - name: Write build stamp metadata
           settingsTarget: BrightLights
@@ -151,3 +152,15 @@ targets:
       - target: BrightLights
       - package: swift-dependencies
         product: DependenciesTestSupport
+  BrightLightsUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "27.0"
+    sources:
+      - BrightLightsUITests
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.jonphillips.BrightLightsUITests
+    dependencies:
+      - target: BrightLights

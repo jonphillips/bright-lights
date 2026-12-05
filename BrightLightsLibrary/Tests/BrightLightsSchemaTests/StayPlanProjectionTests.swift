@@ -93,7 +93,7 @@ struct StayPlanProjectionTests {
     ]
     let result = StayPlanProjection(
       stay: old, stays: [old, next], places: [unvisited, visited], planItems: items,
-      visits: [PlaceVisit(id: UUID(), placeID: visited.id, day: date(2027, 3, 3, 18))],
+      visits: [PlaceVisit(id: UUID(uuidString: "00000000-0000-0000-0000-000000000777")!, placeID: visited.id, day: date(2027, 3, 3, 18))],
       listings: [], sources: [], reactions: [], now: date(2027, 3, 10), calendar: ny
     )
     #expect(result.isEnded)
@@ -101,6 +101,8 @@ struct StayPlanProjectionTests {
     #expect(Set(result.thisStay.map(\.place.id)) == Set([unvisited.id, visited.id]))
     #expect(result.didntGetTo.map(\.place.id) == [unvisited.id])
     #expect(result.didntGetTo.first?.day == nil)
+    #expect(result.thisStay.first(where: { $0.place.id == visited.id })?.visit?.id == UUID(uuidString: "00000000-0000-0000-0000-000000000777")!)
+    #expect(result.thisStay.first(where: { $0.place.id == unvisited.id })?.visit == nil)
   }
 
   @Test func seasonalOffersIncludeOnlyUnpinnedToTryPlacesInSeasonDuringStay() {

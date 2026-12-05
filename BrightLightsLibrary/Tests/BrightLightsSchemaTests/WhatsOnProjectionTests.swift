@@ -207,6 +207,20 @@ struct WhatsOnProjectionTests {
     #expect(result.deadlines.ending.first?.staysBefore == 2)
   }
 
+  @Test func yearlyParkEndingJanuaryFifthAppearsInDeadlinesOnDecemberFifth() {
+    let now = date(2026, 12, 5, 12)
+    let park = Place(
+      id: UUID(), householdID: UUID(), name: "Invented Transmitter Park", latitude: 40.72, longitude: -73.96,
+      when: .yearly(from: MonthDay(month: 11, day: 20), to: MonthDay(month: 1, day: 5))
+    )
+    let projection = WhatsOnProjection(
+      listings: [], sources: [], stays: [], reactions: [], places: [park], now: now, calendar: ny
+    )
+
+    #expect(projection.deadlines.ending.map(\.place.id) == [park.id])
+    #expect(projection.deadlines.ending.first?.endsOn == date(2027, 1, 5))
+  }
+
   @Test func deadlinesHideCancelledAndMissingListingsWithoutAReaction() {
     let now = date(2027, 3, 1, 12)
     let cancelled = listing("Cancelled", start: date(2027, 3, 20), close: date(2027, 3, 25), status: .cancelled, onSale: date(2027, 3, 5))
