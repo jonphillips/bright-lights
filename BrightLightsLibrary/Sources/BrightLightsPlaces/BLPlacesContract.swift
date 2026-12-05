@@ -1,0 +1,120 @@
+import Foundation
+
+public struct BLPlacesContract: Decodable, Equatable, Sendable {
+  public struct Label: Decodable, Equatable, Sendable {
+    public var facet: String?
+    public var label: String
+
+    private enum CodingKeys: String, CodingKey { case facet, label }
+
+    public init(from decoder: any Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      facet = try container.decodeIfPresent(String.self, forKey: .facet)
+      label = try container.decodeIfPresent(String.self, forKey: .label) ?? ""
+    }
+  }
+
+  public struct Place: Decodable, Equatable, Sendable {
+    public var name: String
+    public var area: String?
+    public var address: String?
+    public var website: String?
+    public var image_url: String?
+    public var image_page: String?
+    public var why: String
+    public var labels: [Label] = []
+
+    private enum CodingKeys: String, CodingKey { case name, area, address, website, image_url, image_page, why, labels }
+
+    public init(from decoder: any Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
+      area = try container.decodeIfPresent(String.self, forKey: .area)
+      address = try container.decodeIfPresent(String.self, forKey: .address)
+      website = try container.decodeIfPresent(String.self, forKey: .website)
+      image_url = try container.decodeIfPresent(String.self, forKey: .image_url)
+      image_page = try container.decodeIfPresent(String.self, forKey: .image_page)
+      why = try container.decodeIfPresent(String.self, forKey: .why) ?? ""
+      labels = try container.decodeIfPresent([Label].self, forKey: .labels) ?? []
+    }
+  }
+
+  public var title: String
+  public var note: String?
+  public var places: [Place]
+  public var warnings: [String]
+
+  private enum CodingKeys: String, CodingKey { case title, note, places }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
+    note = try container.decodeIfPresent(String.self, forKey: .note)
+    places = try container.decodeIfPresent([Place].self, forKey: .places) ?? []
+    warnings = []
+    try validate()
+  }
+
+  private init(title: String, note: String?, places: [Place], warnings: [String]) {
+    self.title = title
+    self.note = note
+    self.places = places
+    self.warnings = warnings
+  }
+
+  public static func decode(_ text: String) throws -> Self {
+    let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+    let hasMarker = lines.first?.trimmingCharacters(in: .whitespacesAndNewlines) == "BL-PLACES v1"
+    if let first = lines.first, first.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("BL-PLACES "), !hasMarker {
+      throw ContractError("Unsupported BL-PLACES version. Use BL-PLACES v1.")
+    }
+    let jsonText = hasMarker ? lines.dropFirst().joined(separator: "\n") : text
+    let decoded: Self
+    do {
+      decoded = try JSONDecoder().decode(Self.self, from: Data(jsonText.utf8))
+    } catch let error as ContractError {
+      throw error
+    } catch {
+      throw ContractError("Could not decode BL-PLACES JSON: \(error.localizedDescription)")
+    }
+    guard !hasMarker else { return decoded }
+    return Self(title: decoded.title, note: decoded.note, places: decoded.places,
+      warnings: ["Missing BL-PLACES v1 contract line."])
+  }
+
+  private func validate() throws {
+    guard (1...80).contains(title.trimmingCharacters(in: .whitespacesAndNewlines).count) else {
+      throw ContractError("Title must be 1–80 characters.")
+    }
+    guard (1...50).contains(places.count) else { throw ContractError("A set must contain 1–50 places.") }
+    for (index, place) in places.enumerated() {
+      let number = index + 1
+      guard !place.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        throw ContractError("Place \(number) has no name.")
+      }
+      guard !place.why.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        throw ContractError("Place \(number) has no why.")
+      }
+      guard place.labels.count <= 8 else { throw ContractError("Place \(number) has more than eight labels.") }
+      for label in place.labels where label.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        throw ContractError("Place \(number) has an empty label.")
+      }
+      if place.image_url != nil, place.image_page == nil {
+        throw ContractError("Place \(number) has an image_url but no image_page.")
+      }
+      for (field, value) in [("image_url", place.image_url), ("image_page", place.image_page)] {
+        if let value, let url = URL(string: value), url.scheme?.lowercased() == "https", url.host != nil { continue }
+        if value != nil { throw ContractError("Place \(number) has an invalid \(field); use an https URL.") }
+      }
+    }
+  }
+
+  public enum ContractError: Error, Equatable, LocalizedError, Sendable {
+    case message(String)
+    public init(_ message: String) { self = .message(message) }
+    public var errorDescription: String? {
+      if case let .message(message) = self { return message }
+      return nil
+    }
+  }
+}

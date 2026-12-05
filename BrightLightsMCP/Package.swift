@@ -10,7 +10,8 @@ let package = Package(
     .package(path: "../../jon-platform/Vendor/sqlite-data"),
     .package(path: "../../jon-platform/packages/ChatAccessKit"),
     .package(path: "../../jon-platform/packages/MCPServerKit"),
-    .package(path: "../../jon-platform/packages/LLMHandoffKit")
+    .package(path: "../../jon-platform/packages/LLMHandoffKit"),
+    .package(url: "https://github.com/pointfreeco/swift-dependencies", from: "1.0.0")
   ],
   targets: [
     .target(name: "BrightLightsMCPServer", dependencies: [
@@ -19,7 +20,8 @@ let package = Package(
       .product(name: "SQLiteData", package: "sqlite-data"),
       .product(name: "ChatAccessKit", package: "ChatAccessKit"),
       .product(name: "MCPServerKit", package: "MCPServerKit"),
-      .product(name: "LLMHandoffKit", package: "LLMHandoffKit")
+      .product(name: "LLMHandoffKit", package: "LLMHandoffKit"),
+      .product(name: "Dependencies", package: "swift-dependencies")
     ]),
     .executableTarget(name: "BrightLightsMCP", dependencies: [
       "BrightLightsMCPServer", .product(name: "ChatAccessKit", package: "ChatAccessKit"),

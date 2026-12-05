@@ -1,4 +1,5 @@
 import CloudKit
+import ChatAccessKit
 import Dependencies
 import OSLog
 import SQLiteData
@@ -18,6 +19,7 @@ struct BrightLightsApp: App {
 #endif
 
   init() {
+    @Dependency(\.brightLightsChatAccessContainer) var chatAccessContainer
     @Shared(.checkerDeviceID) var checkerDeviceID
     if UUID(uuidString: checkerDeviceID) == nil {
       $checkerDeviceID.withLock { $0 = UUID().uuidString }
@@ -41,6 +43,14 @@ struct BrightLightsApp: App {
     }
     Task { await startSyncIfEnabled() }
 #if os(macOS)
+    Task {
+      do {
+        _ = try await chatAccessContainer.resolveAndCreateInbox()
+      } catch {
+        Logger(subsystem: "com.jonphillips.BrightLights", category: "Chat Access")
+          .error("Chat Access inbox could not be prepared: \(error.localizedDescription, privacy: .public)")
+      }
+    }
     Task {
       await CheckerRuntime.restoreLoginItemIfNeeded()
       CheckerRuntime.startIfEnabled()
