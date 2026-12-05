@@ -92,8 +92,8 @@ public enum BrightLightsMCPServer {
               VocabularyFacet(name: facet.name, labels: facet.labels.map { VocabularyLabel(name: $0.name, places: $0.placeCount) })
             },
             loose_labels: vocabulary.looseLabels.map { VocabularyLabel(name: $0.name, places: $0.placeCount) },
-            kinds: PlaceKind.allCases.compactMap { PlaceFilter.Kind(rawValue: $0.rawValue)?.title },
-            meals: Meal.allCases.map(\.title)
+            kinds: PlaceKind.allCases.map(\.rawValue),
+            meals: Meal.allCases.map(\.rawValue)
           ))
         }
       },
@@ -149,10 +149,15 @@ public enum BrightLightsMCPServer {
 
   private static func household(in db: Database) throws -> Household {
     let households = try Household.fetchAll(db)
-    guard !households.isEmpty else { throw ReadError("Bright Lights has not synced a household on the Mac yet.") }
-    // The app converges duplicate household rows before normal use. With no CloudKit metadatabase attached,
-    // use the same deterministic tie-break used by Household.survivor when all rows are private.
-    return Household.survivor(in: households) { _ in .private }
+    guard let household = households.first else {
+      throw ReadError("Bright Lights has not synced a household on the Mac yet.")
+    }
+    // The app converges duplicate households at launch, choosing by sharing state from CloudKit metadata the helper
+    // doesn't read. More than one row means it hasn't yet, so say so rather than guess which one it keeps.
+    guard households.count == 1 else {
+      throw ReadError("Bright Lights on the Mac is still merging households. Open Bright Lights on the mini, then try again.")
+    }
+    return household
   }
 
   private static func findPlaces(_ input: FindPlacesInput, in db: Database) throws -> MCPToolResult {
@@ -212,7 +217,8 @@ public enum BrightLightsMCPServer {
       memberships: memberships, labels: PlaceLabelFilter(selectedIDs: selectedIDs), labelIDs: labelIDs, vocabulary: vocabulary)
     let filtered = places.filter { place in
       guard filter.includes(place) else { return false }
-      if input.not_yet == true, case .tried = place.standing { return false }
+      if input.standing == "not_for_us", place.standing != .notForUs { return false }
+      if input.not_yet == true { guard case .toTry = place.standing else { return false } }
       if let name = input.name, !PlaceLabel.normalized(place.name).contains(PlaceLabel.normalized(name)) { return false }
       if let facet = selectedFacet {
         let facetIDs = Set(facet.labels.map(\.id))
@@ -221,28 +227,23 @@ public enum BrightLightsMCPServer {
       }
       return true
     }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-    let visits = try PlaceVisit.fetchAll(db)
+    let lastVisits = try PlaceVisit.fetchAll(db).reduce(into: [UUID: Date]()) { latest, visit in
+      latest[visit.placeID] = max(latest[visit.placeID] ?? visit.day, visit.day)
+    }
+    let countByList = Dictionary(grouping: entries.filter { $0.leftOn == nil }, by: \.listID).mapValues(\.count)
+    let neighborhoodFacet = vocabulary.facets.first(where: { $0.seedKey == .neighborhood })?.name
     let outputs = filtered.prefix(40).map { place -> PlaceOutput in
       let assigned = Set(labelIDs[place.id, default: []].compactMap { vocabulary.survivorIDs[$0] })
       let placeLabels = vocabulary.facets.flatMap { facet in
         facet.labels.filter { assigned.contains($0.id) }.map { PlaceLabelOutput(facet: facet.name, label: $0.name) }
       } + vocabulary.looseLabels.filter { assigned.contains($0.id) }.map { PlaceLabelOutput(facet: nil, label: $0.name) }
-      let neighborhoodID = vocabulary.facets.first(where: { $0.seedKey == .neighborhood })?.id
-      let neighborhood = placeLabels.first { output in
-        output.facet == vocabulary.facets.first(where: { $0.id == neighborhoodID })?.name
-      }?.label
+      let neighborhood = placeLabels.first { $0.facet != nil && $0.facet == neighborhoodFacet }?.label
       let placeMemberships = memberships[place.id, default: []]
-      let countByList = Dictionary(grouping: entries.filter { $0.leftOn == nil }, by: \.listID).mapValues(\.count)
-      let standing: String
-      switch place.standing {
-      case let .toTry(priority): standing = "to try · \(priority.rawValue)"
-      case let .tried(verdict): standing = "tried · \(verdict?.rawValue ?? "visited")"
-      case .notForUs: standing = "not for us"
-      }
-      let lastVisit = visits.filter { $0.placeID == place.id }.map(\.day).max().map(Self.dateOnly)
+      let standing = Self.standingWords(place.standing)
+      let lastVisit = lastVisits[place.id].map(Self.dateOnly)
       return PlaceOutput(name: place.name, address: place.address, neighborhood: neighborhood,
-        kind: PlaceFilter.Kind(rawValue: place.kind.rawValue)?.title ?? place.kind.rawValue,
-        meals: Meal.allCases.filter(place.meals.values.contains).map(\.title), standing: standing, website: place.websiteURL,
+        kind: place.kind.rawValue,
+        meals: Meal.allCases.filter(place.meals.values.contains).map(\.rawValue), standing: standing, website: place.websiteURL,
         labels: placeLabels, lists: placeMemberships.map { PlaceListOutput(list: $0.list.title, rank: $0.rank, of: countByList[$0.list.id, default: 0]) },
         last_visit: lastVisit, season: Self.season(place.when))
     }
@@ -256,6 +257,17 @@ public enum BrightLightsMCPServer {
       throw ReadError("Unknown facet \(name). Call get_vocabulary to see the facets Bright Lights uses.")
     }
     return facet
+  }
+
+  /// The check sheet's words, grouped: "to try", "to try · someday", "tried · our place", "not for us".
+  static func standingWords(_ standing: PlaceStanding) -> String {
+    switch standing {
+    case .toTry(.normal): "to try"
+    case .toTry: "to try · \(PlaceCardWords.standing(standing).lowercased())"
+    case .tried(nil): "tried"
+    case .tried: "tried · \(PlaceCardWords.standing(standing).lowercased())"
+    case .notForUs: "not for us"
+    }
   }
 
   private static func season(_ when: PlaceWhen) -> String? {

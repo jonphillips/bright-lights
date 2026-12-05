@@ -121,6 +121,102 @@ import Testing
     }
   }
 
+  @Test func filtersStandingsListsAndVocabularyMatchTheBrief() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let url = directory.appendingPathComponent("bright-lights.sqlite")
+    let queue = try DatabaseQueue(path: url.path)
+    try BrightLightsDatabaseMigrations.makeMigrator().migrate(queue)
+
+    let householdID = UUID(), facetID = UUID(), tried = UUID(), toTry = UUID(), shunned = UUID()
+    let firstList = UUID(), secondList = UUID()
+    let date = Date(timeIntervalSince1970: 1_700_000_000)
+    try await queue.write { db in
+      try Household.insert { Household.Draft(Household(id: householdID, name: "Invented Household", createdAt: date)) }.execute(db)
+      try PlaceFacet.insert { PlaceFacet.Draft(PlaceFacet(id: facetID, householdID: householdID,
+        name: "Cuisine", seedKey: .cuisine, position: 1, createdAt: date, updatedAt: date)) }.execute(db)
+      for name in ["Sichuan", "sichuán"] {
+        try PlaceLabel.insert { PlaceLabel.Draft(PlaceLabel(id: UUID(), householdID: householdID,
+          facetID: facetID, name: name, createdAt: date, updatedAt: date)) }.execute(db)
+      }
+      for (id, name, standing) in [(tried, "Invented Tried Diner", PlaceStanding.tried(.ourPlace)),
+        (toTry, "Invented Someday Bar", .toTry(.someday)), (shunned, "Invented Shunned Cafe", .notForUs)] {
+        try Place.insert { Place.Draft(Place(id: id, householdID: householdID, name: name, latitude: 40.7,
+          longitude: -73.9, kind: .food, meals: Meals([.lateNight]), standing: standing,
+          createdAt: date, updatedAt: date)) }.execute(db)
+      }
+      for (listID, title, rank) in [(firstList, "Invented Guide One", 3), (secondList, "Invented Guide Two", 7)] {
+        try PlaceList.insert { PlaceList.Draft(PlaceList(id: listID, householdID: householdID, title: title,
+          publisher: nil, pageURL: "https://example.test/\(rank)", importedAt: date, createdAt: date, updatedAt: date)) }
+          .execute(db)
+        try PlaceListEntry.insert { PlaceListEntry.Draft(PlaceListEntry(id: PlaceListEntry.id(listID: listID, placeID: tried),
+          listID: listID, placeID: tried, rank: rank, nameAsListed: "Invented Tried Diner",
+          firstSeenOn: date, createdAt: date, updatedAt: date)) }.execute(db)
+      }
+      try PlaceListEntry.insert { PlaceListEntry.Draft(PlaceListEntry(id: PlaceListEntry.id(listID: secondList, placeID: toTry),
+        listID: secondList, placeID: toTry, rank: 8, nameAsListed: "Invented Someday Bar",
+        firstSeenOn: date, createdAt: date, updatedAt: date)) }.execute(db)
+    }
+    let server = BrightLightsMCPServer.make(databaseURL: url)
+    var outputs: [String] = []
+
+    let vocabulary = try await call("get_vocabulary", arguments: [:], on: server)
+    outputs.append(vocabulary)
+    #expect(vocabulary.components(separatedBy: "ichuan").count == 2)
+    #expect(vocabulary.contains("\"lateNight\""))
+    #expect(vocabulary.contains("\"food\""))
+
+    let notForUs = try await call("find_places", arguments: ["standing": "not_for_us"], on: server)
+    outputs.append(notForUs)
+    #expect(notForUs.contains("Invented Shunned Cafe"))
+    #expect(!notForUs.contains("Invented Tried Diner"))
+    #expect(!notForUs.contains("Invented Someday Bar"))
+
+    let notYet = try await call("find_places", arguments: ["not_yet": true, "meal": "lateNight", "kind": "food"], on: server)
+    outputs.append(notYet)
+    #expect(notYet.contains("Invented Someday Bar"))
+    #expect(!notYet.contains("Invented Tried Diner"))
+
+    let triedPlaces = try await call("find_places", arguments: ["standing": "tried"], on: server)
+    outputs.append(triedPlaces)
+    #expect(triedPlaces.contains("tried · our place"))
+    #expect(triedPlaces.contains("Invented Guide One"))
+    #expect(triedPlaces.contains("Invented Guide Two"))
+    #expect(triedPlaces.contains("\"rank\":3"))
+    #expect(triedPlaces.contains("\"rank\":7"))
+    #expect(triedPlaces.contains("\"of\":2"))
+
+    let lists = try await call("list_lists", arguments: [:], on: server)
+    outputs.append(lists)
+    #expect(lists.contains("\"been\":1"))
+    #expect(lists.contains("\"of\":2"))
+
+    let uuid = try Regex("[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}")
+    for output in outputs { #expect(output.firstMatch(of: uuid) == nil) }
+  }
+
+  @Test func twoHouseholdsAreAnErrorNotAGuess() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let url = directory.appendingPathComponent("bright-lights.sqlite")
+    let queue = try DatabaseQueue(path: url.path)
+    try BrightLightsDatabaseMigrations.makeMigrator().migrate(queue)
+    let date = Date(timeIntervalSince1970: 1_700_000_000)
+    try await queue.write { db in
+      for name in ["Invented One", "Invented Two"] {
+        try Household.insert { Household.Draft(Household(id: UUID(), name: name, createdAt: date)) }.execute(db)
+      }
+    }
+    let server = BrightLightsMCPServer.make(databaseURL: url)
+    for tool in server.tools {
+      let (message, isError) = try await callResult(tool.name, arguments: [:], on: server)
+      #expect(isError)
+      #expect(message.contains("still merging households"))
+    }
+  }
+
   private func call(_ name: String, arguments: [String: Any], on server: MCPServer) async throws -> String {
     try await callResult(name, arguments: arguments, on: server).text
   }
