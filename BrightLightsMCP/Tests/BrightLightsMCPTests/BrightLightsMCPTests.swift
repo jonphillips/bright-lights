@@ -270,17 +270,45 @@ import Testing
         try Household.insert { Household.Draft(Household(id: UUID(), name: name, createdAt: date)) }.execute(db)
       }
     }
-    let server = BrightLightsMCPServer.make(databaseURL: url)
-    for tool in server.tools {
-      let arguments: [String: Any] = tool.name == "stage_places" ? ["text": contractText(label: "Sichuan", why: "Invented reason")] : [:]
-      let (message, isError) = try await callResult(tool.name, arguments: arguments, on: server)
+    let inboxURL = directory.appendingPathComponent("MCP/Inbox", isDirectory: true)
+    let server = BrightLightsMCPServer.make(databaseURL: url, inboxURL: inboxURL)
+    for tool in server.tools where tool.name != "stage_places" {
+      let (message, isError) = try await callResult(tool.name, arguments: [:], on: server)
       #expect(isError)
       #expect(message.contains("still merging households"))
     }
+    // Staging never blocks on an unreadable vocabulary: it stages and says the labels weren't checked.
+    let (staged, stageIsError) = try await callResult("stage_places",
+      arguments: ["text": contractText(label: "Sichuan", why: "Invented reason")], on: server)
+    #expect(!stageIsError)
+    #expect(staged.contains("Labels weren't checked"))
   }
 
   private func call(_ name: String, arguments: [String: Any], on server: MCPServer) async throws -> String {
     try await callResult(name, arguments: arguments, on: server).text
+  }
+
+  @Test func instructionsExampleDecodes() throws {
+    let server = BrightLightsMCPServer.make(databaseURL: URL(fileURLWithPath: "/unused"))
+    let lines = (server.instructions ?? "").components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+    let marker = try #require(lines.firstIndex(of: "BL-PLACES v1"))
+    let example = try BLPlacesContract.decode(lines[marker...marker + 1].joined(separator: "\n"))
+    #expect(example.warnings.isEmpty)
+    #expect(!example.places.isEmpty)
+  }
+
+  @Test func stagingWithAnUnreadableStoreSkipsTheLabelCheck() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let inboxURL = directory.appendingPathComponent("MCP/Inbox", isDirectory: true)
+    let server = BrightLightsMCPServer.make(databaseURL: directory.appendingPathComponent("missing.sqlite"),
+      inboxURL: inboxURL, now: { Date(timeIntervalSince1970: 1_800_000_000) })
+    let (result, isError) = try await callResult("stage_places",
+      arguments: ["text": contractText(label: "Sichuan", why: "Invented reason")], on: server)
+    #expect(!isError)
+    #expect(result.contains("Labels weren't checked"))
+    #expect(try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil).count == 1)
   }
 
   private func contractText(label: String, why: String, facet: String = "Cuisine") -> String {

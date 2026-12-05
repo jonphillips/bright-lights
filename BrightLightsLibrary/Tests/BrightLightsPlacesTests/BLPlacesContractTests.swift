@@ -14,6 +14,14 @@ import Testing
     #expect(unmarked.warnings == ["Missing BL-PLACES v1 contract line."])
   }
 
+  @Test func decodesTextAsAChatPrintsIt() throws {
+    let fenced = try BLPlacesContract.decode("\n  ```\n\(validText)\n```\n")
+    #expect(fenced.title == "Sichuan in Flushing")
+    #expect(fenced.warnings.isEmpty)
+    let tagged = try BLPlacesContract.decode("```json\n\(validText)\n```")
+    #expect(tagged.places.count == 1)
+  }
+
   @Test func rejectsInvalidTitleWhyCountLabelsAndImageSources() throws {
     let failures: [(String, String)] = [
       ("{\"places\":[{\"name\":\"Invented Pepper Bowl\",\"why\":\"Invented reason\"}]}", "Title"),

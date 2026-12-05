@@ -1,5 +1,4 @@
 import ChatAccessKit
-import Dependencies
 import BrightLightsPlaces
 import BrightLightsSchema
 import Foundation
@@ -80,7 +79,7 @@ public enum BrightLightsMCPServer {
   BL-PLACES v1
   {"title":"Sichuan in Flushing","places":[{"name":"Invented Pepper Bowl","area":"Flushing","address":"12 Example Street, Queens, NY","website":"https://example.test/pepper-bowl","why":"Its hand-pulled noodles and chile oil fit the Sichuan dinner we are looking for.","labels":[{"facet":"Cuisine","label":"Sichuan"}]}]}
 
-  Jon reviews staged sets in Bright Lights → Places → From Chat. If a new label means an existing one, stage the corrected set again. Bright Lights does not know opening hours, so never say a place is open. If staging fails or times out, print the complete BL-PLACES text so Jon can paste it into Bright Lights.
+  Use an existing label whenever one fits, and send a new label only when none does. Jon reviews staged sets in Bright Lights → Places → From Chat. If a new label means an existing one, stage the corrected set again. Bright Lights does not know opening hours, so never say a place is open. If a read fails or times out, say so rather than guess. If staging fails or times out, print the complete BL-PLACES text so Jon can paste it into Bright Lights.
   """
 
   public static func make(
@@ -88,7 +87,7 @@ public enum BrightLightsMCPServer {
     isDevelopment: Bool = false,
     databaseURL: URL? = nil,
     inboxURL: URL? = nil,
-    now: (@Sendable () -> Date)? = nil
+    now: @escaping @Sendable () -> Date = { Date() }
   ) -> MCPServer {
     let path = databaseURL?.path ?? storeURL(home: home, isDevelopment: isDevelopment).path
     let read: @Sendable (@Sendable (Database) throws -> MCPToolResult) throws -> MCPToolResult = { operation in
@@ -150,6 +149,9 @@ public enum BrightLightsMCPServer {
           let contract = try BLPlacesContract.decode(payload.text)
           let vocabulary = try Self.stageVocabulary(path: path)
           let labels = try BLPlacesLabelCheck.check(contract, vocabulary: vocabulary ?? .empty)
+          let warnings = contract.warnings + (vocabulary == nil
+            ? ["Labels weren't checked: Bright Lights' data couldn't be read on the Mac. Jon will see every label as new."]
+            : [])
           let destination: URL
           if let inboxURL {
             destination = inboxURL
@@ -162,14 +164,13 @@ public enum BrightLightsMCPServer {
             destination = folder.inboxURL
           }
           let inbox = HandoffInbox(root: destination, fileExtension: "blplaces")
-          @Dependency(\.date.now) var dependencyNow
-          let stagedAt = now?() ?? dependencyNow
+          let stagedAt = now()
           let staged = try inbox.stage(payload.text, slug: contract.title, now: stagedAt)
           try Self.removeRecentReplacement(for: contract.title, except: staged.url, in: inbox, now: stagedAt)
           let added = labels.new.isEmpty ? "" : " If a new label means an existing one, stage again with it; the newer set replaces this one."
           return .json(StagePlacesResult(staged: "\(contract.places.count) places · \(contract.title)", labels: labels,
             next: "Jon reviews them in Bright Lights → Places → From Chat.\(added)",
-            warning: contract.warnings.isEmpty ? nil : contract.warnings))
+            warning: warnings.isEmpty ? nil : warnings))
         }
     ])
   }
@@ -193,13 +194,15 @@ public enum BrightLightsMCPServer {
     }
   }
 
+  /// The vocabulary for the label check, or nil when it can't be read: an unreadable vocabulary skips the check and
+  /// never blocks staging (jon-platform ADR-0007 Amd 2-D2). A helper older than the app still fails, as every tool does.
   private static func stageVocabulary(path: String) throws -> PlaceVocabulary? {
     var configuration = Configuration()
     configuration.readonly = true
-    let queue = try DatabaseQueue(path: path, configuration: configuration)
+    guard let queue = try? DatabaseQueue(path: path, configuration: configuration) else { return nil }
     return try queue.read { db in
       try checkMigrations(in: db)
-      let household = try household(in: db)
+      guard let household = try? household(in: db) else { return nil }
       return try? PlaceVocabulary.read(householdID: household.id, in: db)
     }
   }

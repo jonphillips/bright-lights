@@ -62,7 +62,8 @@ public struct BLPlacesContract: Decodable, Equatable, Sendable {
     self.warnings = warnings
   }
 
-  public static func decode(_ text: String) throws -> Self {
+  public static func decode(_ rawText: String) throws -> Self {
+    let text = unfenced(rawText)
     let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
     let hasMarker = lines.first?.trimmingCharacters(in: .whitespacesAndNewlines) == "BL-PLACES v1"
     if let first = lines.first, first.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("BL-PLACES "), !hasMarker {
@@ -80,6 +81,15 @@ public struct BLPlacesContract: Decodable, Equatable, Sendable {
     guard !hasMarker else { return decoded }
     return Self(title: decoded.title, note: decoded.note, places: decoded.places,
       warnings: ["Missing BL-PLACES v1 contract line."])
+  }
+
+  /// Text as a chat prints it: trimmed, and out of a Markdown code fence when the whole text is one.
+  static func unfenced(_ text: String) -> String {
+    var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard trimmed.hasPrefix("```"), trimmed.hasSuffix("```"), trimmed.count > 6 else { return trimmed }
+    trimmed = String(trimmed.dropLast(3))
+    if let firstNewline = trimmed.firstIndex(of: "\n") { trimmed = String(trimmed[trimmed.index(after: firstNewline)...]) }
+    return trimmed.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
   private func validate() throws {
