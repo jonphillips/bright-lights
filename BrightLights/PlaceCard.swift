@@ -54,8 +54,11 @@ struct PlaceCard: View {
           Task { @MainActor in await Task.yield(); onOpenPlace() }
         }
         .buttonStyle(.borderedProminent)
-        if place.name == "Dropped pin" {
-          Button("Delete", systemImage: "trash", role: .destructive, action: onDeleteDroppedPin)
+        if place.mapItemIdentifier == nil && place.address == nil {
+          Button("Delete", systemImage: "trash", role: .destructive) {
+            dismiss()
+            Task { @MainActor in await Task.yield(); onDeleteDroppedPin() }
+          }
         }
       }
       .padding()
