@@ -105,7 +105,7 @@ public struct PlaceFilter: Equatable, Sendable {
     self.vocabulary = vocabulary
   }
 
-  func includes(_ place: Place) -> Bool {
+  public func includes(_ place: Place) -> Bool {
     let placeMemberships = memberships[place.id, default: []]
     guard labels.includes(labelIDs[place.id, default: []], vocabulary: vocabulary) else { return false }
     switch listChoice {

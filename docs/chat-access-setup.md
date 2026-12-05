@@ -1,0 +1,43 @@
+# Bright Lights Chat Access setup
+
+Bright Lights Chat Access lets a chat read Jon and Wendy's places and lists, and later stage places for review.
+The helper runs on the always-on Mac mini and reads the same local database as the Mac app. Tunnel setup follows
+[jon-platform's MCP access guide](../../jon-platform/docs/ios/mcp-access.md).
+
+## First-time setup
+
+1. **Install the helper** from this checkout on the mini:
+
+   ```sh
+   install-mcp-helper
+   ```
+
+   The installer builds `BrightLightsMCP` and installs `~/.local/bin/brightlights-mcp`.
+2. **Create the tunnel** at platform.openai.com → Settings → Organization → Tunnels. Name it `brightlights`, link it
+   to the Platform organization and ChatGPT account, then copy the tunnel ID.
+3. **Create and start the tunnel profile** (Bright Lights uses health port 8083):
+
+   ```sh
+   ~/code/jon-platform/scripts/mcp-tunnel init brightlights tunnel_XXXX ~/.local/bin/brightlights-mcp --health-port 8083
+   ~/code/jon-platform/scripts/mcp-tunnel install-agent brightlights
+   ~/code/jon-platform/scripts/mcp-tunnel status brightlights
+   ```
+
+   Status should show live and ready. If no other app tunnel has stored the shared runtime key, follow the key setup
+   in the MCP access guide first.
+4. **Add the MCP server in ChatGPT.** Add a custom server named Bright Lights, choose Connection **Tunnel**, select
+   `brightlights`, and choose No authentication. Refresh its tools; it should list `get_vocabulary`, `find_places`,
+   and `list_lists`. When S2 adds staging, the first stage may ask you to grant the tunnel helper Files and Folders
+   access to the iCloud Drive inbox; approve that prompt so staged sets can be written.
+5. **Try a read.** Ask “What labels do we use in Bright Lights?” or “Which places in Williamsburg haven't we been
+   to?” The tools read the Production store. A Debug helper uses the Development store via `--development`.
+
+After updating the checkout, run `install-mcp-helper` again. It rebuilds the helper and restarts any tunnel profile
+that runs it.
+
+## Troubleshooting
+
+- If a tool says Bright Lights has not opened its database since an update, open the Mac app on the mini once.
+- If a tool says the Mac app is newer than the helper, run `install-mcp-helper` from this checkout on the mini.
+- If no household is available, open Bright Lights on the mini and let CloudKit sync complete.
+- If `status` reports no health port, run the `mcp-tunnel init` command above.

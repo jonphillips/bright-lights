@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-05 — M7 · S1 — The helper and its reads (`m7/s1-the-helper-and-its-reads`)
+
+- **Result:** Added the read-only Bright Lights chat helper with vocabulary, place and list tools, migration checks, and setup instructions.
+- **Verification:** Ran against 1706e88 (pushed to origin/m7/s1-the-helper-and-its-reads). Passed: scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
+- **Owed:** M7 S1's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-05 — Device-pass fixes (`effort/device-pass-fixes`)
 
 - **Result:** Added the map place action and repaired venue extraction, including Gotham listing chunks and source registry resolutions.
