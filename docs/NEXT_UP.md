@@ -1,7 +1,7 @@
-# Next Up — M7 · S3: From Chat, on the devices
+# Next Up — Search on the map
 
-**Slices:** M7 · S3
-**Briefs:** [docs/milestones/M7-chat-staging.md § S3](milestones/M7-chat-staging.md#s3--from-chat-on-the-devices)
+**Slices:** effort
+**Briefs:** [docs/efforts/map-search.md](efforts/map-search.md)
 **Done when:** per the brief
 **Owed:** see [device-passes.md](device-passes.md)
-**Notes:** M7's device slice. Add iCloud Drive access on iOS; show staged sets in Places and open the existing list review with the staged reason, picture, and label choices. Import accepted places and labels in one transaction, then claim the file; add Paste to open the same review. Follow the pinned S3 decisions, including confirming Debug and Release provisioning profiles. No synced schema change. Every place, list, and image fixture is invented: the repo is public.
+**Notes:** The first of three efforts from ADR-0016 that run before M7 S3 (Jon, 2026-12-05): map search, then the app-group store, then the share extension, in [efforts/README.md](efforts/README.md)'s order. Build B's name match and the result merge as pure functions in `BrightLightsPlaces`, then the overlay. No schema change and no store change. Every place name in tests is invented: the repo is public. This effort's completing PR sets this file to app-group-store.

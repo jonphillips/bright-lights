@@ -60,7 +60,8 @@ Sources seeded from the survey; automated checks on the Mac; the extraction engi
 - **Chat access** through jon-platform's `MCPServerKit` / `ChatAccessKit`: chat staging is M7 (ADR-0014).
 - **Calendar constraints** from the shared Apple Calendar (Galavant ADR-0034).
 - **Inviting Wendy**, TestFlight, and the CloudKit Production schema.
-- **Safari share extension** as a second way to capture.
+- **Share sheet:** a place from Apple Maps, a contact card or a web page, and search on the map
+  ([ADR-0016](decisions/0016-map-search-and-the-share-sheet.md)). Listings from a shared page stay deferred.
 - **Places:** a map and an ideas list of anything worth going to, with a shared check sheet (to try, tried, not
   for us), seasonal places like the Christmas windows, and a food filter for lunch or dinner
   ([ADR-0007](decisions/0007-places-and-the-check-sheet.md)).

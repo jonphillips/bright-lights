@@ -17,7 +17,8 @@ then **M9** opening hours, booking windows, and menu and booking links (`open-qu
 - [ ] **S4** — The chat plans
 
 **Between S2 and S3** (Jon, 2026-12-05): the effort [device-pass-round-2](../efforts/archive/device-pass-round-2.md) runs
-first, because it fixes a crash and a Capture review that can't be saved. S3 follows the effort's completing PR.
+first, because it fixes a crash and a Capture review that can't be saved. Then map search, the app-group store and the
+share extension run ([ADR-0016](../decisions/0016-map-search-and-the-share-sheet.md)), and S3 follows them.
 
 Each slice is one dispatch, in this order. S1 to S3 are expanded below. S4's goal and pinned decisions are part of
 this plan; the architect expands it before dispatching, once S1's device pass has shown the reads work through the

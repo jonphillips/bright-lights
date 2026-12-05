@@ -33,9 +33,11 @@ struct BrightLightsApp: App {
           try PlaceLabelOperations.converge(householdID: household.id, now: .now, in: db)
           try Source.syncFromRegistry(in: db, sharing: sharing)
           _ = try TasteRecord.backfill(in: db)
-          if ProcessInfo.processInfo.arguments.contains("-BrightLightsNavigationUITest") {
-            try seedNavigationUITestData(householdID: household.id, in: db)
-          }
+          #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-BrightLightsNavigationUITest") {
+              try seedNavigationUITestData(householdID: household.id, in: db)
+            }
+          #endif
         }
       }
     } catch {
@@ -107,6 +109,8 @@ private func bindCurrentPerson(_ recordName: String?, _ household: Household, in
   $currentPersonID.withLock { $0 = id.uuidString }
 }
 
+#if DEBUG
+// UI-test fixture only: Release builds, TestFlight included, never contain it.
 private func seedNavigationUITestData(householdID: UUID, in db: Database) throws {
   let now = Date.now
   let sourceID = UUID(uuidString: "00000000-0000-4000-8000-000000000094")!
@@ -140,6 +144,7 @@ private func seedNavigationUITestData(householdID: UUID, in db: Database) throws
   )
   try PlaceList.upsert { PlaceList.Draft(list) }.execute(db)
 }
+#endif
 
 #if os(iOS)
 @MainActor

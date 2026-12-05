@@ -5,6 +5,9 @@
 browser, which captures the listings on every page Jon views on that source's site through the same extraction
 engine. Looking is capturing.*
 
+*Item 5 is narrowed by [ADR-0016](0016-map-search-and-the-share-sheet.md) (2026-12-05): places come in from the
+share sheet, and listings still don't.*
+
 *Amended 2026-11-30 (Amendment 4, below): on iPad and Mac the browser gets the width while a page is open, and
 logging in to a site stays in the page, with Passwords' AutoFill where WebKit offers it. The app still never
 handles credentials.*
