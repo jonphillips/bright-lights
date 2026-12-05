@@ -119,7 +119,7 @@ import Testing
   @Test("model extraction chunks listing cards, deduplicates overlap, and records truncation")
   func modelChunkingAndOverlap() async throws {
     func card(_ title: String) -> String {
-      #"<article class="event-card"><h2>"# + title + "</h2><p>" + String(repeating: "detail ", count: 1_350) + "</p></article>"
+      #"<article class="event-card"><h2>"# + title + "</h2><p>" + String(repeating: "detail ", count: 240) + "</p></article>"
     }
     let html = "<main>" + card("Invented First") + card("Invented Middle") + card("Invented Last") + "</main>"
     let chunks = ExtractionEngine.modelChunks(in: html)
@@ -162,12 +162,37 @@ import Testing
 
   @Test("nav-heavy pages retain all text instead of selecting menu classes as event records")
   func navHeavyPageKeepsListings() {
-    let navigation = (1...20).map { #"<li class="menu-item"><a href="/menu/\#($0)">Menu \#($0)</a></li>"# }.joined()
-    let listings = (1...5).map { #"<article class="event-card"><h2>Invented Listing \#($0)</h2><p>Thursday at 8 PM</p></article>"# }.joined()
-    let chunks = ExtractionEngine.modelChunks(in: "<nav>\(navigation)</nav><main>\(listings)</main>", limit: 400)
+    let navigation = (1...20).map { #"<li class="menu-item"><a href="/menu/\#($0)">Nav \#($0)</a></li>"# }.joined()
+    let listings = (1...31).map { index in
+      #"<div class="gsc-schedule-row"><div class="gsc-schedule-date">Date one \#(index)</div><div class="gsc-schedule-date">Date two</div><div class="gsc-schedule-date">Date three</div><div class="gsc-schedule-time">Time one</div><div class="gsc-schedule-time">Time two</div><div class="gsc-schedule-time">Time three</div><h2>Invented Listing \#(index)</h2></div>"#
+    }.joined()
+    let html = "<div class=\"et_pb_row\">\(navigation)\(listings)</div>"
+      + #"<script>window.injected = "<div class='fake'>script payload</div>";</script><!-- <div class="gsc-schedule-date">comment only</div> -->"#
+    let chunks = ExtractionEngine.modelChunks(in: html)
     let combinedText = chunks.map(\.text).joined(separator: " ")
-    #expect(combinedText.contains("Menu 20"))
-    for index in 1...5 { #expect(combinedText.contains("Invented Listing \(index)")) }
+    #expect(chunks.count == 2)
+    #expect(chunks.allSatisfy { $0.text.components(separatedBy: "Invented Listing ").count - 1 <= 30 })
+    #expect(chunks[0].text.contains("Invented Listing 1"))
+    #expect(chunks[1].text.contains("Invented Listing 31"))
+    #expect(!combinedText.contains("script payload"))
+    #expect(!combinedText.contains("comment only"))
+    #expect(!combinedText.contains("window.injected"))
+    #expect(combinedText.contains("Nav 20"))
+    for index in 1...31 { #expect(combinedText.contains("Invented Listing \(index)")) }
+  }
+
+  @Test("the block path splits pages over 5,000 visible characters and keeps shorter pages whole")
+  func blockPathUsesFiveThousandCharacterLimit() {
+    let longBlock = String(repeating: "long block ", count: 80)
+    let shortBlock = String(repeating: "short block ", count: 70)
+    let longPage = (1...6).map { _ in "<p>\(longBlock)</p>" }.joined()
+    let shortPage = (1...4).map { _ in "<p>\(shortBlock)</p>" }.joined()
+    let longChunks = ExtractionEngine.modelChunks(in: longPage)
+    let shortChunks = ExtractionEngine.modelChunks(in: shortPage)
+    #expect(ExtractionEngine.normalizedVisibleText(longPage).count > 5_000)
+    #expect(ExtractionEngine.normalizedVisibleText(shortPage).count < 5_000)
+    #expect(longChunks.count > 1)
+    #expect(shortChunks.count == 1)
   }
 
   @Test("every text chunk keeps the links from its own HTML blocks")
@@ -198,8 +223,8 @@ import Testing
 
   @Test("a page part with invalid structured output marks the result incomplete")
   func invalidModelPartMarksIncomplete() async throws {
-    let html = (1...40).map { index in
-      "<p>Invented listing \(index): " + String(repeating: "detail ", count: 140) + "</p>"
+    let html = (1...2).map { index in
+      "<p>Invented listing \(index): " + String(repeating: "detail ", count: 430) + "</p>"
     }.joined()
     let recorder = ModelRequestRecorder()
     let result = try await withDependencies {

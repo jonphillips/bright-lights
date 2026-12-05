@@ -11,13 +11,14 @@ extension ExtractionEngine {
     var uncoveredHTML: String
   }
 
-  static func modelChunks(in html: String, limit: Int = 28_000, maxListingsPerChunk: Int = 30) -> [ModelInputChunk] {
-    let visibleText = normalizedVisibleText(html)
-    let records = listingRecordFragments(in: html)
+  static func modelChunks(in html: String, limit: Int = 5_000, maxListingsPerChunk: Int = 30) -> [ModelInputChunk] {
+    let cleanHTML = stripNonVisibleMarkup(html)
+    let visibleText = normalizedVisibleText(cleanHTML)
+    let records = listingRecordFragments(in: cleanHTML)
     let recordText = records.fragments.map(normalizedVisibleText)
     let coveredCharacterCount = recordText.filter { !$0.isEmpty }.reduce(0) { $0 + $1.count }
     let coverage = visibleText.isEmpty ? 0 : Double(coveredCharacterCount) / Double(visibleText.count)
-    if records.fragments.count >= 2, coverage >= 0.90 {
+    if records.fragments.count >= 2, coverage >= 0.85 {
       let units = zip(recordText, records.fragments).map { text, fragment in
         ModelInputChunk(text: text, links: links(in: fragment))
       }
@@ -30,7 +31,16 @@ extension ExtractionEngine {
       }
       return chunks
     }
-    return grouped(blockChunks(in: html), limit: limit, maxUnits: Int.max)
+    return grouped(blockChunks(in: cleanHTML), limit: limit, maxUnits: Int.max)
+  }
+
+  private static func stripNonVisibleMarkup(_ html: String) -> String {
+    html
+      .replacingOccurrences(of: #"(?s)<!--.*?-->"#, with: " ", options: .regularExpression)
+      .replacingOccurrences(
+        of: #"(?is)<(script|style|noscript)\b[^>]*>.*?</\1\s*>"#,
+        with: " ", options: .regularExpression
+      )
   }
 
   private static func blockChunks(in html: String) -> [ModelInputChunk] {
@@ -120,27 +130,35 @@ extension ExtractionEngine {
         range: match.range, classes: classes)
     }
     let candidates = tags.filter { !$0.isClosing && ["article", "div", "li", "section"].contains($0.name) }
-    let signal = try? NSRegularExpression(pattern: #"(?i)(event|listing|show|schedule|performance|card|row|item)"#)
-    let markers = candidates.flatMap { candidate in
-      candidate.classes.filter { className in
-        signal?.firstMatch(in: className, range: NSRange(location: 0, length: (className as NSString).length)) != nil
+    let classCounts = Dictionary(grouping: candidates.flatMap(\.classes), by: { $0 }).mapValues(\.count)
+    let visibleCharacterCount = normalizedVisibleText(html).count
+    guard visibleCharacterCount > 0 else { return .init(fragments: [], uncoveredHTML: html) }
+    var qualifying: [(name: String, spans: [NSRange])] = []
+    for marker in classCounts.filter({ $0.value >= 2 }).keys {
+      let starts = candidates.filter { $0.classes.contains(marker) }
+      var candidateSpans: [NSRange] = []
+      for start in starts where !candidateSpans.contains(where: { NSLocationInRange(start.range.location, $0) }) {
+        var depth = 0
+        for tag in tags where tag.range.location >= start.range.location && tag.name == start.name {
+          if tag.isClosing { depth -= 1 } else if !tag.isVoid { depth += 1 }
+          guard depth == 0, tag.isClosing else { continue }
+          candidateSpans.append(NSRange(location: start.range.location, length: NSMaxRange(tag.range) - start.range.location))
+          break
+        }
       }
-    }
-    let counts = Dictionary(grouping: markers, by: { $0 }).mapValues(\.count)
-    guard let marker = counts.filter({ $0.value >= 2 }).max(by: { lhs, rhs in
-      lhs.value == rhs.value ? lhs.key.count < rhs.key.count : lhs.value < rhs.value
-    })?.key else { return .init(fragments: [], uncoveredHTML: html) }
-    let starts = candidates.filter { $0.classes.contains(marker) }
-    var spans: [NSRange] = []
-    for start in starts where !spans.contains(where: { NSLocationInRange(start.range.location, $0) }) {
-      var depth = 0
-      for tag in tags where tag.range.location >= start.range.location && tag.name == start.name {
-        if tag.isClosing { depth -= 1 } else if !tag.isVoid { depth += 1 }
-        guard depth == 0, tag.isClosing else { continue }
-        spans.append(NSRange(location: start.range.location, length: NSMaxRange(tag.range) - start.range.location))
-        break
+      let characterCount = candidateSpans.reduce(0) { total, span in
+        let text = normalizedVisibleText(nsHTML.substring(with: span))
+        return total + text.count
       }
+      // On Gotham, stripping non-visible comments leaves its repeated row elements covering 86.9%;
+      // preserve the residual text below rather than requiring the rows to contain the whole page.
+      guard Double(characterCount) / Double(visibleCharacterCount) >= 0.85 else { continue }
+      qualifying.append((marker, candidateSpans))
     }
+    guard let selected = qualifying.max(by: { lhs, rhs in
+      lhs.spans.count == rhs.spans.count ? lhs.name > rhs.name : lhs.spans.count < rhs.spans.count
+    }) else { return .init(fragments: [], uncoveredHTML: html) }
+    let spans = selected.spans
     let fragments = spans.map { nsHTML.substring(with: $0) }
     let uncovered = NSMutableString(string: html)
     for span in spans.sorted(by: { $0.location > $1.location }) { uncovered.replaceCharacters(in: span, with: " ") }
