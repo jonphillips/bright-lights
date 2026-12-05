@@ -27,8 +27,8 @@ The helper runs on the always-on Mac mini and reads the same local database as t
    in the MCP access guide first.
 4. **Add the MCP server in ChatGPT.** Add a custom server named Bright Lights, choose Connection **Tunnel**, select
    `brightlights`, and choose No authentication. Refresh its tools; it should list `get_vocabulary`, `find_places`,
-   and `list_lists`. When S2 adds staging, the first stage may ask you to grant the tunnel helper Files and Folders
-   access to the iCloud Drive inbox; approve that prompt so staged sets can be written.
+   `list_lists`, and `stage_places`. On the first staging call, macOS asks you to grant the tunnel helper Files and
+   Folders access to Bright Lights' iCloud Drive inbox. Approve that prompt so staged sets can be written.
 5. **Try a read.** Ask “What labels do we use in Bright Lights?” or “Which places in Williamsburg haven't we been
    to?” The tools read the Production store. A Debug helper uses the Development store via `--development`.
 

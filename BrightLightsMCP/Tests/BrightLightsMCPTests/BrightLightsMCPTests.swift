@@ -1,4 +1,5 @@
 import BrightLightsMCPServer
+import BrightLightsPlaces
 import BrightLightsSchema
 import Foundation
 import MCPServerKit
@@ -88,11 +89,67 @@ import Testing
 
   @Test func serverDeclaresOnlyReadToolsAndInstructionsNameThem() {
     let server = BrightLightsMCPServer.make(databaseURL: URL(fileURLWithPath: "/unused"))
-    #expect(server.tools.map(\.name) == ["get_vocabulary", "find_places", "list_lists"])
+    #expect(server.tools.map(\.name) == ["get_vocabulary", "find_places", "list_lists", "stage_places"])
     #expect(MCPServer.instructionsHeadStandsAlone(server.instructions ?? ""))
     #expect(server.instructions?.contains("get_vocabulary") == true)
     #expect(server.instructions?.contains("find_places") == true)
     #expect(server.instructions?.contains("list_lists") == true)
+    #expect(server.instructions?.contains("stage_places") == true)
+  }
+
+  @Test func stagePlacesValidatesLabelsAndReplacesOnlyRecentSameTitle() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let databaseURL = directory.appendingPathComponent("bright-lights.sqlite")
+    let inboxURL = directory.appendingPathComponent("MCP/Inbox", isDirectory: true)
+    let queue = try DatabaseQueue(path: databaseURL.path)
+    try BrightLightsDatabaseMigrations.makeMigrator().migrate(queue)
+    let householdID = UUID(), facetID = UUID(), labelID = UUID()
+    let baseDate = Date(timeIntervalSince1970: 1_800_000_000)
+    try await queue.write { db in
+      try Household.insert { Household.Draft(Household(id: householdID, name: "Invented Household", createdAt: baseDate)) }.execute(db)
+      try PlaceFacet.insert { PlaceFacet.Draft(PlaceFacet(id: facetID, householdID: householdID, name: "Cuisine",
+        seedKey: .cuisine, position: 0, createdAt: baseDate, updatedAt: baseDate)) }.execute(db)
+      try PlaceLabel.insert { PlaceLabel.Draft(PlaceLabel(id: labelID, householdID: householdID, facetID: facetID,
+        name: "Sichuan", createdAt: baseDate, updatedAt: baseDate)) }.execute(db)
+    }
+
+    func server(at date: Date) -> MCPServer {
+      BrightLightsMCPServer.make(databaseURL: databaseURL, inboxURL: inboxURL, now: { date })
+    }
+    let firstText = contractText(label: "Sichuan", why: "Invented first reason")
+    let (first, firstIsError) = try await callResult("stage_places", arguments: ["text": firstText], on: server(at: baseDate))
+    #expect(!firstIsError)
+    #expect(first.contains("Invented first reason") == false)
+    #expect(first.contains("Sichuan"))
+    #expect(first.contains("Szechuan") == false)
+    var files = try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil)
+    #expect(files.count == 1, "stage result: \(first), inbox: \(inboxURL.path)")
+    let firstFile = try #require(files.first)
+    #expect(try String(contentsOf: firstFile, encoding: .utf8) == firstText)
+
+    let corrected = contractText(label: "Szechuan", why: "Invented corrected reason")
+    let (second, secondIsError) = try await callResult("stage_places", arguments: ["text": corrected], on: server(at: baseDate.addingTimeInterval(30)))
+    #expect(!secondIsError)
+    #expect(second.contains("Sichuan"))
+    #expect(second.contains("did_you_mean"))
+    #expect(second.contains("Invented corrected reason") == false)
+    files = try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil)
+    #expect(files.count == 1)
+    let correctedFile = try #require(files.first)
+    #expect(try String(contentsOf: correctedFile, encoding: .utf8) == corrected)
+
+    let (_, afterWindowIsError) = try await callResult("stage_places", arguments: ["text": corrected], on: server(at: baseDate.addingTimeInterval(60 * 60 + 31)))
+    #expect(!afterWindowIsError)
+    files = try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil)
+    #expect(files.count == 2)
+
+    let (invalid, invalidIsError) = try await callResult("stage_places",
+      arguments: ["text": contractText(label: "Sichuan", why: "", facet: "Invented")], on: server(at: baseDate))
+    #expect(invalidIsError)
+    #expect(invalid.contains("no why"))
+    #expect(try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil).count == 2)
   }
 
   @Test func schemaMismatchesStopEveryTool() async throws {
@@ -114,7 +171,8 @@ import Testing
     for (url, expected) in [(extraURL, "newer than its chat helper"), (missingURL, "has not opened its database")] {
       let server = BrightLightsMCPServer.make(databaseURL: url)
       for tool in server.tools {
-        let (message, isError) = try await callResult(tool.name, arguments: [:], on: server)
+        let arguments: [String: Any] = tool.name == "stage_places" ? ["text": contractText(label: "Sichuan", why: "Invented reason")] : [:]
+        let (message, isError) = try await callResult(tool.name, arguments: arguments, on: server)
         #expect(isError)
         #expect(message.contains(expected))
       }
@@ -212,16 +270,52 @@ import Testing
         try Household.insert { Household.Draft(Household(id: UUID(), name: name, createdAt: date)) }.execute(db)
       }
     }
-    let server = BrightLightsMCPServer.make(databaseURL: url)
-    for tool in server.tools {
+    let inboxURL = directory.appendingPathComponent("MCP/Inbox", isDirectory: true)
+    let server = BrightLightsMCPServer.make(databaseURL: url, inboxURL: inboxURL)
+    for tool in server.tools where tool.name != "stage_places" {
       let (message, isError) = try await callResult(tool.name, arguments: [:], on: server)
       #expect(isError)
       #expect(message.contains("still merging households"))
     }
+    // Staging never blocks on an unreadable vocabulary: it stages and says the labels weren't checked.
+    let (staged, stageIsError) = try await callResult("stage_places",
+      arguments: ["text": contractText(label: "Sichuan", why: "Invented reason")], on: server)
+    #expect(!stageIsError)
+    #expect(staged.contains("Labels weren't checked"))
   }
 
   private func call(_ name: String, arguments: [String: Any], on server: MCPServer) async throws -> String {
     try await callResult(name, arguments: arguments, on: server).text
+  }
+
+  @Test func instructionsExampleDecodes() throws {
+    let server = BrightLightsMCPServer.make(databaseURL: URL(fileURLWithPath: "/unused"))
+    let lines = (server.instructions ?? "").components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+    let marker = try #require(lines.firstIndex(of: "BL-PLACES v1"))
+    let example = try BLPlacesContract.decode(lines[marker...marker + 1].joined(separator: "\n"))
+    #expect(example.warnings.isEmpty)
+    #expect(!example.places.isEmpty)
+  }
+
+  @Test func stagingWithAnUnreadableStoreSkipsTheLabelCheck() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let inboxURL = directory.appendingPathComponent("MCP/Inbox", isDirectory: true)
+    let server = BrightLightsMCPServer.make(databaseURL: directory.appendingPathComponent("missing.sqlite"),
+      inboxURL: inboxURL, now: { Date(timeIntervalSince1970: 1_800_000_000) })
+    let (result, isError) = try await callResult("stage_places",
+      arguments: ["text": contractText(label: "Sichuan", why: "Invented reason")], on: server)
+    #expect(!isError)
+    #expect(result.contains("Labels weren't checked"))
+    #expect(try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil).count == 1)
+  }
+
+  private func contractText(label: String, why: String, facet: String = "Cuisine") -> String {
+    let escapedLabel = label.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+    let escapedWhy = why.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+    let escapedFacet = facet.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+    return "BL-PLACES v1\n{\"title\":\"Invented Flushing List\",\"places\":[{\"name\":\"Invented Pepper Bowl\",\"why\":\"\(escapedWhy)\",\"labels\":[{\"facet\":\"\(escapedFacet)\",\"label\":\"\(escapedLabel)\"}]}]}"
   }
 
   private func callResult(_ name: String, arguments: [String: Any], on server: MCPServer) async throws -> (text: String, isError: Bool) {

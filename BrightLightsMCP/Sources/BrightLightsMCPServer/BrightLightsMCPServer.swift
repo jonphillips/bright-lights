@@ -1,6 +1,8 @@
+import ChatAccessKit
 import BrightLightsPlaces
 import BrightLightsSchema
 import Foundation
+import LLMHandoffKit
 import MCPServerKit
 import SQLiteData
 
@@ -18,6 +20,13 @@ private struct FindPlacesInput: Decodable, Sendable {
   var standing: String?
   var list: String?
   var not_yet: Bool?
+}
+private struct StagePlacesInput: Decodable, Sendable { var text: String }
+private struct StagePlacesResult: Encodable, Sendable {
+  var staged: String
+  var labels: BLPlacesLabelCheck.Result
+  var next: String
+  var warning: [String]?
 }
 
 private struct VocabularyLabel: Encodable, Sendable { var name: String; var places: Int }
@@ -64,13 +73,21 @@ private struct ReadError: LocalizedError {
 
 public enum BrightLightsMCPServer {
   private static let instructions = """
-  Bright Lights follows Jon and Wendy's NYC places and shows. It names places by name and address. Tools: get_vocabulary, find_places, list_lists. Call get_vocabulary first. Bright Lights does not know opening hours, so never say a place is open. If a call fails or times out, say so rather than guess.
+  Bright Lights follows Jon and Wendy's NYC places. It identifies places by name and address. Tools: get_vocabulary, find_places, list_lists, stage_places. Call get_vocabulary first. Use its labels; invent no facets. Give each place a reason. Use images only from the place's site or a published page you read; include both image_url and image_page. Never use generated, stock, or search-result images. Call stage_places instead of printing the set.
+
+  Stage one complete BL-PLACES v1 text. Example:
+  BL-PLACES v1
+  {"title":"Sichuan in Flushing","places":[{"name":"Invented Pepper Bowl","area":"Flushing","address":"12 Example Street, Queens, NY","website":"https://example.test/pepper-bowl","why":"Its hand-pulled noodles and chile oil fit the Sichuan dinner we are looking for.","labels":[{"facet":"Cuisine","label":"Sichuan"}]}]}
+
+  Use an existing label whenever one fits, and send a new label only when none does. Jon reviews staged sets in Bright Lights → Places → From Chat. If a new label means an existing one, stage the corrected set again. Bright Lights does not know opening hours, so never say a place is open. If a read fails or times out, say so rather than guess. If staging fails or times out, print the complete BL-PLACES text so Jon can paste it into Bright Lights.
   """
 
   public static func make(
     home: URL = FileManager.default.homeDirectoryForCurrentUser,
     isDevelopment: Bool = false,
-    databaseURL: URL? = nil
+    databaseURL: URL? = nil,
+    inboxURL: URL? = nil,
+    now: @escaping @Sendable () -> Date = { Date() }
   ) -> MCPServer {
     let path = databaseURL?.path ?? storeURL(home: home, isDevelopment: isDevelopment).path
     let read: @Sendable (@Sendable (Database) throws -> MCPToolResult) throws -> MCPToolResult = { operation in
@@ -124,7 +141,37 @@ public enum BrightLightsMCPServer {
           }
           return .json(projection.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending })
         }
-      }
+      },
+      MCPTool(name: "stage_places", description: "Validate and stage a complete BL-PLACES v1 text for review in Bright Lights. Ask Jon before calling.",
+        inputSchema: schema(["text": .object(["type": .string("string")])], required: ["text"]),
+        annotations: .init(readOnly: false, destructive: false, openWorld: false)) { input in
+          let payload = try Self.decode(StagePlacesInput.self, from: input)
+          let contract = try BLPlacesContract.decode(payload.text)
+          let vocabulary = try Self.stageVocabulary(path: path)
+          let labels = try BLPlacesLabelCheck.check(contract, vocabulary: vocabulary ?? .empty)
+          let warnings = contract.warnings + (vocabulary == nil
+            ? ["Labels weren't checked: Bright Lights' data couldn't be read on the Mac. Jon will see every label as new."]
+            : [])
+          let destination: URL
+          if let inboxURL {
+            destination = inboxURL
+          } else {
+            let folder = try ChatAccessHelperFolder.existing(containerIdentifier: "iCloud.com.jonphillips.BrightLights",
+              isDevelopment: isDevelopment, home: home)
+            guard FileManager.default.fileExists(atPath: folder.inboxURL.path) else {
+              throw ReadError("The Bright Lights Chat Access inbox is missing. Open Bright Lights on the mini once, then try again.")
+            }
+            destination = folder.inboxURL
+          }
+          let inbox = HandoffInbox(root: destination, fileExtension: "blplaces")
+          let stagedAt = now()
+          let staged = try inbox.stage(payload.text, slug: contract.title, now: stagedAt)
+          try Self.removeRecentReplacement(for: contract.title, except: staged.url, in: inbox, now: stagedAt)
+          let added = labels.new.isEmpty ? "" : " If a new label means an existing one, stage again with it; the newer set replaces this one."
+          return .json(StagePlacesResult(staged: "\(contract.places.count) places · \(contract.title)", labels: labels,
+            next: "Jon reviews them in Bright Lights → Places → From Chat.\(added)",
+            warning: warnings.isEmpty ? nil : warnings))
+        }
     ])
   }
 
@@ -144,6 +191,30 @@ public enum BrightLightsMCPServer {
     }
     if !known.isSubset(of: applied) {
       throw ReadError("Bright Lights on the Mac has not opened its database since an update. Open Bright Lights on the mini, then try again.")
+    }
+  }
+
+  /// The vocabulary for the label check, or nil when it can't be read: an unreadable vocabulary skips the check and
+  /// never blocks staging (jon-platform ADR-0007 Amd 2-D2). A helper older than the app still fails, as every tool does.
+  private static func stageVocabulary(path: String) throws -> PlaceVocabulary? {
+    var configuration = Configuration()
+    configuration.readonly = true
+    guard let queue = try? DatabaseQueue(path: path, configuration: configuration) else { return nil }
+    return try queue.read { db in
+      try checkMigrations(in: db)
+      guard let household = try? household(in: db) else { return nil }
+      return try? PlaceVocabulary.read(householdID: household.id, in: db)
+    }
+  }
+
+  // M7 S2 pins same-title replacement to one hour; the window lets a chat correct a fresh set without duplicating it.
+  private static let replacementWindow: TimeInterval = 60 * 60
+
+  private static func removeRecentReplacement(for title: String, except stagedURL: URL, in inbox: HandoffInbox, now: Date) throws {
+    for item in try inbox.list() where item.url.standardizedFileURL != stagedURL.standardizedFileURL {
+      guard now.timeIntervalSince(item.stagedAt) >= 0, now.timeIntervalSince(item.stagedAt) <= replacementWindow,
+        let previous = try? BLPlacesContract.decode(inbox.read(item)), previous.title == title else { continue }
+      try FileManager.default.removeItem(at: item.url)
     }
   }
 

@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-05 — M7 S2: Staging places (`m7/s2-staging-places`)
+
+- **Result:** Added the BL-PLACES v1 decoder and label check, the stage_places inbox tool, and Mac launch setup for the Chat Access inbox.
+- **Verification:** Ran against 8091c8c (pushed to origin/m7/s2-staging-places). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
+- **Owed:** M7 S2's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-05 — M7 · S1 — The helper and its reads (`m7/s1-the-helper-and-its-reads`)
 
 - **Result:** Added the read-only Bright Lights chat helper with vocabulary, place and list tools, migration checks, and setup instructions.
