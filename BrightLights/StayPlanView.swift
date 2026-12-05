@@ -212,7 +212,7 @@ struct StayPlanView: View {
       Spacer()
       if let visit = planned.visit {
         NavigationLink { PlaceDetailView(place: planned.place) } label: {
-          Label("Went · \(visit.day.formatted(.dateTime.weekday(.abbreviated)))\(visit.meal.map { " · \($0.title)" } ?? "")\(visitVerdict(planned.place).map { " · \($0)" } ?? "")",
+          Label("Went · \(visit.day.formatted(Date.FormatStyle(timeZone: Calendar.newYork.timeZone).weekday(.abbreviated)))\(visit.meal.map { " · \($0.title)" } ?? "")\(visitVerdict(planned.place).map { " · \($0)" } ?? "")",
             systemImage: "checkmark.circle.fill")
             .font(.subheadline.weight(.semibold)).foregroundStyle(.green)
         }
@@ -225,13 +225,18 @@ struct StayPlanView: View {
     }
     .contextMenu {
       Button("Change day or meal", systemImage: "pencil") { editingPin = planned }
+      Button("Log another visit", systemImage: "plus") { visitingPlace = planned }
       Button("Remove from stay", systemImage: "pin.slash", role: .destructive) { remove(planned) }
     }
   }
 
   private func visitVerdict(_ place: Place) -> String? {
     guard case let .tried(verdict?) = place.standing else { return nil }
-    return verdict.rawValue
+    switch verdict {
+    case .ourPlace: "Our place"
+    case .wouldReturn: "Would return"
+    case .onceWasEnough: "Once was enough"
+    }
   }
 
   private func pin(_ place: Place, day: Date?, meal: Meal?) {
