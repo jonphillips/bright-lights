@@ -115,6 +115,7 @@ struct AppContainer: View {
     .onChange(of: router.selection) { oldValue, newValue in
       storedSelection = newValue?.rawValue ?? ""
       guard oldValue != newValue else { return }
+      guard horizontalSizeClass != .compact else { return }
       if oldValue == .new { newPath.removeAll() }
       if oldValue == .lists { router.listsPath.removeAll() }
     }
