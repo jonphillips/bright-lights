@@ -163,7 +163,10 @@ import Testing
 
     let vocabulary = try await call("get_vocabulary", arguments: [:], on: server)
     outputs.append(vocabulary)
-    #expect(vocabulary.components(separatedBy: "ichuan").count == 2)
+    let parsed = try #require(try JSONSerialization.jsonObject(with: Data(vocabulary.utf8)) as? [String: Any])
+    let facets = try #require(parsed["facets"] as? [[String: Any]])
+    let cuisine = try #require(facets.first { $0["name"] as? String == "Cuisine" })
+    #expect((cuisine["labels"] as? [Any])?.count == 1)
     #expect(vocabulary.contains("\"lateNight\""))
     #expect(vocabulary.contains("\"food\""))
 
