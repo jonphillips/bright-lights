@@ -57,9 +57,8 @@ Starting from Add place with nothing else showing works, and stays as is.
 
 - A unit test over whatever logic is pulled out of the view (for example, the bar's title for a new place and for a
   saved one) using invented places.
-- Drive it in an iPad simulator with the `device-interaction` skill: tap a point of interest, then tap Add place,
-  and check the new place's detail opens. Then, with the detail showing, choose ⋯ → Add place, and check search
-  opens. The PR includes those two screenshots.
+- No simulator driving or screenshots (jon-platform `agent-collaboration.md`: agents don't take screenshots). Jon
+  checks the tap-through on the iPad and iPhone in the device gate below.
 
 ## Part B — Sources from the check report
 
@@ -125,9 +124,9 @@ Package tests with invented venues and titles (the repo is public):
 
 ## Done when
 
-`scripts/check-drift.sh` passes, including the registry check, and CI is green. The PR has the two Part A screenshots
-and the Part B findings table. Then closeout (ADR-0005 D16), appending the device gate below and removing the
-**source-health** line from `device-passes.md`, because this gate replaces it.
+`scripts/check-drift.sh` passes, including the registry check, and CI is green. The PR has the Part B findings table.
+Then closeout (ADR-0005 D16), appending the device gate below and removing the **source-health** line from
+`device-passes.md`, because this gate replaces it.
 
 **Merges:** no schema, sync or sharing change. The architect merges on approve.
 
@@ -135,8 +134,9 @@ and the Part B findings table. Then closeout (ADR-0005 D16), appending the devic
 
 Install TestFlight on the iPad and iPhone. On the iPad, tap an Apple Maps restaurant: Add place sits beside Apple's
 detail, and one tap adds it and opens the new place. Tap the same restaurant again: the button says Open place. With
-Apple's detail showing, choose ⋯ → Add place: search opens. Repeat the tap-and-add on the iPhone's Map. On the
-checking Mac, install the build with `scripts/install-bright-lights` and let one night run. Then run
-`scripts/check-report --days 1`, and after a week `--days 8`, and ask the architect how the checks are doing.
-Gotham, Union Hall and The Greene Space should show listings. No source should show a robots.txt 429. Empty should
-list none of the sources this effort fixed, and UCB should be gone.
+Apple's detail showing, choose ⋯ → Add place: search opens, and Apple's callout is gone from the map. Tap a restaurant
+again, then Labels: the callout clears there too. Repeat the tap-and-add on the iPhone's Map. On the checking Mac,
+install the build with `scripts/install-bright-lights` and let one night run. Then run `scripts/check-report --days 1`,
+and after a week `--days 8`, and ask the architect how the checks are doing. Gotham, Union Hall and The Greene Space
+should show listings. No source should show a robots.txt 429. Empty should list none of the sources this effort fixed,
+and UCB should be gone.
