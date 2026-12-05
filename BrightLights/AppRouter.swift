@@ -7,7 +7,14 @@ import SwiftUI
 @MainActor
 @Observable
 final class AppRouter {
-  var selection: AppScreen? = .comingUp
+  var selection: AppScreen? = .comingUp {
+    willSet {
+      guard isRegularWidth, selection != newValue else { return }
+      if selection == .new { newPath.removeAll() }
+      if selection == .lists { listsPath.removeAll() }
+    }
+  }
+  var newPath: [Source.ID] = []
   var listsPath: [PlaceList.ID] = []
   var columnVisibility: NavigationSplitViewVisibility = .all
   var inspectorPresented = false

@@ -40,6 +40,7 @@ struct SourcesView: View {
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
         Button { showingSettings = true } label: { Label("Settings", systemImage: "gear") }
+          .accessibilityIdentifier("Sources.Settings")
       }
     }
     .sheet(isPresented: $showingSettings) { NavigationStack { SettingsView() } }

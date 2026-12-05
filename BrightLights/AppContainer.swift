@@ -55,7 +55,6 @@ struct AppContainer: View {
   @FetchAll private var reactions: [Reaction]
   @FetchAll private var tasteRecords: [TasteRecord]
   @State private var router: AppRouter
-  @State private var newPath: [Source.ID] = []
   @State private var filter = WhatsOnFilter.picked
   @State private var browserModel: BrowserModel
   @State private var sourceFixesModel = SourceFixesModel()
@@ -112,13 +111,7 @@ struct AppContainer: View {
       if let restored = AppScreen(rawValue: storedSelection) { router.selection = restored }
       else { router.selection = defaultScreen }
     }
-    .onChange(of: router.selection) { oldValue, newValue in
-      storedSelection = newValue?.rawValue ?? ""
-      guard oldValue != newValue else { return }
-      guard horizontalSizeClass != .compact else { return }
-      if oldValue == .new { newPath.removeAll() }
-      if oldValue == .lists { router.listsPath.removeAll() }
-    }
+    .onChange(of: router.selection) { _, newValue in storedSelection = newValue?.rawValue ?? "" }
     .onChange(of: horizontalSizeClass, initial: true) { _, sizeClass in
       router.setRegularWidth(sizeClass != .compact)
     }
@@ -131,7 +124,7 @@ struct AppContainer: View {
     case .comingUp: WhatsOnScreen(mode: .comingUp, filter: $filter)
     case .places: PlacesView()
     case .lists: ListsView(path: $router.listsPath)
-    case .new: NewScreen(path: $newPath)
+    case .new: NewScreen(path: $router.newPath)
     case .capture: CaptureScreen()
     case .stays: StaysView()
     case .sources: SourcesView()
@@ -141,7 +134,7 @@ struct AppContainer: View {
   @ViewBuilder
   private func navigationStack(for screen: AppScreen) -> some View {
     if screen == .new {
-      NavigationStack(path: $newPath) { destination(for: screen) }.id(screen)
+      NavigationStack(path: $router.newPath) { destination(for: screen) }.id(screen)
     } else if screen == .lists {
       NavigationStack(path: $router.listsPath) { destination(for: screen) }.id(screen)
     } else {
