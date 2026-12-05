@@ -11,7 +11,7 @@ then **M9** opening hours, booking windows, and menu and booking links (`open-qu
 
 ## Slice ledger
 
-- [ ] **S1** — The helper and its reads
+- [x] **S1** — The helper and its reads
 - [ ] **S2** — Staging places
 - [ ] **S3** — From Chat, on the devices
 - [ ] **S4** — The chat plans
