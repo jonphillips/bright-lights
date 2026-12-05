@@ -3,6 +3,11 @@ import Foundation
 import SQLiteData
 
 public enum BrightLightsStorage {
+  /// The existing Debug store path used by SQLiteData's live default database.
+  public static func developmentDatabaseURL(applicationSupportDirectory: URL) -> URL {
+    applicationSupportDirectory.appendingPathComponent("SQLiteData.db")
+  }
+
   public static func releaseDatabaseURL(applicationSupportDirectory: URL) -> URL {
     applicationSupportDirectory.appendingPathComponent("BrightLights-Production.sqlite")
   }
@@ -15,17 +20,15 @@ extension DependencyValues {
       try db.attachMetadatabase(containerIdentifier: "iCloud.com.jonphillips.BrightLights")
     }
     let database: any DatabaseWriter
+    let support = try FileManager.default.url(
+      for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+    )
     #if DEBUG
-      database = try SQLiteData.defaultDatabase(configuration: configuration)
+      let storeURL = BrightLightsStorage.developmentDatabaseURL(applicationSupportDirectory: support)
     #else
-      let support = try FileManager.default.url(
-        for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
-      )
-      database = try SQLiteData.defaultDatabase(
-        path: BrightLightsStorage.releaseDatabaseURL(applicationSupportDirectory: support).path,
-        configuration: configuration
-      )
+      let storeURL = BrightLightsStorage.releaseDatabaseURL(applicationSupportDirectory: support)
     #endif
+    database = try SQLiteData.defaultDatabase(path: storeURL.path, configuration: configuration)
     try BrightLightsDatabaseMigrations.makeMigrator().migrate(database)
     defaultDatabase = database
     defaultSyncEngine = try SyncEngine(

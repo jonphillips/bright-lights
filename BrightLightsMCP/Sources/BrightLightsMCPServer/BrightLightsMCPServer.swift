@@ -1,0 +1,285 @@
+import BrightLightsPlaces
+import BrightLightsSchema
+import Foundation
+import MCPServerKit
+import SQLiteData
+
+private struct PlaceLabelInput: Decodable, Sendable {
+  var facet: String?
+  var label: String
+}
+
+private struct FindPlacesInput: Decodable, Sendable {
+  var name: String?
+  var labels: [PlaceLabelInput]?
+  var facet: String?
+  var kind: String?
+  var meal: String?
+  var standing: String?
+  var list: String?
+  var not_yet: Bool?
+}
+
+private struct VocabularyLabel: Encodable, Sendable { var name: String; var places: Int }
+private struct VocabularyFacet: Encodable, Sendable { var name: String; var labels: [VocabularyLabel] }
+private struct VocabularyResult: Encodable, Sendable {
+  var facets: [VocabularyFacet]
+  var loose_labels: [VocabularyLabel]
+  var kinds: [String]
+  var meals: [String]
+}
+private struct PlaceLabelOutput: Encodable, Sendable { var facet: String?; var label: String }
+private struct PlaceListOutput: Encodable, Sendable { var list: String; var rank: Int?; var of: Int }
+private struct PlaceOutput: Encodable, Sendable {
+  var name: String
+  var address: String?
+  var neighborhood: String?
+  var kind: String
+  var meals: [String]
+  var standing: String
+  var website: String?
+  var labels: [PlaceLabelOutput]
+  var lists: [PlaceListOutput]
+  var last_visit: String?
+  var season: String?
+}
+private struct PlacesResult: Encodable, Sendable {
+  var places: [PlaceOutput]
+  var total: Int
+  var note: String?
+}
+private struct ListOutput: Encodable, Sendable {
+  var title: String
+  var short_name: String
+  var publisher: String?
+  var entries: Int
+  var been: Int
+  var of: Int
+}
+
+private struct ReadError: LocalizedError {
+  var errorDescription: String?
+  init(_ message: String) { errorDescription = message }
+}
+
+public enum BrightLightsMCPServer {
+  private static let instructions = """
+  Bright Lights follows Jon and Wendy's NYC places and shows. It names places by name and address. Tools: get_vocabulary, find_places, list_lists. Call get_vocabulary first. Bright Lights does not know opening hours, so never say a place is open. If a call fails or times out, say so rather than guess.
+  """
+
+  public static func make(
+    home: URL = FileManager.default.homeDirectoryForCurrentUser,
+    isDevelopment: Bool = false,
+    databaseURL: URL? = nil
+  ) -> MCPServer {
+    let path = databaseURL?.path ?? storeURL(home: home, isDevelopment: isDevelopment).path
+    let read: @Sendable (@Sendable (Database) throws -> MCPToolResult) throws -> MCPToolResult = { operation in
+      var configuration = Configuration()
+      configuration.readonly = true
+      let queue = try DatabaseQueue(path: path, configuration: configuration)
+      return try queue.read { db in
+        try Self.checkMigrations(in: db)
+        return try operation(db)
+      }
+    }
+    return MCPServer(name: "brightlights", version: "0.1.0", instructions: instructions, tools: [
+      tool("get_vocabulary", "Call this before suggesting or filtering by labels. Use an existing label whenever one fits.", schema: schema([:], required: [])) { _ in
+        try read { db in
+          let household = try Self.household(in: db)
+          let vocabulary = try PlaceVocabulary.read(householdID: household.id, in: db)
+          return .json(VocabularyResult(
+            facets: vocabulary.facets.map { facet in
+              VocabularyFacet(name: facet.name, labels: facet.labels.map { VocabularyLabel(name: $0.name, places: $0.placeCount) })
+            },
+            loose_labels: vocabulary.looseLabels.map { VocabularyLabel(name: $0.name, places: $0.placeCount) },
+            kinds: PlaceKind.allCases.compactMap { PlaceFilter.Kind(rawValue: $0.rawValue)?.title },
+            meals: Meal.allCases.map(\.title)
+          ))
+        }
+      },
+      tool("find_places", "Find places using optional filters. Filters combine with AND; labels within one facet are alternatives.", schema: schema([
+        "name": .object(["type": .string("string")]),
+        "labels": .object(["type": .string("array"), "items": .object(["type": .string("object"), "properties": .object([
+          "facet": .object(["type": .string("string")]), "label": .object(["type": .string("string")])
+        ]), "required": .array([.string("label")]), "additionalProperties": .bool(false)])]),
+        "facet": .object(["type": .string("string")]), "kind": .object(["type": .string("string"), "enum": .array(PlaceKind.allCases.map { .string($0.rawValue) })]),
+        "meal": .object(["type": .string("string"), "enum": .array(Meal.allCases.map { .string($0.rawValue) })]),
+        "standing": .object(["type": .string("string"), "enum": .array([.string("to_try"), .string("tried"), .string("not_for_us")])]),
+        "list": .object(["type": .string("string")]), "not_yet": .object(["type": .string("boolean")])
+      ], required: [])) { input in
+        let payload = try Self.decode(FindPlacesInput.self, from: input)
+        return try read { db in try Self.findPlaces(payload, in: db) }
+      },
+      tool("list_lists", "List followed place lists with their current score.", schema: schema([:], required: [])) { _ in
+        try read { db in
+          let household = try Self.household(in: db)
+          let lists = try PlaceList.where { $0.householdID.eq(household.id) }.fetchAll(db).sorted(by: PlaceList.order)
+          let entries = try PlaceListEntry.fetchAll(db)
+          let places = try Place.fetchAll(db)
+          let projection = lists.map { list in
+            let rows = entries.filter { $0.listID == list.id }
+            let score = PlaceListProjection(entries: rows, places: places).score
+            return ListOutput(title: list.title, short_name: PlaceListShortName.value(for: list), publisher: list.publisher,
+              entries: score.total, been: score.been, of: score.total)
+          }
+          return .json(projection.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending })
+        }
+      }
+    ])
+  }
+
+  public static func storeURL(home: URL, isDevelopment: Bool) -> URL {
+    let support = home.appendingPathComponent("Library/Application Support", isDirectory: true)
+    return isDevelopment
+      ? BrightLightsStorage.developmentDatabaseURL(applicationSupportDirectory: support)
+      : BrightLightsStorage.releaseDatabaseURL(applicationSupportDirectory: support)
+  }
+
+  private static func checkMigrations(in db: Database) throws {
+    let migrator = BrightLightsDatabaseMigrations.makeMigrator()
+    let applied = try migrator.appliedIdentifiers(db)
+    let known = Set(migrator.migrations)
+    if !applied.isSubset(of: known) {
+      throw ReadError("Bright Lights on the Mac is newer than its chat helper. Run install-mcp-helper in the bright-lights checkout on the mini.")
+    }
+    if !known.isSubset(of: applied) {
+      throw ReadError("Bright Lights on the Mac has not opened its database since an update. Open Bright Lights on the mini, then try again.")
+    }
+  }
+
+  private static func household(in db: Database) throws -> Household {
+    let households = try Household.fetchAll(db)
+    guard !households.isEmpty else { throw ReadError("Bright Lights has not synced a household on the Mac yet.") }
+    // The app converges duplicate household rows before normal use. With no CloudKit metadatabase attached,
+    // use the same deterministic tie-break used by Household.survivor when all rows are private.
+    return Household.survivor(in: households) { _ in .private }
+  }
+
+  private static func findPlaces(_ input: FindPlacesInput, in db: Database) throws -> MCPToolResult {
+    let household = try household(in: db)
+    let places = try Place.where { $0.householdID.eq(household.id) }.fetchAll(db)
+    let assignments = try PlaceLabelAssignment.fetchAll(db)
+    let vocabulary = try PlaceVocabulary.read(householdID: household.id, in: db)
+    let allLists = try PlaceList.where { $0.householdID.eq(household.id) }.fetchAll(db)
+    let entries = try PlaceListEntry.fetchAll(db)
+    let memberships = PlaceListMembershipProjection.make(lists: allLists, entries: entries)
+    var labelIDs: [UUID: Set<UUID>] = [:]
+    for assignment in assignments { labelIDs[assignment.placeID, default: []].insert(assignment.labelID) }
+
+    var selectedIDs = Set<UUID>()
+    for request in input.labels ?? [] {
+      let facet = try resolveFacet(request.facet, vocabulary: vocabulary)
+      let candidates = facet.map { $0.labels } ?? (vocabulary.facets.flatMap(\.labels) + vocabulary.looseLabels)
+      guard let label = candidates.first(where: { PlaceLabel.normalized($0.name) == PlaceLabel.normalized(request.label) }) else {
+        let closest = LabelSuggestions.closestLabelID(to: request.label, in: candidates)
+          .flatMap { id in candidates.first(where: { $0.id == id })?.name }
+        throw ReadError("Unknown label \(request.label)\(closest.map { ". Closest match: \($0)." } ?? ".")")
+      }
+      selectedIDs.insert(label.id)
+    }
+    let selectedFacet: PlaceVocabulary.Facet?
+    if let name = input.facet {
+      guard let match = vocabulary.facets.first(where: { PlaceLabel.normalized($0.name) == PlaceLabel.normalized(name) }) else {
+        throw ReadError("Unknown facet \(name). Call get_vocabulary to see the facets Bright Lights uses.")
+      }
+      selectedFacet = match
+    } else { selectedFacet = nil }
+    let choice: PlaceFilter.Standing
+    switch input.standing {
+    case "to_try": choice = .toTry
+    case "tried": choice = .tried
+    case "not_for_us": choice = .everything
+    case nil: choice = .everything
+    default: throw ReadError("Unknown standing. Use to_try, tried, or not_for_us.")
+    }
+    let kind: PlaceFilter.Kind
+    if let raw = input.kind {
+      guard let parsed = PlaceFilter.Kind(rawValue: raw) else { throw ReadError("Unknown kind \(raw).") }
+      kind = parsed
+    } else { kind = .all }
+    let meal: PlaceFilter.MealChoice
+    if let raw = input.meal {
+      guard let parsed = PlaceFilter.MealChoice(rawValue: raw) else { throw ReadError("Unknown meal \(raw).") }
+      meal = parsed
+    } else { meal = .any }
+    let list = input.list.flatMap { query in
+      allLists.first { PlaceLabel.normalized($0.title) == PlaceLabel.normalized(query)
+        || PlaceLabel.normalized(PlaceListShortName.value(for: $0)) == PlaceLabel.normalized(query) }
+    }
+    if input.list != nil, list == nil { throw ReadError("Unknown list \(input.list!). Call list_lists to see followed lists.") }
+    let filter = PlaceFilter(kind: kind, meal: meal, standing: choice,
+      includesNotForUs: input.standing == "not_for_us", listChoice: list.map { .list($0.id) } ?? .anyPlace,
+      memberships: memberships, labels: PlaceLabelFilter(selectedIDs: selectedIDs), labelIDs: labelIDs, vocabulary: vocabulary)
+    let filtered = places.filter { place in
+      guard filter.includes(place) else { return false }
+      if input.not_yet == true, case .tried = place.standing { return false }
+      if let name = input.name, !PlaceLabel.normalized(place.name).contains(PlaceLabel.normalized(name)) { return false }
+      if let facet = selectedFacet {
+        let facetIDs = Set(facet.labels.map(\.id))
+        let assigned = Set(labelIDs[place.id, default: []].compactMap { vocabulary.survivorIDs[$0] })
+        if assigned.isDisjoint(with: facetIDs) { return false }
+      }
+      return true
+    }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    let visits = try PlaceVisit.fetchAll(db)
+    let outputs = filtered.prefix(40).map { place -> PlaceOutput in
+      let assigned = Set(labelIDs[place.id, default: []].compactMap { vocabulary.survivorIDs[$0] })
+      let placeLabels = vocabulary.facets.flatMap { facet in
+        facet.labels.filter { assigned.contains($0.id) }.map { PlaceLabelOutput(facet: facet.name, label: $0.name) }
+      } + vocabulary.looseLabels.filter { assigned.contains($0.id) }.map { PlaceLabelOutput(facet: nil, label: $0.name) }
+      let neighborhoodID = vocabulary.facets.first(where: { $0.seedKey == .neighborhood })?.id
+      let neighborhood = placeLabels.first { output in
+        output.facet == vocabulary.facets.first(where: { $0.id == neighborhoodID })?.name
+      }?.label
+      let placeMemberships = memberships[place.id, default: []]
+      let countByList = Dictionary(grouping: entries.filter { $0.leftOn == nil }, by: \.listID).mapValues(\.count)
+      let standing: String
+      switch place.standing {
+      case let .toTry(priority): standing = "to try · \(priority.rawValue)"
+      case let .tried(verdict): standing = "tried · \(verdict?.rawValue ?? "visited")"
+      case .notForUs: standing = "not for us"
+      }
+      let lastVisit = visits.filter { $0.placeID == place.id }.map(\.day).max().map(Self.dateOnly)
+      return PlaceOutput(name: place.name, address: place.address, neighborhood: neighborhood,
+        kind: PlaceFilter.Kind(rawValue: place.kind.rawValue)?.title ?? place.kind.rawValue,
+        meals: Meal.allCases.filter(place.meals.values.contains).map(\.title), standing: standing, website: place.websiteURL,
+        labels: placeLabels, lists: placeMemberships.map { PlaceListOutput(list: $0.list.title, rank: $0.rank, of: countByList[$0.list.id, default: 0]) },
+        last_visit: lastVisit, season: Self.season(place.when))
+    }
+    let note = filtered.count > outputs.count ? "Showing the first 40 of \(filtered.count) matches. Narrow the filter to see more." : nil
+    return .json(PlacesResult(places: outputs, total: filtered.count, note: note))
+  }
+
+  private static func resolveFacet(_ name: String?, vocabulary: PlaceVocabulary) throws -> PlaceVocabulary.Facet? {
+    guard let name else { return nil }
+    guard let facet = vocabulary.facets.first(where: { PlaceLabel.normalized($0.name) == PlaceLabel.normalized(name) }) else {
+      throw ReadError("Unknown facet \(name). Call get_vocabulary to see the facets Bright Lights uses.")
+    }
+    return facet
+  }
+
+  private static func season(_ when: PlaceWhen) -> String? {
+    switch when {
+    case .always: nil
+    case let .yearly(from, to): "\(from.month)/\(from.day)–\(to.month)/\(to.day)"
+    case let .once(from, to): "\(dateOnly(from))–\(dateOnly(to))"
+    }
+  }
+  private static func dateOnly(_ date: Date) -> String {
+    let formatter = DateFormatter(); formatter.calendar = Calendar(identifier: .gregorian)
+    formatter.timeZone = TimeZone(identifier: "America/New_York"); formatter.dateFormat = "yyyy-MM-dd"
+    return formatter.string(from: date)
+  }
+  private static func decode<T: Decodable>(_ type: T.Type, from input: MCPValue) throws -> T {
+    let data = try JSONEncoder().encode(input)
+    return try JSONDecoder().decode(type, from: data)
+  }
+  private static func schema(_ properties: [String: MCPValue], required: [String]) -> MCPValue {
+    .object(["type": .string("object"), "properties": .object(properties), "required": .array(required.map(MCPValue.string)), "additionalProperties": .bool(false)])
+  }
+  private static func tool(_ name: String, _ description: String, schema: MCPValue,
+    handler: @escaping @Sendable (MCPValue) async throws -> MCPToolResult) -> MCPTool {
+    MCPTool(name: name, description: description, inputSchema: schema,
+      annotations: .init(readOnly: true, destructive: false, openWorld: false), handler: handler)
+  }
+}
