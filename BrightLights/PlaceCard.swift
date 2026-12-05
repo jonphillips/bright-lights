@@ -9,12 +9,15 @@ struct PlaceCard: View {
   let place: Place
   let content: PlaceCardContent
   let cover: PlaceImageCover?
+  let onDeleteDroppedPin: () -> Void
   let onOpenPlace: () -> Void
 
-  init(place: Place, content: PlaceCardContent, cover: PlaceImageCover?, onOpenPlace: @escaping () -> Void) {
+  init(place: Place, content: PlaceCardContent, cover: PlaceImageCover?,
+    onDeleteDroppedPin: @escaping () -> Void = {}, onOpenPlace: @escaping () -> Void) {
     self.place = place
     self.content = content
     self.cover = cover
+    self.onDeleteDroppedPin = onDeleteDroppedPin
     self.onOpenPlace = onOpenPlace
     _displayData = FetchOne(wrappedValue: nil,
       PlaceImage.where { $0.placeID.eq(place.id) }.order(by: \.position).select { $0.display })
@@ -45,16 +48,29 @@ struct PlaceCard: View {
         if let url = place.websiteURL.flatMap(URL.init(string:)) {
           Link(destination: url) { Label("Website", systemImage: "safari") }
         }
+        if let url = mapsURL { Link(destination: url) { Label("Open in Apple Maps", systemImage: "map") } }
         Button("Open place", systemImage: "arrow.up.right.square") {
           dismiss()
           Task { @MainActor in await Task.yield(); onOpenPlace() }
         }
         .buttonStyle(.borderedProminent)
+        if place.name == "Dropped pin" {
+          Button("Delete", systemImage: "trash", role: .destructive, action: onDeleteDroppedPin)
+        }
       }
       .padding()
     }
     .frame(idealWidth: 360, idealHeight: 520)
     .presentationCompactAdaptation(.popover)
+  }
+
+  private var mapsURL: URL? {
+    var components = URLComponents(string: "https://maps.apple.com/")
+    components?.queryItems = [
+      URLQueryItem(name: "q", value: place.name),
+      URLQueryItem(name: "ll", value: "\(place.latitude),\(place.longitude)")
+    ]
+    return components?.url
   }
 
   @ViewBuilder

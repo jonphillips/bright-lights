@@ -17,10 +17,12 @@ final class StayErrandsModel {
   var errorMessage: String?
 
   var selectedListID: String { remindersListID }
+  var selectedListName: String? { lists.first(where: { $0.id == selectedListID })?.title }
   var shouldOfferSetup: Bool { selectedListID.isEmpty || access != .authorized }
 
   func task() async {
     access = remindersClient.access()
+    if access == .authorized { lists = remindersClient.lists() }
     let listID = selectedListID
     guard access == .authorized, !listID.isEmpty else {
       errands = []
@@ -32,6 +34,11 @@ final class StayErrandsModel {
       errands = fetchedErrands
     }
     catch { handle(error, listID: listID) }
+  }
+
+  func refreshLists() {
+    access = remindersClient.access()
+    lists = access == .authorized ? remindersClient.lists() : []
   }
 
   func setupButtonTapped() async {

@@ -32,6 +32,7 @@ struct SettingsView: View {
   @State private var sharedRecord: SharedRecord?
   @State private var currentPersonNameDraft = ""
   @State private var savedPersonName: String?
+  @State private var errandsModel = StayErrandsModel()
   @Shared(.checkerDeviceID) private var deviceIDString
   @Shared(.checkerEnabled) private var checkerEnabled
   @Shared(.checkerRegistrationError) private var checkerRegistrationError
@@ -96,6 +97,14 @@ struct SettingsView: View {
       Section("Labels") {
         if let household {
           NavigationLink("Labels") { LabelsSettingsView(householdID: household.id) }
+        }
+      }
+      Section("Errands") {
+        Button {
+          Task { await errandsModel.setupButtonTapped() }
+        } label: {
+          LabeledContent("Reminders list", value: errandsModel.selectedListName
+            ?? (errandsModel.selectedListID.isEmpty ? "None" : "Unavailable"))
         }
       }
       Section("Taste") {
@@ -181,7 +190,15 @@ struct SettingsView: View {
 #if os(iOS)
     .sheet(item: $sharedRecord) { CloudSharingView(sharedRecord: $0) }
 #endif
-    .task { await refreshSyncStatus() }
+    .task { await refreshSyncStatus(); errandsModel.refreshLists() }
+    .sheet(item: $errandsModel.destination) { destination in
+      switch destination {
+      case .remindersListPicker:
+        RemindersListPicker(lists: errandsModel.lists) { errandsModel.listSelected($0) }
+      case .quickAdd:
+        ContentUnavailableView("Errands are managed in a stay plan", systemImage: "checklist")
+      }
+    }
     .onChange(of: syncEngine.isSynchronizing) { _, _ in
       Task { await refreshSyncStatus() }
     }

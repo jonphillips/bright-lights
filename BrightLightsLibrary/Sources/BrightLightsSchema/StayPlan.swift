@@ -121,6 +121,7 @@ public struct StayPlanPlace: Identifiable, Sendable {
   public let item: StayPlanItem
   public let place: Place
   public let day: Date?
+  public let visit: PlaceVisit?
   public var id: UUID { item.id }
 }
 
@@ -173,14 +174,15 @@ public struct StayPlanProjection: Sendable {
       return WhatsOnItem(listing: listing, sourceName: sourceNames[listing.sourceID] ?? "Unknown venue", reaction: reaction, badge: nil)
     }
 
+    let inStayVisits = visits.filter { $0.day >= start && $0.day < calendar.date(byAdding: .day, value: 1, to: end)! }
+    let latestVisitByPlace = Self.latestVisits(inStayVisits)
     let placeByID = Dictionary(places.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     let rows = planItems.filter { $0.stayID == stay.id }.compactMap { item -> StayPlanPlace? in
       guard let place = placeByID[item.placeID] else { return nil }
       let day = item.day.map(calendar.startOfDay(for:))
       let validDay = day.flatMap { $0 >= start && $0 <= end ? $0 : nil }
-      return StayPlanPlace(item: item, place: place, day: validDay)
+      return StayPlanPlace(item: item, place: place, day: validDay, visit: latestVisitByPlace[place.id] ?? nil)
     }
-    let inStayVisits = visits.filter { $0.day >= start && $0.day < calendar.date(byAdding: .day, value: 1, to: end)! }
     let visitedIDs = Set(inStayVisits.map(\.placeID))
     thisStay = rows.filter { $0.day == nil }.sorted(by: Self.placeOrder)
     didntGetTo = isEnded ? rows.filter { !visitedIDs.contains($0.place.id) }.sorted(by: Self.placeOrder) : []
@@ -224,6 +226,12 @@ public struct StayPlanProjection: Sendable {
       day = calendar.date(byAdding: .day, value: 1, to: day)!
     }
     return lastEnd
+  }
+
+  private static func latestVisits(_ visits: [PlaceVisit]) -> [UUID: PlaceVisit?] {
+    Dictionary(grouping: visits, by: \.placeID).mapValues {
+      $0.max { lhs, rhs in lhs.day == rhs.day ? lhs.createdAt < rhs.createdAt : lhs.day < rhs.day }
+    }
   }
 
   private static func placeOrder(_ lhs: StayPlanPlace, _ rhs: StayPlanPlace) -> Bool {

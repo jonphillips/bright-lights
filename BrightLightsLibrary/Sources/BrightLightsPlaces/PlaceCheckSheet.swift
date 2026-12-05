@@ -7,6 +7,7 @@ public struct PlaceCheckSheet: Equatable, Sendable {
     public var lastVisit: Date?
     public var season: PlaceSeason
     public var listBadge: String?
+    public var today: Date
     public var id: UUID { place.id }
   }
 
@@ -52,7 +53,7 @@ public struct PlaceCheckSheet: Equatable, Sendable {
       }.map { place in
         Row(place: place, lastVisit: lastVisits[place.id] ?? nil,
           season: PlaceSeason.resolve(place.when, today: today),
-          listBadge: filter.memberships[place.id]?.first?.badgeText)
+          listBadge: filter.memberships[place.id]?.first?.badgeText, today: today)
       }
       return rows.isEmpty ? nil : Group(title: title, rows: rows)
     }
@@ -73,13 +74,29 @@ public enum PlaceCardWords {
     }
   }
 
-  public static func season(_ season: PlaceSeason) -> String? {
-    switch season {
-    case .always, .inSeason: nil
+  public static func season(_ season: PlaceSeason, today: Date = .now) -> String? {
+    return switch season {
+    case .always: nil
+    case let .inSeason(endsOn?): inSeasonEnd(endsOn, today: today)
+    case .inSeason(nil): nil
     case let .outOfSeason(nextOn): "Next on \(date(nextOn))"
     case let .ended(on): "Ended \(date(on))"
     }
   }
+
+  private static func inSeasonEnd(_ endsOn: Date, today: Date) -> String? {
+    let today = newYorkCalendar.startOfDay(for: today)
+    let windowEnd = newYorkCalendar.date(byAdding: .day, value: deadlineWindowDays, to: today) ?? today
+    return endsOn <= windowEnd ? "Ends \(date(endsOn))" : nil
+  }
+
+  // Deadlines uses a 60-day planning window; place rows surface the same near-term closing date.
+  private static let deadlineWindowDays = 60
+  private static let newYorkCalendar: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/New_York")!
+    return calendar
+  }()
 
   private static func date(_ value: Date) -> String {
     value.formatted(Date.FormatStyle(timeZone: TimeZone(identifier: "America/New_York")!).month(.abbreviated).day())

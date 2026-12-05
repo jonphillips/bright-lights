@@ -10,6 +10,12 @@ import Testing
 
 @Suite(.serialized, .dependencies { try $0.bootstrapBrightLightsDatabase() })
 struct RoundsAndBrowserCaptureTests {
+  @Test func roundProminenceFollowsReviewDoneNextOrderAndReadingHasNone() {
+    #expect(RoundsProjection.nextStep(isReading: true, unscreenedCount: 2, sourceIsChecked: false) == nil)
+    #expect(RoundsProjection.nextStep(isReading: false, unscreenedCount: 2, sourceIsChecked: false) == .review)
+    #expect(RoundsProjection.nextStep(isReading: false, unscreenedCount: 0, sourceIsChecked: false) == .done)
+    #expect(RoundsProjection.nextStep(isReading: false, unscreenedCount: 0, sourceIsChecked: true) == .next)
+  }
   @Dependency(\.defaultDatabase) var database
 
   @Test func roundsOrderNeverCheckedOverdueAndUpToDateSources() {

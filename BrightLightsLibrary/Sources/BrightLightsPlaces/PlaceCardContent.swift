@@ -37,7 +37,7 @@ public struct PlaceCardContent: Equatable, Sendable {
     name = place.name
     kind = place.kind
     standing = PlaceCardWords.standing(place.standing)
-    season = PlaceCardWords.season(PlaceSeason.resolve(place.when, today: today))
+    season = PlaceCardWords.season(PlaceSeason.resolve(place.when, today: today), today: today)
 
     let current = entries.filter { $0.entry.leftOn == nil }.sorted {
       PlaceList.order($0.list, $1.list)

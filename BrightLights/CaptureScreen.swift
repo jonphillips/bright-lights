@@ -49,77 +49,7 @@ struct CaptureScreen: View {
     WebBrowserView(
       page: model.page,
       accessory: { page in
-        HStack(spacing: 12) {
-          let fixSources = sourcesForActions(page.url)
-          let next = projection.next(after: model.currentRoundsSource?.id)
-          Button {
-            if currentNewCount > 0, let current = model.currentRoundsSource {
-              openScreen(current, then: next, from: newProjection)
-            } else if let next {
-              selectSource(next)
-            }
-          } label: {
-            Text(currentNewCount > 0 ? "Review \(currentNewCount)" : next == nil ? "Round done" : "Next")
-          }
-          .disabled(next == nil && currentNewCount == 0)
-
-          if horizontalSizeClass != .compact {
-            Button("Mark as checked") {
-              if let current = model.currentRoundsSource { model.markChecked(current) }
-            }
-            .disabled(model.currentRoundsSource == nil)
-          }
-          Button { Task { await model.capture(page: page, sources: sources) } } label: {
-            Label(model.isReading ? "Reading…" : "Capture", systemImage: "plus.circle.fill")
-          }
-          .disabled(model.isReading || page.url == nil)
-          if !fixSources.isEmpty || (horizontalSizeClass == .compact && model.currentRoundsSource != nil) {
-            Menu {
-              if horizontalSizeClass == .compact, let current = model.currentRoundsSource {
-                Button("Mark as checked") { model.markChecked(current) }
-              }
-              ForEach(fixSources) { source in
-                if let url = startPageURL(page.url, for: source) {
-                  Button("Use as start page for \(source.name)") {
-                    sourceFixes.setStartPage(url.absoluteString, for: source)
-                  }
-                }
-                if source.flaggedAt == nil {
-                  Button("Flag \(source.name)…") {
-                    flaggingSource = source
-                    flagNote = ""
-                    showingFlagPrompt = true
-                  }
-                } else {
-                  Button("Unflag \(source.name)") { sourceFixes.unflag(source) }
-                }
-              }
-            } label: {
-              Image(systemName: "ellipsis.circle")
-                .accessibilityLabel("Source actions")
-            }
-          }
-          if let message = sourceFixes.confirmationMessage {
-            Text(message).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-          }
-          if let error = model.captureError {
-            Text(error).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-          } else if let report = model.report, report.listings.isEmpty {
-            Text("No listings found").font(.caption).foregroundStyle(.secondary)
-            Button("Mark as checked") {
-              if let current = model.currentRoundsSource { model.markChecked(current) }
-            }
-            .disabled(model.currentRoundsSource == nil)
-          } else if let source = model.currentRoundsSource, currentNewCount > 0 {
-            Button { openScreen(source, then: nil, from: newProjection) } label: {
-              Text("\(currentNewCount) new · Review")
-            }
-          } else if let report = model.report {
-            Button { showingReport = true } label: {
-              Text("\(report.listings.count) listings from \(report.sourceName) · \(report.newListings) new")
-            }
-          }
-        }
+        captureAccessory(page: page, newProjection: newProjection, currentNewCount: currentNewCount)
       },
       home: { _ in
         RoundsList(onSelect: router.selectSource)
@@ -162,7 +92,7 @@ struct CaptureScreen: View {
           ScreenList(
             source: route.source, listings: route.listings, tasteRecords: tasteRecords,
             tasteNotes: tasteNotes, people: people, unscreenedListingIDs: nil,
-            onDone: { finishScreen(route) }, onCancel: { screenRoute = nil }
+            onDone: finishScreen, onCancel: { screenRoute = nil }
           )
             .id(route.id)
         } else {
@@ -273,7 +203,7 @@ struct CaptureScreen: View {
         ScreenList(
           source: route.source, listings: route.listings, tasteRecords: tasteRecords,
           tasteNotes: tasteNotes, people: people, unscreenedListingIDs: nil,
-          onDone: { finishScreen(route) }, onCancel: { screenRoute = nil }
+          onDone: finishScreen, onCancel: { screenRoute = nil }
         )
           .id(route.id)
       }
@@ -301,20 +231,146 @@ struct CaptureScreen: View {
     } message: { Text(sourceFixes.errorMessage ?? "") }
   }
 
+  @ViewBuilder
+  private func captureAccessory(page: WebPage, newProjection: NewProjection, currentNewCount: Int) -> some View {
+    let current = model.currentRoundsSource
+    let next = projection.next(after: current?.id)
+    let isChecked = current.map { source in projection.upToDate.contains(where: { $0.id == source.id }) } ?? false
+    let nextStep = RoundsProjection.nextStep(
+      isReading: model.isReading, unscreenedCount: currentNewCount, sourceIsChecked: isChecked
+    )
+    let reviewIsNext = nextStep == .review
+    let doneIsNext = nextStep == .done && current != nil
+    let nextIsNext = nextStep == .next && current != nil
+    VStack(spacing: 6) {
+      if model.report != nil {
+        Button(captureStatus(currentNewCount: currentNewCount)) { showingReport = true }
+          .font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+      } else {
+        Text(captureStatus(currentNewCount: currentNewCount))
+          .font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+      }
+      ViewThatFits(in: .horizontal) {
+        captureSteps(page: page, current: current, next: next, newProjection: newProjection,
+          currentNewCount: currentNewCount, reviewIsNext: reviewIsNext, doneIsNext: doneIsNext, doneIsComplete: isChecked,
+          nextIsNext: nextIsNext, compact: false, includeNextName: true)
+        captureSteps(page: page, current: current, next: next, newProjection: newProjection,
+          currentNewCount: currentNewCount, reviewIsNext: reviewIsNext, doneIsNext: doneIsNext, doneIsComplete: isChecked,
+          nextIsNext: nextIsNext, compact: false, includeNextName: false)
+        captureSteps(page: page, current: current, next: next, newProjection: newProjection,
+          currentNewCount: currentNewCount, reviewIsNext: reviewIsNext, doneIsNext: doneIsNext, doneIsComplete: isChecked,
+          nextIsNext: nextIsNext, compact: true, includeNextName: false)
+      }
+      .frame(maxWidth: .infinity)
+    }
+  }
+
+  private func captureStatus(currentNewCount: Int) -> String {
+    if let message = sourceFixes.confirmationMessage { return message }
+    if let error = model.captureError { return error }
+    if model.isReading { return "Reading…" }
+    if let report = model.report {
+      if report.listings.isEmpty { return "\(report.sourceName) · no listings on this page" }
+      if currentNewCount > 0 { return "\(report.sourceName) · \(report.listings.count) listings · \(currentNewCount) new to review" }
+      return "\(report.sourceName) · \(report.listings.count) listings · done"
+    }
+    return model.currentRoundsSource?.name ?? "Choose a source to begin the round"
+  }
+
+  private func captureSteps(
+    page: WebPage, current: Source?, next: Source?, newProjection: NewProjection, currentNewCount: Int,
+    reviewIsNext: Bool, doneIsNext: Bool, doneIsComplete: Bool, nextIsNext: Bool,
+    compact: Bool, includeNextName: Bool
+  ) -> some View {
+    HStack(spacing: 6) {
+      captureStep(model.isReading ? "Reading…" : "Capture", systemImage: model.isReading ? "hourglass" : "plus.circle", compact: compact,
+        prominent: false, complete: model.report != nil && !model.isReading) {
+        Task { await model.capture(page: page, sources: sources) }
+      }
+      .disabled(model.isReading || page.url == nil)
+      captureStep(currentNewCount > 0 ? "Review \(currentNewCount)" : "Review", systemImage: "checklist",
+        compact: compact, prominent: reviewIsNext, complete: currentNewCount == 0) {
+        if let current { openScreen(current, from: newProjection) }
+      }
+      .disabled(current == nil || currentNewCount == 0)
+      captureStep("Done", systemImage: "checkmark.circle", compact: compact,
+        prominent: doneIsNext, complete: current != nil && doneIsComplete) {
+        if let current { model.markChecked(current) }
+      }
+      .disabled(current == nil || nextIsNext)
+      Button {
+        if let next { selectSource(next) }
+      } label: {
+        if compact {
+          Image(systemName: nextIsNext ? "arrow.right.circle.fill" : "arrow.right")
+        } else if includeNextName, let next {
+          Label("Next: \(next.name)", systemImage: "arrow.right")
+        } else {
+          Label(next == nil ? "Round done" : "Next", systemImage: "arrow.right")
+        }
+      }
+      .modifier(CaptureStepButtonStyle(prominent: nextIsNext))
+      .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+      .tint(nextIsNext ? .accentColor : nil)
+      .accessibilityLabel(next == nil ? "Round done" : "Next: \(next!.name)")
+      Menu {
+        if let current, !isSourceChecked(current) {
+          Button("Done", systemImage: "checkmark.circle") { model.markChecked(current) }
+        }
+        ForEach(sourcesForActions(page.url)) { source in
+          if let url = startPageURL(page.url, for: source) {
+            Button("Use as start page for \(source.name)") { sourceFixes.setStartPage(url.absoluteString, for: source) }
+          }
+          if source.flaggedAt == nil {
+            Button("Flag \(source.name)…") { flaggingSource = source; flagNote = ""; showingFlagPrompt = true }
+          } else {
+            Button("Unflag \(source.name)") { sourceFixes.unflag(source) }
+          }
+        }
+      } label: {
+        Image(systemName: "ellipsis.circle").accessibilityLabel("Source actions")
+      }
+      .buttonStyle(.plain)
+    }
+  }
+
+  private func captureStep(
+    _ title: String, systemImage: String, compact: Bool, prominent: Bool, complete: Bool,
+    action: @escaping () -> Void
+  ) -> some View {
+    Button(action: action) {
+      if compact {
+        Image(systemName: complete ? "checkmark" : systemImage)
+          .overlay(alignment: .topTrailing) {
+            if title.hasPrefix("Review "), let count = Int(title.dropFirst("Review ".count)), count > 0 {
+              Text("\(count)").font(.caption2.weight(.bold)).offset(x: 9, y: -7)
+            }
+          }
+      } else {
+        Label(title, systemImage: complete ? "checkmark" : systemImage)
+      }
+    }
+    .modifier(CaptureStepButtonStyle(prominent: prominent))
+    .tint(complete && !prominent ? .green : nil)
+    .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+    .accessibilityLabel(title)
+  }
+
+  private func isSourceChecked(_ source: Source) -> Bool {
+    projection.upToDate.contains(where: { $0.id == source.id })
+  }
+
   private func selectSource(_ source: Source) {
     router.selectSource(source)
   }
 
-  private func openScreen(_ source: Source, then next: Source?, from projection: NewProjection) {
+  private func openScreen(_ source: Source, from projection: NewProjection) {
     let rows = projection.groups.first { $0.source.id == source.id }?.listings ?? []
-    screenRoute = CaptureScreenRoute(source: source, listings: rows, nextSource: next)
+    screenRoute = CaptureScreenRoute(source: source, listings: rows)
     if horizontalSizeClass != .compact { router.showScreeningPanel() }
   }
 
-  private func finishScreen(_ route: CaptureScreenRoute) {
-    screenRoute = nil
-    if let next = route.nextSource { selectSource(next) }
-  }
+  private func finishScreen() { screenRoute = nil }
 
   private func sourcesForActions(_ url: URL?) -> [Source] {
     guard let url else { return [] }
@@ -340,9 +396,17 @@ struct CaptureScreen: View {
   }
 }
 
+private struct CaptureStepButtonStyle: ViewModifier {
+  let prominent: Bool
+  @ViewBuilder
+  func body(content: Content) -> some View {
+    if prominent { content.buttonStyle(.borderedProminent) }
+    else { content.buttonStyle(.bordered) }
+  }
+}
+
 private struct CaptureScreenRoute: Identifiable {
   let source: Source
   let listings: [Listing]
-  let nextSource: Source?
   var id: Source.ID { source.id }
 }

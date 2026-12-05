@@ -82,6 +82,9 @@ struct StayPlanView: View {
             Button("Add errand", systemImage: "plus") { errandsModel.addButtonTapped() }
           }
         }
+        if let listName = errandsModel.selectedListName {
+          Text("Errands from Reminders · \(listName)").font(.caption).foregroundStyle(.secondary)
+        }
       }
       if !projection.onOnlyNow.isEmpty {
         Section("On only now") {
@@ -207,14 +210,28 @@ struct StayPlanView: View {
         }
       }
       Spacer()
-      Button("Went") { visitingPlace = planned }
-        .buttonStyle(.bordered)
-        .accessibilityLabel("Log visit to \(planned.place.name)")
+      if let visit = planned.visit {
+        NavigationLink { PlaceDetailView(place: planned.place) } label: {
+          Label("Went · \(visit.day.formatted(.dateTime.weekday(.abbreviated)))\(visit.meal.map { " · \($0.title)" } ?? "")\(visitVerdict(planned.place).map { " · \($0)" } ?? "")",
+            systemImage: "checkmark.circle.fill")
+            .font(.subheadline.weight(.semibold)).foregroundStyle(.green)
+        }
+        .buttonStyle(.plain)
+      } else {
+        Button("Log visit") { visitingPlace = planned }
+          .buttonStyle(.bordered)
+          .accessibilityLabel("Log visit to \(planned.place.name)")
+      }
     }
     .contextMenu {
       Button("Change day or meal", systemImage: "pencil") { editingPin = planned }
       Button("Remove from stay", systemImage: "pin.slash", role: .destructive) { remove(planned) }
     }
+  }
+
+  private func visitVerdict(_ place: Place) -> String? {
+    guard case let .tried(verdict?) = place.standing else { return nil }
+    return verdict.rawValue
   }
 
   private func pin(_ place: Place, day: Date?, meal: Meal?) {
@@ -273,7 +290,7 @@ struct StayPlanView: View {
   }
 }
 
-private struct RemindersListPicker: View {
+struct RemindersListPicker: View {
   let lists: [RemindersList]
   let select: (String) -> Void
   @Environment(\.dismiss) private var dismiss
@@ -285,6 +302,10 @@ private struct RemindersListPicker: View {
           select(list.id)
           dismiss()
         }
+      }
+      .safeAreaInset(edge: .bottom) {
+        Button("None") { select(""); dismiss() }
+          .frame(maxWidth: .infinity).padding()
       }
       .navigationTitle("Choose Reminders List")
       .toolbar {

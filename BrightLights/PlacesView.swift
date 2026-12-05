@@ -22,7 +22,9 @@ struct PlacesView: View {
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.date.now) private var dateNow
   @Dependency(\.uuid) private var uuid
+  @Shared(.currentPersonID) private var currentPersonIDString
   @State private var destination: PlaceDestination?
+  @State private var deletingPlace: Place?
   @State private var selectedPlaceID: Place.ID?
   @State private var mapCamera: MapCameraPosition = .region(Self.initialMapRegion)
   @State private var mapSelection: MapSelection<Place.ID>?
@@ -139,6 +141,12 @@ struct PlacesView: View {
       } }
     }
     .sheet(item: detailDestination) { place in NavigationStack { PlaceDetailView(place: place) } }
+    .confirmationDialog("Delete \(deletingPlace?.name ?? "place")?", isPresented: Binding(
+      get: { deletingPlace != nil }, set: { if !$0 { deletingPlace = nil } }
+    ), titleVisibility: .visible) {
+      Button("Delete place and visits", role: .destructive) { deletePlace(deletingPlace) }
+      Button("Cancel", role: .cancel) { deletingPlace = nil }
+    }
     .sheet(item: labelFilterDestination) { _ in
       NavigationStack {
         PlaceLabelFilterSheet(vocabulary: vocabulary, selectedIDs: Binding(
@@ -204,6 +212,11 @@ struct PlacesView: View {
                 }
                 .buttonStyle(.plain)
                 .popover(item: cardDestination(for: row.place.id, anchor: .row)) { selection in card(for: selection) }
+                .swipeActions(edge: .trailing) {
+                  Button("Not for us", systemImage: "xmark.circle") { markNotForUs(row.place) }
+                    .tint(.orange)
+                  Button("Delete", systemImage: "trash", role: .destructive) { deletingPlace = row.place }
+                }
                 .listRowBackground(selectedPlaceID == row.place.id ? Color.accentColor.opacity(0.08) : nil)
               }
             }
@@ -343,7 +356,6 @@ struct PlacesView: View {
                   selectedPin(place).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .popover(item: cardDestination(for: place.id, anchor: .pin)) { selection in card(for: selection) }
               }
               .annotationTitles(.hidden)
               .tint(markerTint(for: place))
@@ -353,8 +365,23 @@ struct PlacesView: View {
                 .tag(place.id)
             }
           }
+          if case let .mapItem(item) = destination {
+            let candidate = MapPlaceResolver.place(for: item)
+            let action = PlaceMapAction.resolve(candidate: candidate, savedPlaces: householdPlaces)
+            Annotation("", coordinate: CLLocationCoordinate2D(latitude: candidate.latitude, longitude: candidate.longitude), anchor: .top) {
+              Button {
+                switch action {
+                case let .open(existing): selectedPlaceID = existing.id; destination = .detail(existing)
+                case .add: Task { await addSelectedMapItem(item) }
+                }
+              } label: { Label(action.title, systemImage: action.systemImage).font(.caption.weight(.semibold)) }
+                .buttonStyle(.borderedProminent)
+            }
+            .annotationTitles(.hidden)
+          }
         }
         .modifier(MapPOIDetailModifier())
+        .popover(item: mapCardDestination) { selection in card(for: selection) }
         .coordinateSpace(name: "places-map")
         .simultaneousGesture(
           DragGesture(minimumDistance: 0, coordinateSpace: .named("places-map"))
@@ -451,6 +478,27 @@ struct PlacesView: View {
     }
   }
 
+  private func markNotForUs(_ place: Place) {
+    let authorID = UUID(uuidString: currentPersonIDString)
+    let now = dateNow
+    Task {
+      do {
+        try await database.write { db in
+          try PlaceOperations.setStanding(.notForUs, authorID: authorID, now: now, for: place.id, in: db)
+        }
+      } catch { errorMessage = error.localizedDescription }
+    }
+  }
+
+  private func deletePlace(_ place: Place?) {
+    guard let place else { return }
+    deletingPlace = nil
+    Task {
+      do { try await database.write { db in try PlaceOperations.deletePlace(place.id, in: db) } }
+      catch { errorMessage = error.localizedDescription }
+    }
+  }
+
   private func cardDestination(for placeID: UUID, anchor: PlaceCardAnchor) -> Binding<PlaceDestination?> {
     Binding(get: {
       if case let .card(id, currentAnchor) = destination, id == placeID, currentAnchor == anchor {
@@ -479,6 +527,11 @@ struct PlacesView: View {
       set: { if $0 == nil, case .search = destination { destination = nil } })
   }
 
+  private var mapCardDestination: Binding<PlaceDestination?> {
+    Binding(get: { if case let .card(id, .pin) = destination { .card(id, .pin) } else { nil } },
+      set: { if $0 == nil, case .card(_, .pin) = destination { destination = nil } })
+  }
+
   private var labelFilterDestination: Binding<PlaceDestination?> {
     Binding(get: { if case .labelFilter = destination { destination } else { nil } },
       set: { if $0 == nil, case .labelFilter = destination { destination = nil } })
@@ -491,7 +544,7 @@ struct PlacesView: View {
         placeLists.first(where: { $0.id == entry.listID }).map { PlaceCardListEntry(entry: entry, list: $0) }
       }
       PlaceCard(place: place, content: PlaceCardContent(place: place, entries: linked, today: dateNow),
-        cover: placeImageCovers[id]) { destination = .detail(place) }
+        cover: placeImageCovers[id], onDeleteDroppedPin: { deletingPlace = place }) { destination = .detail(place) }
     }
   }
 
@@ -621,7 +674,7 @@ private struct PlaceCheckSheetRowView: View {
     if case .tried = row.place.standing, let date = row.lastVisit {
       parts.append("Last visit \(date.formatted(Date.FormatStyle(timeZone: Calendar.newYork.timeZone).month(.abbreviated).day()))")
     }
-    if let season = PlaceCardWords.season(row.season) { parts.append(season) }
+    if let season = PlaceCardWords.season(row.season, today: row.today) { parts.append(season) }
     return parts
   }
   var body: some View {
@@ -674,6 +727,7 @@ private struct AddPlaceView: View {
 
 struct PlaceDetailView: View {
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.openURL) private var openURL
   @Environment(AppRouter.self) private var router
   @Environment(PlaceLabelSuggestionsModel.self) private var labelSuggestionsModel
   @FetchOne var livePlace: Place?
@@ -689,7 +743,6 @@ struct PlaceDetailView: View {
   @Shared(.currentPersonID) private var currentPersonIDString
   @State private var name: String
   @State private var kind: PlaceKind
-  @State private var standing: PlaceStanding
   @State private var meals: Set<Meal>
   @State private var address: String
   @State private var websiteURL: String
@@ -705,7 +758,7 @@ struct PlaceDetailView: View {
   @State private var showingAddToStay = false
   @State private var showingDelete = false
   @State private var errorMessage: String?
-  @State private var hasEditedStanding = false
+  @State private var isEditing = false
 
   let place: Place
   private var visits: [PlaceVisit] { allVisits.filter { $0.placeID == place.id }.sorted { $0.day > $1.day } }
@@ -734,12 +787,176 @@ struct PlaceDetailView: View {
     return components?.url
   }
 
+  private var currentPlace: Place { livePlace ?? place }
+  private var currentStanding: PlaceStanding { currentPlace.standing }
+  private var currentWhen: PlaceWhen { currentPlace.when }
+
+  private var placeForm: some View {
+    Form {
+      PlacePicturesHeader(place: currentPlace)
+      Section {
+        Text(currentPlace.name).font(.title2.weight(.semibold))
+        Text(placeMetadata).font(.subheadline).foregroundStyle(.secondary)
+        HStack(spacing: 8) {
+          placeAction("Log visit", systemImage: "checkmark.circle") { showingVisit = true }
+          placeAction("Add to stay", systemImage: "calendar.badge.plus") { showingAddToStay = true }
+          placeAction("Maps", systemImage: "map") { if let mapsURL { openURL(mapsURL) } }
+          if let url = currentPlace.websiteURL.flatMap(URL.init(string:)) {
+            placeAction("Website", systemImage: "safari") { openURL(url) }
+          }
+        }
+      }
+      Section("Interest") {
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())]) {
+          standingChip("High priority", symbol: "exclamationmark.circle", value: .toTry(.high))
+          standingChip("To try", symbol: "bookmark", value: .toTry(.normal))
+          standingChip("Someday", symbol: "clock", value: .toTry(.someday))
+          standingChip("Not for us", symbol: "xmark.circle", value: .notForUs)
+        }
+      }
+      Section("Evaluate") {
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())]) {
+          standingChip("Tried", symbol: "checkmark", value: .tried(nil))
+          standingChip("Our place", symbol: "heart", value: .tried(.ourPlace))
+          standingChip("Would return", symbol: "arrow.uturn.backward", value: .tried(.wouldReturn))
+          standingChip("Once was enough", symbol: "hand.thumbsdown", value: .tried(.onceWasEnough))
+        }
+      }
+      labelsSection
+      if let placeNote = currentPlace.note, !placeNote.isEmpty {
+        Section("Note") { Text(placeNote) }
+      }
+      if !visits.isEmpty {
+        Section("Visits") {
+          ForEach(visits) { visit in visitRow(visit) }
+        }
+      }
+      if !memberships.isEmpty {
+        Section("Lists") {
+          ForEach(memberships) { membership in
+            Button(membership.badgeText) { dismiss(); router.openList(membership.list.id) }.buttonStyle(.plain)
+          }
+        }
+      }
+      PlacePicturesSection(place: currentPlace)
+    }
+  }
+
+  private var editForm: some View {
+    Form {
+      Section("Place") {
+        TextField("Name", text: $name)
+        PlaceKindPicker(selection: $kind)
+        TextField("Address", text: $address)
+        if let mapsURL { Link("Open in Apple Maps", destination: mapsURL) }
+        TextField("Website URL", text: $websiteURL)
+        if kind == .food {
+          ForEach(Meal.allCases, id: \.self) { meal in
+            Toggle(meal.title, isOn: Binding(
+              get: { meals.contains(meal) }, set: { if $0 { meals.insert(meal) } else { meals.remove(meal) } }
+            ))
+          }
+        }
+        TextField("Note", text: $note, axis: .vertical).lineLimit(2...6)
+      }
+      Section("When") {
+        Text(whenStatus).font(.caption).foregroundStyle(.secondary)
+        Picker("Season", selection: $whenKind) {
+          Text("Always").tag(PlaceWhenKind.always)
+          Text("Every year").tag(PlaceWhenKind.yearly)
+          Text("Once").tag(PlaceWhenKind.once)
+        }
+        if whenKind == .yearly {
+          MonthDayPicker(title: "From", selection: $fromMonthDay)
+          MonthDayPicker(title: "To", selection: $toMonthDay)
+        } else if whenKind == .once {
+          DatePicker("Starts", selection: $onceStart, displayedComponents: .date)
+          DatePicker("Ends", selection: $onceEnd, in: onceStart..., displayedComponents: .date)
+        }
+      }
+      Section("Visits") { Button("Log visit", systemImage: "plus") { showingVisit = true } }
+      Section { Button("Delete place", role: .destructive) { showingDelete = true } }
+    }
+  }
+
+  private var labelsSection: some View {
+    Section("Labels") {
+      if labelSuggestionsModel.isSuggesting(placeID: place.id) {
+        Text("Suggesting labels…").font(.caption).foregroundStyle(.secondary)
+      }
+      if !labelSuggestionsModel.suggestions(for: place.id).isEmpty {
+        ScrollView(.horizontal) { HStack { ForEach(labelSuggestionsModel.suggestions(for: place.id)) { suggestion in suggestionButtons(suggestion) } } }
+        if labelSuggestionsModel.suggestions(for: place.id).contains(where: { if case .existing = $0.value { true } else { false } }) {
+          Button("Accept all") { Task { await labelSuggestionsModel.acceptExisting(placeID: place.id, authorID: UUID(uuidString: currentPersonIDString)) } }
+        }
+      }
+      ForEach(labeledFacets) { facet in
+        Button { labelPickerScope = facet.id; showingLabelPicker = true } label: {
+          LabeledContent(facet.name, value: facet.labels.filter { placeLabels.contains($0.id) }.map(\.name).formatted())
+        }.buttonStyle(.plain)
+      }
+      if !loosePlaceLabels.isEmpty {
+        Button { labelPickerScope = nil; showingLabelPicker = true } label: {
+          LabeledContent("Labels", value: loosePlaceLabels.map(\.name).formatted())
+        }.buttonStyle(.plain)
+      }
+      Button("Add label", systemImage: "plus") { labelPickerScope = nil; showingLabelPicker = true }
+    }
+  }
+
+  private var placeMetadata: String {
+    var parts = [currentPlace.kind.rawValue.capitalized]
+    if currentPlace.kind == .food { parts += currentPlace.meals.values.map(\.title).sorted() }
+    if let neighborhood = labeledFacets.first(where: { $0.name.localizedCaseInsensitiveCompare("Neighborhood") == .orderedSame })?
+      .labels.first(where: { placeLabels.contains($0.id) })?.name { parts.append(neighborhood) }
+    if let season = PlaceCardWords.season(PlaceSeason.resolve(currentWhen, today: dateNow, calendar: .newYork), today: dateNow) {
+      parts.append(season)
+    }
+    return parts.joined(separator: " · ")
+  }
+
+  private var whenStatus: String { placeMetadataSeasonStatus }
+  private var placeMetadataSeasonStatus: String {
+    switch PlaceSeason.resolve(currentWhen, today: dateNow, calendar: .newYork) {
+    case .always: "Always"
+    case let .inSeason(endsOn?): "In season · ends \(seasonDate(endsOn))"
+    case .inSeason(nil): "In season"
+    case let .outOfSeason(nextOn): "Out of season · next on \(seasonDate(nextOn))"
+    case let .ended(on): "Ended \(seasonDate(on))"
+    }
+  }
+
+  private func seasonDate(_ date: Date) -> String { date.formatted(.dateTime.month(.abbreviated).day()) }
+
+  private func placeAction(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+    Button(action: action) { VStack(spacing: 4) { Image(systemName: systemImage); Text(title).font(.caption).lineLimit(1).minimumScaleFactor(0.75) } }
+      .buttonStyle(.bordered).frame(maxWidth: .infinity)
+  }
+
+  private func standingChip(_ title: String, symbol: String, value: PlaceStanding) -> some View {
+    let selected = currentStanding == value
+    return Button { applyStanding(value) } label: {
+      Label(title, systemImage: selected ? "checkmark.circle.fill" : symbol)
+        .fontWeight(selected ? .semibold : .regular)
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(selected ? Color.accentColor.opacity(0.2) : Color.clear, in: Capsule())
+    }.buttonStyle(.plain).foregroundStyle(selected ? Color.accentColor : Color.primary)
+  }
+
+  @ViewBuilder
+  private func visitRow(_ visit: PlaceVisit) -> some View {
+    VStack(alignment: .leading) {
+      Text(visit.day.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: Calendar.newYork.timeZone)))
+      if let meal = visit.meal { Text(meal.title).font(.caption).foregroundStyle(.secondary) }
+      if let visitNote = visit.note { Text(visitNote) }
+    }.swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { deleteVisit(visit) } }
+  }
+
   init(place: Place) {
     self.place = place
     _livePlace = FetchOne(wrappedValue: nil, Place.find(place.id))
     _name = State(initialValue: place.name)
     _kind = State(initialValue: place.kind)
-    _standing = State(initialValue: place.standing)
     _meals = State(initialValue: place.meals.values)
     _address = State(initialValue: place.address ?? "")
     _websiteURL = State(initialValue: place.websiteURL ?? "")
@@ -767,117 +984,23 @@ struct PlaceDetailView: View {
   }
 
   var body: some View {
-    Form {
-      PlacePicturesHeader(place: livePlace ?? place)
-      Section("Place") {
-        TextField("Name", text: $name)
-        PlaceKindPicker(selection: $kind)
-        TextField("Address", text: $address)
-        if let mapsURL { Link("Open in Apple Maps", destination: mapsURL) }
-        if let url = URL(string: websiteURL), !websiteURL.isEmpty { Link("Website", destination: url) }
-        TextField("Website URL", text: $websiteURL)
-        PlaceStandingPicker(selection: $standing)
-        if kind == .food {
-          ForEach(Meal.allCases, id: \.self) { meal in
-            Toggle(meal.title, isOn: Binding(
-              get: { meals.contains(meal) }, set: { if $0 { meals.insert(meal) } else { meals.remove(meal) } }
-            ))
-          }
-        }
-        TextField("Note", text: $note, axis: .vertical).lineLimit(2...6)
-      }
-      PlacePicturesSection(place: livePlace ?? place)
-      Section("Labels") {
-        if labelSuggestionsModel.isSuggesting(placeID: place.id) {
-          Text("Suggesting labels…").font(.caption).foregroundStyle(.secondary)
-        }
-        if !labelSuggestionsModel.suggestions(for: place.id).isEmpty {
-          ScrollView(.horizontal) {
-            HStack {
-              ForEach(labelSuggestionsModel.suggestions(for: place.id)) { suggestion in
-                suggestionButtons(suggestion)
-              }
-            }
-          }
-          if labelSuggestionsModel.suggestions(for: place.id).contains(where: { if case .existing = $0.value { true } else { false } }) {
-            Button("Accept all") {
-              Task { await labelSuggestionsModel.acceptExisting(placeID: place.id, authorID: UUID(uuidString: currentPersonIDString)) }
-            }
-          }
-        }
-        ForEach(labeledFacets) { facet in
-          Button {
-            labelPickerScope = facet.id
-            showingLabelPicker = true
-          } label: {
-            LabeledContent(facet.name, value: facet.labels.filter { placeLabels.contains($0.id) }.map(\.name).formatted())
-          }
-          .buttonStyle(.plain)
-        }
-        if !loosePlaceLabels.isEmpty {
-          Button {
-            labelPickerScope = nil
-            showingLabelPicker = true
-          } label: {
-            LabeledContent("Labels", value: loosePlaceLabels.map(\.name).formatted())
-          }
-          .buttonStyle(.plain)
-        }
-        Button("Add label", systemImage: "plus") {
-          labelPickerScope = nil
-          showingLabelPicker = true
-        }
-      }
-      Section("When") {
-        Picker("Season", selection: $whenKind) {
-          Text("Always").tag(PlaceWhenKind.always)
-          Text("Every year").tag(PlaceWhenKind.yearly)
-          Text("Once").tag(PlaceWhenKind.once)
-        }
-        if whenKind == .yearly {
-          MonthDayPicker(title: "From", selection: $fromMonthDay)
-          MonthDayPicker(title: "To", selection: $toMonthDay)
-        } else if whenKind == .once {
-          DatePicker("Starts", selection: $onceStart, displayedComponents: .date)
-          DatePicker("Ends", selection: $onceEnd, in: onceStart..., displayedComponents: .date)
-        }
-      }
-      Section("Visits") {
-        Button("Log visit", systemImage: "plus") { showingVisit = true }
-        ForEach(visits) { visit in
-          VStack(alignment: .leading) {
-            Text(visit.day.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: Calendar.newYork.timeZone)))
-            if let meal = visit.meal { Text(meal.title).font(.caption).foregroundStyle(.secondary) }
-            if let note = visit.note, !note.isEmpty { Text(note) }
-          }.swipeActions {
-            Button("Delete", systemImage: "trash", role: .destructive) { deleteVisit(visit) }
-          }
-        }
-      }
-      if !memberships.isEmpty {
-        Section("Lists") {
-          ForEach(memberships) { membership in
-            Button(membership.badgeText) {
-              dismiss()
-              router.openList(membership.list.id)
-            }
-            .buttonStyle(.plain)
-          }
-        }
-      }
-      Section("Stay plan") {
-        Button("Add to stay", systemImage: "calendar.badge.plus") { showingAddToStay = true }
-      }
-      Section { Button("Delete place", role: .destructive) { showingDelete = true } }
+    Group {
+      if isEditing { editForm }
+      else { placeForm }
     }
-    .task { await labelSuggestionsModel.load(placeID: place.id) }
-    .navigationTitle(livePlace?.name ?? place.name)
-    .environment(\.calendar, .newYork)
-    .environment(\.timeZone, Calendar.newYork.timeZone)
-    .toolbar {
-      ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-      ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
-    }
+      .task { await labelSuggestionsModel.load(placeID: place.id) }
+      .navigationTitle(livePlace?.name ?? place.name)
+      .environment(\.calendar, .newYork)
+      .environment(\.timeZone, Calendar.newYork.timeZone)
+      .toolbar {
+        if isEditing {
+          ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: cancelEditing) }
+          ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
+        } else {
+          ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+          ToolbarItem(placement: .primaryAction) { Button("Edit") { isEditing = true } }
+        }
+      }
     .sheet(isPresented: $showingVisit) {
       NavigationStack {
         if let livePlace {
@@ -892,13 +1015,6 @@ struct PlaceDetailView: View {
     }
     .sheet(isPresented: $showingAddToStay) {
       NavigationStack { AddPlaceToStayView(place: livePlace ?? place) }
-    }
-    .onChange(of: standing) { _, value in
-      hasEditedStanding = value != (livePlace?.standing ?? place.standing)
-    }
-    .onChange(of: livePlace?.standing) { _, value in
-      guard !hasEditedStanding, let value else { return }
-      standing = value
     }
     .confirmationDialog("Delete \(place.name)?", isPresented: $showingDelete, titleVisibility: .visible) {
       Button("Mark Not for us", role: .destructive) { setStanding(.notForUs) }
@@ -945,14 +1061,11 @@ struct PlaceDetailView: View {
   }
 
   private func save() {
-    let currentPlace = livePlace ?? place
-    let shouldUpdateStanding = standing != currentPlace.standing
-    let authorID = UUID(uuidString: currentPersonIDString)
     let now = dateNow
     let placeID = place.id
+    let basedOn = currentPlace
     let updatedName = name
     let updatedKind = kind
-    let updatedStanding = standing
     let updatedMeals = Meals(kind == .food ? meals : [])
     let updatedAddress = address.isEmpty ? nil : address
     let updatedWebsiteURL = websiteURL.isEmpty ? nil : websiteURL
@@ -971,33 +1084,56 @@ struct PlaceDetailView: View {
       try await database.write { db in
         try PlaceOperations.updateDetails(
           name: updatedName, kind: updatedKind, meals: updatedMeals, address: updatedAddress,
-          websiteURL: updatedWebsiteURL, note: updatedNote, when: updatedWhen, basedOn: place, updatedAt: now,
+          websiteURL: updatedWebsiteURL, note: updatedNote, when: updatedWhen, basedOn: basedOn, updatedAt: now,
           for: placeID, in: db
         )
-        if shouldUpdateStanding {
-          try PlaceOperations.setStanding(updatedStanding, authorID: authorID, now: now, for: placeID, in: db)
-        }
       }
-      dismiss()
+      isEditing = false
     }
       catch { errorMessage = error.localizedDescription } }
   }
   private func setStanding(_ value: PlaceStanding) {
+    applyStanding(value)
+    dismiss()
+  }
+
+  private func applyStanding(_ value: PlaceStanding) {
     let authorID = UUID(uuidString: currentPersonIDString)
     let now = dateNow
     let placeID = place.id
-    Task { do { try await database.write { db in try PlaceOperations.setStanding(value, authorID: authorID, now: now, for: placeID, in: db) }; dismiss() }
+    Task { do { try await database.write { db in try PlaceOperations.setStanding(value, authorID: authorID, now: now, for: placeID, in: db) } }
       catch { errorMessage = error.localizedDescription } }
   }
+
+  private func cancelEditing() {
+    let saved = currentPlace
+    name = saved.name
+    kind = saved.kind
+    meals = saved.meals.values
+    address = saved.address ?? ""
+    websiteURL = saved.websiteURL ?? ""
+    note = saved.note ?? ""
+    switch saved.when {
+    case .always:
+      whenKind = .always
+    case let .yearly(from, to):
+      whenKind = .yearly
+      fromMonthDay = from
+      toMonthDay = to
+    case let .once(from, to):
+      whenKind = .once
+      onceStart = from
+      onceEnd = to
+    }
+    isEditing = false
+  }
   private func logVisit(_ day: Date, _ meal: Meal?, _ visitNote: String, _ verdict: Verdict?) {
-    let currentStanding = livePlace?.standing ?? place.standing
     let visit = PlaceVisit(
       id: uuid(), placeID: place.id, day: day, meal: meal, note: visitNote.isEmpty ? nil : visitNote,
       authorID: UUID(uuidString: currentPersonIDString), createdAt: dateNow
     )
     Task { do {
       try await database.write { db in try PlaceOperations.logVisit(visit, verdict: verdict, in: db) }
-      if case .toTry = currentStanding { standing = .tried(verdict) }
     }
       catch { errorMessage = error.localizedDescription } }
   }
@@ -1025,7 +1161,7 @@ private struct PlaceKindPicker: View {
 private struct MonthDayPicker: View {
   let title: String
   @Binding var selection: MonthDay
-  private let months = Calendar.newYork.monthSymbols
+  private var months: [String] { PlaceMonthName.symbols(locale: .autoupdatingCurrent) }
 
   var body: some View {
     HStack {
@@ -1050,6 +1186,14 @@ private struct MonthDayPicker: View {
     components.year = 2024
     components.month = month
     return Calendar.newYork.range(of: .day, in: .month, for: Calendar.newYork.date(from: components)!)!.count
+  }
+}
+
+enum PlaceMonthName {
+  static func symbols(locale: Locale) -> [String] {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.locale = locale
+    return calendar.monthSymbols
   }
 }
 
