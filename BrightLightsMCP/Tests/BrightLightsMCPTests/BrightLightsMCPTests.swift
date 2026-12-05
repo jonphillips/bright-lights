@@ -39,6 +39,14 @@ import Testing
       try PlaceListEntry.insert { PlaceListEntry.Draft(PlaceListEntry(id: PlaceListEntry.id(listID: listID, placeID: placeID),
         listID: listID, placeID: placeID, rank: 2, nameAsListed: "Invented Noodle House",
         firstSeenOn: date, createdAt: date, updatedAt: date)) }.execute(db)
+      for index in 1...40 {
+        let other = Place(id: UUID(), householdID: householdID, name: "Invented Place \(index)",
+          latitude: 40.7, longitude: -73.9, kind: .other, standing: .toTry(.normal), createdAt: date, updatedAt: date)
+        try Place.insert { Place.Draft(other) }.execute(db)
+      }
+      let notForUs = Place(id: UUID(), householdID: householdID, name: "Invented Not For Us",
+        latitude: 40.7, longitude: -73.9, kind: .other, standing: .notForUs, createdAt: date, updatedAt: date)
+      try Place.insert { Place.Draft(notForUs) }.execute(db)
     }
 
     let server = BrightLightsMCPServer.make(databaseURL: url)
@@ -56,6 +64,11 @@ import Testing
 
     let byStanding = try await call("find_places", arguments: ["standing": "to_try", "not_yet": true], on: server)
     #expect(byStanding.contains("Invented Noodle House"))
+    #expect(byStanding.contains("\"total\":41"))
+    #expect(byStanding.contains("first 40 of 41"))
+    #expect(!byStanding.contains("Invented Not For Us"))
+    let notForUs = try await call("find_places", arguments: ["standing": "not_for_us"], on: server)
+    #expect(notForUs.contains("Invented Not For Us"))
     let byKindAndMeal = try await call("find_places", arguments: ["kind": "food", "meal": "dinner"], on: server)
     #expect(byKindAndMeal.contains("Invented Noodle House"))
 
