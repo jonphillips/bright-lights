@@ -20,5 +20,6 @@ jon-platform `docs/adr/`.
 | [0013](0013-facets-and-labels.md) | Facets and labels: facets are rows, a label belongs to one or none, and the model only suggests against our vocabulary | proposed |
 | [0014](0014-chat-stages-places.md) | Chat stages places: an MCP helper on the mini reads our vocabulary and stages labeled places for review; the chat also plans (Amendment 1); the helper is its own package (Amendment 2) | proposed |
 | [0015](0015-place-lenses.md) | Place lenses: a saved query with shelves, beside the lists | proposed |
+| [0016](0016-map-search-and-the-share-sheet.md) | Search on the map, our places first; places from the share sheet; the store moves into an app group | proposed |
 
 Status changes to **accepted** when Jon merges the plan PR that proposes it.
