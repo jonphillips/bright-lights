@@ -203,10 +203,21 @@ private struct NewScreen: View {
           unscreenedListingIDs: Set(projection.groups.flatMap(\.listings).map(\.id)),
           onDone: { path.removeAll() }, onCancel: { if !path.isEmpty { path.removeLast() } }
         )
+        .modifier(HideScreenListNavigationBar())
       } else {
         ContentUnavailableView("Source unavailable", systemImage: "building.2")
       }
     }
+  }
+}
+
+private struct HideScreenListNavigationBar: ViewModifier {
+  func body(content: Content) -> some View {
+    #if os(iOS)
+    content.toolbar(.hidden, for: .navigationBar)
+    #else
+    content
+    #endif
   }
 }
 
