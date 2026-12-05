@@ -12,9 +12,12 @@ then **M9** opening hours, booking windows, and menu and booking links (`open-qu
 ## Slice ledger
 
 - [x] **S1** — The helper and its reads
-- [ ] **S2** — Staging places
+- [x] **S2** — Staging places
 - [ ] **S3** — From Chat, on the devices
 - [ ] **S4** — The chat plans
+
+**Between S2 and S3** (Jon, 2026-12-05): the effort [device-pass-round-2](../efforts/device-pass-round-2.md) runs
+first, because it fixes a crash and a Capture review that can't be saved. S3 follows the effort's completing PR.
 
 Each slice is one dispatch, in this order. S1 to S3 are expanded below. S4's goal and pinned decisions are part of
 this plan; the architect expands it before dispatching, once S1's device pass has shown the reads work through the

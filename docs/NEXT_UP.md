@@ -1,7 +1,7 @@
-# Next Up — M7 · S3: From Chat, on the devices
+# Next Up — Device-pass round 2
 
-**Slices:** M7 · S3
-**Briefs:** [docs/milestones/M7-chat-staging.md § S3](milestones/M7-chat-staging.md#s3--from-chat-on-the-devices)
+**Slices:** effort
+**Briefs:** [docs/efforts/device-pass-round-2.md](efforts/device-pass-round-2.md)
 **Done when:** per the brief
 **Owed:** see [device-passes.md](device-passes.md)
-**Notes:** M7's device slice. Add iCloud Drive access on iOS; show staged sets in Places and open the existing list review with the staged reason, picture, and label choices. Import accepted places and labels in one transaction, then claim the file; add Paste to open the same review. Follow the pinned S3 decisions, including confirming Debug and Release provisioning profiles. No synced schema change. Every place, list, and image fixture is invented: the repo is public.
+**Notes:** Runs between M7 S2 and S3 (Jon, 2026-12-05). Fix C (the crash leaving New) and D (Capture's review can't be saved in the iPad inspector) first. Then A (Capture's two-line round bar), E (the place sheet: actions and standing first, fields behind Edit), I and H (map pins and Add place at the tapped place), then the rest. No schema change, so the architect merges. Every place, performer and note in tests is invented: the repo is public. This effort's completing PR sets this file to M7 S3 by hand, from the M7 ledger.
