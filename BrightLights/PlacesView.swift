@@ -759,6 +759,7 @@ struct PlaceDetailView: View {
   @State private var showingDelete = false
   @State private var errorMessage: String?
   @State private var isEditing = false
+  @State private var editSnapshot: Place?
 
   let place: Place
   private var visits: [PlaceVisit] { allVisits.filter { $0.placeID == place.id }.sorted { $0.day > $1.day } }
@@ -807,19 +808,23 @@ struct PlaceDetailView: View {
         }
       }
       Section("Interest") {
-        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())]) {
-          standingChip("High priority", symbol: "exclamationmark.circle", value: .toTry(.high))
-          standingChip("To try", symbol: "bookmark", value: .toTry(.normal))
-          standingChip("Someday", symbol: "clock", value: .toTry(.someday))
-          standingChip("Not for us", symbol: "xmark.circle", value: .notForUs)
+        ScrollView(.horizontal) {
+          HStack(spacing: 8) {
+            standingChip("High priority", symbol: "exclamationmark.circle", value: .toTry(.high))
+            standingChip("To try", symbol: "bookmark", value: .toTry(.normal))
+            standingChip("Someday", symbol: "clock", value: .toTry(.someday))
+            standingChip("Not for us", symbol: "xmark.circle", value: .notForUs)
+          }
         }
       }
       Section("Evaluate") {
-        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())]) {
-          standingChip("Tried", symbol: "checkmark", value: .tried(nil))
-          standingChip("Our place", symbol: "heart", value: .tried(.ourPlace))
-          standingChip("Would return", symbol: "arrow.uturn.backward", value: .tried(.wouldReturn))
-          standingChip("Once was enough", symbol: "hand.thumbsdown", value: .tried(.onceWasEnough))
+        ScrollView(.horizontal) {
+          HStack(spacing: 8) {
+            standingChip("Tried", symbol: "checkmark", value: .tried(nil))
+            standingChip("Our place", symbol: "heart", value: .tried(.ourPlace))
+            standingChip("Would return", symbol: "arrow.uturn.backward", value: .tried(.wouldReturn))
+            standingChip("Once was enough", symbol: "hand.thumbsdown", value: .tried(.onceWasEnough))
+          }
         }
       }
       labelsSection
@@ -874,7 +879,6 @@ struct PlaceDetailView: View {
           DatePicker("Ends", selection: $onceEnd, in: onceStart..., displayedComponents: .date)
         }
       }
-      Section("Visits") { Button("Log visit", systemImage: "plus") { showingVisit = true } }
       Section { Button("Delete place", role: .destructive) { showingDelete = true } }
     }
   }
@@ -906,7 +910,7 @@ struct PlaceDetailView: View {
 
   private var placeMetadata: String {
     var parts = [currentPlace.kind.rawValue.capitalized]
-    if currentPlace.kind == .food { parts += currentPlace.meals.values.map(\.title).sorted() }
+    if currentPlace.kind == .food { parts += Meal.allCases.filter(currentPlace.meals.values.contains).map(\.title) }
     if let neighborhood = labeledFacets.first(where: { $0.name.localizedCaseInsensitiveCompare("Neighborhood") == .orderedSame })?
       .labels.first(where: { placeLabels.contains($0.id) })?.name { parts.append(neighborhood) }
     if let season = PlaceCardWords.season(PlaceSeason.resolve(currentWhen, today: dateNow, calendar: .newYork), today: dateNow) {
@@ -937,6 +941,8 @@ struct PlaceDetailView: View {
     let selected = currentStanding == value
     return Button { applyStanding(value) } label: {
       Label(title, systemImage: selected ? "checkmark.circle.fill" : symbol)
+        .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: false)
         .fontWeight(selected ? .semibold : .regular)
         .padding(.horizontal, 10).padding(.vertical, 7)
         .background(selected ? Color.accentColor.opacity(0.2) : Color.clear, in: Capsule())
@@ -989,7 +995,6 @@ struct PlaceDetailView: View {
       else { placeForm }
     }
       .task { await labelSuggestionsModel.load(placeID: place.id) }
-      .navigationTitle(livePlace?.name ?? place.name)
       .environment(\.calendar, .newYork)
       .environment(\.timeZone, Calendar.newYork.timeZone)
       .toolbar {
@@ -998,7 +1003,7 @@ struct PlaceDetailView: View {
           ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
         } else {
           ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
-          ToolbarItem(placement: .primaryAction) { Button("Edit") { isEditing = true } }
+          ToolbarItem(placement: .primaryAction) { Button("Edit", action: beginEditing) }
         }
       }
     .sheet(isPresented: $showingVisit) {
@@ -1063,7 +1068,7 @@ struct PlaceDetailView: View {
   private func save() {
     let now = dateNow
     let placeID = place.id
-    let basedOn = currentPlace
+    let basedOn = editSnapshot ?? currentPlace
     let updatedName = name
     let updatedKind = kind
     let updatedMeals = Meals(kind == .food ? meals : [])
@@ -1088,6 +1093,7 @@ struct PlaceDetailView: View {
           for: placeID, in: db
         )
       }
+      editSnapshot = nil
       isEditing = false
     }
       catch { errorMessage = error.localizedDescription } }
@@ -1106,7 +1112,19 @@ struct PlaceDetailView: View {
   }
 
   private func cancelEditing() {
-    let saved = currentPlace
+    loadEditFields(from: currentPlace)
+    editSnapshot = nil
+    isEditing = false
+  }
+
+  private func beginEditing() {
+    let snapshot = currentPlace
+    loadEditFields(from: snapshot)
+    editSnapshot = snapshot
+    isEditing = true
+  }
+
+  private func loadEditFields(from saved: Place) {
     name = saved.name
     kind = saved.kind
     meals = saved.meals.values
@@ -1116,16 +1134,21 @@ struct PlaceDetailView: View {
     switch saved.when {
     case .always:
       whenKind = .always
+      fromMonthDay = MonthDay(month: 1, day: 1)
+      toMonthDay = MonthDay(month: 1, day: 1)
+      onceStart = dateNow
+      onceEnd = dateNow
     case let .yearly(from, to):
       whenKind = .yearly
       fromMonthDay = from
       toMonthDay = to
     case let .once(from, to):
       whenKind = .once
+      fromMonthDay = MonthDay(month: 1, day: 1)
+      toMonthDay = MonthDay(month: 1, day: 1)
       onceStart = from
       onceEnd = to
     }
-    isEditing = false
   }
   private func logVisit(_ day: Date, _ meal: Meal?, _ visitNote: String, _ verdict: Verdict?) {
     let visit = PlaceVisit(
@@ -1194,22 +1217,6 @@ enum PlaceMonthName {
     var calendar = Calendar(identifier: .gregorian)
     calendar.locale = locale
     return calendar.monthSymbols
-  }
-}
-
-private struct PlaceStandingPicker: View {
-  @Binding var selection: PlaceStanding
-  private let options: [(String, PlaceStanding)] = [
-    ("High priority", .toTry(.high)), ("To try", .toTry(.normal)), ("Someday", .toTry(.someday)),
-    ("Tried", .tried(nil)), ("Our place", .tried(.ourPlace)), ("Would return", .tried(.wouldReturn)),
-    ("Once was enough", .tried(.onceWasEnough)), ("Not for us", .notForUs)
-  ]
-  var body: some View {
-    Picker("Standing", selection: $selection) {
-      ForEach(Array(options.enumerated()), id: \.offset) { _, option in
-        Text(option.0).tag(option.1)
-      }
-    }
   }
 }
 
