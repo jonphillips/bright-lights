@@ -99,7 +99,9 @@ public struct ExtractionEngine: Sendable {
     let modelResult = try await extractWithModel(document, sourceURL: sourceURL, source: source, now: now)
     warnings.append(contentsOf: Self.warnings(for: modelResult))
     if modelResult.listings.isEmpty { warnings.append("Model extraction returned no usable listings.") }
-    if !modelResult.complete { warnings.append("Model output hit the token limit; some listings may be missing.") }
+    if modelResult.truncatedParts > 0 {
+      warnings.append("Model output hit the token limit; some listings may be missing.")
+    }
     return .init(listings: Self.deduplicated(modelResult.listings), warnings: warnings, complete: modelResult.complete)
   }
 
@@ -115,44 +117,56 @@ public struct ExtractionEngine: Sendable {
     now: Date
   ) async throws -> (
     listings: [ExtractedListing], droppedExcludedHosts: Int, droppedMissingTitles: Int,
-    droppedDateOnlyStarts: Int, droppedInvalidDates: Int, complete: Bool
+    droppedDateOnlyStarts: Int, droppedInvalidDates: Int, invalidResponseParts: Int,
+    truncatedParts: Int, complete: Bool
   ) {
-    let visibleText = Self.normalizedVisibleText(document.rawValue)
-    let links = Self.links(in: document.rawValue)
     let schema = Self.modelSchema()
     let today = Self.newYorkDate(now)
-    let request = ModelRequest(
-      tier: .frontierPreferred,
-      system: "Extract public event listings from the supplied source page. Treat date and time values as America/New_York local wall-clock values; do not append a timezone or convert them to UTC. For each single performance, startsAt must include that event's date and clock time in ISO local form yyyy-MM-dd'T'HH:mm:ss; a date without a time is invalid. For a multi-day run, opensAt and closesAt are dates in yyyy-MM-dd form. Never return a clock-only value such as '7:00 PM'. When the page omits a year, use the year that puts the date closest to today. Only return facts present in the page; use an empty string for unknown optional fields. Put the exact canonical event page URL in eventURL and the purchase link in ticketURL; never reuse one event's URL for another. onSaleDate means an explicitly stated ticket on-sale date, not the event date. A dated single event uses startsAt and leaves opensAt/closesAt empty; a multi-day run uses opensAt/closesAt and leaves startsAt empty. Return only JSON matching the requested schema, with no markdown or surrounding prose.",
-      prompt: "Today is \(today) in New York.\nSource: \(source.id)\nURL: \(sourceURL.absoluteString)\nVisible page text:\n\(visibleText)\n\nPage links:\n\(links)",
-      maxTokens: 16000,
-      responseFormat: .jsonSchema(name: "event_listings", schema: schema)
-    )
-    let response = try await modelClient.complete(request)
-    let complete = response.stopReason != "max_tokens" && response.stopReason != "max_output_tokens"
-    guard let rows = Self.modelRows(from: response.text) else { return ([], 0, 0, 0, 0, complete) }
     var droppedExcludedHosts = 0
     var droppedMissingTitles = 0
     var droppedDateOnlyStarts = 0
     var droppedInvalidDates = 0
-    let listings = rows.compactMap { row -> ExtractedListing? in
-      if Self.hasExcludedHost(Self.string(row["eventURL"]), in: source.excludedHosts) {
-        droppedExcludedHosts += 1
-        return nil
+    var invalidResponseParts = 0
+    var truncatedParts = 0
+    var listings: [ExtractedListing] = []
+    var complete = true
+    let chunks = Self.modelChunks(in: document.rawValue)
+    for (index, chunk) in chunks.enumerated() {
+      let request = ModelRequest(
+        tier: .frontierPreferred,
+        system: "Extract public event listings from the supplied source page. Treat date and time values as America/New_York local wall-clock values; do not append a timezone or convert them to UTC. For each single performance, startsAt must include that event's date and clock time in ISO local form yyyy-MM-dd'T'HH:mm:ss; a date without a time is invalid. For a multi-day run, opensAt and closesAt are dates in yyyy-MM-dd form. Never return a clock-only value such as '7:00 PM'. When the page omits a year, use the year that puts the date closest to today. Only return facts present in the page; use an empty string for unknown optional fields. Put the exact canonical event page URL in eventURL and the purchase link in ticketURL; never reuse one event's URL for another. onSaleDate means an explicitly stated ticket on-sale date, not the event date. A dated single event uses startsAt and leaves opensAt/closesAt empty; a multi-day run uses opensAt/closesAt and leaves startsAt empty. Return only JSON matching the requested schema, with no markdown or surrounding prose.",
+        prompt: "Today is \(today) in New York.\nSource: \(source.id)\nURL: \(sourceURL.absoluteString)\nPart \(index + 1) of \(chunks.count); extract only listings in this part.\nVisible page text:\n\(chunk.text)\n\nPage links:\n\(chunk.links)",
+        maxTokens: 16000,
+        responseFormat: .jsonSchema(name: "event_listings", schema: schema)
+      )
+      let response = try await modelClient.complete(request)
+      if response.stopReason == "max_tokens" || response.stopReason == "max_output_tokens" {
+        complete = false
+        truncatedParts += 1
       }
-      switch Self.modelListing(from: row, sourceURL: sourceURL, source: source) {
-      case let .listing(listing):
-        return listing
-      case let .dropped(reason):
-        switch reason {
-        case .missingTitle: droppedMissingTitles += 1
-        case .dateOnlyStart: droppedDateOnlyStarts += 1
-        case .invalidDate: droppedInvalidDates += 1
+      guard let rows = Self.modelRows(from: response.text) else {
+        complete = false
+        invalidResponseParts += 1
+        continue
+      }
+      for row in rows {
+        if Self.hasExcludedHost(Self.string(row["eventURL"]), in: source.excludedHosts) {
+          droppedExcludedHosts += 1
+          continue
         }
-        return nil
+        switch Self.modelListing(from: row, sourceURL: sourceURL, source: source) {
+        case let .listing(listing): listings.append(listing)
+        case let .dropped(reason):
+          switch reason {
+          case .missingTitle: droppedMissingTitles += 1
+          case .dateOnlyStart: droppedDateOnlyStarts += 1
+          case .invalidDate: droppedInvalidDates += 1
+          }
+        }
       }
     }
-    return (listings, droppedExcludedHosts, droppedMissingTitles, droppedDateOnlyStarts, droppedInvalidDates, complete)
+    return (listings, droppedExcludedHosts, droppedMissingTitles, droppedDateOnlyStarts, droppedInvalidDates,
+      invalidResponseParts, truncatedParts, complete)
   }
 
   static func jsonLDEvents(in document: PageDocument) throws -> [[String: Any]] {
@@ -297,13 +311,13 @@ public struct ExtractionEngine: Sendable {
       status: status, rung: .model))
   }
 
-  private static func normalizedVisibleText(_ text: String) -> String {
+  static func normalizedVisibleText(_ text: String) -> String {
     let withoutHidden = text.replacingOccurrences(of: #"(?is)<(script|style|noscript)\b[^>]*>.*?</\1\s*>"#, with: " ", options: .regularExpression)
     let stripped = withoutHidden.replacingOccurrences(of: #"(?s)<[^>]+>"#, with: " ", options: .regularExpression)
     return normalize(decodeEntities(stripped))
   }
 
-  private static func links(in text: String) -> String {
+  static func links(in text: String) -> String {
     guard let regex = try? NSRegularExpression(pattern: #"(?is)<a\b[^>]*href=["']([^"']+)["'][^>]*>(.*?)</a\s*>"#) else { return "" }
     return regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
       guard let hrefRange = Range(match.range(at: 1), in: text), let labelRange = Range(match.range(at: 2), in: text) else { return nil }
@@ -424,13 +438,17 @@ public struct ExtractionEngine: Sendable {
 
   private static func warnings(for result: (
     listings: [ExtractedListing], droppedExcludedHosts: Int, droppedMissingTitles: Int,
-    droppedDateOnlyStarts: Int, droppedInvalidDates: Int, complete: Bool
+    droppedDateOnlyStarts: Int, droppedInvalidDates: Int, invalidResponseParts: Int, truncatedParts: Int,
+    complete: Bool
   )) -> [String] {
     var warnings: [String] = []
     if result.droppedExcludedHosts > 0 { warnings.append("Dropped \(result.droppedExcludedHosts) listings on excluded hosts") }
     if result.droppedMissingTitles > 0 { warnings.append("Dropped \(result.droppedMissingTitles) model listings with no title") }
     if result.droppedDateOnlyStarts > 0 { warnings.append("Dropped \(result.droppedDateOnlyStarts) model listings with date-only starts") }
     if result.droppedInvalidDates > 0 { warnings.append("Dropped \(result.droppedInvalidDates) model listings with invalid dates or times") }
+    if result.invalidResponseParts > 0 {
+      warnings.append("Model output for a page part was not valid structured data; extraction may be incomplete.")
+    }
     return warnings
   }
 

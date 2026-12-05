@@ -78,7 +78,7 @@ import Testing
     #expect(result.listings[0].status == .listed)
     #expect(result.listings[1].status == .cancelled)
     #expect(startISO(result.listings[1].time) == "2027-02-03T00:00:00Z")
-    let empty = await ExtractionEngine().deterministicListings(.html("<main>No events</main>"), sourceURL: sourceURL, source: source)
+    let empty = ExtractionEngine().deterministicListings(.html("<main>No events</main>"), sourceURL: sourceURL, source: source)
     #expect(empty.isEmpty)
   }
 
@@ -114,6 +114,136 @@ import Testing
       #expect(truncated.listings.count == 1)
       #expect(!truncated.complete)
     }
+  }
+
+  @Test("model extraction chunks listing cards, deduplicates overlap, and records truncation")
+  func modelChunkingAndOverlap() async throws {
+    func card(_ title: String) -> String {
+      #"<article class="event-card"><h2>"# + title + "</h2><p>" + String(repeating: "detail ", count: 240) + "</p></article>"
+    }
+    let html = "<main>" + card("Invented First") + card("Invented Middle") + card("Invented Last") + "</main>"
+    let chunks = ExtractionEngine.modelChunks(in: html)
+    #expect(chunks.count == 2)
+    #expect(chunks[0].text.contains("Invented First"))
+    #expect(chunks[0].text.contains("Invented Middle"))
+    #expect(chunks[1].text.contains("Invented Middle"))
+    #expect(chunks[1].text.contains("Invented Last"))
+
+    let row: @Sendable (String, String) -> String = { title, slug in
+      #"{"title":"\#(title)","performers":[],"room":"Invented Room","startsAt":"2027-02-01T20:00:00","opensAt":"","closesAt":"","eventURL":"https://example.com/\#(slug)","ticketURL":"","onSaleDate":"","status":"listed"}"#
+    }
+    let recorder = ModelRequestRecorder()
+    let result = try await withDependencies {
+      $0.modelClient = StubModelClient { request in
+        await recorder.save(request)
+        if request.messages.first?.text.contains("Part 1 of 2") == true {
+          return ModelResponse(text: #"{"listings":["# + row("Invented First", "first") + "," + row("Invented Middle", "middle") + "]}")
+        }
+        return ModelResponse(text: #"{"listings":["# + row("Invented Middle", "middle") + "," + row("Invented Last", "last") + "]}", stopReason: "max_tokens")
+      }
+    } operation: {
+      try await ExtractionEngine().extract(.html(html), sourceURL: sourceURL,
+        source: .init(id: "invented-chunk-source"))
+    }
+    let requests = await recorder.requests
+    let titles: [String] = result.listings.map { $0.title }
+    #expect(requests.count == 2)
+    #expect(titles == ["Invented First", "Invented Middle", "Invented Last"])
+    #expect(!result.complete)
+    #expect(result.warnings.contains("Model output hit the token limit; some listings may be missing."))
+
+    let thirtyOneListings = (1...31).map { #"<article class="event-card">Invented #\#($0)</article>"# }.joined()
+    let cappedChunks = ExtractionEngine.modelChunks(in: thirtyOneListings)
+    #expect(cappedChunks.count == 2)
+    #expect(cappedChunks[0].text.components(separatedBy: "Invented #").count - 1 == 30)
+    #expect(cappedChunks[1].text.contains("Invented #30"))
+    #expect(cappedChunks[1].text.contains("Invented #31"))
+  }
+
+  @Test("nav-heavy pages retain all text instead of selecting menu classes as event records")
+  func navHeavyPageKeepsListings() {
+    let navigation = (1...20).map { #"<li class="menu-item"><a href="/menu/\#($0)">Nav \#($0)</a></li>"# }.joined()
+    let listings = (1...31).map { index in
+      #"<div class="gsc-schedule-row"><div class="gsc-schedule-date">Date one \#(index)</div><div class="gsc-schedule-date">Date two</div><div class="gsc-schedule-date">Date three</div><div class="gsc-schedule-time">Time one</div><div class="gsc-schedule-time">Time two</div><div class="gsc-schedule-time">Time three</div><h2>Invented Listing \#(index)</h2></div>"#
+    }.joined()
+    let html = "<div class=\"et_pb_row\">\(navigation)\(listings)</div>"
+      + #"<script>window.injected = "<div class='fake'>script payload</div>";</script><!-- <div class="gsc-schedule-date">comment only</div> -->"#
+    let chunks = ExtractionEngine.modelChunks(in: html)
+    let combinedText = chunks.map(\.text).joined(separator: " ")
+    #expect(chunks.count == 2)
+    #expect(chunks.allSatisfy { $0.text.components(separatedBy: "Invented Listing ").count - 1 <= 30 })
+    #expect(chunks[0].text.contains("Invented Listing 1"))
+    #expect(chunks[1].text.contains("Invented Listing 31"))
+    #expect(!combinedText.contains("script payload"))
+    #expect(!combinedText.contains("comment only"))
+    #expect(!combinedText.contains("window.injected"))
+    #expect(combinedText.contains("Nav 20"))
+    for index in 1...31 { #expect(combinedText.contains("Invented Listing \(index)")) }
+  }
+
+  @Test("the block path splits pages over 5,000 visible characters and keeps shorter pages whole")
+  func blockPathUsesFiveThousandCharacterLimit() {
+    let longBlock = String(repeating: "long block ", count: 80)
+    let shortBlock = String(repeating: "short block ", count: 70)
+    let longPage = (1...6).map { _ in "<p>\(longBlock)</p>" }.joined()
+    let shortPage = (1...4).map { _ in "<p>\(shortBlock)</p>" }.joined()
+    let longChunks = ExtractionEngine.modelChunks(in: longPage)
+    let shortChunks = ExtractionEngine.modelChunks(in: shortPage)
+    #expect(ExtractionEngine.normalizedVisibleText(longPage).count > 5_000)
+    #expect(ExtractionEngine.normalizedVisibleText(shortPage).count < 5_000)
+    #expect(longChunks.count > 1)
+    #expect(shortChunks.count == 1)
+  }
+
+  @Test("every text chunk keeps the links from its own HTML blocks")
+  func linksStayWithTheirChunks() {
+    let paragraphs = (1...40).map { index in
+      #"<p><a href="https://example.com/event/\#(index)">Invented Show \#(index)</a> \#(String(repeating: "detail ", count: 20))</p>"#
+    }.joined()
+    let chunks = ExtractionEngine.modelChunks(in: paragraphs, limit: 500)
+    #expect(chunks.count > 1)
+    #expect(chunks.allSatisfy { !$0.links.isEmpty })
+    let linkedEvents = chunks.flatMap { $0.links.components(separatedBy: .newlines) }
+    #expect(Set(linkedEvents).count == 40)
+    for index in 1...40 { #expect(linkedEvents.contains { $0.contains("/event/\(index)") }) }
+  }
+
+  @Test("large listing units do not create a chunk containing only overlap")
+  func largeListingUnitsAvoidOverlapOnlyChunk() {
+    let cards = (1...3).map { index in
+      #"<article class="event-card"><h2>Invented Large Listing \#(index)</h2><p>\#(String(repeating: "detail ", count: 285))</p></article>"#
+    }.joined()
+    let chunks = ExtractionEngine.modelChunks(in: cards, limit: 2_500)
+    #expect(chunks.count == 3)
+    for index in 1...3 {
+      #expect(chunks[index - 1].text.contains("Invented Large Listing \(index)"))
+      #expect(!chunks[index - 1].text.contains("Invented Large Listing \(index == 3 ? 1 : index + 1)"))
+    }
+  }
+
+  @Test("a page part with invalid structured output marks the result incomplete")
+  func invalidModelPartMarksIncomplete() async throws {
+    let html = (1...2).map { index in
+      "<p>Invented listing \(index): " + String(repeating: "detail ", count: 430) + "</p>"
+    }.joined()
+    let recorder = ModelRequestRecorder()
+    let result = try await withDependencies {
+      $0.modelClient = StubModelClient { request in
+        await recorder.save(request)
+        if request.messages.first?.text.contains("Part 1 of 2") == true {
+          return ModelResponse(text: #"{"listings":[]}"#)
+        }
+        return ModelResponse(text: "not JSON")
+      }
+    } operation: {
+      try await ExtractionEngine().extract(.html(html), sourceURL: sourceURL,
+        source: .init(id: "invented-invalid-part"))
+    }
+    let requests = await recorder.requests
+    #expect(requests.count == 2)
+    #expect(!result.complete)
+    #expect(result.warnings.contains("Model output for a page part was not valid structured data; extraction may be incomplete."))
+    #expect(!result.warnings.contains("Model output hit the token limit; some listings may be missing."))
   }
 
   @Test("model rung maps recorded structured output, NYC time and multi-day runs")
@@ -310,5 +440,6 @@ import Testing
 
 private actor ModelRequestRecorder {
   private(set) var request: ModelRequest?
-  func save(_ request: ModelRequest) { self.request = request }
+  private(set) var requests: [ModelRequest] = []
+  func save(_ request: ModelRequest) { self.request = request; requests.append(request) }
 }

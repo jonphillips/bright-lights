@@ -23,16 +23,13 @@ struct PlacesView: View {
   @Dependency(\.date.now) private var dateNow
   @Dependency(\.uuid) private var uuid
   @State private var destination: PlaceDestination?
-  @State private var showingSearch = false
   @State private var selectedPlaceID: Place.ID?
   @State private var mapCamera: MapCameraPosition = .region(Self.initialMapRegion)
   @State private var mapSelection: MapSelection<Place.ID>?
-  @State private var selectedMapItem: MKMapItem?
   @State private var compactPresentation: PlacePane = .list
   @State private var mapPressStartedAt: Date?
   @State private var mapPressStartLocation: CGPoint?
   @State private var errorMessage: String?
-  @State private var showingLabelFilter = false
   @Shared(.appStorage("brightLightsPlaceKindFilter")) private var kindFilterRaw = PlaceFilter.Kind.all.rawValue
   @Shared(.appStorage("brightLightsPlaceMealFilter")) private var mealFilterRaw = PlaceFilter.MealChoice.any.rawValue
   @Shared(.appStorage("brightLightsPlaceStandingFilter")) private var standingFilterRaw = PlaceFilter.Standing.everything.rawValue
@@ -103,6 +100,9 @@ struct PlacesView: View {
   private var isFoodSelected: Bool { kindFilter == .food }
   private var householdPlaces: [Place] { places.filter { $0.householdID == household?.id } }
   private var filteredPlaces: [Place] { projection.filteredPlaces }
+  private var isMapItemDestination: Bool {
+    if case .mapItem = destination { true } else { false }
+  }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -127,20 +127,19 @@ struct PlacesView: View {
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
         Menu {
-          Button("Add place", systemImage: "plus") { showingSearch = true }
+          Button("Add place", systemImage: "plus") { destination = .search }
             .disabled(household == nil)
         } label: { Label("Places", systemImage: "ellipsis.circle") }
       }
     }
-    .sheet(isPresented: $showingSearch) {
+    .sheet(item: searchDestination) { _ in
       NavigationStack { AddPlaceView(householdID: household?.id) { place, isNew in
         destination = .detail(place)
         if isNew { findPictureForNewPlace(place) }
       } }
     }
-    .sheet(item: Binding(get: { if case let .detail(place) = destination { place } else { nil } },
-      set: { if $0 == nil { destination = nil } })) { place in NavigationStack { PlaceDetailView(place: place) } }
-    .sheet(isPresented: $showingLabelFilter) {
+    .sheet(item: detailDestination) { place in NavigationStack { PlaceDetailView(place: place) } }
+    .sheet(item: labelFilterDestination) { _ in
       NavigationStack {
         PlaceLabelFilterSheet(vocabulary: vocabulary, selectedIDs: Binding(
           get: { selectedLabelIDs }, set: { value in
@@ -155,6 +154,10 @@ struct PlacesView: View {
     .alert("Places", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
       Button("OK", role: .cancel) { errorMessage = nil }
     } message: { Text(errorMessage ?? "") }
+    .onChange(of: isMapItemDestination) { oldValue, newValue in
+      guard oldValue, !newValue, mapSelection?.feature != nil else { return }
+      mapSelection = nil
+    }
     .task(id: mapSelection) { await handleMapSelection() }
   }
 
@@ -182,7 +185,7 @@ struct PlacesView: View {
           } description: {
             Text("Try another filter or add a place from Apple Maps.")
           } actions: {
-            Button("Add place", systemImage: "plus") { showingSearch = true }
+            Button("Add place", systemImage: "plus") { destination = .search }
               .buttonStyle(.borderedProminent)
           }
         } else {
@@ -296,7 +299,7 @@ struct PlacesView: View {
         }
         .fixedSize()
         Button {
-          showingLabelFilter = true
+          destination = .labelFilter
         } label: {
           Label(selectedLabelIDs.isEmpty ? "Labels" : "Labels · \(selectedLabelIDs.count)", systemImage: "tag")
         }
@@ -311,11 +314,19 @@ struct PlacesView: View {
 
   private var mapPane: some View {
     VStack(spacing: 0) {
-      if selectedMapItem != nil {
+      if case let .mapItem(item) = destination {
+        let candidate = MapPlaceResolver.place(for: item)
+        let action = PlaceMapAction.resolve(candidate: candidate, savedPlaces: householdPlaces)
         HStack {
           Spacer()
-          Button("Add place", systemImage: "plus") {
-            Task { await addSelectedMapItem() }
+          Button(action.title, systemImage: action.systemImage) {
+            switch action {
+            case let .open(existing):
+              selectedPlaceID = existing.id
+              destination = .detail(existing)
+            case .add:
+              Task { await addSelectedMapItem(item) }
+            }
           }
           .buttonStyle(.borderedProminent)
         }
@@ -343,7 +354,7 @@ struct PlacesView: View {
             }
           }
         }
-        .modifier(MapPOIDetailModifier(selectedMapItem: $selectedMapItem))
+        .modifier(MapPOIDetailModifier())
         .coordinateSpace(name: "places-map")
         .simultaneousGesture(
           DragGesture(minimumDistance: 0, coordinateSpace: .named("places-map"))
@@ -386,23 +397,29 @@ struct PlacesView: View {
 
   @MainActor
   private func handleMapSelection() async {
-    guard let mapSelection else { return }
+    guard let mapSelection else {
+      if case .mapItem = destination { destination = nil }
+      return
+    }
     if let id = mapSelection.value {
       selectedPlaceID = id
       if filteredPlaces.contains(where: { $0.id == id }) {
         destination = .card(id, .pin)
       }
     } else if let feature = mapSelection.feature, feature.kind == .pointOfInterest {
-      selectedMapItem = await MapPlaceResolver.mapItem(for: feature)
+      if let item = await MapPlaceResolver.mapItem(for: feature) { destination = .mapItem(item) }
+      return
+    } else if case .mapItem = destination {
+      destination = nil
     }
     self.mapSelection = nil
   }
 
   @MainActor
-  private func addSelectedMapItem() async {
-    guard let selectedMapItem else { return }
-    let captured = MapPlaceResolver.place(for: selectedMapItem)
-    self.selectedMapItem = nil
+  private func addSelectedMapItem(_ item: MKMapItem) async {
+    let captured = MapPlaceResolver.place(for: item)
+    destination = nil
+    mapSelection = nil
     await Task.yield()
     await add(captured)
   }
@@ -440,7 +457,31 @@ struct PlacesView: View {
         destination
       } else { nil }
     },
-      set: { if $0 == nil { destination = nil } })
+      set: { value in
+        if value == nil, case let .card(id, currentAnchor) = destination,
+           id == placeID, currentAnchor == anchor { destination = nil }
+      })
+  }
+
+  private var detailDestination: Binding<Place?> {
+    Binding(get: { if case let .detail(place) = destination { place } else { nil } },
+      set: { value in
+        if let value {
+          destination = .detail(value)
+        } else if case .detail = destination {
+          destination = nil
+        }
+      })
+  }
+
+  private var searchDestination: Binding<PlaceDestination?> {
+    Binding(get: { if case .search = destination { destination } else { nil } },
+      set: { if $0 == nil, case .search = destination { destination = nil } })
+  }
+
+  private var labelFilterDestination: Binding<PlaceDestination?> {
+    Binding(get: { if case .labelFilter = destination { destination } else { nil } },
+      set: { if $0 == nil, case .labelFilter = destination { destination = nil } })
   }
 
   @ViewBuilder
@@ -484,24 +525,11 @@ struct PlacesView: View {
 }
 
 private struct MapPOIDetailModifier: ViewModifier {
-  @Binding var selectedMapItem: MKMapItem?
-  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-
   func body(content: Content) -> some View {
     #if os(iOS)
-      if horizontalSizeClass == .regular {
-        content
-          .mapFeatureSelectionDisabled { $0.kind != .pointOfInterest }
-          .mapFeatureSelectionAccessory(nil)
-          .mapItemDetailPopover(
-            item: $selectedMapItem, attachmentAnchor: .rect(.bounds), arrowEdge: .leading
-          )
-      } else {
-        content
-          .mapFeatureSelectionDisabled { $0.kind != .pointOfInterest }
-          .mapFeatureSelectionAccessory(nil)
-          .mapItemDetailSheet(item: $selectedMapItem)
-      }
+      content
+        .mapFeatureSelectionDisabled { $0.kind != .pointOfInterest }
+        .mapFeatureSelectionAccessory(.callout)
     #else
       content
     #endif
@@ -525,14 +553,45 @@ private enum PlacePane: String, CaseIterable, Identifiable {
   var title: String { rawValue.capitalized }
 }
 
-private enum PlaceDestination: Identifiable, Equatable {
+private enum PlaceDestination: Identifiable {
+  case search
+  case labelFilter
+  case mapItem(MKMapItem)
   case card(Place.ID, PlaceCardAnchor)
   case detail(Place)
 
   var id: String {
     switch self {
-    case let .card(placeID, anchor): "card-\(placeID)-\(anchor)"
-    case let .detail(place): "detail-\(place.id)"
+    case .search: return "search"
+    case .labelFilter: return "label-filter"
+    case let .mapItem(item): return "map-item-\(ObjectIdentifier(item).hashValue)"
+    case let .card(placeID, anchor): return "card-\(placeID)-\(anchor)"
+    case let .detail(place): return "detail-\(place.id)"
+    }
+  }
+}
+
+enum PlaceMapAction {
+  case add
+  case open(Place)
+
+  static func resolve(candidate: MapPlace, savedPlaces: [Place]) -> Self {
+    guard let identifier = candidate.mapItemIdentifier,
+      let place = savedPlaces.first(where: { $0.mapItemIdentifier == identifier }) else { return .add }
+    return .open(place)
+  }
+
+  var title: String {
+    switch self {
+    case .add: "Add place"
+    case .open: "Open place"
+    }
+  }
+
+  var systemImage: String {
+    switch self {
+    case .add: "plus"
+    case .open: "arrow.right.circle"
     }
   }
 }
