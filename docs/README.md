@@ -18,6 +18,7 @@
 - [M4 — Places and the stay plan](milestones/archive/M4-places.md)
 - [M5 — Lists](milestones/archive/M5-lists.md)
 - [M6 — Pictures and labels](milestones/archive/M6-pictures-and-labels.md)
+- [M7 — Chat staging](milestones/M7-chat-staging.md)
 - [Product brainstorm](BRAINSTORM.md)
 - [Event source survey](sources/SURVEY.md)
 - [Source survey data](sources/survey.json)
