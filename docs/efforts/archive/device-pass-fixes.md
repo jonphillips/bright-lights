@@ -7,8 +7,8 @@ report (2026-11-27 to 2026-12-04) shows Gotham Comedy Club still cut off at the 
 a non-modal action on one `PlaceDestination`, gets Gotham's listings (an adapter if the page has structured data,
 otherwise a split model call), and settles each refusing or empty source as fixed or manual. No schema change.
 
-**Implements:** M4 S3's pinned map behavior ([M4](../milestones/archive/M4-places.md) § S3, Galavant ADR-0044),
-jon-platform's one-`Destination`-per-feature rule, and [ADR-0004](../decisions/0004-one-extraction-engine.md)
+**Implements:** M4 S3's pinned map behavior ([M4](../../milestones/archive/M4-places.md) § S3, Galavant ADR-0044),
+jon-platform's one-`Destination`-per-feature rule, and [ADR-0004](../../decisions/0004-one-extraction-engine.md)
 (adapters first, the model last). Branch `effort/device-pass-fixes`.
 
 ## Part A — Add place from the map

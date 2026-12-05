@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-05 — Device-pass fixes (`effort/device-pass-fixes`)
+
+- **Result:** Added the map place action and repaired venue extraction, including Gotham listing chunks and source registry resolutions.
+- **Verification:** Ran against b6160a1 (pushed to origin/effort/device-pass-fixes). Passed: scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
+- **Owed:** effort's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-04 — M6 S4 suggested place labels (`m6/s4-suggested-labels`)
 
 - **Result:** Places receive neighborhood, list, and model label suggestions; accepted labels are written explicitly, and Settings provides a coverage count and sequential labeling pass.
