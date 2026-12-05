@@ -101,6 +101,10 @@ struct PlacesView: View {
   }
   private var isFoodSelected: Bool { kindFilter == .food }
   private var householdPlaces: [Place] { places.filter { $0.householdID == household?.id } }
+  private var selectedMapCoordinate: CLLocationCoordinate2D? {
+    guard let selectedPlaceID, let place = places.first(where: { $0.id == selectedPlaceID }) else { return nil }
+    return CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
+  }
   private var filteredPlaces: [Place] { projection.filteredPlaces }
   private var isMapItemDestination: Bool {
     if case .mapItem = destination { true } else { false }
@@ -381,7 +385,13 @@ struct PlacesView: View {
           }
         }
         .modifier(MapPOIDetailModifier())
-        .popover(item: mapCardDestination) { selection in card(for: selection) }
+        .popover(
+          item: mapCardDestination,
+          attachmentAnchor: .rect(.rect(CGRect(
+            origin: selectedMapCoordinate.flatMap { proxy.convert($0, to: .local) } ?? .zero,
+            size: .zero
+          )))
+        ) { selection in card(for: selection) }
         .coordinateSpace(name: "places-map")
         .simultaneousGesture(
           DragGesture(minimumDistance: 0, coordinateSpace: .named("places-map"))
@@ -434,6 +444,12 @@ struct PlacesView: View {
         destination = .card(id, .pin)
       }
     } else if let feature = mapSelection.feature, feature.kind == .pointOfInterest {
+      if let place = PlaceMapAction.ownedPlace(at: feature.coordinate, savedPlaces: householdPlaces) {
+        self.mapSelection = nil
+        selectedPlaceID = place.id
+        destination = .card(place.id, .pin)
+        return
+      }
       if let item = await MapPlaceResolver.mapItem(for: feature) { destination = .mapItem(item) }
       return
     } else if case .mapItem = destination {
@@ -632,6 +648,18 @@ enum PlaceMapAction {
     guard let identifier = candidate.mapItemIdentifier,
       let place = savedPlaces.first(where: { $0.mapItemIdentifier == identifier }) else { return .add }
     return .open(place)
+  }
+
+  static func ownedPlace(at coordinate: CLLocationCoordinate2D, savedPlaces: [Place]) -> Place? {
+    let tap = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+    return savedPlaces.compactMap { place -> (Place, CLLocationDistance)? in
+      let location = CLLocation(latitude: place.latitude, longitude: place.longitude)
+      let distance = tap.distance(from: location)
+      return distance <= 8 ? (place, distance) : nil
+    }.sorted {
+      if $0.1 != $1.1 { return $0.1 < $1.1 }
+      return $0.0.id.uuidString < $1.0.id.uuidString
+    }.first?.0
   }
 
   var title: String {
