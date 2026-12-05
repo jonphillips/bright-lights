@@ -100,6 +100,9 @@ struct PlacesView: View {
   private var isFoodSelected: Bool { kindFilter == .food }
   private var householdPlaces: [Place] { places.filter { $0.householdID == household?.id } }
   private var filteredPlaces: [Place] { projection.filteredPlaces }
+  private var isMapItemDestination: Bool {
+    if case .mapItem = destination { true } else { false }
+  }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -151,6 +154,10 @@ struct PlacesView: View {
     .alert("Places", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
       Button("OK", role: .cancel) { errorMessage = nil }
     } message: { Text(errorMessage ?? "") }
+    .onChange(of: isMapItemDestination) { oldValue, newValue in
+      guard oldValue, !newValue, mapSelection?.feature != nil else { return }
+      mapSelection = nil
+    }
     .task(id: mapSelection) { await handleMapSelection() }
   }
 
@@ -309,17 +316,15 @@ struct PlacesView: View {
     VStack(spacing: 0) {
       if case let .mapItem(item) = destination {
         let candidate = MapPlaceResolver.place(for: item)
-        let title = PlaceMapAction.title(
-          for: candidate, savedIdentifiers: householdPlaces.compactMap(\.mapItemIdentifier)
-        )
+        let action = PlaceMapAction.resolve(candidate: candidate, savedPlaces: householdPlaces)
         HStack {
           Spacer()
-          Button(title, systemImage: title == "Add place" ? "plus" : "arrow.right.circle") {
-            if let identifier = candidate.mapItemIdentifier,
-               let existing = householdPlaces.first(where: { $0.mapItemIdentifier == identifier }) {
+          Button(action.title, systemImage: action.systemImage) {
+            switch action {
+            case let .open(existing):
               selectedPlaceID = existing.id
               destination = .detail(existing)
-            } else {
+            case .add:
               Task { await addSelectedMapItem(item) }
             }
           }
@@ -567,8 +572,27 @@ private enum PlaceDestination: Identifiable {
 }
 
 enum PlaceMapAction {
-  static func title(for candidate: MapPlace, savedIdentifiers: [String]) -> String {
-    candidate.mapItemIdentifier.map(savedIdentifiers.contains) == true ? "Open place" : "Add place"
+  case add
+  case open(Place)
+
+  static func resolve(candidate: MapPlace, savedPlaces: [Place]) -> Self {
+    guard let identifier = candidate.mapItemIdentifier,
+      let place = savedPlaces.first(where: { $0.mapItemIdentifier == identifier }) else { return .add }
+    return .open(place)
+  }
+
+  var title: String {
+    switch self {
+    case .add: "Add place"
+    case .open: "Open place"
+    }
+  }
+
+  var systemImage: String {
+    switch self {
+    case .add: "plus"
+    case .open: "arrow.right.circle"
+    }
   }
 }
 

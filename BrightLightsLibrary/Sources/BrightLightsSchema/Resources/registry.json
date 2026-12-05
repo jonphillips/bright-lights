@@ -1,6 +1,6 @@
 {
-  "registry_version": "1.4",
-  "as_of": "2026-11-24",
+  "registry_version": "1.5",
+  "as_of": "2026-12-05",
   "purpose": "NYC cultural discovery for one-week-per-month visits; personalized intimate music, stand-up, live podcasts, talks and theater",
   "about": "The curated list of sources Bright Lights follows, and the seed for the Source table (M1 S2). Corrected from the 2026-11-18 source survey; survey.json holds the evidence behind each field. mode: automated (the Mac checks it, ADR-0003), manual (Rounds and the in-app browser, ADR-0005), or skip. method: how the survey found it can be read. adapter: a named ADR-0004 adapter, if any. cadence: how often to check outside a stay (manual sources are weekly so Rounds doesn't nag while away); every source is checked nightly during a stay. registered_hosts: sites where browser capture applies (a host or any subdomain of it, ADR-0005). excluded_hosts: links to drop from model extraction, such as a sister venue (ADR-0004 amendment). adapter_venue: the venue filter for a shared adapter feed.",
   "priorities": {
@@ -139,12 +139,13 @@
       "registered_hosts": [
         "babysallright.com"
       ],
-      "mode": "automated",
-      "method": "structured_html",
+      "mode": "manual",
+      "method": "manual",
       "cadence": "weekly",
       "operational_status": "active_site_response",
       "horizon_days_observed": null,
-      "extraction_focus": "music calendar, artist, genre, ticket links"
+      "extraction_focus": "music calendar, artist, genre, ticket links",
+      "note": "Homepage contained no event listings. Its Calendar link points to SeeTickets; that host was not checked in this pass, so weekly manual review."
     },
     {
       "id": "kings-theatre",
@@ -176,16 +177,17 @@
       "personal_relevance": "Seasonal outdoor melodic rock/pop bookings",
       "content_mode": "event",
       "website": "https://foresthillsstadium.com",
-      "listing_url": "https://foresthillsstadium.com",
+      "listing_url": "https://foresthillsstadium.com/calendar",
       "registered_hosts": [
         "foresthillsstadium.com"
       ],
-      "mode": "automated",
-      "method": "structured_html",
+      "mode": "manual",
+      "method": "manual",
       "cadence": "weekly",
       "operational_status": "active_site_response",
       "horizon_days_observed": null,
-      "extraction_focus": "seasonal concerts, performers, dates"
+      "extraction_focus": "seasonal concerts, performers, dates",
+      "note": "Homepage showed an Upcoming Events teaser but no listings. The visible Calendar path is used for weekly manual review."
     },
     {
       "id": "brooklyn-paramount",
@@ -200,12 +202,13 @@
       "registered_hosts": [
         "brooklynparamount.com"
       ],
-      "mode": "automated",
-      "method": "structured_html",
+      "mode": "manual",
+      "method": "manual",
       "cadence": "weekly",
       "operational_status": "active_site_response",
       "horizon_days_observed": null,
-      "extraction_focus": "genre-filtered calendar, performer, ticket links"
+      "extraction_focus": "genre-filtered calendar, performer, ticket links",
+      "note": "robots.txt returned HTTP 429 on the checking Mac; no listing page was fetched. Weekly manual review."
     },
     {
       "id": "town-hall",
@@ -288,12 +291,13 @@
       "registered_hosts": [
         "irvingplaza.com"
       ],
-      "mode": "automated",
-      "method": "structured_html",
+      "mode": "manual",
+      "method": "manual",
       "cadence": "weekly",
       "operational_status": "active_site_response",
       "horizon_days_observed": null,
-      "extraction_focus": "music calendar, artists and dates"
+      "extraction_focus": "music calendar, artists and dates",
+      "note": "robots.txt returned HTTP 429 on the checking Mac; no listing page was fetched. Weekly manual review."
     },
     {
       "id": "comedy-cellar",
@@ -328,12 +332,13 @@
       "registered_hosts": [
         "thebellhouseny.com"
       ],
-      "mode": "automated",
-      "method": "structured_html",
+      "mode": "manual",
+      "method": "manual",
       "cadence": "weekly",
-      "operational_status": "active_confirmed",
+      "operational_status": "active_site_response",
       "horizon_days_observed": 31,
-      "extraction_focus": "comedy, live podcast, conversation and occasional music listings"
+      "extraction_focus": "comedy, live podcast, conversation and occasional music listings",
+      "note": "robots.txt returned HTTP 429 on the checking Mac; no listing page was fetched. Weekly manual review."
     },
     {
       "id": "ucb",
@@ -485,11 +490,12 @@
         "gothamcomedyclub.com"
       ],
       "mode": "automated",
-      "method": "structured_html",
+      "method": "model_chunked",
       "cadence": "nightly",
       "operational_status": "active_site_response",
       "horizon_days_observed": null,
-      "extraction_focus": "show lineups and named performers"
+      "extraction_focus": "show lineups and named performers",
+      "note": "No JSON-LD Event or JSON event array was present. The page has repeated gsc-schedule-row listings and uses the split model rung."
     },
     {
       "id": "92ny",
@@ -687,12 +693,13 @@
       "registered_hosts": [
         "playwrightshorizons.org"
       ],
-      "mode": "automated",
-      "method": "structured_html",
+      "mode": "manual",
+      "method": "manual",
       "cadence": "weekly",
       "operational_status": "active_site_response",
       "horizon_days_observed": null,
-      "extraction_focus": "productions, creators, run dates"
+      "extraction_focus": "productions, creators, run dates",
+      "note": "Homepage lists a production run (DEGENERATES, extended through January 17), not individual performances. Weekly manual review; theater runs remain an open product question."
     },
     {
       "id": "broadway-com",
@@ -827,12 +834,13 @@
       "registered_hosts": [
         "timeout.com"
       ],
-      "mode": "automated",
-      "method": "editorial_llm",
+      "mode": "manual",
+      "method": "manual",
       "cadence": "weekly",
-      "operational_status": "active_confirmed",
+      "operational_status": "active_site_response",
       "horizon_days_observed": null,
-      "extraction_focus": "editorial recommendations, event references, critic rationale"
+      "extraction_focus": "editorial recommendations, event references, critic rationale",
+      "note": "Fetched page had dated editorial recommendations without reliable event times or venues for this single-performance contract. Weekly manual review."
     },
     {
       "id": "vulture",
@@ -847,12 +855,13 @@
       "registered_hosts": [
         "vulture.com"
       ],
-      "mode": "automated",
-      "method": "editorial_llm",
+      "mode": "manual",
+      "method": "manual",
       "cadence": "weekly",
-      "operational_status": "active_site_listing_unconfirmed",
+      "operational_status": "active_site_response",
       "horizon_days_observed": null,
-      "extraction_focus": "critic picks, performer mentions, recommendations, reviews"
+      "extraction_focus": "critic picks, performer mentions, recommendations, reviews",
+      "note": "Fetched homepage contained entertainment editorial articles, not dated NYC event listings. Weekly manual review."
     },
     {
       "id": "nytimes-arts",
@@ -907,12 +916,13 @@
       "registered_hosts": [
         "newyorker.com"
       ],
-      "mode": "automated",
-      "method": "rss_ical",
+      "mode": "manual",
+      "method": "manual",
       "cadence": "weekly",
-      "operational_status": "active_confirmed",
+      "operational_status": "active_site_response",
       "horizon_days_observed": null,
-      "extraction_focus": "critic picks, previews, venues and artist names"
+      "extraction_focus": "critic picks, previews, venues and artist names",
+      "note": "Goings On page contained curated recommendations without dates. The homepage RSS is general XML, not an event feed supported by the checker. Weekly manual review."
     },
     {
       "id": "brooklyn-vegan",

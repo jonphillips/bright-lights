@@ -20,6 +20,27 @@ struct SchemaTests {
     #expect(RegistryVersion(rawValue: "one.two") == nil)
   }
 
+  @Test func registry15SeedsReviewedSources() async throws {
+    try await database.write { db in
+      try Source.syncFromRegistry(in: db, sharing: { _ in .private })
+      let sources = try Source.fetchAll(db)
+      let byID = Dictionary(uniqueKeysWithValues: sources.map { ($0.registryID, $0) })
+      #expect(try Household.fetchAll(db).first?.registryVersion == "1.5")
+      for id in ["babys-all-right", "forest-hills", "brooklyn-paramount", "irving-plaza", "bell-house",
+        "playwrights-horizons", "timeout-ny", "vulture", "new-yorker"] {
+        let source = try #require(byID[id])
+        #expect(source.mode == .manual)
+        #expect(source.method == "manual")
+        #expect(source.cadence == "weekly")
+      }
+      let forestHills = try #require(byID["forest-hills"])
+      #expect(forestHills.listingURL == "https://foresthillsstadium.com/calendar")
+      let gotham = try #require(byID["gotham-comedy"])
+      #expect(gotham.mode == .automated)
+      #expect(gotham.method == "model_chunked")
+    }
+  }
+
   @Test func productionStorePathIsSeparateAndLivesBesideDefaultStore() {
     let directory = URL(fileURLWithPath: "/tmp/bright-lights-support")
     #expect(BrightLightsStorage.releaseDatabaseURL(applicationSupportDirectory: directory).path
@@ -1146,8 +1167,8 @@ struct SchemaTests {
       try Source.syncFromRegistry(in: db, sharing: { _ in .private })
       let seeded = try Source.fetchAll(db)
       #expect(seeded.count == 44)
-      #expect(seeded.filter { $0.mode == .automated }.count == 28)
-      #expect(seeded.filter { $0.mode == .manual }.count == 16)
+      #expect(seeded.filter { $0.mode == .automated }.count == 19)
+      #expect(seeded.filter { $0.mode == .manual }.count == 25)
       guard let source = seeded.first else { return }
       try Source.find(source.id).update {
         $0.lastCheckedAt = #bind(Date(timeIntervalSince1970: 1_800_000_000))
@@ -1900,7 +1921,7 @@ struct SchemaTests {
     }
   }
 
-  private func registryData(id: String, name: String, listingURL: String, version: String = "1.4") -> Data {
+  private func registryData(id: String, name: String, listingURL: String, version: String = "1.5") -> Data {
     let registry: [String: Any] = ["registry_version": version, "sources": [[
       "id": id, "name": name, "source_type": "venue", "area": "NYC", "priority": "core",
       "listing_url": listingURL, "registered_hosts": ["thetownhall.org"], "mode": "manual",

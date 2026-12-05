@@ -78,7 +78,7 @@ import Testing
     #expect(result.listings[0].status == .listed)
     #expect(result.listings[1].status == .cancelled)
     #expect(startISO(result.listings[1].time) == "2027-02-03T00:00:00Z")
-    let empty = await ExtractionEngine().deterministicListings(.html("<main>No events</main>"), sourceURL: sourceURL, source: source)
+    let empty = ExtractionEngine().deterministicListings(.html("<main>No events</main>"), sourceURL: sourceURL, source: source)
     #expect(empty.isEmpty)
   }
 
@@ -114,6 +114,43 @@ import Testing
       #expect(truncated.listings.count == 1)
       #expect(!truncated.complete)
     }
+  }
+
+  @Test("model extraction chunks listing cards, deduplicates overlap, and records truncation")
+  func modelChunkingAndOverlap() async throws {
+    func card(_ title: String) -> String {
+      #"<article class="event-card"><h2>"# + title + "</h2><p>" + String(repeating: "detail ", count: 180) + "</p></article>"
+    }
+    let html = "<main>" + card("Invented First") + card("Invented Middle") + card("Invented Last") + "</main>"
+    let chunks = ExtractionEngine.modelChunks(in: html)
+    #expect(chunks.count == 2)
+    #expect(chunks[0].text.contains("Invented First"))
+    #expect(chunks[0].text.contains("Invented Middle"))
+    #expect(chunks[1].text.contains("Invented Middle"))
+    #expect(chunks[1].text.contains("Invented Last"))
+
+    let row: @Sendable (String, String) -> String = { title, slug in
+      #"{"title":"\#(title)","performers":[],"room":"Invented Room","startsAt":"2027-02-01T20:00:00","opensAt":"","closesAt":"","eventURL":"https://example.com/\#(slug)","ticketURL":"","onSaleDate":"","status":"listed"}"#
+    }
+    let recorder = ModelRequestRecorder()
+    let result = try await withDependencies {
+      $0.modelClient = StubModelClient { request in
+        await recorder.save(request)
+        if request.messages.first?.text.contains("Part 1 of 2") == true {
+          return ModelResponse(text: #"{"listings":["# + row("Invented First", "first") + "," + row("Invented Middle", "middle") + "]}")
+        }
+        return ModelResponse(text: #"{"listings":["# + row("Invented Middle", "middle") + "," + row("Invented Last", "last") + "]}", stopReason: "max_tokens")
+      }
+    } operation: {
+      try await ExtractionEngine().extract(.html(html), sourceURL: sourceURL,
+        source: .init(id: "invented-chunk-source"))
+    }
+    let requests = await recorder.requests
+    let titles: [String] = result.listings.map { $0.title }
+    #expect(requests.count == 2)
+    #expect(titles == ["Invented First", "Invented Middle", "Invented Last"])
+    #expect(!result.complete)
+    #expect(result.warnings.contains("Model output hit the token limit; some listings may be missing."))
   }
 
   @Test("model rung maps recorded structured output, NYC time and multi-day runs")
@@ -310,5 +347,6 @@ import Testing
 
 private actor ModelRequestRecorder {
   private(set) var request: ModelRequest?
-  func save(_ request: ModelRequest) { self.request = request }
+  private(set) var requests: [ModelRequest] = []
+  func save(_ request: ModelRequest) { self.request = request; requests.append(request) }
 }

@@ -2,6 +2,7 @@
 
 *Candidates, not commitments. The executor never reads this file.*
 
+- **Theater runs as a listing type (device-pass-fixes, 2026-12-05).** Playwrights Horizons' homepage names a production and its run end date, but not individual performance times. This source is weekly manual until Bright Lights decides whether to model a production run as one listing or add a showtime schedule.
 - **Editorial signal.** How does a critic's pick attach to a listing? For places, ADR-0011's lists answer it: a
   list Jon reads under his own subscription is imported from the in-app browser. Listings are still open.
 - **Opening hours, booking windows, and menu and booking links (M9).** What turns a list into "which of these can we eat at during this
