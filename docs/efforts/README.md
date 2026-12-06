@@ -9,4 +9,5 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
+| [list-labels](list-labels.md) | ADR-0013 Amendment 2 | Ready |
 | [share-extension](share-extension.md) | ADR-0016 D2, D3, D6, D7 | Designed |

@@ -9,6 +9,9 @@ model, always matched against the labels already in use, and a tap accepts them.
 *Amended 2026-12-04 (Amendment 1, below) while planning M6 S4: Neighborhood suggestions come from NYC's own
 neighborhood map, bundled in the app, not from Apple Maps.*
 
+*Amended 2026-12-06 (Amendment 2, below): a list's import, and a list already imported, can label all its places
+at once, with Neighborhoods from the map and any labels Jon chooses for the whole list.*
+
 ## Context
 
 Jon asked on 2026-11-30 for "a mix of facets and freeform", as in Yes Chef: facets such as neighborhood and cuisine,
@@ -96,3 +99,32 @@ The rest of D5 and D6 holds: the name is matched against the Neighborhood labels
 
 **Rejected:** the deprecated placemark (it warns now and may go), and the model alone (it guesses at the edges of
 neighborhoods, where a lens most needs it to be right).
+
+## Amendment 2 — Labels for a whole list (2026-12-06)
+
+**Why.** Jon imported The Infatuation's Greenpoint guide and none of its places got a Neighborhood. Each place
+showed a "Greenpoint" chip from the map, but D5 needs a tap per place, so a list of thirty places stays unlabeled
+unless someone goes through them one at a time. He asked for a way to say "everything on this list should have
+these labels" when capturing it.
+
+**Decision (Jon, 2026-12-06).**
+
+1. **Neighborhoods come from the map in bulk, not from the list's title.** Importing a list shows each row's
+   Neighborhood from NYC's map (Amendment 1), and one switch, **Add neighborhoods**, on by default, accepts them all
+   when Jon imports. A "Greenpoint" guide will include a few places across the line in Williamsburg or Long Island
+   City, and the map gets them right where the title wouldn't. A map name with no label yet is created on import:
+   D6's extra tap guards against names a model invents, and the map's names come from a fixed public set.
+2. **A list-wide label is Jon's choice, not a suggestion.** The review has a **Labels for every place** row, using
+   the same picker, and the labels chosen there are written to every place being imported. This is for lists
+   about something other than place ("cheap eats", "date night"). Choosing labels for the list is one explicit
+   action for all its places, so D5 still holds: nothing is written that Jon didn't pick or see.
+3. **The list doesn't remember its labels.** Nothing is stored on the list. **Update list** shows both controls
+   again, and they apply only to the entries new in that update. A later import never labels anything on its own.
+4. **The same two controls work on a list that's already imported.** **Label places…** on a list applies them to
+   every place currently on the list.
+5. **A bulk write never replaces a Neighborhood.** Neighborhood holds one label per place (D3), so the bulk paths
+   skip any place that already has one. Other labels are added alongside the ones a place already has.
+
+**Rejected:** a list that carries labels and applies them on every update (the list-magic Jon ruled out);
+multi-select on Places with **Add label** (the list is already the group, and nothing else needs multi-select yet);
+taking the Neighborhood from the list's title (the edge problem Amendment 1 rejected the model for).
