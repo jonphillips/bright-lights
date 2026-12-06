@@ -86,14 +86,15 @@ public enum BrightLightsStorage {
     if oldHasStore && sharedHasStore { return .conflict }
     guard oldHasStore else { return .nothing }
 
-    let metadataName = ".\(storeFileName).metadata-\(containerIdentifier).sqlite"
+    let storeNameWithoutExtension = URL(fileURLWithPath: storeFileName).deletingPathExtension().lastPathComponent
+    let metadataName = ".\(storeNameWithoutExtension).metadata-\(containerIdentifier).sqlite"
     let candidates = [
-      storeFileName,
       "\(storeFileName)-wal",
       "\(storeFileName)-shm",
-      metadataName,
       "\(metadataName)-wal",
       "\(metadataName)-shm",
+      metadataName,
+      storeFileName,
     ]
     return .move(candidates.filter(oldFileNames.contains))
   }

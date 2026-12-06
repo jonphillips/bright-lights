@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import SQLiteData
 import Testing
 @testable import BrightLightsSchema
 
@@ -19,13 +20,16 @@ struct StoreMoveTests {
       oldFileNames: [], sharedFileNames: [storeName]
     ) == .nothing)
 
-    let metadata = ".\(storeName).metadata-\(containerIdentifier).sqlite"
     #expect(BrightLightsStorage.planStoreMove(
       storeFileName: storeName, containerIdentifier: containerIdentifier,
-      oldFileNames: [storeName, "\(storeName)-wal", "\(storeName)-shm", metadata, "\(metadata)-wal", "\(metadata)-shm"],
+      oldFileNames: [storeName, "\(storeName)-wal", "\(storeName)-shm"],
       sharedFileNames: []
-    ) == .move([storeName, "\(storeName)-wal", "\(storeName)-shm", metadata, "\(metadata)-wal", "\(metadata)-shm"]))
+    ) == .move(["\(storeName)-wal", "\(storeName)-shm", storeName]))
 
+    #expect(BrightLightsStorage.planStoreMove(
+      storeFileName: storeName, containerIdentifier: containerIdentifier,
+      oldFileNames: [storeName, "\(storeName)-wal"], sharedFileNames: ["\(storeName)-shm"]
+    ) == .move(["\(storeName)-wal", storeName]))
     #expect(BrightLightsStorage.planStoreMove(
       storeFileName: storeName, containerIdentifier: containerIdentifier,
       oldFileNames: [storeName], sharedFileNames: []
@@ -37,13 +41,18 @@ struct StoreMoveTests {
   }
 
   @Test
-  func moveTransfersAllStoreAndMetadataFiles() throws {
+  func moveTransfersStoreAndMetadatabaseCreatedBySQLiteData() throws {
     let (oldDirectory, sharedDirectory) = try makeDirectories()
     defer { try? FileManager.default.removeItem(at: oldDirectory.deletingLastPathComponent()) }
-    let fileNames = allStoreFiles
-    for fileName in fileNames {
-      try Data(fileName.utf8).write(to: oldDirectory.appendingPathComponent(fileName))
+    let oldStoreURL = oldDirectory.appendingPathComponent(storeName)
+    let original = try makeDatabase(at: oldStoreURL)
+    try original.write { db in
+      try db.execute(sql: "CREATE TABLE move_test (value TEXT NOT NULL)")
+      try db.execute(sql: "INSERT INTO move_test (value) VALUES ('bright lights')")
     }
+    try original.close()
+    let fileNames = Set(try FileManager.default.contentsOfDirectory(atPath: oldDirectory.path))
+    #expect(fileNames.contains { $0.hasPrefix(".") && $0.contains(".metadata-") })
 
     let outcome = try BrightLightsStorage.moveLegacyStore(
       from: oldDirectory, to: sharedDirectory, storeFileName: storeName,
@@ -53,6 +62,40 @@ struct StoreMoveTests {
     #expect(outcome == .moved)
     #expect(try Set(FileManager.default.contentsOfDirectory(atPath: sharedDirectory.path)) == Set(fileNames))
     #expect(try FileManager.default.contentsOfDirectory(atPath: oldDirectory.path).isEmpty)
+    let moved = try DatabaseQueue(path: sharedDirectory.appendingPathComponent(storeName).path)
+    let value = try moved.read { db in try String.fetchOne(db, sql: "SELECT value FROM move_test") }
+    #expect(value == "bright lights")
+  }
+
+  @Test
+  func moveResumesWhenSidecarsHaveMovedButTheStoreRemains() throws {
+    let (oldDirectory, sharedDirectory) = try makeDirectories()
+    defer { try? FileManager.default.removeItem(at: oldDirectory.deletingLastPathComponent()) }
+    let original = try makeDatabase(at: oldDirectory.appendingPathComponent(storeName))
+    try original.write { db in
+      try db.execute(sql: "CREATE TABLE move_test (value TEXT NOT NULL)")
+      try db.execute(sql: "INSERT INTO move_test (value) VALUES ('resumed')")
+    }
+    try original.close()
+
+    let originalFiles = Set(try FileManager.default.contentsOfDirectory(atPath: oldDirectory.path))
+    let metadataName = try #require(originalFiles.first { $0.hasPrefix(".") && $0.contains(".metadata-") })
+    try FileManager.default.moveItem(
+      at: oldDirectory.appendingPathComponent(metadataName),
+      to: sharedDirectory.appendingPathComponent(metadataName)
+    )
+
+    let outcome = try BrightLightsStorage.moveLegacyStore(
+      from: oldDirectory, to: sharedDirectory, storeFileName: storeName,
+      containerIdentifier: containerIdentifier
+    )
+
+    #expect(outcome == .moved)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: oldDirectory.path).isEmpty)
+    #expect(try Set(FileManager.default.contentsOfDirectory(atPath: sharedDirectory.path)) == originalFiles)
+    let moved = try DatabaseQueue(path: sharedDirectory.appendingPathComponent(storeName).path)
+    let value = try moved.read { db in try String.fetchOne(db, sql: "SELECT value FROM move_test") }
+    #expect(value == "resumed")
   }
 
   @Test
@@ -67,7 +110,7 @@ struct StoreMoveTests {
       from: oldDirectory, to: sharedDirectory, storeFileName: storeName,
       containerIdentifier: containerIdentifier,
       moveItem: { source, destination in
-        if source.lastPathComponent == "\(storeName)-wal", !didFail {
+        if source.lastPathComponent == "\(storeName)-shm", !didFail {
           didFail = true
           throw CocoaError(.fileWriteNoPermission)
         }
@@ -98,33 +141,12 @@ struct StoreMoveTests {
     #expect(try String(contentsOf: sharedDirectory.appendingPathComponent(storeName), encoding: .utf8) == "shared")
   }
 
-  @Test
-  func movedStoreOpensAndReadsItsRowsAtTheNewLocation() throws {
-    let (oldDirectory, sharedDirectory) = try makeDirectories()
-    defer { try? FileManager.default.removeItem(at: oldDirectory.deletingLastPathComponent()) }
-    let oldStoreURL = oldDirectory.appendingPathComponent(storeName)
-    let original = try DatabaseQueue(path: oldStoreURL.path)
-    try original.write { db in
-      try db.execute(sql: "CREATE TABLE move_test (value TEXT NOT NULL)")
-      try db.execute(sql: "INSERT INTO move_test (value) VALUES ('bright lights')")
+  private func makeDatabase(at storeURL: URL) throws -> DatabaseQueue {
+    var configuration = Configuration()
+    configuration.prepareDatabase { db in
+      try db.attachMetadatabase(containerIdentifier: containerIdentifier)
     }
-    try original.close()
-
-    let outcome = try BrightLightsStorage.moveLegacyStore(
-      from: oldDirectory, to: sharedDirectory, storeFileName: storeName,
-      containerIdentifier: containerIdentifier
-    )
-    let movedStoreURL = sharedDirectory.appendingPathComponent(storeName)
-    let moved = try DatabaseQueue(path: movedStoreURL.path)
-    let value = try moved.read { db in try String.fetchOne(db, sql: "SELECT value FROM move_test") }
-
-    #expect(outcome == .moved)
-    #expect(value == "bright lights")
-  }
-
-  private var allStoreFiles: [String] {
-    let metadata = ".\(storeName).metadata-\(containerIdentifier).sqlite"
-    return [storeName, "\(storeName)-wal", "\(storeName)-shm", metadata, "\(metadata)-wal", "\(metadata)-shm"]
+    return try DatabaseQueue(path: storeURL.path, configuration: configuration)
   }
 
   private func makeDirectories() throws -> (URL, URL) {
