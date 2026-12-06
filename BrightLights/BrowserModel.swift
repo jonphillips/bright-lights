@@ -19,7 +19,18 @@ enum ListReadState {
   case discarded(id: UUID, task: Task<Void, Never>)
 }
 
-enum ListReadPurpose: Equatable { case importList, listPhotos(PlaceList.ID) }
+enum ListReadPurpose: Equatable {
+  case importList
+  case listPhotos(PlaceList.ID)
+
+  var matchesEntriesForReview: Bool {
+    if case .importList = self { true } else { false }
+  }
+
+  var photoListID: PlaceList.ID? {
+    if case let .listPhotos(id) = self { id } else { nil }
+  }
+}
 
 enum ListPhotoRunState {
   case idle
@@ -167,16 +178,16 @@ final class BrowserModel {
         await self.updateListReadProgress("Reading the page: chunk \(completed) of \(total)", id: id)
       }
       let matching: ListMatchingResult
-      if case .listPhotos = purpose {
-        matching = ListMatchingResult(matches: [], throttleRetries: 0)
-      } else {
+      if purpose.matchesEntriesForReview {
         await self.updateListReadProgress("Matching 0 of \(extraction.entries.count)", id: id)
         matching = try await matchListEntries(extraction.entries, pageURL: url, readID: id, purpose: purpose)
+      } else {
+        matching = ListMatchingResult(matches: [], throttleRetries: 0)
       }
-      if purpose == .importList {
+      if purpose.matchesEntriesForReview {
         await self.setListImportPayload(ListImportPayload(id: id, extraction: extraction, matching: matching,
           pageURL: url.absoluteString))
-      } else if case let .listPhotos(listID) = purpose {
+      } else if let listID = purpose.photoListID {
         let pairing = try await self.listPhotoPairing(extraction.entries, listID: listID)
         await self.enqueueListPhotos(pairing.photos, unpaired: pairing.unpaired)
       }

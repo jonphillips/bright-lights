@@ -19,6 +19,18 @@ struct BrowserListReadTests {
   @Dependency(\.continuousClock, as: TestClock<Duration>.self) private var clock
   @Dependency(\.defaultDatabase) private var database
 
+  @Test("import reads match entries for review while photo reads keep their list")
+  func readPurposesChooseImportOrPhotoWork() {
+    let listID = UUID()
+    let importPurpose = ListReadPurpose.importList
+    let photoPurpose = ListReadPurpose.listPhotos(listID)
+
+    #expect(importPurpose.matchesEntriesForReview)
+    #expect(importPurpose.photoListID == nil)
+    #expect(!photoPurpose.matchesEntriesForReview)
+    #expect(photoPurpose.photoListID == listID)
+  }
+
   @Test("navigation cancels a read and the discard notice expires")
   func navigationCancelsAndDismisses() async {
     let model = BrowserModel()
