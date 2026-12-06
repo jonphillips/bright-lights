@@ -143,8 +143,8 @@ import Testing
         ])
       }
     }
-    while await starts.count < 1 { await Task.yield() }
-    await clock.run(timeout: .seconds(5))
+    await starts.wait(forCount: 1)
+    await clock.run()
     let result = try await task.value
     #expect(result.matches == [.notFound])
     #expect(await starts.starts == [.zero, .seconds(1.5), .seconds(3)])
@@ -468,8 +468,8 @@ import Testing
         try await ListMatching().match((1...5).map { ExtractedListEntry(name: "Sample \($0)") })
       }
     }
-    while await starts.count < 1 { await Task.yield() }
-    await clock.run(timeout: .seconds(10))
+    await starts.wait(forCount: 1)
+    await clock.run()
     let result = try await task.value
     #expect(result.matches.count == 5)
     #expect(await starts.count == 5)
@@ -499,8 +499,8 @@ import Testing
         try await ListMatching().match((1...3).map { ExtractedListEntry(name: "Sample \($0)") })
       }
     }
-    while await starts.count < 1 { await Task.yield() }
-    await clock.run(timeout: .seconds(10))
+    await starts.wait(forCount: 1)
+    await clock.run()
     let result = try await task.value
     #expect(result.matches.count == 3)
     #expect(await starts.starts == [.zero, .seconds(2), .seconds(4)])
@@ -515,7 +515,22 @@ private actor SearchCallCounter {
 private actor SearchStartTimes {
   private(set) var count = 0
   private(set) var starts: [Duration] = []
-  func record(_ elapsed: Duration) { starts.append(elapsed); count += 1 }
+  private var waiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+
+  func record(_ elapsed: Duration) {
+    starts.append(elapsed)
+    count += 1
+    let ready = waiters.filter { $0.count <= count }
+    waiters.removeAll { $0.count <= count }
+    for waiter in ready { waiter.continuation.resume() }
+  }
+
+  func wait(forCount expectedCount: Int) async {
+    guard count < expectedCount else { return }
+    await withCheckedContinuation { continuation in
+      waiters.append((expectedCount, continuation))
+    }
+  }
 }
 
 private actor SearchQueries {

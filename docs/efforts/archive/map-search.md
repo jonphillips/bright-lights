@@ -4,7 +4,7 @@
 and moves the map to what's picked. Our place opens its card, and an Apple Maps place shows the Add place pill.
 Galavant's overlay, on `MapPlacesKit`. No schema change, no store change.
 
-**Implements:** [ADR-0016](../../decisions/0016-map-search-and-the-share-sheet.md) D1, on M4's map
+**Implements:** [ADR-0016](../../decisions/0016-map-search-and-the-share-sheet.md) D1, plus a flaky test in the same package (D), on M4's map
 ([M4](../../milestones/archive/M4-places.md)) and Device-pass round 2's pill (H) and pin card (I). Branch
 `effort/map-search`.
 
@@ -38,6 +38,21 @@ Galavant's overlay, on `MapPlacesKit`. No schema change, no store change.
   POI. Nothing is added until the pill is tapped.
 - **Return** picks the first result. **Clear** empties the field and leaves the map where it is.
 
+### D — The flaky pacing test
+
+`ListMatchingTests` "paces fallback queries one and a half seconds apart" fails at random in CI: on main
+(2026-12-05 16:48) and on #94. Both runs show an issue at the `clock.run(timeout: .seconds(5))` line, then a
+`CancellationError`. That timeout is real time, so on a busy runner the three paced searches don't finish inside
+it, and the test clock cancels the task. The app's pacing is fine. The test's wait is the problem.
+
+- Make the test deterministic: no real-time timeout and no `Task.yield()` loops whose result depends on the
+  runner's load. For example, step the `TestClock` one pause at a time, advancing exactly 1.5 seconds once each
+  search has started, or record the durations `ListMatching` asks to sleep for and assert those. The assertion
+  stays the same: searches start at 0, 1.5 and 3 seconds.
+- Check the file's other clock-driven tests for the same `run(timeout:)` pattern, and fix any that have it.
+- Done when the test passes 50 times in a row through `quiet-run swift test --filter fallbackQueryPacing`
+  in a loop, with the package's other tests running in parallel.
+
 ## Tests
 
 - The name match: prefix before contains, case and accents ignored, other households and the 5-result cap
@@ -54,7 +69,7 @@ Galavant's overlay, on `MapPlacesKit`. No schema change, no store change.
 
 ## Done when
 
-- A, B and C are built, and the tests above pass.
+- A, B and C are built, D's test is fixed, and the tests above pass.
 - The build is green through `quiet-run`, and SwiftLint is clean.
 - No simulator driving and no screenshots (jon-platform `agent-collaboration.md`, the runtime-check rule). What
   needs an eye is the device gate's.
