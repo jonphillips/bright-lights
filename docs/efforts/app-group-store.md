@@ -10,7 +10,8 @@ that controller is lifted into `CloudSyncKit` and adopted here. Nothing visible 
 `effort/app-group-store`, plus a jon-platform package PR first (`agent-collaboration.md` § Dispatches whose code
 lands in jon-platform).
 
-**Order of work:** A (the package PR in jon-platform), then B and C in the app PR, opened once A merges.
+**Order of work:** A (the package PR in jon-platform), then Galavant's [adoption PR](https://github.com/jonphillips/galavant/pull/269),
+then B and C in the Bright Lights app PR, opened after both predecessors merge.
 
 ## The work
 
@@ -23,8 +24,9 @@ lands in jon-platform).
   so a stop can't land in the middle of one (the ledger's "Patched SQLiteData" row, defect 4).
 - Lift the controller and its pure plan into `CloudSyncKit`, with the plan's tests. Nothing in it names Galavant or
   Bright Lights.
-- Update the ledger row: the trigger fired on 2026-12-05 (Bright Lights adopts it), the package is the home, and
-  Galavant's move onto it is queued in Galavant. The PR title names this effort, and the body links this brief.
+- Update the ledger row: the trigger fired on 2026-12-05 (Bright Lights adopts it), and the package is the home.
+  Galavant adopts it in its companion PR after A merges. The jon-platform PR title names this effort, and its body
+  links this brief.
 
 ### B — The app group, and the move
 
@@ -65,7 +67,8 @@ lands in jon-platform).
 
 ## Done when
 
-- A has merged in jon-platform, and B and C are built on it.
+- A has merged in jon-platform, Galavant has adopted the package in its companion PR, and B and C are built on
+  it.
 - The tests above pass, the build is green through `quiet-run`, and SwiftLint is clean.
 - No simulator driving and no screenshots. The move's real test is the device gate.
 
