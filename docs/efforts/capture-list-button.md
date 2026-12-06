@@ -3,7 +3,7 @@
 **Status:** Dispatched · **Summary:** Importing a list moves from the top-right menu to a **List** button in Capture's
 bottom bar: **Import list** on a new page, **Update list** and **Add list photos** on a list we already have. The
 leftover **Read as list (test)** report goes. The web page fills the browser again after the sidebar or the inspector
-changes its width. No schema change.
+changes its width. The robots.txt reader stops treating commented-out lines as rules. No schema change.
 
 **Implements:** [ADR-0011](../decisions/0011-place-lists.md) D6 (import is an explicit action in the Capture tab) and
 [ADR-0012](../decisions/0012-place-pictures.md)'s **Add list photos**. Where the action sits is Jon's call from
@@ -64,6 +64,20 @@ Jon's iPad report, 2026-12-06:
    is in `CaptureScreen`'s layout, fix it there. Either way, write the cause in the PR. Don't fix it by reloading the
    page, which would lose Jon's scroll position and anything he has typed.
 
+### D — Commented-out robots.txt lines are comments
+
+7. **The bug.** `RobotsRules` strips a comment with `split(separator: "#", maxSplits: 1).first`. Swift's `split`
+   drops empty pieces, so the line `# Disallow: /` comes back as ` Disallow: /` and becomes a live rule. Cloudinary's
+   robots.txt is all comments, including a commented-out `User-Agent: *` / `Disallow: /`. That is why Jon's
+   Infatuation import (Cloudinary-hosted photos, 2026-12-06) reported 17 disallowed. Keep only the text before the
+   first `#`, so a line that starts with `#` is empty.
+8. **It's shared.** `ListPhotoFetcher`, `PlacePictureFinder` and the Mac's `SourceChecker` all use `RobotsRules`, so
+   the source checks have been over-blocking the same way. Tests in `BrightLightsExtraction`:
+   - a commented-out group allows everything;
+   - a trailing comment (`Disallow: /a # note`) keeps `/a`;
+   - Cloudinary's real file, inlined, allows an image path.
+   In the PR, list any sources that were stuck on a false disallow, if the Mac's check history shows them.
+
 ## Done when
 
 - `CaptureListAction` is tested for: a new page, a page whose URL canonicalizes to a saved list (a trailing slash, a
@@ -71,5 +85,6 @@ Jon's iPad report, 2026-12-06:
 - On iPad and iPhone, the bottom bar shows **Import list** on a new page, and **Update list** with **Add list photos**
   on a page we already have as a list. The top-right list menu is gone.
 - No build has **Read as list (test)** or `ListReadReportView`.
+- A robots.txt whose disallow lines are commented out allows every path, and the three callers pick that up.
 - After each width change in step 5, the page lays out to the web view's full width without a reload.
 - Device pass owed (Jon): the List button on iPad and iPhone, and step 5's sidebar case on the iPad.
