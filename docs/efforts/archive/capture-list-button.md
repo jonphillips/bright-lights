@@ -54,15 +54,13 @@ Jon's iPad report, 2026-12-06:
 
 ### C — The page fills the browser
 
-5. **Reproduce first.** iPad simulator, regular width:
-   - Open the sidebar and load a wide page (`theinfatuation.com/new-york/guides/best-greenpoint-restaurants`).
-   - Close the sidebar, then try the same with the Sources due inspector and with a Stage Manager resize.
-   - Note which width changes leave the page at its old width, and whether Reload fixes it.
-6. **Fix the cause, where it lives.** If the stale width comes from `WebView` inside `WebBrowserView`, the fix goes in
-   `WebExtractorKit`, because Galavant and Yes Chef share that view. Follow jon-platform `agent-collaboration.md`
-   § Dispatches whose code lands in jon-platform: the package PR comes first, and this app's PR follows. If the cause
-   is in `CaptureScreen`'s layout, fix it there. Either way, write the cause in the PR. Don't fix it by reloading the
-   page, which would lose Jon's scroll position and anything he has typed.
+5. **Done in jon-platform #261 (merged).** When the web view's width changes, `WebBrowserView` sends the page a
+   `resize` event. No reproduction came before it. Whether it fixes the bug is WebKit behavior, so **Jon's device
+   gate decides** (jon-platform `agent-collaboration.md` § A runtime check is either a UI test or Jon's). The
+   executor doesn't launch, drive or screenshot a simulator for this, and doesn't add a UI test: XCUITest can't see
+   the page's layout width.
+6. **No more code for C in this effort.** The app PR adopts #261 as it is. If Jon's pass shows the page still stuck at
+   its old width, the architect writes the next step. The executor doesn't improvise one.
 
 ### D — Commented-out robots.txt lines are comments
 
@@ -86,5 +84,5 @@ Jon's iPad report, 2026-12-06:
   on a page we already have as a list. The top-right list menu is gone.
 - No build has **Read as list (test)** or `ListReadReportView`.
 - A robots.txt whose disallow lines are commented out allows every path, and the three callers pick that up.
-- After each width change in step 5, the page lays out to the web view's full width without a reload.
-- Device pass owed (Jon): the List button on iPad and iPhone, and step 5's sidebar case on the iPad.
+- Device pass owed (Jon): the List button on iPad and iPhone. On the iPad, load a wide page with the sidebar open,
+  then close it, and open and close Sources due. The page should fill the web view each time, without a reload.
