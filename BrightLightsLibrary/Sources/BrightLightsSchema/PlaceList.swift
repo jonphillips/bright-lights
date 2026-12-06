@@ -106,7 +106,9 @@ public enum PlaceListOperations {
   @discardableResult
   public static func importList(
     householdID: UUID, listID: UUID, title: String, publisher: String?, pageURL: String,
-    entries: [PlaceListImportEntry], now: Date, ids: () -> UUID, in db: Database
+    entries: [PlaceListImportEntry], labeling: PlaceListLabeling = .init(),
+    neighborhoodName: @Sendable (Double, Double) -> String? = { _, _ in nil }, authorID: UUID? = nil,
+    now: Date, ids: () -> UUID, in db: Database
   ) throws -> PlaceListImportResult {
     let canonicalURL = PlaceListPageIdentity.canonical(pageURL)
     let allLists = try PlaceList.where { $0.householdID.eq(householdID) }.fetchAll(db)
@@ -120,14 +122,23 @@ public enum PlaceListOperations {
     if list == nil { updated.title = title; updated.publisher = publisher; updated.pageURL = canonicalURL }
     try PlaceList.upsert { PlaceList.Draft(updated) }.execute(db)
 
-    let photos = try reconcileEntries(list: updated, entries: entries, householdID: householdID, now: now, ids: ids, in: db)
-    return PlaceListImportResult(list: updated, photos: photos)
+    let reconciliation = try reconcileEntries(list: updated, entries: entries, householdID: householdID, now: now, ids: ids, in: db)
+    if labeling.addNeighborhoods || !labeling.labelIDs.isEmpty {
+      _ = try PlaceLabelOperations.applyBulk(labeling, to: reconciliation.newPlaces, householdID: householdID,
+        neighborhoodName: neighborhoodName, authorID: authorID, now: now, ids: ids, in: db)
+    }
+    return PlaceListImportResult(list: updated, photos: reconciliation.photos)
+  }
+
+  private struct ReconciliationResult {
+    var photos: [PlaceListPhoto]
+    var newPlaces: [Place]
   }
 
   private static func reconcileEntries(
     list: PlaceList, entries: [PlaceListImportEntry], householdID: UUID, now: Date,
     ids: () -> UUID, in db: Database
-  ) throws -> [PlaceListPhoto] {
+  ) throws -> ReconciliationResult {
     let today = StayRules.normalized(now, calendar: Calendar(identifier: .gregorian))
     let oldEntries = try PlaceListEntry.where { $0.listID.eq(list.id) }.fetchAll(db)
     var oldByPlace: [UUID: PlaceListEntry] = [:]
@@ -153,12 +164,14 @@ public enum PlaceListOperations {
     var keptIDs = Set<UUID>()
     var resolvedPlaceIDs = Set<UUID>()
     var photos: [PlaceListPhoto] = []
+    var newPlaces: [Place] = []
     let orderedWinners = winners.values.sorted { Self.importOrder($0.0, $1.0) }
     for (incoming, place) in orderedWinners {
       resolvedPlaceIDs.insert(place.id)
       let entryID = PlaceListEntry.id(listID: list.id, placeID: place.id)
       keptIDs.insert(entryID)
       let existing = oldByPlace[place.id]
+      if existing == nil { newPlaces.append(place) }
       if existing == nil, let imageURL = incoming.imageURL?.trimmingCharacters(in: .whitespacesAndNewlines), !imageURL.isEmpty {
         photos.append(PlaceListPhoto(placeID: place.id, imageURL: imageURL))
       }
@@ -175,7 +188,7 @@ public enum PlaceListOperations {
     for row in oldEntries where !keptIDs.contains(row.id) && row.leftOn == nil && !resolvedPlaceIDs.contains(row.placeID) {
       try PlaceListEntry.find(row.id).update { $0.leftOn = #bind(today); $0.updatedAt = #bind(now) }.execute(db)
     }
-    return photos
+    return ReconciliationResult(photos: photos, newPlaces: newPlaces)
   }
 
   private static func importPlace(_ incoming: PlaceListImportEntry, householdID: UUID, now: Date,

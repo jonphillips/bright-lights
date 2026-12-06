@@ -1,10 +1,12 @@
 import BrightLightsPlaces
 import BrightLightsSchema
+import BrightLightsExtraction
 import Dependencies
 import DependenciesTestSupport
 import Foundation
 import LLMClientKit
 import SQLiteData
+import MapPlacesKit
 import Testing
 
 @Suite(.serialized, .dependencies {
@@ -32,6 +34,57 @@ struct LabelModelsTests {
     model.searchText = " noodles! "
     #expect(model.shouldOfferCreate(in: vocabulary, scopeFacetID: nil))
     #expect(!model.shouldOfferCreate(in: vocabulary, scopeFacetID: UUID()))
+  }
+
+  @Test func pickerChoosingModeEditsOnlyItsSetAndKeepsOneNeighborhood() async throws {
+    let household = Household(id: UUID()), now = Date(timeIntervalSince1970: 1)
+    let neighborhood = PlaceFacet(id: UUID(), householdID: household.id, name: "Neighborhood", seedKey: .neighborhood,
+      position: 0, createdAt: now, updatedAt: now)
+    let cuisine = PlaceFacet(id: UUID(), householdID: household.id, name: "Cuisine", seedKey: .cuisine,
+      position: 1, createdAt: now, updatedAt: now)
+    let williamsburg = PlaceLabel(id: UUID(), householdID: household.id, facetID: neighborhood.id,
+      name: "Williamsburg", createdAt: now, updatedAt: now)
+    let greenpoint = PlaceLabel(id: UUID(), householdID: household.id, facetID: neighborhood.id,
+      name: "Greenpoint", createdAt: now, updatedAt: now)
+    let cheap = PlaceLabel(id: UUID(), householdID: household.id, name: "cheap eats", createdAt: now, updatedAt: now)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try PlaceFacet.insert { PlaceFacet.Draft(neighborhood); PlaceFacet.Draft(cuisine) }.execute(db)
+      try PlaceLabel.insert { PlaceLabel.Draft(williamsburg); PlaceLabel.Draft(greenpoint); PlaceLabel.Draft(cheap) }.execute(db)
+    }
+    let vocabulary = PlaceVocabulary.make(householdID: household.id,
+      facets: [neighborhood, cuisine], labels: [williamsburg, greenpoint, cheap], assignments: [])
+    let model = LabelPickerModel(householdID: household.id, chosenIDs: [williamsburg.id, cheap.id])
+
+    await model.toggle(greenpoint.id, facetID: neighborhood.id, vocabulary: vocabulary, authorID: nil, isAssigned: false)
+    await model.toggle(cheap.id, facetID: nil, vocabulary: vocabulary, authorID: nil, isAssigned: true)
+    model.searchText = "new loose"
+    let createdID = try #require(await model.create(name: model.searchText, facetID: nil,
+      vocabulary: vocabulary, authorID: nil))
+
+    #expect(model.chosenIDs == [greenpoint.id, createdID])
+    let persisted = try await database.read { db in
+      (try PlaceLabelAssignment.fetchAll(db), try PlaceLabel.find(createdID).fetchOne(db))
+    }
+    #expect(persisted.0.isEmpty)
+    #expect(persisted.1?.name == "new loose")
+  }
+
+  @Test func importPreviewDeduplicatesRowsForTheSameMapPlaceAndReusesNeighborhoodLookup() {
+    let mapPlace = MapPlace(id: UUID(), name: "Same Cafe", latitude: 40.718, longitude: -73.956,
+      mapItemIdentifier: "same-map-place")
+    let extraction = ListExtractionResult(entries: [
+      ExtractedListEntry(rank: 1, name: "Same Cafe"),
+      ExtractedListEntry(rank: 2, name: "Same Cafe, second listing")
+    ], rung: .itemList)
+    let matching = ListMatchingResult(matches: [.matched(mapPlace), .matched(mapPlace)], throttleRetries: 0)
+    let model = ListImportModel(extraction: extraction, matching: matching, pageURL: "https://example.com/list")
+
+    #expect(model.placesForLabelPreview(householdID: UUID()).count == 1)
+    #expect(model.neighborhoodName(for: model.incoming.rows[0].id) == "Williamsburg")
+    #expect(model.neighborhoodName(at: mapPlace.latitude, longitude: mapPlace.longitude) == "Williamsburg")
+    // A saved place's stored point needn't be any row's match; the preview still names it.
+    #expect(model.neighborhoodName(at: 40.7295, longitude: -73.9545) == "Greenpoint")
   }
 
   @Test func listWordsMatchOnlyExistingCuisineAndNeighborhoodLabels() {

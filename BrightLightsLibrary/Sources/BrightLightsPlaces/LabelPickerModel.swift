@@ -7,6 +7,7 @@ import SQLiteData
 @MainActor
 @Observable
 public final class LabelPickerModel {
+  public enum Mode: Equatable, Sendable { case place(UUID); case choosing }
   @ObservationIgnored @Dependency(\.defaultDatabase) private var database
   @ObservationIgnored @Dependency(\.date.now) private var dateNow
   @ObservationIgnored @Dependency(\.uuid) private var uuid
@@ -14,11 +15,16 @@ public final class LabelPickerModel {
   public var searchText = ""
   public private(set) var errorMessage: String?
   public func clearError() { errorMessage = nil }
-  private let placeID: UUID
+  public let mode: Mode
+  public private(set) var chosenIDs: Set<UUID>
   private let householdID: UUID
 
   public init(placeID: UUID, householdID: UUID) {
-    self.placeID = placeID; self.householdID = householdID
+    self.mode = .place(placeID); self.householdID = householdID; self.chosenIDs = []
+  }
+
+  public init(householdID: UUID, chosenIDs: Set<UUID>) {
+    self.mode = .choosing; self.householdID = householdID; self.chosenIDs = chosenIDs
   }
 
   public var normalizedSearch: String { PlaceLabel.normalized(searchText) }
@@ -51,9 +57,21 @@ public final class LabelPickerModel {
 
   public func toggle(_ labelID: UUID, facetID: UUID?, vocabulary: PlaceVocabulary,
     authorID: UUID?, isAssigned: Bool) async {
+    if case .choosing = mode {
+      if chosenIDs.contains(labelID) {
+        chosenIDs.remove(labelID)
+      } else {
+        if facetID == neighborhoodFacetID(in: vocabulary), let facetID {
+          let neighborhoodIDs = vocabulary.facets.first(where: { $0.id == facetID })?.labels.map(\.id) ?? []
+          chosenIDs.subtract(neighborhoodIDs)
+        }
+        chosenIDs.insert(labelID)
+      }
+      return
+    }
+    guard case let .place(placeID) = mode else { return }
     do {
       let now = dateNow
-      let placeID = placeID
       let neighborhoodID = neighborhoodFacetID(in: vocabulary)
       try await database.write { db in
         if isAssigned {
@@ -71,19 +89,29 @@ public final class LabelPickerModel {
 
   public func create(name: String, facetID: UUID?, vocabulary: PlaceVocabulary, authorID: UUID?) async -> UUID? {
     do {
-      let householdID = householdID, placeID = placeID
+      let householdID = householdID
       let now = dateNow, generatedID = uuid()
       let neighborhoodID = neighborhoodFacetID(in: vocabulary)
+      let mode = mode
       let labelID = try await database.write { db -> UUID in
         let label = try PlaceLabelOperations.createLabel(name: name, facetID: facetID,
           householdID: householdID, now: now, id: { generatedID }, in: db)
-        if facetID == neighborhoodID, let facetID {
-          try PlaceLabelOperations.assign(labelID: label.id, to: placeID, replacingFacet: facetID,
-            authorID: authorID, now: now, in: db)
-        } else {
-          try PlaceLabelOperations.assign(labelID: label.id, to: placeID, authorID: authorID, now: now, in: db)
+        if case let .place(placeID) = mode {
+          if facetID == neighborhoodID, let facetID {
+            try PlaceLabelOperations.assign(labelID: label.id, to: placeID, replacingFacet: facetID,
+              authorID: authorID, now: now, in: db)
+          } else {
+            try PlaceLabelOperations.assign(labelID: label.id, to: placeID, authorID: authorID, now: now, in: db)
+          }
         }
         return label.id
+      }
+      if case .choosing = mode {
+        if facetID == neighborhoodID, let facetID {
+          let neighborhoodIDs = vocabulary.facets.first(where: { $0.id == facetID })?.labels.map(\.id) ?? []
+          chosenIDs.subtract(neighborhoodIDs)
+        }
+        chosenIDs.insert(labelID)
       }
       errorMessage = nil
       return labelID

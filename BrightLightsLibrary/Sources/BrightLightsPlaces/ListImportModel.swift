@@ -8,10 +8,12 @@ import Observation
 @MainActor
 @Observable
 public final class ListImportModel {
+  public enum NeighborhoodLookup: Equatable, Sendable { case name(String); case none }
   public enum Destination: Identifiable, Equatable {
     case search(UUID)
+    case chooseLabels(UUID)
     case error(String)
-    public var id: String { switch self { case let .search(id): "search-\(id)"; case .error: "error" } }
+    public var id: String { switch self { case let .search(id): "search-\(id)"; case .chooseLabels: "labels"; case .error: "error" } }
   }
   @ObservationIgnored @Dependency(\.defaultDatabase) private var database
   @ObservationIgnored @Dependency(\.uuid) private var uuid
@@ -20,12 +22,16 @@ public final class ListImportModel {
   public private(set) var incoming: IncomingPlaces
   public var title: String
   public var publisher: String
+  public var addNeighborhoods = true
+  public private(set) var labelIDs: Set<UUID> = []
   public private(set) var updatingList: PlaceList?
   public private(set) var isImporting = false
   public private(set) var destination: Destination?
   private let pageURL: String
   private var preparedEntries: [PlaceListEntry] = []
   private var preparedPlaces: [Place] = []
+  private var neighborhoodByRowID: [UUID: NeighborhoodLookup] = [:]
+  @ObservationIgnored private var neighborhoodByCoordinate: [String: NeighborhoodLookup] = [:]
 
   public var rowsForReview: [IncomingPlaceRow] {
     incoming.orderedRows.filter { updatingList == nil || $0.existingListEntry == nil }
@@ -68,6 +74,48 @@ public final class ListImportModel {
     }
     incoming = IncomingPlaces(origin: .list(pageURL: pageURL, title: extraction.title,
       publisher: extraction.publisher, updating: nil), rows: rows)
+    cacheNeighborhoods()
+  }
+
+  public func neighborhoodName(for rowID: UUID) -> String? {
+    guard case let .name(name)? = neighborhoodByRowID[rowID] else { return nil }
+    return name
+  }
+
+  /// The map's name for any point, looked up once. A saved place's stored point can differ from its
+  /// Apple Maps match's, and the write looks up the stored one, so the preview has to as well.
+  public func neighborhoodName(at latitude: Double, longitude: Double) -> String? {
+    let key = "\(latitude)|\(longitude)"
+    let lookup = neighborhoodByCoordinate[key] ?? {
+      let found = NYCNeighborhoods.name(at: latitude, longitude: longitude).map(NeighborhoodLookup.name) ?? .none
+      neighborhoodByCoordinate[key] = found
+      return found
+    }()
+    guard case let .name(name) = lookup else { return nil }
+    return name
+  }
+
+  public func placesForLabelPreview(householdID: UUID) -> [Place] {
+    var seen = Set<String>()
+    var result: [Place] = []
+    for row in rowsForReview {
+      guard let matched = row.matchedPlace else { continue }
+      let prepared = row.savedPlaceID.flatMap { id in preparedPlaces.first { $0.id == id } }
+        ?? matched.mapItemIdentifier.flatMap { mapID in preparedPlaces.first { $0.mapItemIdentifier == mapID } }
+      let savedID = row.savedPlaceID ?? prepared?.id
+      let identity: String
+      if let savedID { identity = "saved:\(savedID.uuidString)" }
+      else if let mapID = matched.mapItemIdentifier { identity = "map:\(mapID)" }
+      else { identity = "row:\(row.id.uuidString)" }
+      guard seen.insert(identity).inserted else { continue }
+      if let prepared { result.append(prepared) }
+      else {
+        result.append(Place(id: savedID ?? matched.id, householdID: householdID, name: matched.name,
+          latitude: matched.latitude, longitude: matched.longitude, address: matched.address,
+          mapItemIdentifier: matched.mapItemIdentifier))
+      }
+    }
+    return result
   }
 
   public func prepareReimport(lists: [PlaceList], entries: [PlaceListEntry], places: [Place]) {
@@ -93,6 +141,7 @@ public final class ListImportModel {
       incoming.setStanding(rowID: row.id, place.standing)
       incoming.setSavedPlaceID(rowID: row.id, place.id)
     }
+    cacheNeighborhoods()
     if case let .list(pageURL, title, publisher, _) = incoming.origin {
       incoming.setOrigin(.list(pageURL: pageURL, title: title, publisher: publisher, updating: list))
     }
@@ -108,19 +157,23 @@ public final class ListImportModel {
     }
     incoming.setSavedPlaceID(rowID: rowID, saved?.id)
     if let saved { incoming.setStanding(rowID: rowID, saved.standing) }
+    cacheNeighborhood(rowID: rowID, place: place)
     destination = nil
   }
   public func search(rowID: UUID) { destination = .search(rowID) }
+  public func chooseLabels(householdID: UUID) { destination = .chooseLabels(householdID) }
   public func showError(_ message: String) { destination = .error(message) }
   public func dismissDestination() { destination = nil }
   public func skip(rowID: UUID) { incoming.skip(rowID: rowID) }
   public func undoSkip(rowID: UUID) { incoming.undoSkip(rowID: rowID) }
   public func setBeen(rowID: UUID, _ been: Bool) { incoming.setBeen(rowID: rowID, been) }
+  public func setAddNeighborhoods(_ value: Bool) { addNeighborhoods = value }
+  public func setLabelIDs(_ value: Set<UUID>) { labelIDs = value }
   public func needsReview(rowID: UUID) -> Bool { incoming.needsReview(rowID: rowID) }
   public func duplicateRank(rowID: UUID) -> Int? { incoming.duplicateRank(for: rowID) }
 
   @discardableResult
-  public func importButtonTapped(householdID: UUID) async throws -> PlaceListImportResult {
+  public func importButtonTapped(householdID: UUID, authorID: UUID? = nil) async throws -> PlaceListImportResult {
     guard incoming.canImport else { throw ListImportError.unresolvedRows }
     isImporting = true
     defer { isImporting = false }
@@ -131,6 +184,7 @@ public final class ListImportModel {
     let listPublisher = updatingList?.publisher ?? (trimmedPublisher.isEmpty ? nil : trimmedPublisher)
     let pageURL = self.pageURL
     let idGenerator = uuid
+    let labeling = PlaceListLabeling(addNeighborhoods: addNeighborhoods, labelIDs: Array(labelIDs))
     let rows = incoming.importableRows.compactMap { row -> PlaceListImportEntry? in
       guard let place = row.matchedPlace else { return nil }
       return PlaceListImportEntry(place: place, savedPlaceID: row.savedPlaceID ?? row.existingListEntry?.placeID,
@@ -141,7 +195,9 @@ public final class ListImportModel {
     }
     return try await database.write { db in
       try PlaceListOperations.importList(householdID: householdID, listID: listID, title: listTitle,
-        publisher: listPublisher, pageURL: pageURL, entries: rows, now: now,
+        publisher: listPublisher, pageURL: pageURL, entries: rows,
+        labeling: labeling,
+        neighborhoodName: NYCNeighborhoods.name(at:longitude:), authorID: authorID, now: now,
         ids: { idGenerator() }, in: db)
     }
   }
@@ -151,6 +207,17 @@ public final class ListImportModel {
     MapPlace(id: place.id, name: place.name, latitude: place.latitude, longitude: place.longitude,
       pointOfInterestCategory: place.kind.rawValue, url: place.websiteURL, address: place.address,
       mapItemIdentifier: place.mapItemIdentifier)
+  }
+
+  private func cacheNeighborhoods() {
+    for row in incoming.rows {
+      if let place = row.matchedPlace { cacheNeighborhood(rowID: row.id, place: place) }
+      else { neighborhoodByRowID.removeValue(forKey: row.id) }
+    }
+  }
+
+  private func cacheNeighborhood(rowID: UUID, place: MapPlace) {
+    neighborhoodByRowID[rowID] = NYCNeighborhoods.name(at: place.latitude, longitude: place.longitude).map(NeighborhoodLookup.name) ?? .none
   }
 
 

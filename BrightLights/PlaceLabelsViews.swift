@@ -41,9 +41,10 @@ struct PlaceLabelFilterSheet: View {
 }
 
 struct LabelPickerView: View {
-  let placeID: UUID
+  let placeID: UUID?
   let householdID: UUID
   let scopeFacetID: UUID?
+  let onChoose: ((Set<UUID>) -> Void)?
   @FetchAll private var facets: [PlaceFacet]
   @FetchAll private var labels: [PlaceLabel]
   @FetchAll private var assignments: [PlaceLabelAssignment]
@@ -53,8 +54,13 @@ struct LabelPickerView: View {
   @State private var showingCreateOptions = false
 
   init(placeID: UUID, householdID: UUID, scopeFacetID: UUID? = nil) {
-    self.placeID = placeID; self.householdID = householdID; self.scopeFacetID = scopeFacetID
+    self.placeID = placeID; self.householdID = householdID; self.scopeFacetID = scopeFacetID; self.onChoose = nil
     _model = State(initialValue: LabelPickerModel(placeID: placeID, householdID: householdID))
+  }
+
+  init(householdID: UUID, chosenIDs: Set<UUID>, onChoose: @escaping (Set<UUID>) -> Void) {
+    self.placeID = nil; self.householdID = householdID; self.scopeFacetID = nil; self.onChoose = onChoose
+    _model = State(initialValue: LabelPickerModel(householdID: householdID, chosenIDs: chosenIDs))
   }
 
   private var vocabulary: PlaceVocabulary {
@@ -67,7 +73,8 @@ struct LabelPickerView: View {
   private var normalizedSearch: String { model.normalizedSearch }
   private var canCreate: Bool { model.shouldOfferCreate(in: vocabulary, scopeFacetID: scopeFacetID) }
   private var assignedIDs: Set<UUID> {
-    Set(placeLabelIDs.compactMap { vocabulary.survivorIDs[$0] })
+    if placeID == nil { return model.chosenIDs }
+    return Set(placeLabelIDs.compactMap { vocabulary.survivorIDs[$0] })
   }
 
   var body: some View {
@@ -94,7 +101,7 @@ struct LabelPickerView: View {
     }
     .searchable(text: $model.searchText, prompt: "Find a label")
     .navigationTitle("Labels")
-    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { onChoose?(model.chosenIDs); dismiss() } } }
     .confirmationDialog("Where should this label go?", isPresented: $showingCreateOptions, titleVisibility: .visible) {
       ForEach(visibleFacets) { facet in
         Button(facet.name) { create(facetID: facet.id) }
@@ -129,6 +136,94 @@ struct LabelPickerView: View {
     Task {
       _ = await model.create(name: model.searchText, facetID: facetID,
         vocabulary: vocabulary, authorID: UUID(uuidString: currentPersonID))
+    }
+  }
+}
+
+struct ListLabelingSheet: View {
+  let list: PlaceList
+  let authorID: UUID?
+  @Environment(\.dismiss) private var dismiss
+  @FetchAll private var entries: [PlaceListEntry]
+  @FetchAll private var places: [Place]
+  @FetchAll private var facets: [PlaceFacet]
+  @FetchAll private var labels: [PlaceLabel]
+  @FetchAll private var assignments: [PlaceLabelAssignment]
+  @State private var addNeighborhoods = true
+  @State private var labelIDs: Set<UUID> = []
+  @State private var showingPicker = false
+  @State private var summary: PlaceListLabeling.Summary?
+  @State private var errorMessage: String?
+  @State private var model = ListsModel()
+
+  private var listPlaces: [Place] {
+    let ids = Set(entries.filter { $0.listID == list.id && $0.leftOn == nil }.map(\.placeID))
+    return places.filter { ids.contains($0.id) }
+  }
+  private var vocabulary: PlaceVocabulary {
+    PlaceVocabulary.make(householdID: list.householdID, facets: facets, labels: labels, assignments: assignments)
+  }
+  private var preview: PlaceListLabeling.Preview {
+    PlaceListLabeling.preview(places: listPlaces, assignments: assignments, vocabulary: vocabulary,
+      addNeighborhoods: addNeighborhoods, labelIDs: Array(labelIDs), neighborhoodName: NYCNeighborhoods.name(at:longitude:))
+  }
+
+  var body: some View {
+    Form {
+      if let summary {
+        Section("Applied") {
+          Text(summaryText(summary, applied: true))
+          Button("Done") { dismiss() }.frame(maxWidth: .infinity, alignment: .trailing)
+        }
+      } else {
+        Section("Labels") {
+          Toggle("Add neighborhoods", isOn: $addNeighborhoods)
+          Text(summaryText(preview.summary)).font(.caption).foregroundStyle(.secondary)
+          Button {
+            showingPicker = true
+          } label: {
+            LabeledContent("Labels for every place", value: selectedNames.isEmpty ? "None" : selectedNames)
+          }
+        }
+        Section {
+          Button("Apply") { apply() }
+            .disabled(listPlaces.isEmpty)
+        }
+      }
+    }
+    .navigationTitle("Label places")
+    .toolbar { if summary == nil { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } } }
+    .sheet(isPresented: $showingPicker) {
+      NavigationStack {
+        LabelPickerView(householdID: list.householdID, chosenIDs: labelIDs) { labelIDs = $0 }
+      }
+    }
+    .alert("Couldn't label places", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+      Button("OK", role: .cancel) { errorMessage = nil }
+    } message: { Text(errorMessage ?? "") }
+  }
+
+  private var selectedNames: String {
+    (vocabulary.facets.flatMap(\.labels) + vocabulary.looseLabels)
+      .filter { labelIDs.contains($0.id) }.map(\.name).sorted().joined(separator: ", ")
+  }
+
+  private func summaryText(_ summary: PlaceListLabeling.Summary, applied: Bool = false) -> String {
+    let neighborhoods = summary.neighborhoods.map { "\($0.isNew ? "New: " : "")\($0.name) \($0.count)" }
+    let labels = summary.chosenLabels.map { "\($0.name) \($0.count)" }
+    let already = summary.alreadyHadNeighborhood > 0 ? ["\(summary.alreadyHadNeighborhood) already have one"] : []
+    let none = summary.noMapName > 0 ? ["\(summary.noMapName) none"] : []
+    let parts = neighborhoods + labels + already + none
+    return parts.isEmpty ? (applied ? "No labels were added." : "No labels will be added.") : parts.joined(separator: " · ")
+  }
+
+  private func apply() {
+    let labeling = PlaceListLabeling(addNeighborhoods: addNeighborhoods, labelIDs: Array(labelIDs))
+    Task {
+      do {
+        summary = try await model.applyBulkLabels(listID: list.id, householdID: list.householdID,
+          labeling: labeling, neighborhoodName: NYCNeighborhoods.name(at:longitude:), authorID: authorID)
+      } catch { errorMessage = error.localizedDescription }
     }
   }
 }

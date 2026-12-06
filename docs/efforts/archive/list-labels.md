@@ -6,7 +6,7 @@ every place** row adds labels Jon chooses to every place he imports. **Label pla
 list already imported. The list remembers nothing, and a Neighborhood a place already has is never replaced. No
 schema change.
 
-**Implements:** [ADR-0013](../decisions/0013-facets-and-labels.md) Amendment 2. Branch `effort/list-labels`.
+**Implements:** [ADR-0013](../../decisions/0013-facets-and-labels.md) Amendment 2. Branch `effort/list-labels`.
 **Builds on:** `ListImportModel` / `ListImportReviewView`, `PlaceListOperations.importList`, `PlaceLabelOperations`,
 `LabelPickerModel`, `NYCNeighborhoods` and `LabelSuggestions.neighborhood(name:vocabulary:)`, and `ListsView`.
 
