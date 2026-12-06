@@ -19,18 +19,7 @@ enum ListReadState {
   case discarded(id: UUID, task: Task<Void, Never>)
 }
 
-enum ListReadPurpose: Equatable {
-  case importList
-  case listPhotos(PlaceList.ID)
-
-  var matchesEntriesForReview: Bool {
-    if case .importList = self { true } else { false }
-  }
-
-  var photoListID: PlaceList.ID? {
-    if case let .listPhotos(id) = self { id } else { nil }
-  }
-}
+enum ListReadPurpose: Equatable { case importList, listPhotos(PlaceList.ID) }
 
 enum ListPhotoRunState {
   case idle
@@ -177,17 +166,13 @@ final class BrowserModel {
       let extraction = try await ListExtraction().extract(.html(html), pageURL: url) { completed, total in
         await self.updateListReadProgress("Reading the page: chunk \(completed) of \(total)", id: id)
       }
-      let matching: ListMatchingResult
-      if purpose.matchesEntriesForReview {
+      switch purpose {
+      case .importList:
         await self.updateListReadProgress("Matching 0 of \(extraction.entries.count)", id: id)
-        matching = try await matchListEntries(extraction.entries, pageURL: url, readID: id, purpose: purpose)
-      } else {
-        matching = ListMatchingResult(matches: [], throttleRetries: 0)
-      }
-      if purpose.matchesEntriesForReview {
+        let matching = try await matchListEntries(extraction.entries, pageURL: url, readID: id)
         await self.setListImportPayload(ListImportPayload(id: id, extraction: extraction, matching: matching,
           pageURL: url.absoluteString))
-      } else if let listID = purpose.photoListID {
+      case let .listPhotos(listID):
         let pairing = try await self.listPhotoPairing(extraction.entries, listID: listID)
         await self.enqueueListPhotos(pairing.photos, unpaired: pairing.unpaired)
       }
@@ -289,11 +274,8 @@ final class BrowserModel {
     listImportPayload = payload
   }
 
-  private func matchListEntries(_ incoming: [ExtractedListEntry], pageURL: URL, readID: UUID,
-    purpose: ListReadPurpose) async throws -> ListMatchingResult {
-    if case .listPhotos = purpose {
-      return ListMatchingResult(matches: [], throttleRetries: 0)
-    }
+  private func matchListEntries(_ incoming: [ExtractedListEntry], pageURL: URL, readID: UUID
+  ) async throws -> ListMatchingResult {
     let pageKey = PlaceListPageIdentity.canonical(pageURL.absoluteString)
     let (existingEntries, savedPlaces) = try await database.read { db in
       let lists = try PlaceList.fetchAll(db)

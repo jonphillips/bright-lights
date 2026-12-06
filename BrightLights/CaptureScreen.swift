@@ -343,7 +343,6 @@ struct CaptureScreen: View {
     case let .update(list):
       Menu {
         Button("Update list") { model.readCurrentPageAsList(purpose: .importList) }
-          .disabled(model.isReadingList || model.page.url == nil)
         Button(model.isFetchingListPhotos ? "Adding list photos…" : "Add list photos") {
           model.readCurrentPageAsList(purpose: .listPhotos(list.id))
         }
@@ -351,7 +350,6 @@ struct CaptureScreen: View {
       } label: {
         if compact {
           Image(systemName: model.isReadingList ? "hourglass" : "list.number")
-            .accessibilityLabel(model.isReadingList ? "Reading…" : "Update list")
         } else {
           Label(model.isReadingList ? "Reading…" : "Update list",
             systemImage: model.isReadingList ? "hourglass" : "list.number")
