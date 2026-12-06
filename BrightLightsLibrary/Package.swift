@@ -18,6 +18,8 @@ let package = Package(
     .package(path: "../../jon-platform/packages/MapPlacesKit"),
     .package(path: "../../jon-platform/packages/ImagingKit"),
     .package(path: "../../jon-platform/packages/PageImagesKit"),
+    .package(path: "../../jon-platform/packages/CloudSyncKit"),
+    .package(url: "https://github.com/groue/GRDB.swift", from: "7.6.0"),
     .package(url: "https://github.com/pointfreeco/swift-custom-dump", from: "1.3.3"),
     .package(url: "https://github.com/pointfreeco/swift-dependencies", from: "1.0.0")
   ],
@@ -64,6 +66,7 @@ let package = Package(
       name: "BrightLightsSchema",
       dependencies: [
         "BrightLightsExtraction",
+        .product(name: "CloudSyncKit", package: "CloudSyncKit"),
         .product(name: "MapPlacesKit", package: "MapPlacesKit"),
         .product(name: "ImagingKit", package: "ImagingKit"),
         .product(name: "SQLiteData", package: "sqlite-data"),
@@ -96,6 +99,7 @@ let package = Package(
       dependencies: [
         "BrightLightsSchema", "BrightLightsExtraction",
         .product(name: "ImagingKit", package: "ImagingKit"),
+        .product(name: "GRDB", package: "GRDB.swift"),
         .product(name: "SQLiteData", package: "sqlite-data"),
         .product(name: "CustomDump", package: "swift-custom-dump"),
         .product(name: "DependenciesTestSupport", package: "swift-dependencies")
