@@ -4,8 +4,8 @@
 and moves the map to what's picked. Our place opens its card, and an Apple Maps place shows the Add place pill.
 Galavant's overlay, on `MapPlacesKit`. No schema change, no store change.
 
-**Implements:** [ADR-0016](../decisions/0016-map-search-and-the-share-sheet.md) D1, plus a flaky test in the same package (D), on M4's map
-([M4](../milestones/archive/M4-places.md)) and Device-pass round 2's pill (H) and pin card (I). Branch
+**Implements:** [ADR-0016](../../decisions/0016-map-search-and-the-share-sheet.md) D1, plus a flaky test in the same package (D), on M4's map
+([M4](../../milestones/archive/M4-places.md)) and Device-pass round 2's pill (H) and pin card (I). Branch
 `effort/map-search`.
 
 ## The work

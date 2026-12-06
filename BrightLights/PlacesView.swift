@@ -27,6 +27,8 @@ struct PlacesView: View {
   @State private var deletingPlace: Place?
   @State private var selectedPlaceID: Place.ID?
   @State private var mapCamera: MapCameraPosition = .region(Self.initialMapRegion)
+  @State private var visibleMapRegion: MKCoordinateRegion? = Self.initialMapRegion
+  @State private var mapSearch = MapPlaceSearchModel(viewport: MapPlaceViewport(region: Self.initialMapRegion))
   @State private var mapSelection: MapSelection<Place.ID>?
   @State private var compactPresentation: PlacePane = .list
   @State private var mapPressStartedAt: Date?
@@ -107,7 +109,9 @@ struct PlacesView: View {
   }
   private var filteredPlaces: [Place] { projection.filteredPlaces }
   private var isMapItemDestination: Bool {
-    if case .mapItem = destination { true } else { false }
+    if case .mapItem = destination { true }
+    else if case .searchMapItem = destination { true }
+    else { false }
   }
 
   var body: some View {
@@ -331,8 +335,7 @@ struct PlacesView: View {
 
   private var mapPane: some View {
     VStack(spacing: 0) {
-      if case let .mapItem(item) = destination {
-        let candidate = MapPlaceResolver.place(for: item)
+      if let candidate = pendingMapPlace {
         let action = PlaceMapAction.resolve(candidate: candidate, savedPlaces: householdPlaces)
         HStack {
           Spacer()
@@ -342,7 +345,7 @@ struct PlacesView: View {
               selectedPlaceID = existing.id
               destination = .detail(existing)
             case .add:
-              Task { await addSelectedMapItem(item) }
+              Task { await addPendingMapPlace(candidate) }
             }
           }
           .buttonStyle(.borderedProminent)
@@ -369,14 +372,13 @@ struct PlacesView: View {
                 .tag(place.id)
             }
           }
-          if case let .mapItem(item) = destination {
-            let candidate = MapPlaceResolver.place(for: item)
+          if let candidate = pendingMapPlace {
             let action = PlaceMapAction.resolve(candidate: candidate, savedPlaces: householdPlaces)
             Annotation("", coordinate: CLLocationCoordinate2D(latitude: candidate.latitude, longitude: candidate.longitude), anchor: .top) {
               Button {
                 switch action {
                 case let .open(existing): selectedPlaceID = existing.id; destination = .detail(existing)
-                case .add: Task { await addSelectedMapItem(item) }
+                case .add: Task { await addPendingMapPlace(candidate) }
                 }
               } label: { Label(action.title, systemImage: action.systemImage).font(.caption.weight(.semibold)) }
                 .buttonStyle(.borderedProminent)
@@ -385,6 +387,15 @@ struct PlacesView: View {
           }
         }
         .modifier(MapPOIDetailModifier())
+        .simultaneousGesture(
+          SpatialTapGesture().onEnded { _ in
+            if case .searchMapItem = destination { destination = nil }
+          }
+        )
+        .onMapCameraChange(frequency: .onEnd) { context in
+          visibleMapRegion = context.region
+          mapSearch.visibleRegionChanged(MapPlaceViewport(region: context.region))
+        }
         .popover(
           item: mapCardDestination,
           attachmentAnchor: .rect(.rect(CGRect(
@@ -421,6 +432,13 @@ struct PlacesView: View {
             .padding(8).background(.regularMaterial, in: Capsule()).padding(10)
             .allowsHitTesting(false)
         }
+        // Outside the drop-pin press, so holding on the field or a result never drops a pin.
+        .safeAreaInset(edge: .top, spacing: 0) {
+          MapPlaceSearchOverlay(
+            search: mapSearch, places: householdPlaces, householdID: household?.id,
+            onSelect: selectMapSearchResult, onClear: dismissSearchMapPlace
+          )
+        }
       }
     }
     .overlay {
@@ -430,6 +448,39 @@ struct PlacesView: View {
           .allowsHitTesting(false)
       }
     }
+  }
+
+  private var pendingMapPlace: MapPlace? {
+    switch destination {
+    case let .mapItem(item): MapPlaceResolver.place(for: item)
+    case let .searchMapItem(place): place
+    default: nil
+    }
+  }
+
+  @MainActor
+  private func selectMapSearchResult(_ selection: PlaceMapSearchSelection) {
+    switch selection {
+    case let .card(id):
+      guard let place = householdPlaces.first(where: { $0.id == id }) else { return }
+      selectedPlaceID = place.id
+      mapSelection = nil
+      mapCamera = .region(PlaceMapSearchCamera.region(
+        around: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude), current: visibleMapRegion
+      ))
+      destination = .card(place.id, .pin)
+    case let .mapItem(place):
+      mapSelection = nil
+      mapCamera = .region(PlaceMapSearchCamera.region(
+        around: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude), current: visibleMapRegion
+      ))
+      destination = .searchMapItem(place)
+    }
+  }
+
+  @MainActor
+  private func dismissSearchMapPlace() {
+    if case .searchMapItem = destination { destination = nil }
   }
 
   @MainActor
@@ -458,9 +509,10 @@ struct PlacesView: View {
     self.mapSelection = nil
   }
 
+  /// Dismisses Apple's callout and the pill before adding, so the detail that `add` opens
+  /// isn't swallowed by the dismissal (Device-pass fixes, #89).
   @MainActor
-  private func addSelectedMapItem(_ item: MKMapItem) async {
-    let captured = MapPlaceResolver.place(for: item)
+  private func addPendingMapPlace(_ captured: MapPlace) async {
     destination = nil
     mapSelection = nil
     await Task.yield()
@@ -605,6 +657,18 @@ private struct MapPOIDetailModifier: ViewModifier {
   }
 }
 
+private enum PlaceMapSearchCamera {
+  static func region(around coordinate: CLLocationCoordinate2D, current: MKCoordinateRegion?) -> MKCoordinateRegion {
+    let span: MKCoordinateSpan
+    if let current, current.span.latitudeDelta <= 0.025, current.span.longitudeDelta <= 0.025 {
+      span = current.span
+    } else {
+      span = MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
+    }
+    return MKCoordinateRegion(center: coordinate, span: span)
+  }
+}
+
 private struct PlacesListStyleModifier: ViewModifier {
   func body(content: Content) -> some View {
     #if os(iOS)
@@ -626,6 +690,7 @@ private enum PlaceDestination: Identifiable {
   case search
   case labelFilter
   case mapItem(MKMapItem)
+  case searchMapItem(MapPlace)
   case card(Place.ID, PlaceCardAnchor)
   case detail(Place)
 
@@ -634,6 +699,7 @@ private enum PlaceDestination: Identifiable {
     case .search: return "search"
     case .labelFilter: return "label-filter"
     case let .mapItem(item): return "map-item-\(ObjectIdentifier(item).hashValue)"
+    case let .searchMapItem(place): return "search-map-item-\(place.id)"
     case let .card(placeID, anchor): return "card-\(placeID)-\(anchor)"
     case let .detail(place): return "detail-\(place.id)"
     }
