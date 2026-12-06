@@ -30,6 +30,7 @@ D15).
 - **Device-pass round 2:** On TestFlight, complete the eight device checks in the effort brief: Capture review and round steps, New and Lists navigation, place sheet, map, stay plan, errands, taste, and iPhone repeats. ([brief](efforts/archive/device-pass-round-2.md))
 - **effort:** On iPad, then iPhone, search part of a saved place name and select it; confirm the map moves and its card opens. Search for a new restaurant, select its Apple Maps result, confirm the Add place pill appears, then tap it to add. Search a saved place by its Apple Maps name; confirm it appears only under Our places. ([brief](efforts/archive/map-search.md))
 - **app-group-store:** On TestFlight, update Jon’s iPad and iPhone and Wendy’s phone, and update the Mac mini. Confirm places, lists, stays and reactions remain on each; Sync shows no error; a standing change syncs both ways between iPad and iPhone; reopening after an hour in the background succeeds without a crash; and on the mini, after `install-mcp-helper`, Bright Lights’ chat access answers with no “access data from other apps” prompt. ([brief](efforts/archive/app-group-store.md))
+- **capture-list-button:** On iPad and iPhone, verify Import list on a new page and Update list with Add list photos on a saved list page. On iPad, verify the Infatuation page fills the browser after sidebar, inspector, and window-width changes without Reload. ([brief](efforts/archive/capture-list-button.md))
 
 ## Progress
 

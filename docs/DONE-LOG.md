@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-06 — The list button in Capture (`effort/the-list-button-in-capture`)
+
+- **Result:** Capture now offers contextual list actions; the experimental list report is removed, and commented-out robots.txt directives are ignored. The shared WebExtractorKit width-resize fix landed first in jon-platform PR #261.
+- **Verification:** Ran against 7afb9f8 (pushed to origin/effort/the-list-button-in-capture). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -skipMacroValidation CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- test; swift test --package-path BrightLightsLibrary; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swiftlint lint --strict. Failed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -skipMacroValidation CODE_SIGNING_ALLOWED=NO test (exit 65). The package suites and 22 app unit tests passed. The navigation UI test passed with an ad hoc signed simulator build; the unsigned run failed at app-group database bootstrap because code signing was disabled. No visual simulator inspection was done per Jon’s direction.
+- **Owed:** effort's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-06 — The store moves into an app group (`effort/app-group-store`)
 
 - **Result:** Moves the SQLite store, sidecars and sync metadatabase into the per-configuration app group before opening it; adopts CloudSyncKit suspension handling and expiring bootstrap protection.

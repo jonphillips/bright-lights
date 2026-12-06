@@ -88,6 +88,17 @@ struct IncomingPlacesTests {
     #expect(matches[1]?.rank == 9)
   }
 
+  @Test func captureListActionUsesCanonicalPageIdentity() {
+    let list = PlaceList(id: UUID(), householdID: UUID(), title: "Sample", pageURL: "https://example.com/list",
+      importedAt: .now, createdAt: .now, updatedAt: .now)
+
+    #expect(CaptureListAction.action(for: nil, among: [list]) == .importList)
+    #expect(CaptureListAction.action(for: URL(string: "https://example.com/new")!, among: [list]) == .importList)
+    #expect(CaptureListAction.action(
+      for: URL(string: "https://EXAMPLE.com/list/?edition=2#entry")!, among: [list]
+    ) == .update(list))
+  }
+
   @Test func listPhotoPairingIncludesOnlyCurrentMatchedEntriesWithNonblankURLs() {
     let day = Date(timeIntervalSince1970: 10)
     let listID = UUID()

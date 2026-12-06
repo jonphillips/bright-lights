@@ -9,5 +9,4 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [capture-list-button](capture-list-button.md) | ADR-0011 D6, ADR-0012 | Dispatched |
 | [share-extension](share-extension.md) | ADR-0016 D2, D3, D6, D7 | Designed |

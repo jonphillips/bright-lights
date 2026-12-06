@@ -1,5 +1,6 @@
 import BrightLightsChecking
 import BrightLightsExtraction
+import BrightLightsPlaces
 import BrightLightsSchema
 import SQLiteData
 import SwiftUI
@@ -43,13 +44,13 @@ struct CaptureScreen: View {
       tasteRecordIDs: Set(tasteRecords.map(\.id)), now: .now
     )
     let currentNewCount = model.currentRoundsSource.map { newProjection.count(for: $0.id) } ?? 0
-    let currentList = model.page.url.flatMap { url in
-      placeLists.first { PlaceListPageIdentity.canonical($0.pageURL) == PlaceListPageIdentity.canonical(url.absoluteString) }
-    }
+    let listAction = CaptureListAction.action(for: model.page.url, among: placeLists)
     WebBrowserView(
       page: model.page,
       accessory: { page in
-        captureAccessory(page: page, newProjection: newProjection, currentNewCount: currentNewCount)
+        captureAccessory(
+          page: page, listAction: listAction, newProjection: newProjection, currentNewCount: currentNewCount
+        )
       },
       home: { _ in
         RoundsList(onSelect: router.selectSource)
@@ -109,24 +110,6 @@ struct CaptureScreen: View {
           Label("Sources due", systemImage: "sidebar.trailing")
         }
         .accessibilityLabel(router.inspectorPresented ? "Hide sources due" : "Show sources due")
-        Menu {
-          if let currentList {
-            Button(model.isFetchingListPhotos ? "Adding list photos…" : "Add list photos") {
-              model.readCurrentPageAsList(purpose: .listPhotos(currentList.id))
-            }
-            .disabled(model.isFetchingListPhotos || model.isReadingList)
-          }
-          Button(model.isReadingList ? "Reading…" : "Import as list") {
-            model.readCurrentPageAsList(purpose: .importList)
-          }
-          .disabled(model.isReadingList || model.page.url == nil)
-          Button(model.isReadingList ? "Reading…" : "Read as list (test)") {
-            model.readCurrentPageAsList(purpose: .report)
-          }
-          .disabled(model.isReadingList || model.page.url == nil)
-        } label: {
-          Label("List tools", systemImage: "list.number")
-        }
       }
     }
     .onChange(of: router.inspectorPresented) { _, isPresented in
@@ -187,12 +170,6 @@ struct CaptureScreen: View {
         NavigationStack { ListImportReviewView(payload: payload) { photos in model.addListPhotos(photos) } }
       }
     }
-    .sheet(item: Binding(
-      get: { model.listReadReport },
-      set: { if case nil = $0 { model.dismissListReadReport() } }
-    )) { report in
-      ListReadReportView(report: report)
-    }
     .alert("Couldn't read list", isPresented: Binding(
       get: { model.listReadError != nil }, set: { if !$0 { model.dismissListReadError() } }
     )) {
@@ -232,7 +209,12 @@ struct CaptureScreen: View {
   }
 
   @ViewBuilder
-  private func captureAccessory(page: WebPage, newProjection: NewProjection, currentNewCount: Int) -> some View {
+  private func captureAccessory(
+    page: WebPage,
+    listAction: CaptureListAction,
+    newProjection: NewProjection,
+    currentNewCount: Int
+  ) -> some View {
     let current = model.currentRoundsSource
     let next = projection.next(after: current?.id)
     let isChecked = current.map(isSourceChecked) ?? false
@@ -251,15 +233,21 @@ struct CaptureScreen: View {
           .font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
       }
       ViewThatFits(in: .horizontal) {
-        captureSteps(page: page, current: current, next: next, newProjection: newProjection,
-          currentNewCount: currentNewCount, reviewIsNext: reviewIsNext, doneIsNext: doneIsNext, doneIsComplete: isChecked,
-          nextIsNext: nextIsNext, compact: false, includeNextName: true)
-        captureSteps(page: page, current: current, next: next, newProjection: newProjection,
-          currentNewCount: currentNewCount, reviewIsNext: reviewIsNext, doneIsNext: doneIsNext, doneIsComplete: isChecked,
-          nextIsNext: nextIsNext, compact: false, includeNextName: false)
-        captureSteps(page: page, current: current, next: next, newProjection: newProjection,
-          currentNewCount: currentNewCount, reviewIsNext: reviewIsNext, doneIsNext: doneIsNext, doneIsComplete: isChecked,
-          nextIsNext: nextIsNext, compact: true, includeNextName: false)
+        captureSteps(
+          page: page, current: current, next: next, newProjection: newProjection, listAction: listAction,
+          currentNewCount: currentNewCount, reviewIsNext: reviewIsNext, doneIsNext: doneIsNext,
+          doneIsComplete: isChecked, nextIsNext: nextIsNext, compact: false, includeNextName: true
+        )
+        captureSteps(
+          page: page, current: current, next: next, newProjection: newProjection, listAction: listAction,
+          currentNewCount: currentNewCount, reviewIsNext: reviewIsNext, doneIsNext: doneIsNext,
+          doneIsComplete: isChecked, nextIsNext: nextIsNext, compact: false, includeNextName: false
+        )
+        captureSteps(
+          page: page, current: current, next: next, newProjection: newProjection, listAction: listAction,
+          currentNewCount: currentNewCount, reviewIsNext: reviewIsNext, doneIsNext: doneIsNext,
+          doneIsComplete: isChecked, nextIsNext: nextIsNext, compact: true, includeNextName: false
+        )
       }
       .frame(maxWidth: .infinity)
     }
@@ -279,7 +267,12 @@ struct CaptureScreen: View {
   }
 
   private func captureSteps(
-    page: WebPage, current: Source?, next: Source?, newProjection: NewProjection, currentNewCount: Int,
+    page: WebPage,
+    current: Source?,
+    next: Source?,
+    newProjection: NewProjection,
+    listAction: CaptureListAction,
+    currentNewCount: Int,
     reviewIsNext: Bool, doneIsNext: Bool, doneIsComplete: Bool, nextIsNext: Bool,
     compact: Bool, includeNextName: Bool
   ) -> some View {
@@ -289,6 +282,7 @@ struct CaptureScreen: View {
         Task { await model.capture(page: page, sources: sources) }
       }
       .disabled(model.isReading || page.url == nil)
+      captureListButton(listAction, compact: compact)
       captureStep(currentNewCount > 0 ? "Review \(currentNewCount)" : "Review", systemImage: "checklist",
         compact: compact, prominent: reviewIsNext, complete: current != nil && model.report != nil && currentNewCount == 0,
         badgeCount: currentNewCount) {
@@ -333,6 +327,38 @@ struct CaptureScreen: View {
         Image(systemName: "ellipsis.circle").accessibilityLabel("Source actions")
       }
       .buttonStyle(.plain)
+    }
+  }
+
+  @ViewBuilder
+  private func captureListButton(_ action: CaptureListAction, compact: Bool) -> some View {
+    switch action {
+    case .importList:
+      captureStep(model.isReadingList ? "Reading…" : "Import list",
+        systemImage: model.isReadingList ? "hourglass" : "list.number", compact: compact,
+        prominent: false, complete: false) {
+          model.readCurrentPageAsList(purpose: .importList)
+        }
+        .disabled(model.isReadingList || model.page.url == nil)
+    case let .update(list):
+      Menu {
+        Button("Update list") { model.readCurrentPageAsList(purpose: .importList) }
+        Button(model.isFetchingListPhotos ? "Adding list photos…" : "Add list photos") {
+          model.readCurrentPageAsList(purpose: .listPhotos(list.id))
+        }
+        .disabled(model.isFetchingListPhotos || model.isReadingList || model.page.url == nil)
+      } label: {
+        if compact {
+          Image(systemName: model.isReadingList ? "hourglass" : "list.number")
+        } else {
+          Label(model.isReadingList ? "Reading…" : "Update list",
+            systemImage: model.isReadingList ? "hourglass" : "list.number")
+        }
+      }
+      .modifier(CaptureStepButtonStyle(prominent: false))
+      .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+      .accessibilityLabel(model.isReadingList ? "Reading…" : "Update list")
+      .disabled(model.isReadingList || model.page.url == nil)
     }
   }
 
