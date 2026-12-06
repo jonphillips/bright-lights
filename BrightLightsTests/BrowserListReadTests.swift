@@ -23,7 +23,6 @@ struct BrowserListReadTests {
   func navigationCancelsAndDismisses() async {
     let model = BrowserModel()
     let gate = ListReadGate()
-    let readyReport = report()
     model.startListRead(at: pageURL) { _ in
       await gate.markStarted()
       do {
@@ -32,7 +31,6 @@ struct BrowserListReadTests {
         await gate.markCancelled()
         throw CancellationError()
       }
-      return readyReport
     }
     await gate.waitUntilStarted()
 
@@ -45,15 +43,13 @@ struct BrowserListReadTests {
     if case .idle = model.listReadState {} else { Issue.record("Expected the notice to expire to idle") }
   }
 
-  @Test("a fragment-only navigation keeps the read and it can finish")
+  @Test("a fragment-only navigation keeps the read running")
   func fragmentNavigationKeepsRead() async {
     let model = BrowserModel()
     let gate = ListReadGate()
-    let readyReport = report()
     model.startListRead(at: pageURL) { id in
       await model.updateListReadProgress("Reading the page…", id: id)
       await gate.hold()
-      return readyReport
     }
     await gate.waitUntilStarted()
 
@@ -62,43 +58,24 @@ struct BrowserListReadTests {
     if case .reading = model.listReadState {} else { Issue.record("Fragment navigation should keep reading") }
     await gate.release()
     while model.isReadingList { await Task.yield() }
-    if case .finished = model.listReadState {} else { Issue.record("Expected the report to finish") }
+    if case .finished = model.listReadState {} else { Issue.record("Expected the read to finish") }
   }
 
-  @Test("late progress cannot replace a finished report")
+  @Test("late progress cannot replace a finished read")
   func lateProgressIsIgnored() async {
     let model = BrowserModel()
     let gate = ListReadGate()
-    let readyReport = report()
     model.startListRead(at: pageURL) { id in
       await gate.saveID(id)
-      return readyReport
     }
     while model.isReadingList { await Task.yield() }
-    if case .finished = model.listReadState {} else { Issue.record("Expected the report to finish") }
+    if case .finished = model.listReadState {} else { Issue.record("Expected the read to finish") }
 
     guard let id = await gate.getSavedID() else { Issue.record("Expected saved read identity"); return }
     model.updateListReadProgress("late chunk update", id: id)
 
     #expect(model.listReadProgress == nil)
     if case .finished = model.listReadState {} else { Issue.record("Late progress changed the state") }
-  }
-
-  @Test("the list report counts photo URLs and groups their hosts")
-  func photoReportCountsURLsAndHosts() {
-    let extraction = ListExtractionResult(entries: [
-      ExtractedListEntry(name: "One", imageURL: "https://images.example/one.jpg"),
-      ExtractedListEntry(name: "Two", imageURL: "https://images.example/two.jpg"),
-      ExtractedListEntry(name: "Three", imageURL: "https://cdn.example/three.jpg"),
-      ExtractedListEntry(name: "Missing"),
-      ExtractedListEntry(name: "Blank", imageURL: ""),
-      ExtractedListEntry(name: "Whitespace", imageURL: " \n ")
-    ], rung: .itemList)
-    let report = ListReadReport(extraction: extraction,
-      matching: ListMatchingResult(matches: [], throttleRetries: 0), readingElapsed: 0, matchingElapsed: 0)
-
-    #expect(report.photosCount == 3)
-    #expect(report.photoHosts == ["images.example": 2, "cdn.example": 1])
   }
 
   @Test("queued imports start after the current photo run and keep a stable total")
@@ -180,13 +157,6 @@ struct BrowserListReadTests {
   private var pageURL: URL { URL(string: "https://example.com/list")! }
   private var otherURL: URL { URL(string: "https://example.com/other")! }
 
-  private func report() -> ListReadReport {
-    ListReadReport(
-      extraction: ListExtractionResult(entries: [], rung: .itemList),
-      matching: ListMatchingResult(matches: [], throttleRetries: 0),
-      readingElapsed: 0, matchingElapsed: 0
-    )
-  }
 }
 
 private actor PhotoRunGate {

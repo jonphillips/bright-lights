@@ -14,12 +14,12 @@ import WebKit
 enum ListReadState {
   case idle
   case reading(id: UUID, documentURL: URL, progress: String, task: Task<Void, Never>)
-  case finished(documentURL: URL, report: ListReadReport)
+  case finished(documentURL: URL)
   case failed(String)
   case discarded(id: UUID, task: Task<Void, Never>)
 }
 
-enum ListReadPurpose: Equatable { case report, importList, listPhotos(PlaceList.ID) }
+enum ListReadPurpose: Equatable { case importList, listPhotos(PlaceList.ID) }
 
 enum ListPhotoRunState {
   case idle
@@ -51,7 +51,6 @@ final class BrowserModel {
   var errorMessage: String?
   var isReading = false
   private(set) var listReadState: ListReadState = .idle
-  private(set) var listReadPurpose: ListReadPurpose = .report
   private(set) var listImportPayload: ListImportPayload?
   private(set) var listPhotoRunState: ListPhotoRunState = .idle
   private var armedListPhotoRead: (id: PlaceList.ID, pageURL: String)?
@@ -61,11 +60,6 @@ final class BrowserModel {
   var isReadingList: Bool {
     if case .reading = listReadState { return true }
     return false
-  }
-  var listReadReport: ListReadReport? {
-    guard listReadPurpose == .report else { return nil }
-    guard case let .finished(_, report) = listReadState else { return nil }
-    return report
   }
   var listReadProgress: String? {
     guard case let .reading(_, _, progress, _) = listReadState else { return nil }
@@ -147,7 +141,7 @@ final class BrowserModel {
     case let .reading(id, documentURL, _, task) where Self.documentURL(url) != documentURL:
       task.cancel()
       showDiscardedRead(id: id)
-    case let .finished(documentURL, _) where Self.documentURL(url) != documentURL:
+    case let .finished(documentURL) where Self.documentURL(url) != documentURL:
       listReadState = .idle
     case .failed:
       listReadState = .idle
@@ -157,9 +151,8 @@ final class BrowserModel {
     if case .idle = listReadState { listImportPayload = nil }
   }
 
-  func readCurrentPageAsList(purpose: ListReadPurpose = .report) {
+  func readCurrentPageAsList(purpose: ListReadPurpose) {
     cancelListReadTask()
-    listReadPurpose = purpose
     listImportPayload = nil
     guard let url = page.url else { return }
     guard FrontierResolver().resolve(isConfigured: { apiKeyStore.key($0) != nil }) != nil else {
@@ -170,21 +163,15 @@ final class BrowserModel {
       guard let self else { throw CancellationError() }
       guard let html = await page.currentDOM(), !html.isEmpty else { throw ListReadError.emptyPage }
       await self.updateListReadProgress("Reading the page…", id: id)
-      let readingStart = Date.now
       let extraction = try await ListExtraction().extract(.html(html), pageURL: url) { completed, total in
         await self.updateListReadProgress("Reading the page: chunk \(completed) of \(total)", id: id)
       }
-      let readingElapsed = Date.now.timeIntervalSince(readingStart)
       let matching: ListMatchingResult
-      let matchingElapsed: TimeInterval
       if case .listPhotos = purpose {
         matching = ListMatchingResult(matches: [], throttleRetries: 0)
-        matchingElapsed = 0
       } else {
         await self.updateListReadProgress("Matching 0 of \(extraction.entries.count)", id: id)
-        let matchingStart = Date.now
         matching = try await matchListEntries(extraction.entries, pageURL: url, readID: id, purpose: purpose)
-        matchingElapsed = Date.now.timeIntervalSince(matchingStart)
       }
       if purpose == .importList {
         await self.setListImportPayload(ListImportPayload(id: id, extraction: extraction, matching: matching,
@@ -193,8 +180,6 @@ final class BrowserModel {
         let pairing = try await self.listPhotoPairing(extraction.entries, listID: listID)
         await self.enqueueListPhotos(pairing.photos, unpaired: pairing.unpaired)
       }
-      return ListReadReport(extraction: extraction, matching: matching,
-        readingElapsed: readingElapsed, matchingElapsed: matchingElapsed)
     }
   }
 
@@ -321,16 +306,16 @@ final class BrowserModel {
   }
 
   func startListRead(at url: URL,
-    operation: @escaping @Sendable (UUID) async throws -> ListReadReport
+    operation: @escaping @Sendable (UUID) async throws -> Void
   ) {
     cancelListReadTask()
     let id = uuid()
     let documentURL = Self.documentURL(url) ?? url
     let task = Task { @MainActor [weak self] in
       do {
-        let report = try await operation(id)
+        try await operation(id)
         guard !Task.isCancelled else { return }
-        self?.finishListRead(report, documentURL: documentURL, id: id)
+        self?.finishListRead(documentURL: documentURL, id: id)
       } catch is CancellationError {
         return
       } catch {
@@ -343,10 +328,6 @@ final class BrowserModel {
 
   func dismissListReadError() {
     if case .failed = listReadState { listReadState = .idle }
-  }
-
-  func dismissListReadReport() {
-    if case .finished = listReadState { listReadState = .idle }
   }
 
   func dismissListReadMessage() {
@@ -367,9 +348,9 @@ final class BrowserModel {
     }
   }
 
-  private func finishListRead(_ report: ListReadReport, documentURL: URL, id: UUID) {
+  private func finishListRead(documentURL: URL, id: UUID) {
     guard case let .reading(currentID, _, _, _) = listReadState, currentID == id else { return }
-    listReadState = .finished(documentURL: documentURL, report: report)
+    listReadState = .finished(documentURL: documentURL)
   }
 
   private func failListRead(_ message: String, id: UUID) {

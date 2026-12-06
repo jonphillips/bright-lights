@@ -6,7 +6,7 @@ public struct RobotsRules: Sendable, Equatable {
 
   public init(text: String, userAgent: String = "BrightLights") {
     let lines = text.components(separatedBy: .newlines).map {
-      $0.split(separator: "#", maxSplits: 1).first.map(String.init)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+      String($0.prefix { $0 != "#" }).trimmingCharacters(in: .whitespacesAndNewlines)
     }
     var agents: [String] = []
     var directives: [String] = []
