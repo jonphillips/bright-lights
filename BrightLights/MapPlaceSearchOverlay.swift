@@ -9,10 +9,15 @@ struct MapPlaceSearchOverlay: View {
   let places: [Place]
   let householdID: UUID?
   let onSelect: (PlaceMapSearchSelection) -> Void
+  let onClear: () -> Void
 
   @FocusState private var isFocused: Bool
   @State private var resolvedSuggestions: [UUID: MapPlace] = [:]
-  @State private var hasResolvedCurrentSuggestions = false
+  @State private var suggestionResolutionTasks: [UUID: Task<MapPlace?, Never>] = [:]
+  @State private var resolutionError: String?
+
+  // Bound MapKit resolve requests per query; remaining suggestions resolve only when picked.
+  private static let maximumPrefetchedSuggestions = 3
 
   var body: some View {
     @Bindable var search = search
@@ -30,7 +35,9 @@ struct MapPlaceSearchOverlay: View {
           Button {
             search.cancelButtonTapped()
             resolvedSuggestions = [:]
+            resolutionError = nil
             isFocused = false
+            onClear()
           } label: {
             Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
           }
@@ -45,11 +52,8 @@ struct MapPlaceSearchOverlay: View {
         let ourPlaces = householdID.map {
           PlaceMapSearchResult.matchingPlaces(places, householdID: $0, query: search.query)
         } ?? []
-        let visibleAppleResults = search.results.filter { result in
-          if case .suggestion = result { hasResolvedCurrentSuggestions } else { true }
-        }
         let results = PlaceMapSearchResult.merged(
-          ourPlaces: ourPlaces, appleResults: visibleAppleResults, savedPlaces: places,
+          ourPlaces: ourPlaces, appleResults: search.results, savedPlaces: places,
           resolvedSuggestions: resolvedSuggestions
         )
         if !results.isEmpty {
@@ -65,7 +69,12 @@ struct MapPlaceSearchOverlay: View {
               if !local.isEmpty {
                 resultHeading("Our places")
                 ForEach(local) { place in
-                  Button { onSelect(.card(place.id)); isFocused = false } label: {
+                  Button {
+                    onSelect(.card(place.id))
+                    search.resultTapped()
+                    resolutionError = nil
+                    isFocused = false
+                  } label: {
                     SearchResultRow(
                       title: place.name, subtitle: place.standing.searchTitle,
                       systemImage: place.kind.symbol
@@ -77,6 +86,14 @@ struct MapPlaceSearchOverlay: View {
               if !maps.isEmpty {
                 if !local.isEmpty { Divider().padding(.leading, 14) }
                 resultHeading("Apple Maps")
+                if let resolutionError {
+                  Text(resolutionError)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                }
                 ForEach(maps) { result in
                   Button { Task { await select(result) } } label: {
                     SearchResultRow(
@@ -98,17 +115,8 @@ struct MapPlaceSearchOverlay: View {
     .frame(maxWidth: 460)
     .padding(.horizontal, 12)
     .padding(.top, 8)
-    .task(id: search.results) {
-      resolvedSuggestions = [:]
-      hasResolvedCurrentSuggestions = false
-      for result in search.results {
-        guard !Task.isCancelled, case .suggestion = result,
-          let place = await search.resolve(result), !Task.isCancelled,
-          case let .suggestion(suggestion) = result else { continue }
-        resolvedSuggestions[suggestion.id] = place
-      }
-      hasResolvedCurrentSuggestions = true
-    }
+    .onChange(of: search.query) { _, _ in resolutionError = nil }
+    .task(id: search.results) { await prefetchSuggestions(from: search.results) }
   }
 
   private func resultHeading(_ title: String) -> some View {
@@ -127,6 +135,8 @@ struct MapPlaceSearchOverlay: View {
     } ?? []
     if let place = ourPlaces.first {
       onSelect(.card(place.id))
+      search.resultTapped()
+      resolutionError = nil
       isFocused = false
     } else if let result = search.results.first {
       await select(result)
@@ -134,18 +144,54 @@ struct MapPlaceSearchOverlay: View {
   }
 
   private func select(_ result: MapPlaceSearchResult) async {
-    let candidate: MapPlace?
-    if case let .suggestion(suggestion) = result, let resolved = resolvedSuggestions[suggestion.id] {
-      candidate = resolved
-    } else {
-      candidate = await search.resolve(result)
+    resolutionError = nil
+    let candidate = await resolve(result)
+    guard !Task.isCancelled else { return }
+    guard let selection = PlaceMapSearchResult.selection(for: candidate, savedPlaces: places) else {
+      resolutionError = "Couldn't load this Maps result. Try selecting it again."
+      return
     }
-    guard let candidate, !Task.isCancelled else { return }
-    let selection = PlaceMapSearchResult.selection(for: candidate, savedPlaces: places)
     onSelect(selection)
     search.resultTapped()
     resolvedSuggestions = [:]
+    suggestionResolutionTasks.values.forEach { $0.cancel() }
+    suggestionResolutionTasks = [:]
     isFocused = false
+  }
+
+  private func resolve(_ result: MapPlaceSearchResult) async -> MapPlace? {
+    guard case let .suggestion(suggestion) = result else { return await search.resolve(result) }
+    if let place = resolvedSuggestions[suggestion.id] { return place }
+    if let task = suggestionResolutionTasks[suggestion.id] { return await task.value }
+    return await search.resolve(result)
+  }
+
+  private func prefetchSuggestions(from results: [MapPlaceSearchResult]) async {
+    suggestionResolutionTasks.values.forEach { $0.cancel() }
+    resolvedSuggestions = [:]
+    let suggestions = results.compactMap { result -> MapPlaceSuggestion? in
+      if case let .suggestion(suggestion) = result { suggestion } else { nil }
+    }.prefix(Self.maximumPrefetchedSuggestions)
+    var tasks: [UUID: Task<MapPlace?, Never>] = [:]
+    for suggestion in suggestions {
+      tasks[suggestion.id] = Task { await search.resolve(.suggestion(suggestion)) }
+    }
+    suggestionResolutionTasks = tasks
+    await withTaskCancellationHandler {
+      await withTaskGroup(of: (UUID, MapPlace?).self) { group in
+        for (id, task) in tasks {
+          group.addTask { (id, await task.value) }
+        }
+        for await (id, place) in group where !Task.isCancelled {
+          if let place { resolvedSuggestions[id] = place }
+        }
+      }
+    } onCancel: {
+      tasks.values.forEach { $0.cancel() }
+    }
+    if Set(suggestionResolutionTasks.keys) == Set(tasks.keys) {
+      suggestionResolutionTasks = [:]
+    }
   }
 }
 

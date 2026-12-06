@@ -52,6 +52,14 @@ import Testing
     #expect(result.last == .appleMap(other))
   }
 
+  @Test func unresolvedAppleSuggestionRemainsVisible() {
+    let suggestion = MapPlaceSuggestion(id: UUID(), title: "Sample Place", subtitle: "Brooklyn")
+
+    let result = PlaceMapSearchResult.merged(ourPlaces: [], appleResults: [.suggestion(suggestion)])
+
+    #expect(result == [.appleMap(.suggestion(suggestion))])
+  }
+
   @Test func pickingSelectsAnExistingCardOrAnAppleMapItem() {
     let ours = makePlace("Saved", mapItemIdentifier: "maps-id")
     let existingCandidate = MapPlace(
@@ -62,6 +70,10 @@ import Testing
 
     #expect(PlaceMapSearchResult.selection(for: existingCandidate, savedPlaces: [ours]) == .card(ours.id))
     #expect(PlaceMapSearchResult.selection(for: newCandidate, savedPlaces: [ours]) == .mapItem(newCandidate))
+  }
+
+  @Test func failedSuggestionResolutionMakesNoSelection() {
+    #expect(PlaceMapSearchResult.selection(for: nil, savedPlaces: []) == nil)
   }
 
   private func makePlace(_ name: String, householdID: UUID? = nil, mapItemIdentifier: String? = nil) -> Place {

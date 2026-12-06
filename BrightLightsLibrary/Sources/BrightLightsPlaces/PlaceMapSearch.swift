@@ -55,7 +55,8 @@ public enum PlaceMapSearchResult: Identifiable, Equatable, Sendable {
     return ourPlaces.map(Self.ourPlace) + maps.map(Self.appleMap)
   }
 
-  public static func selection(for candidate: MapPlace, savedPlaces: [Place]) -> PlaceMapSearchSelection {
+  public static func selection(for candidate: MapPlace?, savedPlaces: [Place]) -> PlaceMapSearchSelection? {
+    guard let candidate else { return nil }
     if let identifier = candidate.mapItemIdentifier,
        let existing = savedPlaces.first(where: { $0.mapItemIdentifier == identifier }) {
       return .card(existing.id)

@@ -387,6 +387,11 @@ struct PlacesView: View {
           }
         }
         .modifier(MapPOIDetailModifier())
+        .simultaneousGesture(
+          SpatialTapGesture().onEnded { _ in
+            if case .searchMapItem = destination { destination = nil }
+          }
+        )
         .onMapCameraChange(frequency: .onEnd) { context in
           visibleMapRegion = context.region
           mapSearch.visibleRegionChanged(MapPlaceViewport(region: context.region))
@@ -399,10 +404,11 @@ struct PlacesView: View {
           )))
         ) { selection in card(for: selection) }
         .coordinateSpace(name: "places-map")
-        .overlay(alignment: .top) {
-          MapPlaceSearchOverlay(search: mapSearch, places: householdPlaces, householdID: household?.id) { selection in
-            selectMapSearchResult(selection)
-          }
+        .safeAreaInset(edge: .top, spacing: 0) {
+          MapPlaceSearchOverlay(
+            search: mapSearch, places: householdPlaces, householdID: household?.id,
+            onSelect: selectMapSearchResult, onClear: dismissSearchMapPlace
+          )
         }
         .simultaneousGesture(
           DragGesture(minimumDistance: 0, coordinateSpace: .named("places-map"))
@@ -469,6 +475,11 @@ struct PlacesView: View {
       ))
       destination = .searchMapItem(place)
     }
+  }
+
+  @MainActor
+  private func dismissSearchMapPlace() {
+    if case .searchMapItem = destination { destination = nil }
   }
 
   @MainActor
