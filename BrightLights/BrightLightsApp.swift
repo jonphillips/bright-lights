@@ -25,9 +25,10 @@ struct BrightLightsApp: App {
     if UUID(uuidString: checkerDeviceID) == nil {
       $checkerDeviceID.withLock { $0 = UUID().uuidString }
     }
-    do {
+    let syncStartGate = SyncStartGate()
+    let bootstrap: () throws -> Void = {
       try prepareDependencies {
-        $0.syncStartGate = SyncStartGate()
+        $0.syncStartGate = syncStartGate
         try $0.bootstrapBrightLightsDatabase()
         try $0.defaultDatabase.write { db in
           let sharing = try Household.sharingLookup(in: db)
@@ -42,7 +43,21 @@ struct BrightLightsApp: App {
           #endif
         }
       }
+    }
+    do {
+      #if os(iOS)
+        try syncStartGate.performExpiringBootstrap(bootstrap)
+      #else
+        try bootstrap()
+      #endif
     } catch {
+      #if os(iOS)
+        if syncStartGate.shouldExitBootstrap(for: error) {
+          Logger(subsystem: "com.jonphillips.BrightLights", category: "Bootstrap")
+            .notice("Bootstrap expired and database setup was interrupted; exiting for a clean launch")
+          exit(0)
+        }
+      #endif
       fatalError("Bright Lights database setup failed: \(error)")
     }
     if ProcessInfo.processInfo.arguments.contains("-BrightLightsCloudKitSyncEnabled") {
@@ -158,13 +173,16 @@ private func seedNavigationUITestData(householdID: UUID, in db: Database) throws
 #if os(iOS)
 @MainActor
 final class BrightLightsIOSDelegate: NSObject, UIApplicationDelegate {
-  private var databaseSuspensionController: BrightLightsDatabaseSuspensionController?
+  private var databaseSuspensionController: DatabaseSuspensionController?
 
   func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
-    databaseSuspensionController = BrightLightsDatabaseSuspensionController(application: application)
+    databaseSuspensionController = DatabaseSuspensionController(
+      application: application,
+      startSync: { await startSyncIfEnabled() }
+    )
     return true
   }
 
