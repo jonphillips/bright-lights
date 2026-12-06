@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-06 — Labels for a whole list (`effort/labels-for-a-whole-list`)
+
+- **Result:** Added bulk Neighborhood and chosen-label writes for list import, update review, and saved lists, with a preview that shares the write decision.
+- **Verification:** Ran against 7e3f481 (pushed to origin/effort/labels-for-a-whole-list). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. The BrightLightsLibrary suite passed; the iOS app built successfully; strict SwiftLint reported zero violations.
+- **Owed:** effort's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-06 — The list button in Capture (`effort/the-list-button-in-capture`)
 
 - **Result:** Capture now offers contextual list actions; the experimental list report is removed, and commented-out robots.txt directives are ignored. The shared WebExtractorKit width-resize fix landed first in jon-platform PR #261.
