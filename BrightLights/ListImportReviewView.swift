@@ -29,9 +29,15 @@ struct ListImportReviewView: View {
     @Bindable var model = model
     let householdID = households.first?.id
     let vocabulary = householdID.map { PlaceVocabulary.make(householdID: $0, facets: facets, labels: labels, assignments: assignments) } ?? .empty
-    let preview = PlaceListLabeling.preview(places: reviewPlaces(householdID: householdID), assignments: assignments,
+    let previewPlaces = householdID.map { model.placesForLabelPreview(householdID: $0) } ?? []
+    let previewMapNames = previewPlaces.reduce(into: [String: String]()) { result, place in
+      if let name = model.neighborhoodName(at: place.latitude, longitude: place.longitude) {
+        result["\(place.latitude)|\(place.longitude)"] = name
+      }
+    }
+    let preview = PlaceListLabeling.preview(places: previewPlaces, assignments: assignments,
       vocabulary: vocabulary, addNeighborhoods: model.addNeighborhoods, labelIDs: Array(model.labelIDs),
-      neighborhoodName: NYCNeighborhoods.name(at:longitude:))
+      neighborhoodName: { previewMapNames["\($0)|\($1)"] })
     List {
       if let updatingList = model.updatingList {
         Section {
@@ -124,7 +130,7 @@ struct ListImportReviewView: View {
           VStack(alignment: .leading) {
             Text(place.name).font(.subheadline.weight(.medium))
             if let address = place.address { Text(address).font(.caption).foregroundStyle(.secondary) }
-            if let neighborhood = neighborhoodText(for: row, mapPlace: place) { Text(neighborhood).font(.caption).foregroundStyle(.secondary) }
+            if let neighborhood = neighborhoodText(for: row) { Text(neighborhood).font(.caption).foregroundStyle(.secondary) }
             if row.wasMatchedByNameOnly {
               Text("By name only").font(.caption).foregroundStyle(.orange)
             }
@@ -169,16 +175,6 @@ struct ListImportReviewView: View {
     }
   }
 
-  private func reviewPlaces(householdID: UUID?) -> [Place] {
-    guard let householdID else { return [] }
-    return model.rowsForReview.compactMap { row in
-      guard let mapPlace = row.matchedPlace else { return nil }
-      if let savedID = row.savedPlaceID, let saved = places.first(where: { $0.id == savedID }) { return saved }
-      return Place(id: row.id, householdID: householdID, name: mapPlace.name,
-        latitude: mapPlace.latitude, longitude: mapPlace.longitude, address: mapPlace.address)
-    }
-  }
-
   private func chosenLabelNames(_ vocabulary: PlaceVocabulary) -> String {
     (vocabulary.facets.flatMap(\.labels) + vocabulary.looseLabels)
       .filter { model.labelIDs.contains($0.id) }.map(\.name).sorted().joined(separator: ", ")
@@ -193,14 +189,14 @@ struct ListImportReviewView: View {
     return parts.isEmpty ? "No labels will be added." : parts.joined(separator: " · ")
   }
 
-  private func neighborhoodText(for row: IncomingPlaceRow, mapPlace: MapPlace) -> String? {
+  private func neighborhoodText(for row: IncomingPlaceRow) -> String? {
     if let savedID = row.savedPlaceID, places.contains(where: { $0.id == savedID }) {
       let assignedIDs = assignments.filter { $0.placeID == savedID }.map(\.labelID)
       if let label = labels.first(where: { label in
         assignedIDs.contains(label.id) && facets.first(where: { $0.id == label.facetID })?.seedKey == .neighborhood
       }) { return label.name }
     }
-    guard let name = NYCNeighborhoods.name(at: mapPlace.latitude, longitude: mapPlace.longitude) else { return nil }
+    guard let name = model.neighborhoodName(for: row.id) else { return nil }
     let facetID = facets.first(where: { $0.seedKey == .neighborhood })?.id
     return labels.contains { $0.facetID == facetID && PlaceLabel.normalized($0.name) == PlaceLabel.normalized(name) }
       ? name : "New: \(name)"

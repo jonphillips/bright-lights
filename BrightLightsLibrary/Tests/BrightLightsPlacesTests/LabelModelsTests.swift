@@ -1,10 +1,12 @@
 import BrightLightsPlaces
 import BrightLightsSchema
+import BrightLightsExtraction
 import Dependencies
 import DependenciesTestSupport
 import Foundation
 import LLMClientKit
 import SQLiteData
+import MapPlacesKit
 import Testing
 
 @Suite(.serialized, .dependencies {
@@ -66,6 +68,21 @@ struct LabelModelsTests {
     }
     #expect(persisted.0.isEmpty)
     #expect(persisted.1?.name == "new loose")
+  }
+
+  @Test func importPreviewDeduplicatesRowsForTheSameMapPlaceAndReusesNeighborhoodLookup() {
+    let mapPlace = MapPlace(id: UUID(), name: "Same Cafe", latitude: 40.718, longitude: -73.956,
+      mapItemIdentifier: "same-map-place")
+    let extraction = ListExtractionResult(entries: [
+      ExtractedListEntry(rank: 1, name: "Same Cafe"),
+      ExtractedListEntry(rank: 2, name: "Same Cafe, second listing")
+    ], rung: .itemList)
+    let matching = ListMatchingResult(matches: [.matched(mapPlace), .matched(mapPlace)], throttleRetries: 0)
+    let model = ListImportModel(extraction: extraction, matching: matching, pageURL: "https://example.com/list")
+
+    #expect(model.placesForLabelPreview(householdID: UUID()).count == 1)
+    #expect(model.neighborhoodName(for: model.incoming.rows[0].id) == "Williamsburg")
+    #expect(model.neighborhoodName(at: mapPlace.latitude, longitude: mapPlace.longitude) == "Williamsburg")
   }
 
   @Test func listWordsMatchOnlyExistingCuisineAndNeighborhoodLabels() {

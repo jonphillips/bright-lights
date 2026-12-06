@@ -172,7 +172,7 @@ struct ListLabelingSheet: View {
     Form {
       if let summary {
         Section("Applied") {
-          Text(summaryText(summary))
+          Text(summaryText(summary, applied: true))
           Button("Done") { dismiss() }.frame(maxWidth: .infinity, alignment: .trailing)
         }
       } else {
@@ -208,13 +208,13 @@ struct ListLabelingSheet: View {
       .filter { labelIDs.contains($0.id) }.map(\.name).sorted().joined(separator: ", ")
   }
 
-  private func summaryText(_ summary: PlaceListLabeling.Summary) -> String {
+  private func summaryText(_ summary: PlaceListLabeling.Summary, applied: Bool = false) -> String {
     let neighborhoods = summary.neighborhoods.map { "\($0.isNew ? "New: " : "")\($0.name) \($0.count)" }
     let labels = summary.chosenLabels.map { "\($0.name) \($0.count)" }
     let already = summary.alreadyHadNeighborhood > 0 ? ["\(summary.alreadyHadNeighborhood) already have one"] : []
     let none = summary.noMapName > 0 ? ["\(summary.noMapName) none"] : []
     let parts = neighborhoods + labels + already + none
-    return parts.isEmpty ? "No labels will be added." : parts.joined(separator: " · ")
+    return parts.isEmpty ? (applied ? "No labels were added." : "No labels will be added.") : parts.joined(separator: " · ")
   }
 
   private func apply() {

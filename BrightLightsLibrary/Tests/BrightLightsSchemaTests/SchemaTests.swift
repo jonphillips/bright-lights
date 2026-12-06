@@ -796,6 +796,81 @@ struct SchemaTests {
     }
   }
 
+  @Test func listImportAppliesNeighborhoodsOnlyToNewEntriesInTheSameTransaction() async throws {
+    let household = Household(id: UUID()), now = Date(timeIntervalSince1970: 1_800_000_000)
+    let facet = PlaceFacet(id: UUID(), householdID: household.id, name: "Neighborhood", seedKey: .neighborhood,
+      position: 0, createdAt: now, updatedAt: now)
+    let greenpoint = PlaceLabel(id: UUID(), householdID: household.id, facetID: facet.id,
+      name: "Greenpoint", createdAt: now, updatedAt: now)
+    let williamsburg = PlaceLabel(id: UUID(), householdID: household.id, facetID: facet.id,
+      name: "Williamsburg", createdAt: now, updatedAt: now)
+    let savedWithoutLabel = Place(id: UUID(), householdID: household.id, name: "Saved unlabeled", latitude: 40.72, longitude: -73.9)
+    let savedWithLabel = Place(id: UUID(), householdID: household.id, name: "Saved labeled", latitude: 40.73, longitude: -73.9)
+    let untouchedExisting = Place(id: UUID(), householdID: household.id, name: "Known entry", latitude: 40.74, longitude: -73.9)
+    let newMapPlace = MapPlace(id: UUID(), name: "New cafe", latitude: 40.71, longitude: -73.9,
+      mapItemIdentifier: "new-cafe")
+    let offMapPlace = MapPlace(id: UUID(), name: "No labels cafe", latitude: 40.75, longitude: -73.9,
+      mapItemIdentifier: "no-labels-cafe")
+    let newlyAddedUpdatePlace = MapPlace(id: UUID(), name: "New update cafe", latitude: 40.76, longitude: -73.9,
+      mapItemIdentifier: "new-update-cafe")
+    let existingAssignment = PlaceLabelAssignment(id: PlaceLabelAssignment.id(placeID: savedWithLabel.id, labelID: williamsburg.id),
+      placeID: savedWithLabel.id, labelID: williamsburg.id, createdAt: now)
+    let lookup: @Sendable (Double, Double) -> String? = { _, _ in "Greenpoint" }
+
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try PlaceFacet.insert { PlaceFacet.Draft(facet) }.execute(db)
+      try PlaceLabel.insert { PlaceLabel.Draft(greenpoint); PlaceLabel.Draft(williamsburg) }.execute(db)
+      try Place.insert { Place.Draft(savedWithoutLabel); Place.Draft(savedWithLabel); Place.Draft(untouchedExisting) }.execute(db)
+      try PlaceLabelAssignment.insert { PlaceLabelAssignment.Draft(existingAssignment) }.execute(db)
+
+      let importEntries = [
+        PlaceListImportEntry(place: newMapPlace, kind: .food, rank: 1, nameAsListed: newMapPlace.name),
+        PlaceListImportEntry(place: MapPlace(id: savedWithoutLabel.id, name: savedWithoutLabel.name,
+          latitude: savedWithoutLabel.latitude, longitude: savedWithoutLabel.longitude), savedPlaceID: savedWithoutLabel.id,
+          kind: .food, rank: 2, nameAsListed: savedWithoutLabel.name),
+        PlaceListImportEntry(place: MapPlace(id: savedWithLabel.id, name: savedWithLabel.name,
+          latitude: savedWithLabel.latitude, longitude: savedWithLabel.longitude), savedPlaceID: savedWithLabel.id,
+          kind: .food, rank: 3, nameAsListed: savedWithLabel.name)
+      ]
+      let imported = try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "New list",
+        publisher: nil, pageURL: "https://example.com/new", entries: importEntries,
+        labeling: PlaceListLabeling(), neighborhoodName: lookup, now: now, ids: UUID.init, in: db)
+      let importedEntries = try PlaceListEntry.where { $0.listID.eq(imported.list.id) }.fetchAll(db)
+      let importAssignments = try PlaceLabelAssignment.fetchAll(db)
+      #expect(importedEntries.count == 3)
+      #expect(importAssignments.contains { $0.placeID == importedEntries.first { $0.nameAsListed == "New cafe" }!.placeID && $0.labelID == greenpoint.id })
+      #expect(importAssignments.contains { $0.placeID == savedWithoutLabel.id && $0.labelID == greenpoint.id })
+      #expect(importAssignments.contains { $0.placeID == savedWithLabel.id && $0.labelID == williamsburg.id })
+      #expect(importAssignments.filter { $0.placeID == savedWithLabel.id }.count == 1)
+
+      let noLabelResult = try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "No labels",
+        publisher: nil, pageURL: "https://example.com/no-labels",
+        entries: [PlaceListImportEntry(place: offMapPlace, kind: .food, rank: 1, nameAsListed: offMapPlace.name)],
+        labeling: PlaceListLabeling(addNeighborhoods: false), neighborhoodName: lookup, now: now, ids: UUID.init, in: db)
+      let offMapID = try #require(try PlaceListEntry.where { $0.listID.eq(noLabelResult.list.id) }.fetchAll(db).first?.placeID)
+      #expect(!(try PlaceLabelAssignment.fetchAll(db)).contains { $0.placeID == offMapID })
+
+      let updateListID = UUID()
+      let knownEntry = PlaceListImportEntry(place: MapPlace(id: untouchedExisting.id, name: untouchedExisting.name,
+        latitude: untouchedExisting.latitude, longitude: untouchedExisting.longitude), savedPlaceID: untouchedExisting.id,
+        kind: .food, rank: 1, nameAsListed: untouchedExisting.name)
+      _ = try PlaceListOperations.importList(householdID: household.id, listID: updateListID, title: "Update",
+        publisher: nil, pageURL: "https://example.com/update", entries: [knownEntry],
+        labeling: PlaceListLabeling(addNeighborhoods: false), now: now, ids: UUID.init, in: db)
+      let updated = try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "Ignored",
+        publisher: nil, pageURL: "https://example.com/update", entries: [knownEntry,
+          PlaceListImportEntry(place: newlyAddedUpdatePlace, kind: .food, rank: 2, nameAsListed: newlyAddedUpdatePlace.name)],
+        labeling: PlaceListLabeling(), neighborhoodName: lookup, now: now.addingTimeInterval(1), ids: UUID.init, in: db)
+      let updateEntries = try PlaceListEntry.where { $0.listID.eq(updated.list.id) }.fetchAll(db)
+      let updateAssignments = try PlaceLabelAssignment.fetchAll(db)
+      #expect(updateEntries.count == 2)
+      #expect(!updateAssignments.contains { $0.placeID == untouchedExisting.id })
+      let newUpdateID = try #require(updateEntries.first { $0.nameAsListed == newlyAddedUpdatePlace.name }?.placeID)
+      #expect(updateAssignments.contains { $0.placeID == newUpdateID && $0.labelID == greenpoint.id })
+    }
+  }
+
   @Test func importUpdatesOldestDuplicateCanonicalPageIdentity() async throws {
     let household = Household(id: UUID())
     let older = PlaceList(id: UUID(), householdID: household.id, title: "Older", pageURL: "https://example.com/list",
