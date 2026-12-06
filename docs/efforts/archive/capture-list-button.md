@@ -5,8 +5,8 @@ bottom bar: **Import list** on a new page, **Update list** and **Add list photos
 leftover **Read as list (test)** report goes. The web page fills the browser again after the sidebar or the inspector
 changes its width. The robots.txt reader stops treating commented-out lines as rules. No schema change.
 
-**Implements:** [ADR-0011](../decisions/0011-place-lists.md) D6 (import is an explicit action in the Capture tab) and
-[ADR-0012](../decisions/0012-place-pictures.md)'s **Add list photos**. Where the action sits is Jon's call from
+**Implements:** [ADR-0011](../../decisions/0011-place-lists.md) D6 (import is an explicit action in the Capture tab) and
+[ADR-0012](../../decisions/0012-place-pictures.md)'s **Add list photos**. Where the action sits is Jon's call from
 2026-12-06: a bottom-bar button, with no Event / List mode to switch first.
 **Builds on:** `CaptureScreen`, `BrowserModel`, `ListImportReviewView`, and `WebExtractorKit`'s `WebBrowserView`.
 
