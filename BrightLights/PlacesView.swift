@@ -345,7 +345,7 @@ struct PlacesView: View {
               selectedPlaceID = existing.id
               destination = .detail(existing)
             case .add:
-              Task { await add(candidate) }
+              Task { await addPendingMapPlace(candidate) }
             }
           }
           .buttonStyle(.borderedProminent)
@@ -378,7 +378,7 @@ struct PlacesView: View {
               Button {
                 switch action {
                 case let .open(existing): selectedPlaceID = existing.id; destination = .detail(existing)
-                case .add: Task { await add(candidate) }
+                case .add: Task { await addPendingMapPlace(candidate) }
                 }
               } label: { Label(action.title, systemImage: action.systemImage).font(.caption.weight(.semibold)) }
                 .buttonStyle(.borderedProminent)
@@ -497,9 +497,10 @@ struct PlacesView: View {
     self.mapSelection = nil
   }
 
+  /// Dismisses Apple's callout and the pill before adding, so the detail that `add` opens
+  /// isn't swallowed by the dismissal (Device-pass fixes, #89).
   @MainActor
-  private func addSelectedMapItem(_ item: MKMapItem) async {
-    let captured = MapPlaceResolver.place(for: item)
+  private func addPendingMapPlace(_ captured: MapPlace) async {
     destination = nil
     mapSelection = nil
     await Task.yield()

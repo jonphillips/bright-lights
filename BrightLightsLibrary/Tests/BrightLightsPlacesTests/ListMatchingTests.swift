@@ -121,7 +121,7 @@ import Testing
 
   @Test("paces fallback queries one and a half seconds apart")
   func fallbackQueryPacing() async throws {
-    let clock = TestClock<Duration>()
+    let clock = ImmediateClock<Duration>()
     let start = clock.now
     let starts = SearchStartTimes()
     let client = MapPlaceSearchClient(
@@ -133,19 +133,14 @@ import Testing
       complete: { _, _ in [] },
       resolve: { _ in nil }
     )
-    let task = Task {
-      try await withDependencies {
-        $0.mapPlaceSearch = client
-        $0.continuousClock = clock
-      } operation: {
-        try await ListMatching().match([
-          ExtractedListEntry(name: "Sample Cafe", area: "Queens", address: "1 Example Street")
-        ])
-      }
+    let result = try await withDependencies {
+      $0.mapPlaceSearch = client
+      $0.continuousClock = clock
+    } operation: {
+      try await ListMatching().match([
+        ExtractedListEntry(name: "Sample Cafe", area: "Queens", address: "1 Example Street")
+      ])
     }
-    await starts.wait(forCount: 1)
-    await clock.run()
-    let result = try await task.value
     #expect(result.matches == [.notFound])
     #expect(await starts.starts == [.zero, .seconds(1.5), .seconds(3)])
   }
@@ -351,72 +346,56 @@ import Testing
 
   @Test("retries a throttled MapKit search after thirty seconds")
   func throttledSearchRetries() async throws {
-    let clock = TestClock<Duration>()
-    let calls = SearchCallCounter()
+    let clock = ImmediateClock<Duration>()
+    let start = clock.now
+    let starts = SearchStartTimes()
     let place = MapPlace(id: UUID(), name: "Sample Cafe", latitude: 40.7, longitude: -73.9)
     let client = MapPlaceSearchClient(
       search: { _, _ in [] },
       searchPointsOfInterest: { _, _ in
-        let call = await calls.next()
-        if call == 1 { throw NSError(domain: MKErrorDomain, code: Int(MKError.loadingThrottled.rawValue)) }
+        await starts.record(start.duration(to: clock.now))
+        if await starts.count == 1 {
+          throw NSError(domain: MKErrorDomain, code: Int(MKError.loadingThrottled.rawValue))
+        }
         return [place]
       },
       complete: { _, _ in [] },
       resolve: { _ in nil }
     )
-    let task = Task {
-      try await withDependencies {
-        $0.mapPlaceSearch = client
-        $0.continuousClock = clock
-      } operation: {
-        try await ListMatching().match([ExtractedListEntry(name: "Sample Cafe")])
-      }
+    let result = try await withDependencies {
+      $0.mapPlaceSearch = client
+      $0.continuousClock = clock
+    } operation: {
+      try await ListMatching().match([ExtractedListEntry(name: "Sample Cafe")])
     }
-    while await calls.count < 1 { await Task.yield() }
-    for _ in 0..<10 { await Task.yield() }
-    await clock.advance(by: .seconds(29))
-    #expect(await calls.count == 1)
-    await clock.advance(by: .seconds(1))
-    while await calls.count < 2 { await Task.yield() }
-    let result = try await task.value
     #expect(result.matches.first?.outcome == "Matched")
     #expect(result.throttleRetries == 1)
-    #expect(await calls.count == 2)
+    #expect(await starts.starts == [.zero, .seconds(30)])
   }
 
   @Test("two throttled retries end as search failed")
   func repeatedThrottlingFailsAfterTwoRetries() async throws {
-    let clock = TestClock<Duration>()
-    let calls = SearchCallCounter()
+    let clock = ImmediateClock<Duration>()
+    let start = clock.now
+    let starts = SearchStartTimes()
     let client = MapPlaceSearchClient(
       search: { _, _ in [] },
       searchPointsOfInterest: { _, _ in
-        _ = await calls.next()
+        await starts.record(start.duration(to: clock.now))
         throw NSError(domain: MKErrorDomain, code: Int(MKError.loadingThrottled.rawValue))
       },
       complete: { _, _ in [] },
       resolve: { _ in nil }
     )
-    let task = Task {
-      try await withDependencies {
-        $0.mapPlaceSearch = client
-        $0.continuousClock = clock
-      } operation: {
-        try await ListMatching().match([ExtractedListEntry(name: "Sample Cafe")])
-      }
+    let result = try await withDependencies {
+      $0.mapPlaceSearch = client
+      $0.continuousClock = clock
+    } operation: {
+      try await ListMatching().match([ExtractedListEntry(name: "Sample Cafe")])
     }
-    while await calls.count < 1 { await Task.yield() }
-    for retry in 1...2 {
-      for _ in 0..<10 { await Task.yield() }
-      await clock.advance(by: .seconds(29))
-      #expect(await calls.count == retry)
-      await clock.advance(by: .seconds(1))
-      while await calls.count < retry + 1 { await Task.yield() }
-    }
-    let result = try await task.value
     #expect(result.matches == [.searchFailed])
     #expect(result.throttleRetries == 2)
-    #expect(await calls.count == 3)
+    #expect(await starts.starts == [.zero, .seconds(30), .seconds(60)])
   }
 
   @Test("falls back from address to area and then name")
@@ -447,7 +426,7 @@ import Testing
 
   @Test("starts five one-second searches one and a half seconds apart")
   func spacesSearchesStartToStart() async throws {
-    let clock = TestClock<Duration>()
+    let clock = ImmediateClock<Duration>()
     let start = clock.now
     let starts = SearchStartTimes()
     let client = MapPlaceSearchClient(
@@ -460,17 +439,12 @@ import Testing
       complete: { _, _ in [] },
       resolve: { _ in nil }
     )
-    let task = Task {
-      try await withDependencies {
-        $0.mapPlaceSearch = client
-        $0.continuousClock = clock
-      } operation: {
-        try await ListMatching().match((1...5).map { ExtractedListEntry(name: "Sample \($0)") })
-      }
+    let result = try await withDependencies {
+      $0.mapPlaceSearch = client
+      $0.continuousClock = clock
+    } operation: {
+      try await ListMatching().match((1...5).map { ExtractedListEntry(name: "Sample \($0)") })
     }
-    await starts.wait(forCount: 1)
-    await clock.run()
-    let result = try await task.value
     #expect(result.matches.count == 5)
     #expect(await starts.count == 5)
     #expect(await starts.starts == [.zero, .seconds(1.5), .seconds(3), .seconds(4.5), .seconds(6)])
@@ -478,7 +452,7 @@ import Testing
 
   @Test("starts the next search immediately when the previous one took over the interval")
   func slowSearchesDoNotWaitAgain() async throws {
-    let clock = TestClock<Duration>()
+    let clock = ImmediateClock<Duration>()
     let start = clock.now
     let starts = SearchStartTimes()
     let client = MapPlaceSearchClient(
@@ -491,17 +465,12 @@ import Testing
       complete: { _, _ in [] },
       resolve: { _ in nil }
     )
-    let task = Task {
-      try await withDependencies {
-        $0.mapPlaceSearch = client
-        $0.continuousClock = clock
-      } operation: {
-        try await ListMatching().match((1...3).map { ExtractedListEntry(name: "Sample \($0)") })
-      }
+    let result = try await withDependencies {
+      $0.mapPlaceSearch = client
+      $0.continuousClock = clock
+    } operation: {
+      try await ListMatching().match((1...3).map { ExtractedListEntry(name: "Sample \($0)") })
     }
-    await starts.wait(forCount: 1)
-    await clock.run()
-    let result = try await task.value
     #expect(result.matches.count == 3)
     #expect(await starts.starts == [.zero, .seconds(2), .seconds(4)])
   }
@@ -515,22 +484,7 @@ private actor SearchCallCounter {
 private actor SearchStartTimes {
   private(set) var count = 0
   private(set) var starts: [Duration] = []
-  private var waiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
-
-  func record(_ elapsed: Duration) {
-    starts.append(elapsed)
-    count += 1
-    let ready = waiters.filter { $0.count <= count }
-    waiters.removeAll { $0.count <= count }
-    for waiter in ready { waiter.continuation.resume() }
-  }
-
-  func wait(forCount expectedCount: Int) async {
-    guard count < expectedCount else { return }
-    await withCheckedContinuation { continuation in
-      waiters.append((expectedCount, continuation))
-    }
-  }
+  func record(_ elapsed: Duration) { starts.append(elapsed); count += 1 }
 }
 
 private actor SearchQueries {

@@ -8,10 +8,10 @@ import Testing
   private let householdID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
 
   @Test func matchesPrefixesBeforeContainsIgnoringCaseAndAccentsAcrossAllPlaces() {
-    let prefix = makePlace("Café Mogador")
-    let secondPrefix = makePlace("Cafe China")
-    let contains = makePlace("The Café at the Met")
-    let otherHousehold = makePlace("Cafe Habana", householdID: UUID())
+    let prefix = makePlace("Café Sample Two")
+    let secondPrefix = makePlace("Cafe Sample One")
+    let contains = makePlace("The Sample Café Annex")
+    let otherHousehold = makePlace("Cafe Sample Elsewhere", householdID: UUID())
 
     let result = PlaceMapSearchResult.matchingPlaces(
       [contains, otherHousehold, secondPrefix, prefix], householdID: householdID, query: "CAFE"
@@ -20,10 +20,10 @@ import Testing
     #expect(result.map(\.id) == [secondPrefix.id, prefix.id, contains.id])
   }
 
-  @Test func capsOurPlacesAtFiveAndIgnoresListFilters() {
+  @Test func capsOurPlacesAtFive() {
     let places = (1...7).map { makePlace("Cafe \($0)") }
     let result = PlaceMapSearchResult.matchingPlaces(
-      places, householdID: householdID, query: "cafe", limit: 5
+      places, householdID: householdID, query: "cafe"
     )
 
     #expect(result.count == 5)
