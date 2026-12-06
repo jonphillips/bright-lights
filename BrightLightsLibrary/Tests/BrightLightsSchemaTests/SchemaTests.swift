@@ -44,12 +44,12 @@ struct SchemaTests {
     }
   }
 
-  @Test func productionStorePathIsSeparateAndLivesBesideDefaultStore() {
-    let directory = URL(fileURLWithPath: "/tmp/bright-lights-support")
-    #expect(BrightLightsStorage.releaseDatabaseURL(applicationSupportDirectory: directory).path
-      == directory.appendingPathComponent("BrightLights-Production.sqlite").path)
-    #expect(BrightLightsStorage.releaseDatabaseURL(applicationSupportDirectory: directory).lastPathComponent
-      != "SQLiteData.db")
+  @Test func macStoreLivesInEachConfigurationsAppGroup() {
+    let home = URL(fileURLWithPath: "/Users/someone")
+    #expect(BrightLightsStorage.macDatabaseURL(home: home, isDebug: false).path
+      == "/Users/someone/Library/Group Containers/group.com.jonphillips.BrightLights/BrightLights-Production.sqlite")
+    #expect(BrightLightsStorage.macDatabaseURL(home: home, isDebug: true).path
+      == "/Users/someone/Library/Group Containers/group.com.jonphillips.BrightLights.dev/SQLiteData.db")
   }
 
   @Test func tasteNoteEditabilityAndSubjectPrefill() {

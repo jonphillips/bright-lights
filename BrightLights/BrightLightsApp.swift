@@ -1,5 +1,6 @@
 import CloudKit
 import ChatAccessKit
+import CloudSyncKit
 import Dependencies
 import OSLog
 import SQLiteData
@@ -24,8 +25,10 @@ struct BrightLightsApp: App {
     if UUID(uuidString: checkerDeviceID) == nil {
       $checkerDeviceID.withLock { $0 = UUID().uuidString }
     }
-    do {
+    let syncStartGate = SyncStartGate()
+    let bootstrap: () throws -> Void = {
       try prepareDependencies {
+        $0.syncStartGate = syncStartGate
         try $0.bootstrapBrightLightsDatabase()
         try $0.defaultDatabase.write { db in
           let sharing = try Household.sharingLookup(in: db)
@@ -40,7 +43,21 @@ struct BrightLightsApp: App {
           #endif
         }
       }
+    }
+    do {
+      #if os(iOS)
+        try syncStartGate.performExpiringBootstrap(bootstrap)
+      #else
+        try bootstrap()
+      #endif
     } catch {
+      #if os(iOS)
+        if syncStartGate.shouldExitBootstrap(for: error) {
+          Logger(subsystem: "com.jonphillips.BrightLights", category: "Bootstrap")
+            .notice("Bootstrap expired and database setup was interrupted; exiting for a clean launch")
+          exit(0)
+        }
+      #endif
       fatalError("Bright Lights database setup failed: \(error)")
     }
     if ProcessInfo.processInfo.arguments.contains("-BrightLightsCloudKitSyncEnabled") {
@@ -68,21 +85,28 @@ struct BrightLightsApp: App {
   }
 }
 
-private func startSyncIfEnabled() async {
+func startSyncIfEnabled() async {
   guard BrightLightsSyncPolicy.isEnabled(
     debugOptIn: UserDefaults.standard.bool(forKey: "BrightLightsCloudKitSyncEnabled")
   ) else { return }
-  do {
-    guard try await CKContainer(identifier: "iCloud.com.jonphillips.BrightLights").accountStatus() == .available else { return }
-    @Dependency(\.defaultSyncEngine) var engine
-    @Dependency(\.defaultDatabase) var database
-    try await engine.start()
-    try await engine.syncChanges()
-    let recordName = try? await CKContainer(identifier: "iCloud.com.jonphillips.BrightLights").userRecordID().recordName
-    try await reconcileHouseholdAndSync(recordName: recordName, database: database, engine: engine)
-  } catch {
-    Logger(subsystem: "com.jonphillips.BrightLights", category: "Sync")
-      .error("CloudKit sync could not start; Bright Lights remains local-only: \(error)")
+  @Dependency(\.syncEngineAvailable) var engineAvailable
+  guard engineAvailable else { return }
+  @Dependency(\.syncStartGate) var gate
+  @Dependency(\.defaultSyncEngine) var engine
+  @Dependency(\.defaultDatabase) var database
+  await gate.run {
+    do {
+      guard try await CKContainer(identifier: "iCloud.com.jonphillips.BrightLights").accountStatus() == .available else { return }
+      try await gate.start {
+        try await engine.start()
+        try await engine.syncChanges()
+        let recordName = try? await CKContainer(identifier: "iCloud.com.jonphillips.BrightLights").userRecordID().recordName
+        try await reconcileHouseholdAndSync(recordName: recordName, database: database, engine: engine)
+      }
+    } catch {
+      Logger(subsystem: "com.jonphillips.BrightLights", category: "Sync")
+        .error("CloudKit sync could not start; Bright Lights remains local-only: \(error)")
+    }
   }
 }
 
@@ -149,6 +173,19 @@ private func seedNavigationUITestData(householdID: UUID, in db: Database) throws
 #if os(iOS)
 @MainActor
 final class BrightLightsIOSDelegate: NSObject, UIApplicationDelegate {
+  private var databaseSuspensionController: DatabaseSuspensionController?
+
+  func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+  ) -> Bool {
+    databaseSuspensionController = DatabaseSuspensionController(
+      application: application,
+      startSync: { await startSyncIfEnabled() }
+    )
+    return true
+  }
+
   func application(
     _ application: UIApplication,
     configurationForConnecting connectingSceneSession: UISceneSession,

@@ -29,6 +29,7 @@ struct SettingsView: View {
   @State private var lastPassReports: [SourceCheckReport] = []
   @State private var lastPassDuration: TimeInterval?
   @State private var syncStatusSummary = "Checking sync status…"
+  @Shared(.appStorage(BrightLightsStorage.migrationNoticeDefaultsKey)) private var storeMigrationNotice = ""
   @State private var sharedRecord: SharedRecord?
   @State private var currentPersonNameDraft = ""
   @State private var savedPersonName: String?
@@ -57,6 +58,9 @@ struct SettingsView: View {
       Section("Sync") {
         LabeledContent("Build", value: "\(BuildStamp.fromMainBundle().displayValue) · \(BrightLightsSyncPolicy.environmentName)")
         LabeledContent("Status", value: syncStatusSummary)
+        if !storeMigrationNotice.isEmpty {
+          Text(storeMigrationNotice).font(.caption).foregroundStyle(.orange)
+        }
         #if DEBUG
           Toggle("iCloud sync", isOn: Binding(get: { syncEnabled }, set: { setSync($0) }))
         #else

@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-06 — The store moves into an app group (`effort/app-group-store`)
+
+- **Result:** Moves the SQLite store, sidecars and sync metadatabase into the per-configuration app group before opening it; adopts CloudSyncKit suspension handling and expiring bootstrap protection.
+- **Verification:** Ran against 3c150c1 (pushed to origin/effort/app-group-store). Passed: scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
+- **Owed:** app-group-store's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-06 — Search on the map (`effort/search-on-the-map`)
 
 - **Result:** Added on-map search for household places and Apple Maps, with saved-place deduplication and selection that opens the existing pin card or Add place pill.

@@ -5,12 +5,13 @@ Application Support into an app group, once, on launch: the store, its WAL files
 rather than copied. A store in a shared container also needs Galavant's handling for iOS suspending the app, so
 that controller is lifted into `CloudSyncKit` and adopted here. Nothing visible changes. No schema change.
 
-**Implements:** [ADR-0016](../decisions/0016-map-search-and-the-share-sheet.md) D4 and D5. jon-platform
+**Implements:** [ADR-0016](../../decisions/0016-map-search-and-the-share-sheet.md) D4 and D5. jon-platform
 `persistence-and-sync.md` § Capture into a shared container and § The Dev variant. Branch
 `effort/app-group-store`, plus a jon-platform package PR first (`agent-collaboration.md` § Dispatches whose code
 lands in jon-platform).
 
-**Order of work:** A (the package PR in jon-platform), then B and C in the app PR, opened once A merges.
+**Order of work:** A (the package PR in jon-platform), then Galavant's [adoption PR](https://github.com/jonphillips/galavant/pull/269),
+then B and C in the Bright Lights app PR, opened after both predecessors merge.
 
 ## The work
 
@@ -23,8 +24,9 @@ lands in jon-platform).
   so a stop can't land in the middle of one (the ledger's "Patched SQLiteData" row, defect 4).
 - Lift the controller and its pure plan into `CloudSyncKit`, with the plan's tests. Nothing in it names Galavant or
   Bright Lights.
-- Update the ledger row: the trigger fired on 2026-12-05 (Bright Lights adopts it), the package is the home, and
-  Galavant's move onto it is queued in Galavant. The PR title names this effort, and the body links this brief.
+- Update the ledger row: the trigger fired on 2026-12-05 (Bright Lights adopts it), and the package is the home.
+  Galavant adopts it in its companion PR after A merges. The jon-platform PR title names this effort, and its body
+  links this brief.
 
 ### B — The app group, and the move
 
@@ -38,7 +40,8 @@ lands in jon-platform).
   - A pure plan takes the old directory's and the group's file lists and returns what to do: **nothing** (the group
     has the store already, or there's no old store), **move** (the list of files), or **conflict** (both places
     have a store). The files to move are the store, its `-wal` and `-shm`, and the hidden metadatabase sibling
-    (`.<store name>.metadata-<container>.sqlite` and its own `-wal` and `-shm`).
+    (`.<store name without its extension>.metadata-<container>.sqlite`, e.g.
+    `.BrightLights-Production.metadata-iCloud.com.jonphillips.BrightLights.sqlite`, and its own `-wal` and `-shm`).
   - **Move**, one file at a time with `FileManager.moveItem`. If any file fails, move the ones already moved back,
     open the old location, log it, and show it in Settings → Sync. The next launch tries again.
   - **Conflict** never deletes anything. Open the group's store, log it, and show it in Settings → Sync, so Jon can look.
@@ -65,14 +68,18 @@ lands in jon-platform).
 
 ## Done when
 
-- A has merged in jon-platform, and B and C are built on it.
+- A has merged in jon-platform, Galavant has adopted the package in its companion PR, and B and C are built on
+  it.
 - The tests above pass, the build is green through `quiet-run`, and SwiftLint is clean.
 - No simulator driving and no screenshots. The move's real test is the device gate.
 
 ## Device gate (Jon)
 
-On TestFlight, on every device that runs Bright Lights (Jon's iPad and iPhone, and Wendy's phone), updating over
-the current build:
+On every device that runs Bright Lights, updating over the current build: Jon's iPad and iPhone and Wendy's phone
+on TestFlight, and the Mac mini (its store moves too, into `~/Library/Group Containers`):
 1. Open the app. Every place, list, stay and reaction is still there. Settings → Sync shows no error.
 2. Change a place's standing on the iPad. It shows on the iPhone. Change it back on the iPhone. It shows on the iPad.
 3. Leave the app in the background for an hour, then open it. It opens normally, with no crash since the update.
+4. On the mini, after Bright Lights has opened once and `install-mcp-helper` has run, ask Claude or ChatGPT for a
+   few places through Bright Lights' chat access. It answers, with no "would like to access data from other apps"
+   prompt.

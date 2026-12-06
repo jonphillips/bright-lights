@@ -67,6 +67,7 @@ targets:
         UIBackgroundModes:
           - remote-notification
         CFBundleDisplayName: Bright Lights
+        BrightLightsAppGroupID: $(BRIGHT_LIGHTS_APP_GROUP)
         NSRemindersFullAccessUsageDescription: Show errands from your chosen shared Reminders list in each stay plan.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -121,9 +122,11 @@ targets:
         Debug:
           CODE_SIGN_ENTITLEMENTS: BrightLights/BrightLights.entitlements
           CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: BrightLights/BrightLights-macOS.entitlements
+          BRIGHT_LIGHTS_APP_GROUP: group.com.jonphillips.BrightLights.dev
         Release:
           CODE_SIGN_ENTITLEMENTS: BrightLights/BrightLights-Production.entitlements
           CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: BrightLights/BrightLights-macOS-Production.entitlements
+          BRIGHT_LIGHTS_APP_GROUP: group.com.jonphillips.BrightLights
     supportedDestinations: [iOS, macOS]
     scheme:
       testTargets:
