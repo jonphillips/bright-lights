@@ -40,7 +40,8 @@ then B and C in the Bright Lights app PR, opened after both predecessors merge.
   - A pure plan takes the old directory's and the group's file lists and returns what to do: **nothing** (the group
     has the store already, or there's no old store), **move** (the list of files), or **conflict** (both places
     have a store). The files to move are the store, its `-wal` and `-shm`, and the hidden metadatabase sibling
-    (`.<store name>.metadata-<container>.sqlite` and its own `-wal` and `-shm`).
+    (`.<store name without its extension>.metadata-<container>.sqlite`, e.g.
+    `.BrightLights-Production.metadata-iCloud.com.jonphillips.BrightLights.sqlite`, and its own `-wal` and `-shm`).
   - **Move**, one file at a time with `FileManager.moveItem`. If any file fails, move the ones already moved back,
     open the old location, log it, and show it in Settings → Sync. The next launch tries again.
   - **Conflict** never deletes anything. Open the group's store, log it, and show it in Settings → Sync, so Jon can look.
@@ -74,8 +75,11 @@ then B and C in the Bright Lights app PR, opened after both predecessors merge.
 
 ## Device gate (Jon)
 
-On TestFlight, on every device that runs Bright Lights (Jon's iPad and iPhone, and Wendy's phone), updating over
-the current build:
+On every device that runs Bright Lights, updating over the current build: Jon's iPad and iPhone and Wendy's phone
+on TestFlight, and the Mac mini (its store moves too, into `~/Library/Group Containers`):
 1. Open the app. Every place, list, stay and reaction is still there. Settings → Sync shows no error.
 2. Change a place's standing on the iPad. It shows on the iPhone. Change it back on the iPhone. It shows on the iPad.
 3. Leave the app in the background for an hour, then open it. It opens normally, with no crash since the update.
+4. On the mini, after Bright Lights has opened once and `install-mcp-helper` has run, ask Claude or ChatGPT for a
+   few places through Bright Lights' chat access. It answers, with no "would like to access data from other apps"
+   prompt.

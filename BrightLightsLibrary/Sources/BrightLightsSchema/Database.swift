@@ -37,13 +37,17 @@ public enum BrightLightsStorage {
     }
   }
 
-  /// The existing Debug store path used by SQLiteData's live default database.
-  public static func developmentDatabaseURL(applicationSupportDirectory: URL) -> URL {
-    applicationSupportDirectory.appendingPathComponent("SQLiteData.db")
+  /// The app group per configuration. `project.yml`'s `BRIGHT_LIGHTS_APP_GROUP` must match; the app reads its own
+  /// from `Info.plist`, and the Mac's chat helper, which has no bundle, uses this.
+  public static func appGroupID(isDebug: Bool) -> String {
+    isDebug ? "group.com.jonphillips.BrightLights.dev" : "group.com.jonphillips.BrightLights"
   }
 
-  public static func releaseDatabaseURL(applicationSupportDirectory: URL) -> URL {
-    applicationSupportDirectory.appendingPathComponent("BrightLights-Production.sqlite")
+  /// Where the unsandboxed Mac app keeps its store, for a reader outside the app (the chat helper).
+  public static func macDatabaseURL(home: URL, isDebug: Bool) -> URL {
+    let container = home.appendingPathComponent("Library/Group Containers", isDirectory: true)
+      .appendingPathComponent(appGroupID(isDebug: isDebug), isDirectory: true)
+    return databaseURL(in: container, fileName: databaseFileName(isDebug: isDebug))
   }
 
   public static func databaseFileName(isDebug: Bool) -> String {

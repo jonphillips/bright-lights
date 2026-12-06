@@ -176,10 +176,7 @@ public enum BrightLightsMCPServer {
   }
 
   public static func storeURL(home: URL, isDevelopment: Bool) -> URL {
-    let support = home.appendingPathComponent("Library/Application Support", isDirectory: true)
-    return isDevelopment
-      ? BrightLightsStorage.developmentDatabaseURL(applicationSupportDirectory: support)
-      : BrightLightsStorage.releaseDatabaseURL(applicationSupportDirectory: support)
+    BrightLightsStorage.macDatabaseURL(home: home, isDebug: isDevelopment)
   }
 
   private static func checkMigrations(in db: Database) throws {
