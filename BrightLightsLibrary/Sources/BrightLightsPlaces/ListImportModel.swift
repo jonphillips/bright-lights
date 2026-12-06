@@ -31,6 +31,7 @@ public final class ListImportModel {
   private var preparedEntries: [PlaceListEntry] = []
   private var preparedPlaces: [Place] = []
   private var neighborhoodByRowID: [UUID: NeighborhoodLookup] = [:]
+  @ObservationIgnored private var neighborhoodByCoordinate: [String: NeighborhoodLookup] = [:]
 
   public var rowsForReview: [IncomingPlaceRow] {
     incoming.orderedRows.filter { updatingList == nil || $0.existingListEntry == nil }
@@ -81,12 +82,17 @@ public final class ListImportModel {
     return name
   }
 
+  /// The map's name for any point, looked up once. A saved place's stored point can differ from its
+  /// Apple Maps match's, and the write looks up the stored one, so the preview has to as well.
   public func neighborhoodName(at latitude: Double, longitude: Double) -> String? {
-    guard let row = incoming.rows.first(where: { row in
-      guard let place = row.matchedPlace else { return false }
-      return place.latitude == latitude && place.longitude == longitude
-    }) else { return nil }
-    return neighborhoodName(for: row.id)
+    let key = "\(latitude)|\(longitude)"
+    let lookup = neighborhoodByCoordinate[key] ?? {
+      let found = NYCNeighborhoods.name(at: latitude, longitude: longitude).map(NeighborhoodLookup.name) ?? .none
+      neighborhoodByCoordinate[key] = found
+      return found
+    }()
+    guard case let .name(name) = lookup else { return nil }
+    return name
   }
 
   public func placesForLabelPreview(householdID: UUID) -> [Place] {

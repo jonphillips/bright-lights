@@ -83,6 +83,8 @@ struct LabelModelsTests {
     #expect(model.placesForLabelPreview(householdID: UUID()).count == 1)
     #expect(model.neighborhoodName(for: model.incoming.rows[0].id) == "Williamsburg")
     #expect(model.neighborhoodName(at: mapPlace.latitude, longitude: mapPlace.longitude) == "Williamsburg")
+    // A saved place's stored point needn't be any row's match; the preview still names it.
+    #expect(model.neighborhoodName(at: 40.7295, longitude: -73.9545) == "Greenpoint")
   }
 
   @Test func listWordsMatchOnlyExistingCuisineAndNeighborhoodLabels() {
