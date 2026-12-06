@@ -5,7 +5,7 @@ Application Support into an app group, once, on launch: the store, its WAL files
 rather than copied. A store in a shared container also needs Galavant's handling for iOS suspending the app, so
 that controller is lifted into `CloudSyncKit` and adopted here. Nothing visible changes. No schema change.
 
-**Implements:** [ADR-0016](../decisions/0016-map-search-and-the-share-sheet.md) D4 and D5. jon-platform
+**Implements:** [ADR-0016](../../decisions/0016-map-search-and-the-share-sheet.md) D4 and D5. jon-platform
 `persistence-and-sync.md` § Capture into a shared container and § The Dev variant. Branch
 `effort/app-group-store`, plus a jon-platform package PR first (`agent-collaboration.md` § Dispatches whose code
 lands in jon-platform).

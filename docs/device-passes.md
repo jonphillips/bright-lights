@@ -29,6 +29,7 @@ D15).
 - **M7 S2:** On the mini, install the helper from main. In ChatGPT on the iPad, stage five invented Sichuan places in Flushing; confirm get_vocabulary runs first, stage_places asks first, and the result reports matched and new labels. Confirm one file with the blplaces extension appears in the iCloud Chat Access inbox. Correct a new label to an existing label and stage again; confirm only one file remains. ([M7](milestones/M7-chat-staging.md))
 - **Device-pass round 2:** On TestFlight, complete the eight device checks in the effort brief: Capture review and round steps, New and Lists navigation, place sheet, map, stay plan, errands, taste, and iPhone repeats. ([brief](efforts/archive/device-pass-round-2.md))
 - **effort:** On iPad, then iPhone, search part of a saved place name and select it; confirm the map moves and its card opens. Search for a new restaurant, select its Apple Maps result, confirm the Add place pill appears, then tap it to add. Search a saved place by its Apple Maps name; confirm it appears only under Our places. ([brief](efforts/archive/map-search.md))
+- **app-group-store:** On TestFlight, update Jon’s iPad and iPhone and Wendy’s phone. Confirm places, lists, stays and reactions remain; Sync shows no error; a standing change syncs both ways between iPad and iPhone; and reopening after an hour in the background succeeds without a crash. ([brief](efforts/archive/app-group-store.md))
 
 ## Progress
 
