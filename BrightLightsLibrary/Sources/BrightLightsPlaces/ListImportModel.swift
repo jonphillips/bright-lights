@@ -10,8 +10,9 @@ import Observation
 public final class ListImportModel {
   public enum Destination: Identifiable, Equatable {
     case search(UUID)
+    case chooseLabels(UUID)
     case error(String)
-    public var id: String { switch self { case let .search(id): "search-\(id)"; case .error: "error" } }
+    public var id: String { switch self { case let .search(id): "search-\(id)"; case .chooseLabels: "labels"; case .error: "error" } }
   }
   @ObservationIgnored @Dependency(\.defaultDatabase) private var database
   @ObservationIgnored @Dependency(\.uuid) private var uuid
@@ -20,6 +21,8 @@ public final class ListImportModel {
   public private(set) var incoming: IncomingPlaces
   public var title: String
   public var publisher: String
+  public var addNeighborhoods = true
+  public private(set) var labelIDs: Set<UUID> = []
   public private(set) var updatingList: PlaceList?
   public private(set) var isImporting = false
   public private(set) var destination: Destination?
@@ -111,16 +114,19 @@ public final class ListImportModel {
     destination = nil
   }
   public func search(rowID: UUID) { destination = .search(rowID) }
+  public func chooseLabels(householdID: UUID) { destination = .chooseLabels(householdID) }
   public func showError(_ message: String) { destination = .error(message) }
   public func dismissDestination() { destination = nil }
   public func skip(rowID: UUID) { incoming.skip(rowID: rowID) }
   public func undoSkip(rowID: UUID) { incoming.undoSkip(rowID: rowID) }
   public func setBeen(rowID: UUID, _ been: Bool) { incoming.setBeen(rowID: rowID, been) }
+  public func setAddNeighborhoods(_ value: Bool) { addNeighborhoods = value }
+  public func setLabelIDs(_ value: Set<UUID>) { labelIDs = value }
   public func needsReview(rowID: UUID) -> Bool { incoming.needsReview(rowID: rowID) }
   public func duplicateRank(rowID: UUID) -> Int? { incoming.duplicateRank(for: rowID) }
 
   @discardableResult
-  public func importButtonTapped(householdID: UUID) async throws -> PlaceListImportResult {
+  public func importButtonTapped(householdID: UUID, authorID: UUID? = nil) async throws -> PlaceListImportResult {
     guard incoming.canImport else { throw ListImportError.unresolvedRows }
     isImporting = true
     defer { isImporting = false }
@@ -131,6 +137,7 @@ public final class ListImportModel {
     let listPublisher = updatingList?.publisher ?? (trimmedPublisher.isEmpty ? nil : trimmedPublisher)
     let pageURL = self.pageURL
     let idGenerator = uuid
+    let labeling = PlaceListLabeling(addNeighborhoods: addNeighborhoods, labelIDs: Array(labelIDs))
     let rows = incoming.importableRows.compactMap { row -> PlaceListImportEntry? in
       guard let place = row.matchedPlace else { return nil }
       return PlaceListImportEntry(place: place, savedPlaceID: row.savedPlaceID ?? row.existingListEntry?.placeID,
@@ -141,7 +148,9 @@ public final class ListImportModel {
     }
     return try await database.write { db in
       try PlaceListOperations.importList(householdID: householdID, listID: listID, title: listTitle,
-        publisher: listPublisher, pageURL: pageURL, entries: rows, now: now,
+        publisher: listPublisher, pageURL: pageURL, entries: rows,
+        labeling: labeling,
+        neighborhoodName: NYCNeighborhoods.name(at:longitude:), authorID: authorID, now: now,
         ids: { idGenerator() }, in: db)
     }
   }

@@ -9,6 +9,7 @@ public final class ListsModel {
   public enum Destination: Identifiable, Equatable {
     case rename(PlaceList)
     case delete(PlaceList)
+    case labelPlaces(PlaceList)
     case been(Place)
     case card(Place.ID, PlaceCardAnchor)
     case openPlace(Place)
@@ -17,6 +18,7 @@ public final class ListsModel {
       switch self {
       case let .rename(list): "rename-\(list.id)"
       case let .delete(list): "delete-\(list.id)"
+      case let .labelPlaces(list): "labels-\(list.id)"
       case let .been(place): "been-\(place.id)"
       case let .card(id, anchor): "card-\(id)-\(anchor)"
       case let .openPlace(place): "place-\(place.id)"
@@ -41,6 +43,18 @@ public final class ListsModel {
 
   public func delete(listID: UUID) async throws {
     try await database.write { db in try PlaceListOperations.delete(listID, in: db) }
+  }
+
+  public func applyBulkLabels(listID: UUID, householdID: UUID, labeling: PlaceListLabeling,
+    neighborhoodName: @Sendable (Double, Double) -> String?, authorID: UUID?) async throws -> PlaceListLabeling.Summary {
+    let now = dateNow, generatedID = uuid
+    return try await database.write { db in
+      let entries = try PlaceListEntry.where { $0.listID.eq(listID) }.fetchAll(db).filter { $0.leftOn == nil }
+      let placeIDs = Set(entries.map(\.placeID))
+      let places = try Place.fetchAll(db).filter { placeIDs.contains($0.id) && $0.householdID == householdID }
+      return try PlaceLabelOperations.applyBulk(labeling, to: places, householdID: householdID,
+        neighborhoodName: neighborhoodName, authorID: authorID, now: now, ids: { generatedID() }, in: db)
+    }
   }
 
   public func markBeen(placeID: UUID, authorID: UUID?) async throws {

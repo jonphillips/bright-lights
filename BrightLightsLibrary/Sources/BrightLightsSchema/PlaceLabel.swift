@@ -100,6 +100,46 @@ public enum PlaceLabelError: Error, Equatable, Sendable, LocalizedError {
 }
 
 public enum PlaceLabelOperations {
+  public static func applyBulk(_ labeling: PlaceListLabeling, to places: [Place], householdID: UUID,
+    neighborhoodName: @Sendable (Double, Double) -> String?, authorID: UUID?, now: Date, ids: () -> UUID,
+    in db: Database) throws -> PlaceListLabeling.Summary {
+    let assignments = try PlaceLabelAssignment.fetchAll(db)
+    let labels = try PlaceLabel.where { $0.householdID.eq(householdID) }.fetchAll(db)
+    let facets = try PlaceFacet.where { $0.householdID.eq(householdID) }.fetchAll(db)
+    let vocabulary = PlaceVocabulary.make(householdID: householdID, facets: facets, labels: labels, assignments: assignments)
+    let preview = PlaceListLabeling.preview(places: places, assignments: assignments, vocabulary: vocabulary,
+      addNeighborhoods: labeling.addNeighborhoods, labelIDs: labeling.labelIDs, neighborhoodName: neighborhoodName)
+    let neighborhoodFacet = vocabulary.facets.first(where: { $0.seedKey == .neighborhood })
+    var created: [String: UUID] = [:]
+    for (place, name) in preview.neighborhoods {
+      guard let facetID = neighborhoodFacet?.id else { continue }
+      let key = PlaceLabel.normalized(name)
+      let labelID: UUID
+      if let existing = neighborhoodFacet?.labels.first(where: { PlaceLabel.normalized($0.name) == key }) {
+        labelID = existing.id
+      } else if let existing = created[key] {
+        labelID = existing
+      } else {
+        let label = try createLabel(name: name, facetID: facetID, householdID: householdID,
+          now: now, id: ids, in: db)
+        labelID = label.id
+        created[key] = labelID
+      }
+      try assign(labelID: labelID, to: place.id, authorID: authorID, now: now, in: db)
+    }
+    let labelByID = Dictionary(uniqueKeysWithValues: labels.map { ($0.id, $0) })
+    for place in places {
+      let hasNeighborhood = preview.alreadyLabeledPlaceIDs.contains(place.id) || preview.neighborhoods.contains { $0.0.id == place.id }
+      for requestedID in labeling.labelIDs {
+        let labelID = vocabulary.survivorIDs[requestedID] ?? requestedID
+        guard let label = labelByID[requestedID] ?? labelByID[labelID] else { continue }
+        if label.facetID == neighborhoodFacet?.id, hasNeighborhood { continue }
+        try assign(labelID: labelID, to: place.id, authorID: authorID, now: now, in: db)
+      }
+    }
+    return preview.summary
+  }
+
   public static func createLabel(name: String, facetID: UUID?, householdID: UUID, now: Date,
     id: () -> UUID, in db: Database) throws -> PlaceLabel {
     let normalized = PlaceLabel.normalized(name)

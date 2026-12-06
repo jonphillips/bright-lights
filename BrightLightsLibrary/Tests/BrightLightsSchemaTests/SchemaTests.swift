@@ -13,6 +13,71 @@ import Testing
 struct SchemaTests {
   @Dependency(\.defaultDatabase) var database
 
+  @Test func bulkListLabelingPreviewsAndWritesTheSameNeighborhoods() async throws {
+    let household = Household(id: UUID()), now = Date(timeIntervalSince1970: 10)
+    let neighborhood = PlaceFacet(id: UUID(), householdID: household.id, name: "Neighborhood", seedKey: .neighborhood,
+      position: 0, createdAt: now, updatedAt: now)
+    let loose = PlaceFacet(id: UUID(), householdID: household.id, name: "Cuisine", seedKey: .cuisine,
+      position: 1, createdAt: now, updatedAt: now)
+    let greenpoint = PlaceLabel(id: UUID(), householdID: household.id, facetID: neighborhood.id,
+      name: "Greenpoint", createdAt: now, updatedAt: now)
+    let cheap = PlaceLabel(id: UUID(), householdID: household.id, name: "cheap eats", createdAt: now, updatedAt: now)
+    let places = [
+      Place(id: UUID(), householdID: household.id, name: "Has one", latitude: 40.7, longitude: -73.9),
+      Place(id: UUID(), householdID: household.id, name: "Greenpoint A", latitude: 40.71, longitude: -73.9),
+      Place(id: UUID(), householdID: household.id, name: "Greenpoint B", latitude: 40.72, longitude: -73.9),
+      Place(id: UUID(), householdID: household.id, name: "Williamsburg", latitude: 40.73, longitude: -73.9),
+      Place(id: UUID(), householdID: household.id, name: "Outside", latitude: 0, longitude: 0)
+    ]
+    let originalAuthorID = UUID()
+    let initialAssignments = [
+      PlaceLabelAssignment(id: PlaceLabelAssignment.id(placeID: places[0].id, labelID: greenpoint.id),
+        placeID: places[0].id, labelID: greenpoint.id, createdAt: now),
+      PlaceLabelAssignment(id: PlaceLabelAssignment.id(placeID: places[0].id, labelID: cheap.id),
+        placeID: places[0].id, labelID: cheap.id, authorID: originalAuthorID, createdAt: now)
+    ]
+    let labeling = PlaceListLabeling(addNeighborhoods: true, labelIDs: [cheap.id, greenpoint.id])
+    let lookup: @Sendable (Double, Double) -> String? = { latitude, _ in
+      switch latitude { case 40.71, 40.72: "Long Island City"; case 40.73: "Williamsburg"; default: nil }
+    }
+
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try PlaceFacet.insert { PlaceFacet.Draft(neighborhood); PlaceFacet.Draft(loose) }.execute(db)
+      try PlaceLabel.insert { PlaceLabel.Draft(greenpoint); PlaceLabel.Draft(cheap) }.execute(db)
+      try Place.insert { places.map(Place.Draft.init) }.execute(db)
+      try PlaceLabelAssignment.insert { initialAssignments.map(PlaceLabelAssignment.Draft.init) }.execute(db)
+      let vocabulary = PlaceVocabulary.make(householdID: household.id, facets: [neighborhood, loose],
+        labels: [greenpoint, cheap], assignments: initialAssignments)
+      let preview = PlaceListLabeling.preview(places: places, assignments: initialAssignments, vocabulary: vocabulary,
+        addNeighborhoods: true, labelIDs: labeling.labelIDs, neighborhoodName: lookup)
+      #expect(preview.summary.neighborhoods == [
+        .init(name: "Long Island City", count: 2, isNew: true),
+        .init(name: "Williamsburg", count: 1, isNew: true)
+      ])
+      #expect(preview.summary.alreadyHadNeighborhood == 1)
+      #expect(preview.summary.noMapName == 1)
+      #expect(Dictionary(uniqueKeysWithValues: preview.summary.chosenLabels.map { ($0.name, $0.count) })
+        == ["cheap eats": 4, "Greenpoint": 1])
+
+      let summary = try PlaceLabelOperations.applyBulk(labeling, to: places, householdID: household.id,
+        neighborhoodName: lookup, authorID: nil, now: now, ids: UUID.init, in: db)
+      #expect(summary == preview.summary)
+      let assignments = try PlaceLabelAssignment.fetchAll(db)
+      let resultingVocabulary = try PlaceVocabulary.read(householdID: household.id, in: db)
+      let byName = Dictionary(uniqueKeysWithValues: resultingVocabulary.facets.first(where: { $0.seedKey == .neighborhood })!.labels.map { ($0.name, $0.id) })
+      #expect(assignments.first { $0.placeID == places[0].id && $0.labelID == cheap.id }?.authorID == originalAuthorID)
+      #expect(assignments.contains { $0.placeID == places[0].id && $0.labelID == greenpoint.id })
+      #expect(assignments.contains { $0.placeID == places[1].id && $0.labelID == byName["Long Island City"] })
+      #expect(assignments.contains { $0.placeID == places[2].id && $0.labelID == byName["Long Island City"] })
+      #expect(assignments.contains { $0.placeID == places[3].id && $0.labelID == byName["Williamsburg"] })
+      #expect(assignments.filter { $0.placeID == places[4].id }.contains { $0.labelID == cheap.id })
+      #expect(assignments.filter { $0.placeID == places[4].id }.contains { $0.labelID == greenpoint.id })
+      #expect(assignments.filter { $0.placeID == places[0].id }.contains { $0.labelID == cheap.id })
+      #expect(assignments.filter { $0.placeID == places[0].id && $0.labelID != cheap.id }.count == 1)
+    }
+  }
+
   @Test func registryVersionComparesDottedComponents() {
     #expect(RegistryVersion(rawValue: "1.10")! > RegistryVersion(rawValue: "1.9")!)
     #expect(RegistryVersion(rawValue: "1.3")! == RegistryVersion(rawValue: "1.3.0")!)

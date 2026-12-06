@@ -34,6 +34,40 @@ struct LabelModelsTests {
     #expect(!model.shouldOfferCreate(in: vocabulary, scopeFacetID: UUID()))
   }
 
+  @Test func pickerChoosingModeEditsOnlyItsSetAndKeepsOneNeighborhood() async throws {
+    let household = Household(id: UUID()), now = Date(timeIntervalSince1970: 1)
+    let neighborhood = PlaceFacet(id: UUID(), householdID: household.id, name: "Neighborhood", seedKey: .neighborhood,
+      position: 0, createdAt: now, updatedAt: now)
+    let cuisine = PlaceFacet(id: UUID(), householdID: household.id, name: "Cuisine", seedKey: .cuisine,
+      position: 1, createdAt: now, updatedAt: now)
+    let williamsburg = PlaceLabel(id: UUID(), householdID: household.id, facetID: neighborhood.id,
+      name: "Williamsburg", createdAt: now, updatedAt: now)
+    let greenpoint = PlaceLabel(id: UUID(), householdID: household.id, facetID: neighborhood.id,
+      name: "Greenpoint", createdAt: now, updatedAt: now)
+    let cheap = PlaceLabel(id: UUID(), householdID: household.id, name: "cheap eats", createdAt: now, updatedAt: now)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try PlaceFacet.insert { PlaceFacet.Draft(neighborhood); PlaceFacet.Draft(cuisine) }.execute(db)
+      try PlaceLabel.insert { PlaceLabel.Draft(williamsburg); PlaceLabel.Draft(greenpoint); PlaceLabel.Draft(cheap) }.execute(db)
+    }
+    let vocabulary = PlaceVocabulary.make(householdID: household.id,
+      facets: [neighborhood, cuisine], labels: [williamsburg, greenpoint, cheap], assignments: [])
+    let model = LabelPickerModel(householdID: household.id, chosenIDs: [williamsburg.id, cheap.id])
+
+    await model.toggle(greenpoint.id, facetID: neighborhood.id, vocabulary: vocabulary, authorID: nil, isAssigned: false)
+    await model.toggle(cheap.id, facetID: nil, vocabulary: vocabulary, authorID: nil, isAssigned: true)
+    model.searchText = "new loose"
+    let createdID = try #require(await model.create(name: model.searchText, facetID: nil,
+      vocabulary: vocabulary, authorID: nil))
+
+    #expect(model.chosenIDs == [greenpoint.id, createdID])
+    let persisted = try await database.read { db in
+      (try PlaceLabelAssignment.fetchAll(db), try PlaceLabel.find(createdID).fetchOne(db))
+    }
+    #expect(persisted.0.isEmpty)
+    #expect(persisted.1?.name == "new loose")
+  }
+
   @Test func listWordsMatchOnlyExistingCuisineAndNeighborhoodLabels() {
     let householdID = UUID(), now = Date(timeIntervalSince1970: 1)
     let cuisine = PlaceFacet(id: UUID(), householdID: householdID, name: "Cuisine", seedKey: .cuisine,

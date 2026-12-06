@@ -12,6 +12,7 @@ struct ListsView: View {
   @FetchAll(PlaceList.order(by: \.title)) private var lists: [PlaceList]
   @FetchAll private var entries: [PlaceListEntry]
   @FetchAll private var places: [Place]
+  @Shared(.currentPersonID) private var currentPersonIDString = ""
   @State private var model = ListsModel()
   @State private var renameTitle = ""
   @State private var renamePublisher = ""
@@ -58,11 +59,17 @@ struct ListsView: View {
           }
           Button("Add list photos", systemImage: "photo") { router.captureListPhotos(list) }
             .disabled(browserModel.isFetchingListPhotos)
+          Button("Label places…", systemImage: "tag") { model.show(.labelPlaces(list)) }
           Button("Delete list", systemImage: "trash", role: .destructive) { model.show(.delete(list)) }
         }
       }
     }
     .navigationTitle("Lists")
+    .sheet(item: Binding(get: {
+      if case let .labelPlaces(list) = model.destination { list } else { nil }
+    }, set: { if $0 == nil { model.show(nil) } })) { list in
+      NavigationStack { ListLabelingSheet(list: list, authorID: UUID(uuidString: currentPersonIDString)) }
+    }
     .navigationDestination(for: PlaceList.ID.self) { listID in
       if let list = lists.first(where: { $0.id == listID }) {
         PlaceListDetailView(list: list)
@@ -156,6 +163,16 @@ private struct PlaceListDetailView: View {
       }
     }
     .navigationTitle(list.title)
+    .toolbar {
+      ToolbarItem(placement: .primaryAction) {
+        Button("Label places…", systemImage: "tag") { model.show(.labelPlaces(list)) }
+      }
+    }
+    .sheet(item: Binding(get: {
+      if case let .labelPlaces(list) = model.destination { list } else { nil }
+    }, set: { if $0 == nil { model.show(nil) } })) { list in
+      NavigationStack { ListLabelingSheet(list: list, authorID: UUID(uuidString: currentPersonIDString)) }
+    }
     .sheet(item: Binding(get: { if case let .openPlace(place) = model.destination { place } else { nil } },
       set: { if $0 == nil { model.show(nil) } })) { place in NavigationStack { PlaceDetailView(place: place) } }
     .sheet(item: Binding(get: { if case let .been(place) = model.destination { place } else { nil } },

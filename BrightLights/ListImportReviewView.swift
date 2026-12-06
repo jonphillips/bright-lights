@@ -1,6 +1,7 @@
 import BrightLightsPlaces
 import BrightLightsSchema
 import MapPlacesKit
+import Sharing
 import SQLiteData
 import SwiftUI
 
@@ -10,6 +11,10 @@ struct ListImportReviewView: View {
   @FetchAll(PlaceListEntry.order(by: \.rank)) private var entries: [PlaceListEntry]
   @FetchAll private var places: [Place]
   @FetchAll(Household.order(by: \.createdAt)) private var households: [Household]
+  @FetchAll private var facets: [PlaceFacet]
+  @FetchAll private var labels: [PlaceLabel]
+  @FetchAll private var assignments: [PlaceLabelAssignment]
+  @Shared(.currentPersonID) private var currentPersonID = ""
   @State private var model: ListImportModel
   let onImported: ([PlaceListPhoto]) -> Void
 
@@ -22,6 +27,11 @@ struct ListImportReviewView: View {
 
   var body: some View {
     @Bindable var model = model
+    let householdID = households.first?.id
+    let vocabulary = householdID.map { PlaceVocabulary.make(householdID: $0, facets: facets, labels: labels, assignments: assignments) } ?? .empty
+    let preview = PlaceListLabeling.preview(places: reviewPlaces(householdID: householdID), assignments: assignments,
+      vocabulary: vocabulary, addNeighborhoods: model.addNeighborhoods, labelIDs: Array(model.labelIDs),
+      neighborhoodName: NYCNeighborhoods.name(at:longitude:))
     List {
       if let updatingList = model.updatingList {
         Section {
@@ -32,6 +42,15 @@ struct ListImportReviewView: View {
         Section("List") {
           TextField("Title", text: $model.title)
           TextField("Publisher", text: $model.publisher)
+        }
+      }
+      Section("Labels") {
+        Toggle("Add neighborhoods", isOn: Binding(get: { model.addNeighborhoods }, set: { model.setAddNeighborhoods($0) }))
+        Text(summaryText(preview.summary)).font(.caption).foregroundStyle(.secondary)
+        Button {
+          if let householdID { model.chooseLabels(householdID: householdID) }
+        } label: {
+          LabeledContent("Labels for every place", value: chosenLabelNames(vocabulary).isEmpty ? "None" : chosenLabelNames(vocabulary))
         }
       }
       Section(model.updatingList == nil ? "Review entries" : "New entries · \(model.rowsForReview.count)") {
@@ -65,6 +84,8 @@ struct ListImportReviewView: View {
           MapPlacePicker(initialQuery: row.entry.name, title: "Search Maps") { place in
             model.resolve(rowID: row.id, to: place)
           }
+        } else if case let .chooseLabels(householdID) = destination {
+          LabelPickerView(householdID: householdID, chosenIDs: model.labelIDs) { model.setLabelIDs($0) }
         }
       }
     }
@@ -103,6 +124,7 @@ struct ListImportReviewView: View {
           VStack(alignment: .leading) {
             Text(place.name).font(.subheadline.weight(.medium))
             if let address = place.address { Text(address).font(.caption).foregroundStyle(.secondary) }
+            if let neighborhood = neighborhoodText(for: row, mapPlace: place) { Text(neighborhood).font(.caption).foregroundStyle(.secondary) }
             if row.wasMatchedByNameOnly {
               Text("By name only").font(.caption).foregroundStyle(.orange)
             }
@@ -139,10 +161,48 @@ struct ListImportReviewView: View {
     guard let household = households.first else { return }
     Task {
       do {
-        let result = try await model.importButtonTapped(householdID: household.id)
+        let result = try await model.importButtonTapped(householdID: household.id,
+          authorID: UUID(uuidString: currentPersonID))
         onImported(result.photos)
         dismiss()
       } catch { model.showError(error.localizedDescription) }
     }
+  }
+
+  private func reviewPlaces(householdID: UUID?) -> [Place] {
+    guard let householdID else { return [] }
+    return model.rowsForReview.compactMap { row in
+      guard let mapPlace = row.matchedPlace else { return nil }
+      if let savedID = row.savedPlaceID, let saved = places.first(where: { $0.id == savedID }) { return saved }
+      return Place(id: row.id, householdID: householdID, name: mapPlace.name,
+        latitude: mapPlace.latitude, longitude: mapPlace.longitude, address: mapPlace.address)
+    }
+  }
+
+  private func chosenLabelNames(_ vocabulary: PlaceVocabulary) -> String {
+    (vocabulary.facets.flatMap(\.labels) + vocabulary.looseLabels)
+      .filter { model.labelIDs.contains($0.id) }.map(\.name).sorted().joined(separator: ", ")
+  }
+
+  private func summaryText(_ summary: PlaceListLabeling.Summary) -> String {
+    let neighborhoods = summary.neighborhoods.map { "\($0.isNew ? "New: " : "")\($0.name) \($0.count)" }
+    let labels = summary.chosenLabels.map { "\($0.name) \($0.count)" }
+    let already = summary.alreadyHadNeighborhood > 0 ? ["\(summary.alreadyHadNeighborhood) already have one"] : []
+    let none = summary.noMapName > 0 ? ["\(summary.noMapName) none"] : []
+    let parts = neighborhoods + labels + already + none
+    return parts.isEmpty ? "No labels will be added." : parts.joined(separator: " · ")
+  }
+
+  private func neighborhoodText(for row: IncomingPlaceRow, mapPlace: MapPlace) -> String? {
+    if let savedID = row.savedPlaceID, places.contains(where: { $0.id == savedID }) {
+      let assignedIDs = assignments.filter { $0.placeID == savedID }.map(\.labelID)
+      if let label = labels.first(where: { label in
+        assignedIDs.contains(label.id) && facets.first(where: { $0.id == label.facetID })?.seedKey == .neighborhood
+      }) { return label.name }
+    }
+    guard let name = NYCNeighborhoods.name(at: mapPlace.latitude, longitude: mapPlace.longitude) else { return nil }
+    let facetID = facets.first(where: { $0.seedKey == .neighborhood })?.id
+    return labels.contains { $0.facetID == facetID && PlaceLabel.normalized($0.name) == PlaceLabel.normalized(name) }
+      ? name : "New: \(name)"
   }
 }
