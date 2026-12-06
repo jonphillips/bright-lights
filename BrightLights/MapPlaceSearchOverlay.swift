@@ -49,13 +49,7 @@ struct MapPlaceSearchOverlay: View {
       .padding(.vertical, 11)
 
       if isFocused && !search.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-        let ourPlaces = householdID.map {
-          PlaceMapSearchResult.matchingPlaces(places, householdID: $0, query: search.query)
-        } ?? []
-        let results = PlaceMapSearchResult.merged(
-          ourPlaces: ourPlaces, appleResults: search.results, savedPlaces: places,
-          resolvedSuggestions: resolvedSuggestions
-        )
+        let results = mergedResults
         if !results.isEmpty {
           Divider()
           ScrollView {
@@ -69,12 +63,7 @@ struct MapPlaceSearchOverlay: View {
               if !local.isEmpty {
                 resultHeading("Our places")
                 ForEach(local) { place in
-                  Button {
-                    onSelect(.card(place.id))
-                    search.resultTapped()
-                    resolutionError = nil
-                    isFocused = false
-                  } label: {
+                  Button { selectOurPlace(place.id) } label: {
                     SearchResultRow(
                       title: place.name, subtitle: place.standing.searchTitle,
                       systemImage: place.kind.symbol
@@ -129,18 +118,30 @@ struct MapPlaceSearchOverlay: View {
       .padding(.bottom, 4)
   }
 
-  private func selectFirstResult() async {
+  private var mergedResults: [PlaceMapSearchResult] {
     let ourPlaces = householdID.map {
       PlaceMapSearchResult.matchingPlaces(places, householdID: $0, query: search.query)
     } ?? []
-    if let place = ourPlaces.first {
-      onSelect(.card(place.id))
-      search.resultTapped()
-      resolutionError = nil
-      isFocused = false
-    } else if let result = search.results.first {
-      await select(result)
+    return PlaceMapSearchResult.merged(
+      ourPlaces: ourPlaces, appleResults: search.results, savedPlaces: places,
+      resolvedSuggestions: resolvedSuggestions
+    )
+  }
+
+  /// Return picks the first result as listed.
+  private func selectFirstResult() async {
+    switch mergedResults.first {
+    case let .ourPlace(place): selectOurPlace(place.id)
+    case let .appleMap(result): await select(result)
+    case nil: break
     }
+  }
+
+  private func selectOurPlace(_ id: Place.ID) {
+    onSelect(.card(id))
+    search.resultTapped()
+    resolutionError = nil
+    isFocused = false
   }
 
   private func select(_ result: MapPlaceSearchResult) async {

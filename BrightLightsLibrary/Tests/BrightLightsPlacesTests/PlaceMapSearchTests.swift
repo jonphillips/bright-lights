@@ -52,6 +52,22 @@ import Testing
     #expect(result.last == .appleMap(other))
   }
 
+  @Test func appleMapResultForASavedPlaceUnderAnotherNameShowsUnderOurPlaces() {
+    let ours = makePlace("My name for it", mapItemIdentifier: "maps-id")
+    let match = MapPlace(
+      id: UUID(), name: "Apple Maps name", latitude: 40.7, longitude: -73.9,
+      mapItemIdentifier: "maps-id"
+    )
+    let suggestion = MapPlaceSuggestion(id: UUID(), title: "Apple Maps name", subtitle: "Brooklyn")
+
+    let result = PlaceMapSearchResult.merged(
+      ourPlaces: [], appleResults: [.place(match), .suggestion(suggestion)],
+      savedPlaces: [ours], resolvedSuggestions: [suggestion.id: match]
+    )
+
+    #expect(result == [.ourPlace(ours)])
+  }
+
   @Test func unresolvedAppleSuggestionRemainsVisible() {
     let suggestion = MapPlaceSuggestion(id: UUID(), title: "Sample Place", subtitle: "Brooklyn")
 

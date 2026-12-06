@@ -404,12 +404,6 @@ struct PlacesView: View {
           )))
         ) { selection in card(for: selection) }
         .coordinateSpace(name: "places-map")
-        .safeAreaInset(edge: .top, spacing: 0) {
-          MapPlaceSearchOverlay(
-            search: mapSearch, places: householdPlaces, householdID: household?.id,
-            onSelect: selectMapSearchResult, onClear: dismissSearchMapPlace
-          )
-        }
         .simultaneousGesture(
           DragGesture(minimumDistance: 0, coordinateSpace: .named("places-map"))
             .onChanged { value in
@@ -437,6 +431,13 @@ struct PlacesView: View {
             .font(.caption).foregroundStyle(.primary)
             .padding(8).background(.regularMaterial, in: Capsule()).padding(10)
             .allowsHitTesting(false)
+        }
+        // Outside the drop-pin press, so holding on the field or a result never drops a pin.
+        .safeAreaInset(edge: .top, spacing: 0) {
+          MapPlaceSearchOverlay(
+            search: mapSearch, places: householdPlaces, householdID: household?.id,
+            onSelect: selectMapSearchResult, onClear: dismissSearchMapPlace
+          )
         }
       }
     }

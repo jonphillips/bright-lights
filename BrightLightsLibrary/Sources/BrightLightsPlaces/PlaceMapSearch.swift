@@ -37,22 +37,33 @@ public enum PlaceMapSearchResult: Identifiable, Equatable, Sendable {
       .map { $0 }
   }
 
+  /// Our places, then Apple Maps. An Apple Maps result that is one of our saved places (same
+  /// `mapItemIdentifier`) shows once, under Our places, even when our name for it doesn't match
+  /// the query.
   public static func merged(
     ourPlaces: [Place], appleResults: [MapPlaceSearchResult],
     savedPlaces: [Place]? = nil,
     resolvedSuggestions: [UUID: MapPlace] = [:]
   ) -> [Self] {
-    let identifiers = Set((savedPlaces ?? ourPlaces).compactMap(\.mapItemIdentifier))
-    let maps = appleResults.filter { result in
+    let savedByIdentifier = Dictionary(
+      (savedPlaces ?? ourPlaces).compactMap { place in place.mapItemIdentifier.map { ($0, place) } },
+      uniquingKeysWith: { first, _ in first }
+    )
+    var local = ourPlaces
+    var maps: [MapPlaceSearchResult] = []
+    for result in appleResults {
       let mapPlace: MapPlace?
       switch result {
       case let .place(place): mapPlace = place
       case let .suggestion(suggestion): mapPlace = resolvedSuggestions[suggestion.id]
       }
-      guard let identifier = mapPlace?.mapItemIdentifier else { return true }
-      return !identifiers.contains(identifier)
+      guard let identifier = mapPlace?.mapItemIdentifier, let saved = savedByIdentifier[identifier] else {
+        maps.append(result)
+        continue
+      }
+      if !local.contains(where: { $0.id == saved.id }) { local.append(saved) }
     }
-    return ourPlaces.map(Self.ourPlace) + maps.map(Self.appleMap)
+    return local.map(Self.ourPlace) + maps.map(Self.appleMap)
   }
 
   public static func selection(for candidate: MapPlace?, savedPlaces: [Place]) -> PlaceMapSearchSelection? {
