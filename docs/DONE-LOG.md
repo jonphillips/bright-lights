@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-06 — Search on the map (`effort/search-on-the-map`)
+
+- **Result:** Added on-map search for household places and Apple Maps, with saved-place deduplication and selection that opens the existing pin card or Add place pill.
+- **Verification:** Ran against 6a38962 (pushed to origin/effort/search-on-the-map). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. check-report.sh fixture passed; scripts/check-drift.sh exited 0.
+- **Owed:** effort's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-05 — Device-pass round 2 fixes (`effort/device-pass-round-2`)
 
 - **Result:** Fixed the navigation path crash on New and Lists, corrected the visited-pin action, and completed the remaining Capture, place, map, stay, errands, and taste fixes.
