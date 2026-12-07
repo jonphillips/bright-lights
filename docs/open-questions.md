@@ -5,17 +5,16 @@
 - **Theater runs as a listing type (device-pass-fixes, 2026-12-05).** Playwrights Horizons' homepage names a production and its run end date, but not individual performance times. This source is weekly manual until Bright Lights decides whether to model a production run as one listing or add a showtime schedule.
 - **Editorial signal.** How does a critic's pick attach to a listing? For places, ADR-0011's lists answer it: a
   list Jon reads under his own subscription is imported from the in-app browser. Listings are still open.
-- **Opening hours, booking windows, and menu and booking links (M9).** What turns a list into "which of these can we eat at during this
-  stay, and when must we book". The direction from 2026-11-30, for its own ADR:
-  - **Days open** need opening hours on a place, a permanent column. Galavant's `WeeklyHours`, stored as JSON text,
-    is the model. Lists are the point where meals alone fall short, as the Places entry below foresaw.
+- **Booking windows, and menu and booking links (M10).** With M9's hours, what turns a list into "which of these
+  can we eat at during this stay, and when must we book". Opening hours moved ahead as M9 (ADR-0017, 2026-12-06).
+  The direction from 2026-11-30, for its own ADR:
   - **Booking windows** reuse Galavant ADR-0056's `BookingWindowRule` (days ahead, monthly, fixed date, any time;
     `GalavantSchema/BookingWindow.swift`): the model reads the rule with its source and quote, and code works out
     the date. A to-try food place with a rule, pinned to a stay's day, gives a deadline in Coming up beside ticket
     on-sales, and a local reminder on Jon's iPhone. Two apps would then carry the rule, so lifting it into
     jon-platform is that milestone's first slice (`SEAM-LEDGER.md` has the row).
-  - **Filling them in** runs on the Mac mini at night (ADR-0003), only for places that are to try and food, with a
-    source link and quote on each finding. A booking release time is the costly mistake, so a finding is accepted
+  - **Filling them in** runs on the Mac mini at night (ADR-0003), beside M9's hours reading and from the same pages,
+    with a source link and quote on each finding. A booking release time is the costly mistake, so a finding is accepted
     with a tap at first, as in Galavant ADR-0056 D6.
   - **A list's best filter** comes from both: "open while we're here, and bookable in time".
   - **A menu link and a booking link** (Jon, 2026-12-02) belong in the same ADR. The nightly pass that reads a
@@ -49,9 +48,8 @@
     already shows list pins, so "unvisited near here" is a filter on the map today.
   - **The conversational side** is M7's chat, with no model calls paid by the app. ADR-0014 Amendment 1
     (proposed) adds the planning reads: `near` and `within` on `find_places`, `get_stay` and `find_listings`.
-  - **"Tonight" needs hours (M9)** to be honest. Until then the chat can suggest places that are closed. Jon kept
-    the order M7, M8, M9 on 2026-12-02, so M7's server instructions should tell the model it has no hours yet and
-    must say so rather than vouch that a place is open.
+  - **"Tonight" needs hours** to be honest. M9 (ADR-0017) brings them, ahead of M7 S3 and M8 (Jon, 2026-12-06).
+    Until its S3, M7's server instructions tell the model it has no hours.
   - **The strongest form** joins a booked show to dinner: "we're at the Bell House at 8, what's unvisited and on a
     list within a walk, open before then?" The stay plan (ADR-0008) already knows the booked show.
   - **In-app or in a chat?** M7 is in a chat (ChatGPT, Claude) through the mini. An in-app assistant would follow
@@ -67,11 +65,8 @@
 - **Favorites list.** Opportunistic sources need one, so it needs a minimal home.
 - **Places, after ADR-0007.** Settled: anything can be a place, one shared standing, venues stay out, a food filter
   by meal. Still open, none of it urgent:
-  - **Opening hours and "open tonight."** Galavant's `WeeklyHours` is the model. It's a permanent column, so it
-    waits until meals alone fall short.
-  - **Meals from a place's website.** ADR-0007 D4 allows filling meals from website hours (Galavant's
-    `HoursExtractor`). M4 fills them by hand. Revisit once S3's "no meals set" count shows whether hand entry keeps
-    up.
+  - **Meals from a place's website.** ADR-0007 D4 allows filling meals from website hours. M4 fills them by hand.
+    Revisit once M9 has run for a while: its hours may be enough to fill meals.
   - **Progress by neighborhood** ("tried 11 of 27 in Williamsburg"). Needs a neighborhood per place, maybe from the
     Apple Maps address.
   - **Getting home** from places as well as listings, and **places in chat access**.

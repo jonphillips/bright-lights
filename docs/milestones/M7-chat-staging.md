@@ -6,8 +6,10 @@ Claude or Codex that reads what Bright Lights knows, stages places labeled in ou
 Amendments 1 and 2, under jon-platform ADR-0007 and its Amendment 2. It starts after M6. The repo is public, so
 every fixture uses invented places.*
 
-The order after it is unchanged (Jon, 2026-12-02): **M8** lenses ([ADR-0015](../decisions/0015-place-lenses.md)),
-then **M9** opening hours, booking windows, and menu and booking links (`open-questions.md`).
+The order after it (Jon, 2026-12-02, and 2026-12-06): **M9** opening hours
+([ADR-0017](../decisions/0017-opening-hours.md)) runs before S3, then **M8** lenses
+([ADR-0015](../decisions/0015-place-lenses.md)), then **M10** booking windows and menu and booking links
+(`open-questions.md`).
 
 ## Slice ledger
 
@@ -345,7 +347,7 @@ Branch `m7/s4-the-chat-plans`. Expanded before dispatch.
 3. **`find_listings`**, read-only: kept listings in a date window (default: the current stay), with title, venue,
    time and our reaction. Cleared and missing listings never cross. At most 60.
 4. **The instructions** gain the planning rules: distances come from `find_places`, never from the model's own
-   guess; no opening hours until M9, so say "check it's open" rather than claim it; answers are text, and nothing
+   guess; no opening hours until M9 S3, so say "check it's open" rather than claim it; answers are text, and nothing
    is pinned from a chat (Amendment 1-D6).
 5. **Its device pass** asks the "where tonight" question against a real stay with a booked show, and Jon judges
    whether the walking times and list commentary are right.
