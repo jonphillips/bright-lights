@@ -10,7 +10,7 @@ Lists get their own screen.*
 *Amended 2026-12-06 (Amendment 1, below): an entry also keeps the rating the list prints beside it, such as The
 Infatuation's score.*
 *Amended 2026-12-07 (Amendment 2, below): when a list's structured data has no ratings, the page's text supplies
-them.*
+them, and its addresses and coordinates help matching.*
 
 ## Context
 
@@ -153,7 +153,10 @@ scores are printed only in the page's text. Because the `ItemList` rung succeede
 2. **The read is a bonus, never a requirement.** With no model, or a failed read, the import goes ahead unrated and
    says so in a warning.
 3. **The review says where the ratings came from:** "Read from the page's structured data, ratings from its text".
+4. **The `ItemList` rung keeps what the structured data already gives,** each item's address and coordinates, and
+   matching uses them. The coordinates are evidence for matching, never stored: a matched place keeps Apple Maps'.
 
 **Rejected:** reading the site's own embedded data, where The Infatuation also keeps its scores. That's a per-site
-adapter, and ADR-0004's test for one isn't met. Also rejected: dropping to the model rung for the whole list when
+adapter, and ADR-0004's test for one isn't met. The scores are printed on the page, so the model reads them as a
+person would. Also rejected: dropping to the model rung for the whole list when
 ratings are missing, which would trade the structured data's names and coordinates for a reading of the text.

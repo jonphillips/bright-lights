@@ -19,9 +19,9 @@
   unless ADR-0004's test is met. Likely ones, from reading the code:
   - **`ItemList` wins with thinner data.** That rung keeps only name, position, description and image, with no
     details line or address, so matching suffers. The same trap as ADR-0004 Amendment 1. A fix: take names and
-    ranks from `ItemList`, details and addresses from the model. Ratings are settled: ADR-0011 Amendment 2 fills
-    them from the text when `ItemList` has none. Addresses aren't: The Infatuation's `ItemList` has an address and
-    coordinates on every item, and the rung still drops them.
+    ranks from `ItemList`, details and addresses from the model. ADR-0011 Amendment 2 settles ratings (from the
+    text when `ItemList` has none), and addresses and coordinates (from `ItemList` when it has them). The details
+    line is still open.
   - **Lazy-loaded entries** aren't in the DOM until scrolled to. Rank gaps catch it on a ranked list, and nothing
     catches it on an unranked one. A fix: scroll to the end before reading.
   - **A list across several pages** comes in as fragments, since one URL is one list.
