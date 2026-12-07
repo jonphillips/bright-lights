@@ -30,6 +30,7 @@ public struct PlaceListEntry: Identifiable, Equatable, Sendable {
   public var placeID: UUID
   public var rank: Int?
   public var nameAsListed: String
+  public var ratingAsListed: String?
   public var detailsAsListed: String?
   public var addressAsListed: String?
   public var blurb: String?
@@ -39,10 +40,10 @@ public struct PlaceListEntry: Identifiable, Equatable, Sendable {
   public var updatedAt: Date
 
   public init(id: UUID, listID: UUID, placeID: UUID, rank: Int?, nameAsListed: String,
-    detailsAsListed: String? = nil, addressAsListed: String? = nil, blurb: String? = nil,
+    ratingAsListed: String? = nil, detailsAsListed: String? = nil, addressAsListed: String? = nil, blurb: String? = nil,
     firstSeenOn: Date, leftOn: Date? = nil, createdAt: Date, updatedAt: Date) {
     self.id = id; self.listID = listID; self.placeID = placeID; self.rank = rank
-    self.nameAsListed = nameAsListed; self.detailsAsListed = detailsAsListed
+    self.nameAsListed = nameAsListed; self.ratingAsListed = ratingAsListed; self.detailsAsListed = detailsAsListed
     self.addressAsListed = addressAsListed; self.blurb = blurb; self.firstSeenOn = firstSeenOn
     self.leftOn = leftOn; self.createdAt = createdAt; self.updatedAt = updatedAt
   }
@@ -64,6 +65,7 @@ public struct PlaceListImportEntry: Sendable, Equatable {
   public var kind: PlaceKind
   public var rank: Int?
   public var nameAsListed: String
+  public var ratingAsListed: String?
   public var detailsAsListed: String?
   public var addressAsListed: String?
   public var blurb: String?
@@ -71,10 +73,10 @@ public struct PlaceListImportEntry: Sendable, Equatable {
   public var been: Bool
 
   public init(place: MapPlace, savedPlaceID: UUID? = nil, kind: PlaceKind, rank: Int?, nameAsListed: String,
-    detailsAsListed: String? = nil, addressAsListed: String? = nil, blurb: String? = nil,
+    ratingAsListed: String? = nil, detailsAsListed: String? = nil, addressAsListed: String? = nil, blurb: String? = nil,
     imageURL: String? = nil, been: Bool = false) {
     self.place = place; self.savedPlaceID = savedPlaceID; self.kind = kind; self.rank = rank; self.nameAsListed = nameAsListed
-    self.detailsAsListed = detailsAsListed; self.addressAsListed = addressAsListed
+    self.ratingAsListed = ratingAsListed; self.detailsAsListed = detailsAsListed; self.addressAsListed = addressAsListed
     self.blurb = blurb; self.imageURL = imageURL; self.been = been
   }
 }
@@ -177,6 +179,7 @@ public enum PlaceListOperations {
       }
       let row = PlaceListEntry(id: entryID, listID: list.id, placeID: place.id,
         rank: incoming.rank, nameAsListed: incoming.nameAsListed,
+        ratingAsListed: incoming.ratingAsListed,
         detailsAsListed: incoming.detailsAsListed, addressAsListed: incoming.addressAsListed,
         blurb: incoming.blurb, firstSeenOn: existing?.firstSeenOn ?? today,
         leftOn: nil, createdAt: existing?.createdAt ?? now, updatedAt: now)

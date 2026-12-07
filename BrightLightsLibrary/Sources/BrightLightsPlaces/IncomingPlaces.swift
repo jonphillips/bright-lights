@@ -270,8 +270,23 @@ public struct PlaceListProjection: Sendable {
 public struct PlaceListMembership: Identifiable, Equatable, Sendable {
   public var list: PlaceList
   public var rank: Int?
+  public var rating: String?
   public var id: UUID { list.id }
-  public var badgeText: String { "\(PlaceListShortName.value(for: list))" + (rank.map { " · #\($0)" } ?? "") }
+  public init(list: PlaceList, rank: Int?, rating: String? = nil) {
+    self.list = list
+    self.rank = rank
+    self.rating = rating
+  }
+  public var badgeText: String {
+    [PlaceListShortName.value(for: list), rank.map { "#\($0)" }, rating].compactMap { $0 }.joined(separator: " · ")
+  }
+}
+
+public enum PlaceListRowText {
+  public static func nameAndRating(name: String, rating: String?) -> String {
+    guard let rating, !rating.isEmpty else { return name }
+    return "\(name) · \(rating)"
+  }
 }
 
 public enum PlaceListMembershipProjection {
@@ -281,7 +296,8 @@ public enum PlaceListMembershipProjection {
     var memberships: [UUID: [PlaceListMembership]] = [:]
     for list in lists.sorted(by: PlaceList.order) {
       for entry in currentByList[list.id, default: []] {
-        memberships[entry.placeID, default: []].append(PlaceListMembership(list: list, rank: entry.rank))
+        memberships[entry.placeID, default: []].append(PlaceListMembership(list: list, rank: entry.rank,
+          rating: entry.ratingAsListed))
       }
     }
     return memberships

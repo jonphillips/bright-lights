@@ -60,6 +60,8 @@ struct ListImportReviewView: View {
         }
       }
       Section(model.updatingList == nil ? "Review entries" : "New entries · \(model.rowsForReview.count)") {
+        Text(model.rung == .itemList ? "Read from the page's structured data" : "Read from the page's text")
+          .font(.caption).foregroundStyle(.secondary)
         ForEach(model.rowsForReview) { row in rowView(row) }
       }
       let leftEntries = model.leftEntries
@@ -119,6 +121,7 @@ struct ListImportReviewView: View {
         }
       }
       if let details = row.entry.details { Text(details).font(.caption).foregroundStyle(.secondary) }
+      Text("Rating: \(row.entry.rating ?? "—")").font(.caption).foregroundStyle(.secondary)
       if let address = row.entry.address { Text(address).font(.caption).foregroundStyle(.secondary) }
       if let duplicateRank = model.duplicateRank(rowID: row.id) {
         Text("Same place as #\(duplicateRank)").font(.caption.weight(.semibold)).foregroundStyle(.orange)

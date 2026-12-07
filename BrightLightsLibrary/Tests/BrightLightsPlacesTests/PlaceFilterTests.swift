@@ -106,6 +106,21 @@ import Testing
     #expect(unlistedRow.listBadge == nil)
   }
 
+  @Test func membershipBadgeAndListRowTextCombineNameRankAndRating() {
+    let list = PlaceList(id: UUID(), householdID: householdID, title: "NYT 100", pageURL: "https://example.com/list",
+      importedAt: .now, createdAt: .now, updatedAt: .now)
+    let cases: [(Int?, String?, String, String)] = [
+      (14, "8.4", "NYT 100 · #14 · 8.4", "Lilia · 8.4"),
+      (nil, "★★", "NYT 100 · ★★", "Lilia · ★★"),
+      (14, nil, "NYT 100 · #14", "Lilia"),
+      (nil, nil, "NYT 100", "Lilia")
+    ]
+    for (rank, rating, badge, rowText) in cases {
+      #expect(PlaceListMembership(list: list, rank: rank, rating: rating).badgeText == badge)
+      #expect(PlaceListRowText.nameAndRating(name: "Lilia", rating: rating) == rowText)
+    }
+  }
+
   @Test func listChoiceReadsAndWritesItsStoredValue() {
     let list = PlaceList(id: UUID(), householdID: householdID, title: "The 100 Best", publisher: "The New York Times",
       pageURL: "https://example.com/times", importedAt: .now, createdAt: .now, updatedAt: .now)

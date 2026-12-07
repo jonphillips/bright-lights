@@ -4,16 +4,19 @@ import Foundation
 public struct ExtractedListEntry: Codable, Sendable, Equatable {
   public var rank: Int?
   public var name: String
+  public var rating: String?
   public var details: String?
   public var blurb: String?
   public var area: String?
   public var address: String?
   public var imageURL: String?
 
-  public init(rank: Int? = nil, name: String, details: String? = nil, blurb: String? = nil,
+  public init(rank: Int? = nil, name: String, rating: String? = nil, details: String? = nil, blurb: String? = nil,
     area: String? = nil, address: String? = nil, imageURL: String? = nil) {
     self.rank = rank
     self.name = name
+    let trimmedRating = rating?.trimmingCharacters(in: .whitespacesAndNewlines)
+    self.rating = trimmedRating?.isEmpty == false ? trimmedRating : nil
     self.details = details
     self.blurb = blurb
     self.area = area

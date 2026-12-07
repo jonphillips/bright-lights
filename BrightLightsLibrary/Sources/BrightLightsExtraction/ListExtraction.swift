@@ -1,3 +1,4 @@
+import CoreFoundation
 import Dependencies
 import Foundation
 import LLMClientKit
@@ -88,7 +89,7 @@ public struct ListExtraction: Sendable {
   private func extractChunk(_ index: Int, chunk: String, count: Int, pageURL: URL) async throws -> ChunkResult {
     let request = ModelRequest(
       tier: .frontierPreferred,
-      system: "Read a published ranked or unranked place list. Extract only entries explicitly present in the supplied page text. Preserve each printed name and the exact one-line details, joining printed detail cells with ' · '. Preserve every paragraph of an entry's printed commentary verbatim and in order, joining paragraphs with a blank line; do not summarize, reword, or omit any of it. Keep street address separate from website URLs and out of the blurb. Rank is an integer only when explicitly shown. Area is a neighborhood or borough stated in the details, for matching only. imageURL is the entry's image URL when present in page links; otherwise empty. Do not invent, merge, or deduplicate entries. Return only JSON matching the schema.",
+      system: "Read a published ranked or unranked place list. Extract only entries explicitly present in the supplied page text. Preserve each printed name and the exact one-line details, joining printed detail cells with ' · '. Rating is the entry's own printed score or rating, exactly as printed (for example 8.4, ★★, 4.5/5), never its rank or price. Keep it out of details. Preserve every paragraph of an entry's printed commentary verbatim and in order, joining paragraphs with a blank line; do not summarize, reword, or omit any of it. Keep street address separate from website URLs and out of the blurb. Rank is an integer only when explicitly shown. Area is a neighborhood or borough stated in the details, for matching only. imageURL is the entry's image URL when present in page links; otherwise empty. Do not invent, merge, or deduplicate entries. Return only JSON matching the schema.",
       prompt: "Page: \(pageURL.absoluteString)\nChunk \(index + 1) of \(count):\n\(chunk)",
       maxTokens: Self.replyTokenLimit,
       responseFormat: .jsonSchema(name: "place_list_entries", schema: Self.modelSchema())
@@ -105,7 +106,7 @@ public struct ListExtraction: Sendable {
     var dropped = 0
     for row in rows {
       guard let name = Self.string(row["name"]) else { dropped += 1; continue }
-      entries.append(ExtractedListEntry(rank: row["rank"] as? Int, name: name,
+      entries.append(ExtractedListEntry(rank: row["rank"] as? Int, name: name, rating: Self.string(row["rating"]),
         details: Self.string(row["details"]), blurb: Self.string(row["blurb"]),
         area: Self.string(row["area"]), address: Self.string(row["address"]), imageURL: Self.string(row["imageURL"])))
     }
@@ -284,7 +285,7 @@ public struct ListExtraction: Sendable {
               let item = row["item"] as? [String: Any] ?? row
               guard let name = string(item["name"]) else { droppedEntries += 1; return nil }
               let rank = (row["position"] as? Int) ?? (string(row["position"]).flatMap(Int.init))
-              return ExtractedListEntry(rank: rank, name: name, blurb: string(item["description"]),
+              return ExtractedListEntry(rank: rank, name: name, rating: rating(in: item), blurb: string(item["description"]),
                 imageURL: string(item["image"]))
             }
             result = (string(object["name"]), string((object["publisher"] as? [String: Any])?["name"]), entries, droppedEntries)
@@ -302,9 +303,9 @@ public struct ListExtraction: Sendable {
     ["type": "object", "properties": ["entries": ["type": "array", "items": [
       "type": "object", "properties": [
         "rank": ["type": ["integer", "null"]], "name": ["type": "string"],
-        "details": ["type": "string"], "blurb": ["type": "string"],
+        "rating": ["type": "string"], "details": ["type": "string"], "blurb": ["type": "string"],
         "area": ["type": "string"], "address": ["type": "string"], "imageURL": ["type": "string"]
-      ], "required": ["rank", "name", "details", "blurb", "area", "address", "imageURL"], "additionalProperties": .bool(false)
+      ], "required": ["rank", "name", "rating", "details", "blurb", "area", "address", "imageURL"], "additionalProperties": .bool(false)
     ]]], "required": ["entries"], "additionalProperties": .bool(false)]
   }
 
@@ -322,5 +323,32 @@ public struct ListExtraction: Sendable {
     guard let text = value as? String else { return nil }
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     return trimmed.isEmpty ? nil : trimmed
+  }
+
+  private static func rating(in item: [String: Any]) -> String? {
+    let ratingObject: [String: Any]?
+    if let aggregate = item["aggregateRating"] as? [String: Any] {
+      ratingObject = aggregate
+    } else if let review = item["review"] as? [String: Any] {
+      ratingObject = review["reviewRating"] as? [String: Any]
+    } else if let reviews = item["review"] as? [[String: Any]], let first = reviews.first {
+      ratingObject = first["reviewRating"] as? [String: Any]
+    } else {
+      ratingObject = nil
+    }
+    guard let ratingObject, let value = ratingText(ratingObject["ratingValue"]) else { return nil }
+    guard let best = ratingText(ratingObject["bestRating"]), !isDefaultBestRating(best) else { return value }
+    return "\(value)/\(best)"
+  }
+
+  private static func isDefaultBestRating(_ value: String) -> Bool {
+    guard let number = Double(value) else { return false }
+    return number == 5 || number == 10
+  }
+
+  private static func ratingText(_ value: Any?) -> String? {
+    if let text = value as? String { return string(text) }
+    guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+    return number.stringValue
   }
 }

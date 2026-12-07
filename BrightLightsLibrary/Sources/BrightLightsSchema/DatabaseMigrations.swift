@@ -17,6 +17,7 @@ public enum BrightLightsDatabaseMigrations {
     registerPlaceListShortNameV11(on: &migrator)
     registerPlaceImagesV12(on: &migrator)
     registerPlaceLabelsV13(on: &migrator)
+    registerPlaceListRatingV14(on: &migrator)
     return migrator
   }
 
@@ -197,6 +198,12 @@ public enum BrightLightsDatabaseMigrations {
         CREATE INDEX "index_placeLabelAssignments_on_placeID" ON "placeLabelAssignments"("placeID");
         CREATE INDEX "index_placeLabelAssignments_on_labelID" ON "placeLabelAssignments"("labelID");
         """)
+    }
+  }
+
+  private static func registerPlaceListRatingV14(on migrator: inout DatabaseMigrator) {
+    migrator.registerMigration("Add list entry rating v14") { db in
+      try db.execute(sql: "ALTER TABLE \"placeListEntries\" ADD COLUMN \"ratingAsListed\" TEXT")
     }
   }
 

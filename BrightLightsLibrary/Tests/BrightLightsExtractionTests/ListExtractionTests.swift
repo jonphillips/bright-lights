@@ -33,6 +33,35 @@ import Testing
     #expect(result.publisher == "Example Press")
   }
 
+  @Test("ItemList reads aggregate and review ratings as printed text")
+  func itemListRatings() async throws {
+    let html = #"<script type="application/ld+json">{"@type":"ItemList","itemListElement":[{"item":{"name":"Aggregate Cafe","aggregateRating":{"ratingValue":8.4,"bestRating":10}}},{"item":{"name":"Reviewed Bistro","review":[{"reviewRating":{"ratingValue":3,"bestRating":4}}]}},{"item":{"name":"Numeric Cafe","aggregateRating":{"ratingValue":4}}},{"item":{"name":"Unrated Diner"}}]}</script>"#
+    let result = try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+    expectNoDifference(result.entries.map(\.rating), ["8.4", "3/4", "4", nil])
+  }
+
+  @Test("model extraction preserves a printed rating and treats an empty rating as absent")
+  func modelRatings() async throws {
+    let html = "<main><p>Invented Cafe with an editorial rating.</p></main>"
+    func extract(rating: String) async throws -> ListExtractionResult {
+      try await withDependencies {
+        $0.modelClient = StubModelClient { _ in
+          let row: [String: Any] = ["rank": NSNull(), "name": "Invented Cafe", "rating": rating,
+            "details": "", "blurb": "", "area": "", "address": "", "imageURL": ""]
+          let data = try JSONSerialization.data(withJSONObject: ["entries": [row]])
+          return ModelResponse(text: String(decoding: data, as: UTF8.self))
+        }
+      } operation: {
+        try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+      }
+    }
+    let result = try await extract(rating: " 8.4 \n")
+    #expect(result.rung == .model)
+    #expect(result.entries.first?.rating == "8.4")
+    let empty = try await extract(rating: "  ")
+    #expect(empty.entries.first?.rating == nil)
+  }
+
   @Test("model chunks keep order, merge boundary duplicates, count missing names and report ranks")
   func modelChunks() async throws {
     let html = "<main>" + (1...60).map { rank in
@@ -139,7 +168,7 @@ import Testing
         default: ["Closing Diner"]
         }
         let rows: [[String: Any]] = names.map { name in
-          ["rank": NSNull(), "name": name, "details": "", "blurb": "", "area": "", "address": "", "imageURL": ""]
+          ["rank": NSNull(), "name": name, "rating": "", "details": "", "blurb": "", "area": "", "address": "", "imageURL": ""]
         }
         let data = try JSONSerialization.data(withJSONObject: ["entries": rows])
         return ModelResponse(text: String(decoding: data, as: UTF8.self))
@@ -185,7 +214,7 @@ import Testing
   }
 
   private static func row(_ rank: Int) -> [String: Any] {
-    ["rank": rank, "name": "Invented Restaurant \(rank)", "details": "Queens · $$",
+    ["rank": rank, "name": "Invented Restaurant \(rank)", "rating": "", "details": "Queens · $$",
       "blurb": "A fictional place.", "area": "Queens", "address": "", "imageURL": ""]
   }
 }
