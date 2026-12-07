@@ -35,9 +35,32 @@ public struct ListExtraction: Sendable {
   ) async throws -> ListExtractionResult {
     let metadata = Self.metadata(in: document)
     if let structured = Self.itemList(in: document), !structured.entries.isEmpty {
-      return Self.result(entries: structured.entries, title: metadata.title ?? structured.title,
+      var entries = structured.entries
+      var warnings: [String] = []
+      var modelCalls = 0
+      var inputTokens = 0
+      var outputTokens = 0
+      var ratingsFromText = false
+      if entries.allSatisfy({ $0.rating == nil }) {
+        let paragraphs = Self.paragraphs(document)
+        let chunks = Self.overlappingChunks(Self.chunks(paragraphs, limit: Self.chunkCharacterLimit), overlapLimit: 3_000)
+        modelCalls = chunks.count
+        let read = await ListRatingsTextExtractor().extract(chunks, pageURL: pageURL, progress: progress)
+        inputTokens = read.inputTokens
+        outputTokens = read.outputTokens
+        if read.complete {
+          entries = ListRatingsTextExtractor.merge(read.rows, into: entries)
+          ratingsFromText = entries.contains { $0.rating != nil }
+        }
+        // A page that prints no ratings is not a failure; a failed read, or ratings that fit no entry, is.
+        if !read.complete || (!read.rows.isEmpty && !ratingsFromText) {
+          warnings.append("Ratings couldn't be read from the page's text.")
+        }
+      }
+      return Self.result(entries: entries, title: metadata.title ?? structured.title,
         publisher: metadata.publisher ?? structured.publisher, rung: .itemList,
-        droppedNamelessCount: structured.droppedEntries)
+        warnings: warnings, modelCalls: modelCalls, inputTokens: inputTokens, outputTokens: outputTokens,
+        droppedNamelessCount: structured.droppedEntries, ratingsFromText: ratingsFromText)
     }
 
     let paragraphs = Self.paragraphs(document)
@@ -162,7 +185,7 @@ public struct ListExtraction: Sendable {
 
   private static func result(entries: [ExtractedListEntry], title: String?, publisher: String?, rung: ListExtractionResult.Rung,
     warnings: [String] = [], modelCalls: Int = 0, inputTokens: Int = 0, outputTokens: Int = 0,
-    droppedNamelessCount: Int = 0, complete: Bool = true
+    droppedNamelessCount: Int = 0, complete: Bool = true, ratingsFromText: Bool = false
   ) -> ListExtractionResult {
     var warnings = warnings
     let ranks = entries.compactMap(\.rank)
@@ -177,7 +200,7 @@ public struct ListExtraction: Sendable {
     return ListExtractionResult(title: title, publisher: publisher, entries: entries, warnings: warnings,
       rung: rung, modelCalls: modelCalls, inputTokens: inputTokens, outputTokens: outputTokens,
       droppedNamelessCount: droppedNamelessCount, repeatedRanks: repeatedRanks,
-      skippedRanks: skippedRanks, complete: complete)
+      skippedRanks: skippedRanks, complete: complete, ratingsFromText: ratingsFromText)
   }
 
   static func paragraphs(_ document: PageDocument) -> [String] {
@@ -264,7 +287,8 @@ public struct ListExtraction: Sendable {
 
   private static func cleanText(_ value: String?) -> String? {
     guard let value else { return nil }
-    let text = value.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+    let text = ExtractionEngine.decodeEntities(value).components(separatedBy: .whitespacesAndNewlines)
+      .filter { !$0.isEmpty }.joined(separator: " ")
     return text.isEmpty ? nil : text
   }
 
@@ -285,10 +309,15 @@ public struct ListExtraction: Sendable {
               let item = row["item"] as? [String: Any] ?? row
               guard let name = string(item["name"]) else { droppedEntries += 1; return nil }
               let rank = (row["position"] as? Int) ?? (string(row["position"]).flatMap(Int.init))
-              return ExtractedListEntry(rank: rank, name: name, rating: rating(in: item), blurb: string(item["description"]),
-                imageURL: string(item["image"]))
+              let geo = (item["geo"] as? [String: Any]) ?? (row["geo"] as? [String: Any]) ?? [:]
+              let latitude = number(geo["latitude"])
+              let longitude = number(geo["longitude"])
+              let address = addressText(item["address"] ?? row["address"])
+              return ExtractedListEntry(rank: rank, name: decode(name), rating: rating(in: item),
+                blurb: string(item["description"]).map(decode), address: address,
+                imageURL: string(item["image"]).map(decode), latitude: latitude, longitude: longitude)
             }
-            result = (string(object["name"]), string((object["publisher"] as? [String: Any])?["name"]), entries, droppedEntries)
+            result = (string(object["name"]).map(decode), string((object["publisher"] as? [String: Any])?["name"]).map(decode), entries, droppedEntries)
           }
           object.values.forEach(visit)
         } else if let array = value as? [Any] { array.forEach(visit) }
@@ -309,7 +338,7 @@ public struct ListExtraction: Sendable {
     ]]], "required": ["entries"], "additionalProperties": .bool(false)]
   }
 
-  private static func modelRows(_ text: String) -> [[String: Any]]? {
+  static func modelRows(_ text: String) -> [[String: Any]]? {
     let value = text.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) }
     if let rows = (value as? [String: Any])?["entries"] as? [[String: Any]] { return rows }
     guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start <= end,
@@ -319,10 +348,32 @@ public struct ListExtraction: Sendable {
     return object["entries"] as? [[String: Any]]
   }
 
-  private static func string(_ value: Any?) -> String? {
+  static func string(_ value: Any?) -> String? {
     guard let text = value as? String else { return nil }
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     return trimmed.isEmpty ? nil : trimmed
+  }
+
+  private static func decode(_ value: String) -> String { ExtractionEngine.decodeEntities(value) }
+
+  private static func number(_ value: Any?) -> Double? {
+    if let number = value as? NSNumber { return number.doubleValue }
+    if let string = value as? String { return Double(string.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    return nil
+  }
+
+  private static func addressText(_ value: Any?) -> String? {
+    if let address = string(value) { return decode(address) }
+    guard let parts = value as? [String: Any] else { return nil }
+    if let name = string(parts["name"]) { return decode(name) }
+    let street = string(parts["streetAddress"])
+    let locality = string(parts["addressLocality"])
+    let region = string(parts["addressRegion"])
+    let postal = string(parts["postalCode"])
+    let city = [locality, region].compactMap { $0 }.joined(separator: ", ")
+    let cityAndPostal = [city.isEmpty ? nil : city, postal].compactMap { $0 }.joined(separator: " ")
+    let partsText = [street, cityAndPostal.isEmpty ? nil : cityAndPostal].compactMap { $0 }
+    return partsText.isEmpty ? nil : decode(partsText.joined(separator: ", "))
   }
 
   private static func rating(in item: [String: Any]) -> String? {

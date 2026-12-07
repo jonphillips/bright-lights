@@ -1,5 +1,6 @@
 import BrightLightsExtraction
 import BrightLightsSchema
+import CoreLocation
 import Dependencies
 import Foundation
 import MapKit
@@ -36,6 +37,7 @@ public enum ListMatch: Sendable, Equatable {
 }
 
 public enum ListSearchStep: String, Codable, Sendable, Equatable {
+  case coordinates
   case address
   case area
   case name
@@ -96,7 +98,7 @@ public struct ListMatching: Sendable {
   public func match(_ entries: [ExtractedListEntry],
     progress: (@Sendable (Int, Int) async -> Void)? = nil
   ) async throws -> ListMatchingResult {
-    let scope = MapPlaceSearchScope.biasedRegions([PlaceSearchRegions.newYork])
+    let defaultScope = MapPlaceSearchScope.biasedRegions([PlaceSearchRegions.newYork])
     var results: [ListMatch] = []
     var foundAt: [ListSearchStep?] = []
     var retries = 0
@@ -105,7 +107,7 @@ public struct ListMatching: Sendable {
       let queries = Self.queries(for: entry)
       var result: ListMatch = .notFound
       var successfulStep: ListSearchStep?
-      for (step, query) in queries {
+      for (step, query, scope) in queries {
         var attempt = 0
         var candidates: [MapPlace]?
         while candidates == nil {
@@ -119,7 +121,7 @@ public struct ListMatching: Sendable {
             var searchResult: Result<[MapPlace], any Error> = .success([])
             lastSearchDuration = await clock.measure {
               do {
-                searchResult = .success(try await searchClient.searchPointsOfInterest(query, scope))
+                searchResult = .success(try await searchClient.searchPointsOfInterest(query, scope ?? defaultScope))
               } catch {
                 searchResult = .failure(error)
               }
@@ -157,29 +159,47 @@ public struct ListMatching: Sendable {
     return ListMatchingResult(matches: results, foundAt: foundAt, throttleRetries: retries)
   }
 
-  private static func queries(for entry: ExtractedListEntry) -> [(ListSearchStep, String)] {
+  private static func queries(for entry: ExtractedListEntry) -> [(ListSearchStep, String, MapPlaceSearchScope?)] {
     let name = entry.name.trimmingCharacters(in: .whitespacesAndNewlines)
-    var values: [(ListSearchStep, String)] = []
+    var values: [(ListSearchStep, String, MapPlaceSearchScope?)] = []
+    if let latitude = entry.latitude, let longitude = entry.longitude {
+      let latitudeDelta = 1_000 / 111_000.0
+      let longitudeDelta = 1_000 / max(1, 111_000 * cos(latitude * .pi / 180))
+      let viewport = MapPlaceViewport(centerLatitude: latitude, centerLongitude: longitude,
+        latitudeDelta: latitudeDelta, longitudeDelta: longitudeDelta)
+      values.append((.coordinates, name, .viewport(viewport)))
+    }
     for (step, location) in [(ListSearchStep.address, entry.address), (.area, entry.area)] {
       if let location = location?.trimmingCharacters(in: .whitespacesAndNewlines), !location.isEmpty {
-        values.append((step, "\(name), \(location)"))
+        values.append((step, "\(name), \(location)", nil))
       }
     }
-    values.append((.name, name))
+    values.append((.name, name, nil))
     var seen = Set<String>()
-    return values.compactMap { step, query in
-      guard !query.isEmpty, seen.insert(query).inserted else { return nil }
-      return (step, query)
+    return values.compactMap { step, query, scope in
+      let key = "\(step.rawValue)|\(query)"
+      guard !query.isEmpty, seen.insert(key).inserted else { return nil }
+      return (step, query, scope)
     }
   }
 
   private static func match(_ candidates: [MapPlace], to entry: ExtractedListEntry) -> ListMatch {
-    guard let best = candidates.first else { return .notFound }
-    let expected = PlaceNameNormalization.normalized(entry.name)
-    let found = PlaceNameNormalization.normalized(best.name)
-    let isMatch = !found.isEmpty && !expected.isEmpty
-      && (found == expected || found.contains(expected) || expected.contains(found))
-    if isMatch {
+    var orderedCandidates = candidates
+    if let latitude = entry.latitude, let longitude = entry.longitude {
+      let origin = CLLocation(latitude: latitude, longitude: longitude)
+      func distance(_ place: MapPlace) -> CLLocationDistance {
+        origin.distance(from: CLLocation(latitude: place.latitude, longitude: place.longitude))
+      }
+      orderedCandidates = candidates.sorted { distance($0) < distance($1) }
+      if let nearby = orderedCandidates.first(where: {
+        distance($0) <= 150
+          && (nameMatches(entry.name, $0.name) || StreetAddressNormalization.sharesPlaceNameWord(entry.name, $0.name))
+      }) {
+        return .matched(nearby)
+      }
+    }
+    guard let best = orderedCandidates.first else { return .notFound }
+    if nameMatches(entry.name, best.name) {
       return .matched(best)
     }
     if let address = entry.address,
@@ -189,7 +209,13 @@ public struct ListMatching: Sendable {
       }) {
       return .matched(addressMatch)
     }
-    return .uncertain(candidates)
+    return .uncertain(orderedCandidates)
+  }
+
+  private static func nameMatches(_ expectedName: String, _ foundName: String) -> Bool {
+    let expected = PlaceNameNormalization.normalized(expectedName)
+    let found = PlaceNameNormalization.normalized(foundName)
+    return !found.isEmpty && !expected.isEmpty && (found == expected || found.contains(expected) || expected.contains(found))
   }
 
   private static func isThrottled(_ error: any Error) -> Bool {

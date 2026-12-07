@@ -16,9 +16,9 @@ struct ListImportReviewView: View {
   @FetchAll private var assignments: [PlaceLabelAssignment]
   @Shared(.currentPersonID) private var currentPersonID = ""
   @State private var model: ListImportModel
-  let onImported: ([PlaceListPhoto]) -> Void
+  let onImported: (PlaceListImportResult, Bool) -> Void
 
-  init(payload: ListImportPayload, onImported: @escaping ([PlaceListPhoto]) -> Void = { _ in }) {
+  init(payload: ListImportPayload, onImported: @escaping (PlaceListImportResult, Bool) -> Void = { _, _ in }) {
     self.onImported = onImported
     _model = State(initialValue: ListImportModel(
       extraction: payload.extraction, matching: payload.matching, pageURL: payload.pageURL
@@ -60,8 +60,13 @@ struct ListImportReviewView: View {
         }
       }
       Section(model.updatingList == nil ? "Review entries" : "New entries · \(model.rowsForReview.count)") {
-        Text(model.rung == .itemList ? "Read from the page's structured data" : "Read from the page's text")
+        Text(model.ratingsFromText ? "Read from the page's structured data, ratings from its text" :
+          (model.rung == .itemList ? "Read from the page's structured data" : "Read from the page's text"))
           .font(.caption).foregroundStyle(.secondary)
+        ForEach(model.extractionWarnings, id: \.self) { warning in
+          Label(warning, systemImage: "exclamationmark.triangle.fill")
+            .font(.caption).foregroundStyle(.orange)
+        }
         ForEach(model.rowsForReview) { row in rowView(row) }
       }
       let leftEntries = model.leftEntries
@@ -172,7 +177,7 @@ struct ListImportReviewView: View {
       do {
         let result = try await model.importButtonTapped(householdID: household.id,
           authorID: UUID(uuidString: currentPersonID))
-        onImported(result.photos)
+        onImported(result, model.updatingList != nil)
         dismiss()
       } catch { model.showError(error.localizedDescription) }
     }

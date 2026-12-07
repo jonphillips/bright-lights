@@ -54,6 +54,52 @@ import Testing
     expectNoDifference(results.matches.map(\.outcome), ["Matched", "Matched", "Uncertain", "Search failed", "Not found"])
   }
 
+  @Test("coordinates search first and match nearby name-word candidates")
+  func coordinateSearch() async throws {
+    let origin = CLLocation(latitude: 40.7, longitude: -73.95)
+    let nearbyCoordinate = CLLocationCoordinate2D(latitude: 40.7008, longitude: -73.95)
+    let nearby = MapPlace(id: UUID(), name: "Greenpoint Fish Market", latitude: nearbyCoordinate.latitude,
+      longitude: nearbyCoordinate.longitude)
+    let distant = MapPlace(id: UUID(), name: "Other Cafe", latitude: 40.704, longitude: -73.95)
+    let distantSharedWord = MapPlace(id: UUID(), name: "Far Bakery", latitude: 40.704, longitude: -73.95)
+    let distantExactName = MapPlace(id: UUID(), name: "Near Cafe", latitude: 40.7035, longitude: -73.95)
+    let scopes = SearchScopes()
+    let client = MapPlaceSearchClient(
+      search: { _, _ in [] },
+      searchPointsOfInterest: { query, scope in
+        await scopes.append(scope)
+        if case .viewport = scope {
+          if query == "Fish & Lobster Co." { return [nearby, distant] }
+          if query == "Far Cafe" { return [distantSharedWord] }
+          if query == "Near Cafe" { return [distant, distantExactName] }
+        }
+        return []
+      },
+      complete: { _, _ in [] },
+      resolve: { _ in nil }
+    )
+    let result = try await withDependencies {
+      $0.mapPlaceSearch = client
+      $0.continuousClock = ImmediateClock()
+    } operation: {
+      try await ListMatching().match([
+        ExtractedListEntry(name: "Fish & Lobster Co.", address: "12 Example St",
+          latitude: origin.coordinate.latitude, longitude: origin.coordinate.longitude),
+        ExtractedListEntry(name: "Far Cafe", latitude: origin.coordinate.latitude, longitude: origin.coordinate.longitude),
+        ExtractedListEntry(name: "Near Cafe", latitude: origin.coordinate.latitude, longitude: origin.coordinate.longitude)
+      ])
+    }
+    #expect(result.foundAt == [.coordinates, .coordinates, .coordinates])
+    #expect(result.matches[0] == .matched(nearby))
+    // 440 m away and sharing only a word: not matched by distance.
+    #expect(result.matches[1] == .uncertain([distantSharedWord]))
+    // Past 150 m an exact name still matches by the name rule once candidates are ordered nearest first.
+    #expect(result.matches[2] == .matched(distantExactName))
+    let recordedScopes = await scopes.values
+    #expect(recordedScopes.count == 3)
+    if case .viewport = recordedScopes[0] {} else { Issue.record("Expected a coordinate viewport first") }
+  }
+
   @Test("placemark-not-found widens each query, while another error stops immediately")
   func placemarkNotFoundWidens() async throws {
     let queries = SearchQueries()
@@ -490,4 +536,9 @@ private actor SearchStartTimes {
 private actor SearchQueries {
   private(set) var values: [String] = []
   func append(_ query: String) { values.append(query) }
+}
+
+private actor SearchScopes {
+  private(set) var values: [MapPlaceSearchScope] = []
+  func append(_ scope: MapPlaceSearchScope) { values.append(scope) }
 }

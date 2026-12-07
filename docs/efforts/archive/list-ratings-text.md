@@ -6,7 +6,7 @@ address and coordinates, which matching uses to find the right place, and it dec
 (`Fish &amp; Lobster` becomes "Fish & Lobster"). A list import or update says what it did when the sheet closes.
 No schema change.
 
-**Implements:** [ADR-0011](../decisions/0011-place-lists.md) Amendment 2. Branch `effort/list-ratings-text`.
+**Implements:** [ADR-0011](../../decisions/0011-place-lists.md) Amendment 2. Branch `effort/list-ratings-text`.
 **Builds on:** `ListExtraction` (its `ItemList` rung, `extractChunks`, `paragraphs`, `chunks`), `ListExtractionResult`,
 `ExtractionEngine.decodeEntities`, `ExtractedListEntry`, `ListMatching`, `ListImportReviewView`, `ListImportModel`, `PlaceListImportResult`, and
 `CaptureScreen`'s list-import sheet.
