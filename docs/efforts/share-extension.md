@@ -1,6 +1,6 @@
 # Effort — Places from the share sheet
 
-**Status:** Designed · **Summary:** A share extension adds a place from an Apple Maps share, a contact card or a
+**Status:** Ready · **Summary:** A share extension adds a place from an Apple Maps share, a contact card or a
 web page, through the map's add path, so a place we already have is found rather than added twice. It writes the
 app-group store as a second writer that never runs sync. Galavant's share target, with its location and page parts
 lifted into `MapPlacesKit` and `WebExtractorKit`. Listings still come in only through Capture. No schema change.
@@ -9,8 +9,8 @@ lifted into `MapPlacesKit` and `WebExtractorKit`. Listings still come in only th
 ADR-0020, and jon-platform `persistence-and-sync.md` § Capture into a shared container. Branch
 `effort/share-extension`, plus a jon-platform package PR first.
 
-**Ready when:** [app-group-store](archive/app-group-store.md) has passed its device gate. The extension writes the store
-in the app group, so it can't start before that store is proven on real devices.
+**Ready:** app-group-store passed its device gate (Jon, 2026-12-07: iPhone sync on with no error, and the iPad's
+changes from the last 12 hours present on the iPhone).
 
 ## The work
 
