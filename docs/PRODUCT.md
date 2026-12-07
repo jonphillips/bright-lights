@@ -75,9 +75,12 @@ Sources seeded from the survey; automated checks on the Mac; the extraction engi
   ([ADR-0014](decisions/0014-chat-stages-places.md)).
 - **Lenses (M8):** saved ways of browsing places, such as "Chinese takeout", with shelves and a score
   ([ADR-0015](decisions/0015-place-lenses.md)).
-- **Opening hours (M9):** read from each place's website by the Mac at night, corrected by hand, and filtered to
-  what's open on a day ([ADR-0017](decisions/0017-opening-hours.md)).
-- **Booking windows, and menu and booking links (M10):** see `open-questions.md`.
+- **Opening hours (M9):** read from each place's website by the Mac at night where the site publishes them, the rest
+  found by a chat refresh (M10), corrected by hand, and filtered to what's open on a day ([ADR-0017](decisions/0017-opening-hours.md)).
+- **Chat refresh and booking (M10):** now and then, a chat looks up the places that are due (hours, still open or
+  not, price, what they're known for, ratings, menu and booking links, and when reservations open) and stages what
+  it finds. Jon scans a diff with the flags first and accepts it in one tap. A place pinned to a stay puts a "Book
+  it" event on Jon's calendar at the moment booking opens ([ADR-0018](decisions/0018-chat-refreshes-places.md)).
 - **The stay plan:** each stay's days and a "this stay" list, holding booked shows, pinned places and errands from
   a shared Reminders list ([ADR-0008](decisions/0008-the-stay-plan.md)).
 

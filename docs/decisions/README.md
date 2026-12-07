@@ -21,6 +21,7 @@ jon-platform `docs/adr/`.
 | [0014](0014-chat-stages-places.md) | Chat stages places: an MCP helper on the mini reads our vocabulary and stages labeled places for review; the chat also plans (Amendment 1); the helper is its own package (Amendment 2) | proposed |
 | [0015](0015-place-lenses.md) | Place lenses: a saved query with shelves, beside the lists | proposed |
 | [0016](0016-map-search-and-the-share-sheet.md) | Search on the map, our places first; places from the share sheet; the store moves into an app group | proposed |
-| [0017](0017-opening-hours.md) | Opening hours: `WeeklyHours` on a place, read from its website by the Mac at night, a hand edit wins, filtered by what's open | proposed |
+| [0017](0017-opening-hours.md) | Opening hours: `WeeklyHours` on a place, read from its website by the Mac at night, a hand edit wins, filtered by what's open; the Mac reads structured hours only (Amendment 1) | proposed |
+| [0018](0018-chat-refreshes-places.md) | Chat refreshes places: a chat reads which places are due and stages hours, status, price, ratings and booking rules with sources; Jon accepts a diff, flags first, in one tap, and can undo it; booking openings go on a calendar | proposed |
 
 Status changes to **accepted** when Jon merges the plan PR that proposes it.

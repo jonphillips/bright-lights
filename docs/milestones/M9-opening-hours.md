@@ -4,7 +4,7 @@
 websites by the Mac at night, shown on every card, corrected by hand when wrong, and filtered to what's open on a
 day. Decision: [ADR-0017](../decisions/0017-opening-hours.md). It runs next, ahead of M7 S3 and M8 (Jon,
 2026-12-06), after the [list-ratings](../efforts/archive/list-ratings.md) effort. Booking windows and menu and booking links
-are M10. The repo is public, so every fixture uses invented places and pages.*
+are now part of M10, chat refresh and booking (ADR-0018). The repo is public, so every fixture uses invented places and pages.*
 
 ## Slice ledger
 
@@ -117,17 +117,17 @@ websites and writes what it finds, with its source.
      gives no hours, at most one more same-host page, chosen by `HoursPageLink.best(in:)` (pure): link text or path
      containing hours, visit, location, contact or about, in that order.
    - **Reading a page:** `JSONLDReader` for `openingHours` strings or `openingHoursSpecification` objects on a
-     Restaurant, LocalBusiness or Place, turned into lines `WeeklyHoursParser` takes. If there are none, the page's
-     visible text (the first 12,000 characters) goes to `OpeningHoursModel` through `LLMClientKit`, at the tier the
-     source checks use. A reply with no assertion is nothing found.
-   - **What it writes**, in one write per place: found, the hours, source `website`, the page URL, the words (for
-     JSON-LD, the lines joined; for the model, the text it quotes), `hoursReadAt` and `hoursCheckedAt` now. Not found,
+     Restaurant, LocalBusiness or Place, turned into lines `WeeklyHoursParser` takes. If there are none, it's
+     nothing found. **No model call** ([ADR-0017 Amendment 1](../decisions/0017-opening-hours.md#amendment-1--the-mac-reads-structured-hours-only-a-chat-refresh-finds-the-rest-2026-12-07)):
+     the places it can't read wait for a chat refresh (ADR-0018, M10).
+   - **What it writes**, in one write per place: found, the hours, source `website`, the page URL, the words (the
+     JSON-LD lines joined), `hoursReadAt` and `hoursCheckedAt` now. Not found,
      `hoursCheckedAt` only. A place whose `hoursSource` became `hand` since the queue was read is skipped at write
      time.
 2. **`CheckerRuntime`** runs the reader after `runPass`, inside the same lease and activity, before the sync that
    follows the pass. A failed place never stops the others.
-3. **The check report** (`CheckReportRecord`) gains one line per night: places tried, found by structured data,
-   found by the model, nothing found, and blocked by robots. `scripts/check-report` prints it.
+3. **The check report** (`CheckReportRecord`) gains one line per night: places tried, found, nothing found, and
+   blocked by robots. `scripts/check-report` prints it.
 
 ### Tests
 
@@ -135,8 +135,8 @@ websites and writes what it finds, with its source.
   limit.
 - `HoursPageLink.best`: invented home pages with an "Hours & Location" link, a `/visit` path, an off-host link
   (ignored), and none.
-- Reading invented pages: `openingHoursSpecification` objects, `openingHours` strings, and a page with only text
-  (the model stubbed to return hours, then nothing).
+- Reading invented pages: `openingHoursSpecification` objects, `openingHours` strings, and a page with hours only as
+  text, which is nothing found and makes no model call.
 - Writing: found, not found (older hours kept), and a place turned to `hand` between queue and write.
 - Robots: a disallowed home page is never fetched and counts as blocked.
 

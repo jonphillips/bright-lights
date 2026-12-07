@@ -1,6 +1,6 @@
 # ADR-0017: Opening hours — read from a place's website by the Mac, shown and filtered everywhere
 
-*Status: proposed — 2026-12-06. Summary: A place gets opening hours, stored as Galavant's `WeeklyHours`, which keeps
+*Status: proposed — 2026-12-06; Amendment 1 (the Mac reads structured hours only) proposed 2026-12-07. Summary: A place gets opening hours, stored as Galavant's `WeeklyHours`, which keeps
 unknown apart from closed and can say "open Tuesday" without times. The Mac mini reads them from the website of each
 food, drink and coffee place at night, about once a month per place, and writes them with the page and the words they
 came from. Jon or Wendy can correct them by hand, and the Mac never overwrites a hand edit. Places and lists can be
@@ -80,6 +80,35 @@ What exists:
 - **Six new columns on `places`,** permanent once deployed. M9 S1 pins them.
 - **A jon-platform package,** `OpeningHoursKit`, with a `SEAM-LEDGER.md` row marked lifted.
 - **What was M9 splits.** M9 is now opening hours, and it runs next. Booking windows and menu and booking links
-  become **M10**, after M8, and still read from the same pages.
+  become **M10**. (Amendment 1: a chat refresh finds them instead, ADR-0018.)
 - **`meals` stays hand-set.** ADR-0007 D4 allowed deriving it from website hours. Whether hours should fill it is
   decided after M9 has run for a while.
+
+## Amendment 1 — The Mac reads structured hours only; a chat refresh finds the rest (2026-12-07)
+
+Written with [ADR-0018](0018-chat-refreshes-places.md). Jon, 2026-12-07: he has spare ChatGPT capacity, and a chat
+that searches the web can find hours, and more, for the places whose sites don't publish them in a form code can
+read. D3 had the Mac send those pages to a model on Jon's API key. The cost was small, but the chat does the same
+job better, from more sources, at no API cost.
+
+1. **The Mac reads only structured data.** D3's "How" keeps the home page, the one extra page and the schema.org
+   `openingHours` or `openingHoursSpecification` through the parser. The step where "the model reads the page
+   text" goes. A page without structured hours is nothing found: `hoursCheckedAt` changes and nothing else does.
+   The Mac's nightly hours read makes no model calls.
+2. **The places it can't read wait for a chat refresh.** ADR-0018's `places_to_refresh` puts places whose hours are
+   still unknown after the Mac tried ahead of places that are merely due.
+3. **A chat's hours are stored as a website reading.** `hoursSource` stays two values, `website` and `hand`.
+   `website` means "read from a published page", and `hoursSourceURL` says whose. The caption names the page's
+   host ("From their site, Dec 6" when it's the place's own website, otherwise "From tripadvisor.com, Dec 7").
+   D4 is unchanged: the Mac never touches hand hours. Jon accepting a chat's hours over a hand edit (an ADR-0018
+   flag) makes them a website reading again.
+4. **The place's own site wins.** When the Mac later finds structured hours on the place's own site, its reading
+   replaces a chat's, as it would replace an older reading of its own.
+5. **`OpeningHoursModel` stays in jon-platform** (PR #268 lifted it) for Galavant, whose `HoursExtractor` it came
+   from. Bright Lights doesn't call it.
+
+**Considered and rejected:** keeping the model step as a fallback behind the chat. Two paths that each write hours
+from free text would need rules for which one wins, for a few dollars a month.
+
+**Consequences:** M9 S2 loses the model step, its stub test, and the "found by the model" count in the check
+report. No schema change.
