@@ -8,7 +8,7 @@ are M10. The repo is public, so every fixture uses invented places and pages.*
 
 ## Slice ledger
 
-- [ ] **S1** — Hours on a place
+- [x] **S1** — Hours on a place
 - [ ] **S2** — The Mac reads hours
 - [ ] **S3** — What's open
 

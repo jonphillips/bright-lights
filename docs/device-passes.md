@@ -33,6 +33,7 @@ D15).
 - **capture-list-button:** On iPad and iPhone, verify Import list on a new page and Update list with Add list photos on a saved list page. On iPad, verify the Infatuation page fills the browser after sidebar, inspector, and window-width changes without Reload. ([brief](efforts/archive/capture-list-button.md))
 - **Labels for a whole list:** On TestFlight on the iPad, apply labels to the Greenpoint list and inspect three places; import a new list with a chosen loose label and confirm it syncs to iPhone; manually change a Neighborhood and confirm a later bulk run preserves it. ([brief](efforts/archive/list-labels.md))
 - **The rating a list prints:** Deploy placeListEntries.ratingAsListed to Production and run install-mcp-helper on the mini. On the TestFlight iPad, update the Infatuation Greenpoint guide and confirm ratings appear in review, list rows, and the place Lists section; confirm the Times 100 remains unrated. If ratings are absent, report the review caption showing how the page was read. ([brief](efforts/archive/list-ratings.md))
+- **M9 S1:** Deploy the six places columns to Production, install the current MCP helper on the mini, and verify hand-edited hours and cross-device sync on TestFlight. ([M9](milestones/M9-opening-hours.md))
 
 ## Progress
 
