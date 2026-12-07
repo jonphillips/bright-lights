@@ -18,10 +18,7 @@ public enum PlaceStagingOperations {
     for (index, incoming) in contract.places.enumerated() {
       if skipped.contains(index) { skippedCount += 1; continue }
       guard matches.indices.contains(index), case let .matched(mapPlace) = matches[index] else { continue }
-      let existing = try mapPlace.mapItemIdentifier.flatMap { identifier in
-        try Place.where { $0.mapItemIdentifier.eq(identifier) && $0.householdID.eq(householdID) }
-          .fetchAll(db).first
-      } ?? Place.find(mapPlace.id).fetchOne(db).flatMap { $0.householdID == householdID ? $0 : nil }
+      let existing = try existingPlace(for: mapPlace, householdID: householdID, in: db)
       let place: Place
       if let existing {
         place = existing
@@ -68,5 +65,14 @@ public enum PlaceStagingOperations {
       imported += 1
     }
     return Result(importedCount: imported, skippedCount: skippedCount)
+  }
+
+  private static func existingPlace(for mapPlace: MapPlace, householdID: UUID, in db: Database) throws -> Place? {
+    if let identifier = mapPlace.mapItemIdentifier {
+      let candidates = try Place.where { $0.mapItemIdentifier.eq(identifier) }.fetchAll(db)
+      if let match = candidates.first(where: { $0.householdID == householdID }) { return match }
+    }
+    guard let match = try Place.find(mapPlace.id).fetchOne(db), match.householdID == householdID else { return nil }
+    return match
   }
 }
