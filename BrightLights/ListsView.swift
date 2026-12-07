@@ -337,7 +337,13 @@ private struct PlaceListRow: View {
           Text(row.entry.rank.map(String.init) ?? "—").font(.caption.monospacedDigit()).frame(width: 34, alignment: .trailing)
           PlaceImageThumbnail(cover: cover, symbol: row.place.kind.symbol)
           VStack(alignment: .leading, spacing: 3) {
-            Text(row.entry.nameAsListed).font(.headline)
+            HStack(spacing: 4) {
+              Text(row.entry.nameAsListed).font(.headline)
+              if let rating = row.entry.ratingAsListed {
+                Text("· \(rating)").font(.subheadline).foregroundStyle(.secondary)
+              }
+            }
+            .accessibilityLabel(PlaceListRowText.nameAndRating(name: row.entry.nameAsListed, rating: row.entry.ratingAsListed))
             if let details = row.entry.detailsAsListed { Text(details).font(.caption).foregroundStyle(.secondary) }
             if let verdict = verdictText(row.place.standing) { Text(verdict).font(.caption).foregroundStyle(.secondary) }
           }

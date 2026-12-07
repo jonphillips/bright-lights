@@ -594,10 +594,11 @@ struct SchemaTests {
     }
   }
 
-  @Test func migrationV11AddsNullableShortNameToPlaceLists() async throws {
+  @Test func migrationV14AddsNullableRatingToPlaceListEntries() async throws {
     try await database.read { db in
       let listColumns = Set(try db.columns(in: "placeLists").map(\.name))
       let shortName = try #require(try db.columns(in: "placeLists").first { $0.name == "shortName" })
+      let rating = try #require(try db.columns(in: "placeListEntries").first { $0.name == "ratingAsListed" })
       let entryColumns = Set(try db.columns(in: "placeListEntries").map(\.name))
       let listIndexes = try db.indexes(on: "placeLists")
       let entryIndexes = try db.indexes(on: "placeListEntries")
@@ -606,9 +607,10 @@ struct SchemaTests {
       ])
       #expect(entryColumns == [
         "id", "listID", "placeID", "rank", "nameAsListed", "detailsAsListed", "addressAsListed", "blurb",
-        "firstSeenOn", "leftOn", "createdAt", "updatedAt"
+        "firstSeenOn", "leftOn", "createdAt", "updatedAt", "ratingAsListed"
       ])
       #expect(!shortName.isNotNull)
+      #expect(!rating.isNotNull)
       #expect(listIndexes.contains { $0.name == "index_placeLists_on_householdID" && $0.columns == ["householdID"] })
       #expect(listIndexes.contains { $0.name == "index_placeLists_on_pageURL" && $0.columns == ["pageURL"] })
       #expect(entryIndexes.contains { $0.name == "index_placeListEntries_on_listID" && $0.columns == ["listID"] })
@@ -659,18 +661,20 @@ struct SchemaTests {
     let day1 = Date(timeIntervalSince1970: 1_796_000_000)
     let day2 = Date(timeIntervalSince1970: 1_796_086_400)
     let day3 = Date(timeIntervalSince1970: 1_796_172_800)
+    let day4 = Date(timeIntervalSince1970: 1_796_259_200)
     try await database.write { db in
       try Household.insert { Household.Draft(household) }.execute(db)
       let first = try PlaceListOperations.importList(householdID: household.id, listID: listID,
         title: "Sample list", publisher: "Sample publisher", pageURL: "https://example.com/list/", entries: [
           PlaceListImportEntry(place: mapPlace, kind: .coffee, rank: 8, nameAsListed: "Example Cafe",
-            detailsAsListed: "Coffee · Brooklyn", addressAsListed: "12 Main St", blurb: "A sample",
+            ratingAsListed: "8.4", detailsAsListed: "Coffee · Brooklyn", addressAsListed: "12 Main St", blurb: "A sample",
             imageURL: " https://images.example/cafe.jpg ", been: true)
         ], now: day1, ids: UUID.init, in: db)
       #expect(first.list.id == listID)
       #expect(first.photos == [PlaceListPhoto(placeID: try #require(try PlaceListEntry.fetchAll(db).first?.placeID),
         imageURL: "https://images.example/cafe.jpg")])
       let original = try PlaceListEntry.fetchAll(db).first!
+      #expect(original.ratingAsListed == "8.4")
       let place = try Place.find(original.placeID).fetchOne(db)!
       #expect(place.kind == .coffee)
       #expect(place.standing == .tried(nil))
@@ -678,7 +682,7 @@ struct SchemaTests {
       let updated = try PlaceListOperations.importList(householdID: household.id, listID: UUID(),
         title: "Changed title", publisher: "Changed publisher", pageURL: "https://EXAMPLE.com/list?edition=2#top", entries: [
           PlaceListImportEntry(place: mapPlace, kind: .food, rank: 3, nameAsListed: "The Example Cafe",
-            detailsAsListed: "Updated details", been: false)
+            ratingAsListed: "7.2", detailsAsListed: "Updated details", been: false)
         ], now: day2, ids: UUID.init, in: db)
       #expect(updated.list.id == listID)
       #expect(updated.list.title == "Sample list")
@@ -687,13 +691,21 @@ struct SchemaTests {
       #expect(revised.id == original.id)
       #expect(revised.firstSeenOn == original.firstSeenOn)
       #expect(revised.rank == 3)
+      #expect(revised.ratingAsListed == "7.2")
       #expect(revised.detailsAsListed == "Updated details")
       #expect(revised.leftOn == nil)
       #expect(try Place.where { $0.householdID.eq(household.id) }.fetchAll(db).count == 1)
       #expect(try Place.find(place.id).fetchOne(db)?.standing == .tried(nil))
 
       _ = try PlaceListOperations.importList(householdID: household.id, listID: UUID(),
-        title: "Ignored", publisher: nil, pageURL: "https://example.com/list", entries: [], now: day3,
+        title: "Ignored", publisher: nil, pageURL: "https://example.com/list", entries: [
+          PlaceListImportEntry(place: mapPlace, kind: .food, rank: 3, nameAsListed: "The Example Cafe",
+            detailsAsListed: "Updated details", been: false)
+        ], now: day3, ids: UUID.init, in: db)
+      #expect(try PlaceListEntry.find(original.id).fetchOne(db)?.ratingAsListed == nil)
+
+      _ = try PlaceListOperations.importList(householdID: household.id, listID: UUID(),
+        title: "Ignored", publisher: nil, pageURL: "https://example.com/list", entries: [], now: day4,
         ids: UUID.init, in: db)
       #expect(try PlaceListEntry.find(original.id).fetchOne(db)?.leftOn != nil)
       #expect(try Place.find(place.id).fetchOne(db) != nil)

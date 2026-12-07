@@ -32,6 +32,7 @@ D15).
 - **app-group-store:** On TestFlight, update Jon’s iPad and iPhone and Wendy’s phone, and update the Mac mini. Confirm places, lists, stays and reactions remain on each; Sync shows no error; a standing change syncs both ways between iPad and iPhone; reopening after an hour in the background succeeds without a crash; and on the mini, after `install-mcp-helper`, Bright Lights’ chat access answers with no “access data from other apps” prompt. ([brief](efforts/archive/app-group-store.md))
 - **capture-list-button:** On iPad and iPhone, verify Import list on a new page and Update list with Add list photos on a saved list page. On iPad, verify the Infatuation page fills the browser after sidebar, inspector, and window-width changes without Reload. ([brief](efforts/archive/capture-list-button.md))
 - **Labels for a whole list:** On TestFlight on the iPad, apply labels to the Greenpoint list and inspect three places; import a new list with a chosen loose label and confirm it syncs to iPhone; manually change a Neighborhood and confirm a later bulk run preserves it. ([brief](efforts/archive/list-labels.md))
+- **The rating a list prints:** Deploy placeListEntries.ratingAsListed to Production and run install-mcp-helper on the mini. On the TestFlight iPad, update the Infatuation Greenpoint guide and confirm ratings appear in review, list rows, and the place Lists section; confirm the Times 100 remains unrated. If ratings are absent, report the review caption showing how the page was read. ([brief](efforts/archive/list-ratings.md))
 
 ## Progress
 

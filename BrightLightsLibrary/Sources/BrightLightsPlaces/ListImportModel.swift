@@ -20,6 +20,7 @@ public final class ListImportModel {
   @ObservationIgnored @Dependency(\.date.now) private var dateNow
 
   public private(set) var incoming: IncomingPlaces
+  public let rung: ListExtractionResult.Rung
   public var title: String
   public var publisher: String
   public var addNeighborhoods = true
@@ -64,6 +65,7 @@ public final class ListImportModel {
 
   public init(extraction: ListExtractionResult, matching: ListMatchingResult, pageURL: String) {
     self.pageURL = pageURL
+    rung = extraction.rung
     title = extraction.title ?? ""
     publisher = extraction.publisher ?? ""
     let rows = extraction.entries.enumerated().map { index, entry in
@@ -189,7 +191,7 @@ public final class ListImportModel {
       guard let place = row.matchedPlace else { return nil }
       return PlaceListImportEntry(place: place, savedPlaceID: row.savedPlaceID ?? row.existingListEntry?.placeID,
         kind: PlaceKind(pointOfInterestCategory: place.pointOfInterestCategory),
-        rank: row.entry.rank, nameAsListed: row.entry.name, detailsAsListed: row.entry.details,
+        rank: row.entry.rank, nameAsListed: row.entry.name, ratingAsListed: row.entry.rating, detailsAsListed: row.entry.details,
         addressAsListed: row.entry.address, blurb: row.entry.blurb,
         imageURL: row.entry.imageURL, been: row.been)
     }
