@@ -10,9 +10,12 @@ public struct ExtractedListEntry: Codable, Sendable, Equatable {
   public var area: String?
   public var address: String?
   public var imageURL: String?
+  public var latitude: Double?
+  public var longitude: Double?
 
   public init(rank: Int? = nil, name: String, rating: String? = nil, details: String? = nil, blurb: String? = nil,
-    area: String? = nil, address: String? = nil, imageURL: String? = nil) {
+    area: String? = nil, address: String? = nil, imageURL: String? = nil,
+    latitude: Double? = nil, longitude: Double? = nil) {
     self.rank = rank
     self.name = name
     let trimmedRating = rating?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -22,6 +25,13 @@ public struct ExtractedListEntry: Codable, Sendable, Equatable {
     self.area = area
     self.address = address
     self.imageURL = imageURL
+    if let latitude, let longitude, (-90...90).contains(latitude), (-180...180).contains(longitude), latitude != 0 || longitude != 0 {
+      self.latitude = latitude
+      self.longitude = longitude
+    } else {
+      self.latitude = nil
+      self.longitude = nil
+    }
   }
 }
 
@@ -39,11 +49,12 @@ public struct ListExtractionResult: Sendable, Equatable {
   public var repeatedRanks: [Int]
   public var skippedRanks: [Int]
   public var complete: Bool
+  public var ratingsFromText: Bool
 
   public init(title: String? = nil, publisher: String? = nil, entries: [ExtractedListEntry],
     warnings: [String] = [], rung: Rung, modelCalls: Int = 0, inputTokens: Int = 0,
     outputTokens: Int = 0, droppedNamelessCount: Int = 0, repeatedRanks: [Int] = [],
-    skippedRanks: [Int] = [], complete: Bool = true) {
+    skippedRanks: [Int] = [], complete: Bool = true, ratingsFromText: Bool = false) {
     self.title = title
     self.publisher = publisher
     self.entries = entries
@@ -56,5 +67,6 @@ public struct ListExtractionResult: Sendable, Equatable {
     self.repeatedRanks = repeatedRanks
     self.skippedRanks = skippedRanks
     self.complete = complete
+    self.ratingsFromText = ratingsFromText
   }
 }

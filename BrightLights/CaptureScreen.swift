@@ -22,6 +22,8 @@ struct CaptureScreen: View {
   @FetchAll private var placeLists: [PlaceList]
   @State private var showingReport = false
   @State private var showingListImport = false
+  @State private var listImportConfirmation: String?
+  @State private var listImportConfirmationTask: Task<Void, Never>?
   @State private var showingFlagPrompt = false
   @State private var flagNote = ""
   @State private var flaggingSource: Source?
@@ -82,6 +84,19 @@ struct CaptureScreen: View {
             .font(.callout)
             .padding(16)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+          Spacer()
+        }
+        .padding(.top, 20)
+      } else if let message = listImportConfirmation {
+        VStack {
+          Button(action: dismissListImportConfirmation) {
+            Text(message)
+              .font(.callout)
+              .padding(16)
+              .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+          }
+          .buttonStyle(.plain)
+          .accessibilityHint("Double-tap to dismiss")
           Spacer()
         }
         .padding(.top, 20)
@@ -167,7 +182,10 @@ struct CaptureScreen: View {
     }
     .sheet(isPresented: $showingListImport) {
       if let payload = model.listImportPayload {
-        NavigationStack { ListImportReviewView(payload: payload) { photos in model.addListPhotos(photos) } }
+        NavigationStack { ListImportReviewView(payload: payload) { result, isUpdate in
+          model.addListPhotos(result.photos)
+          showListImportConfirmation(result, isUpdate: isUpdate)
+        } }
       }
     }
     .alert("Couldn't read list", isPresented: Binding(
@@ -206,6 +224,23 @@ struct CaptureScreen: View {
     )) {
       Button("OK", role: .cancel) { sourceFixes.errorMessage = nil }
     } message: { Text(sourceFixes.errorMessage ?? "") }
+  }
+
+  private func showListImportConfirmation(_ result: PlaceListImportResult, isUpdate: Bool) {
+    let message = PlaceListImportConfirmation.message(for: result, isUpdate: isUpdate)
+    listImportConfirmationTask?.cancel()
+    listImportConfirmation = message
+    AccessibilityNotification.Announcement(message).post()
+    listImportConfirmationTask = Task {
+      try? await Task.sleep(for: .seconds(3))
+      guard !Task.isCancelled else { return }
+      listImportConfirmation = nil
+    }
+  }
+
+  private func dismissListImportConfirmation() {
+    listImportConfirmationTask?.cancel()
+    listImportConfirmation = nil
   }
 
   @ViewBuilder

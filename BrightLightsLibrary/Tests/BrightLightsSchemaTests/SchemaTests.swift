@@ -671,6 +671,10 @@ struct SchemaTests {
             imageURL: " https://images.example/cafe.jpg ", been: true)
         ], now: day1, ids: UUID.init, in: db)
       #expect(first.list.id == listID)
+      #expect(first.addedCount == 1)
+      #expect(first.updatedCount == 0)
+      #expect(first.leftCount == 0)
+      #expect(first.ratedCount == 1)
       #expect(first.photos == [PlaceListPhoto(placeID: try #require(try PlaceListEntry.fetchAll(db).first?.placeID),
         imageURL: "https://images.example/cafe.jpg")])
       let original = try PlaceListEntry.fetchAll(db).first!
@@ -685,6 +689,10 @@ struct SchemaTests {
             ratingAsListed: "7.2", detailsAsListed: "Updated details", been: false)
         ], now: day2, ids: UUID.init, in: db)
       #expect(updated.list.id == listID)
+      #expect(updated.addedCount == 0)
+      #expect(updated.updatedCount == 1)
+      #expect(updated.leftCount == 0)
+      #expect(updated.ratedCount == 1)
       #expect(updated.list.title == "Sample list")
       #expect(updated.photos.isEmpty)
       let revised = try PlaceListEntry.fetchAll(db).first!

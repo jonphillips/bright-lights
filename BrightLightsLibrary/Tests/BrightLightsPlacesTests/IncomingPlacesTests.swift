@@ -99,6 +99,19 @@ struct IncomingPlacesTests {
     ) == .update(list))
   }
 
+  @Test func importConfirmationNamesChangesAndOmitsZeroCounts() {
+    let date = Date(timeIntervalSince1970: 1)
+    let list = PlaceList(id: UUID(), householdID: UUID(), title: "The Best Restaurants", pageURL: "https://example.com",
+      importedAt: date, createdAt: date, updatedAt: date)
+    let update = PlaceListImportResult(list: list, photos: [], addedCount: 2, updatedCount: 18, leftCount: 1, ratedCount: 18)
+    #expect(PlaceListImportConfirmation.message(for: update, isUpdate: true)
+      == "Updated The Best Restaurants · 20 places · 2 new · 1 left · 18 rated")
+    let unchanged = PlaceListImportResult(list: list, photos: [], updatedCount: 20)
+    #expect(PlaceListImportConfirmation.message(for: unchanged, isUpdate: true) == "Updated The Best Restaurants · 20 places")
+    let imported = PlaceListImportResult(list: list, photos: [], addedCount: 38)
+    #expect(PlaceListImportConfirmation.message(for: imported, isUpdate: false) == "Imported The Best Restaurants · 38 places")
+  }
+
   @Test func listPhotoPairingIncludesOnlyCurrentMatchedEntriesWithNonblankURLs() {
     let day = Date(timeIntervalSince1970: 10)
     let listID = UUID()

@@ -91,8 +91,16 @@ public struct PlaceListPhoto: Sendable, Equatable {
 public struct PlaceListImportResult: Sendable, Equatable {
   public var list: PlaceList
   public var photos: [PlaceListPhoto]
+  public var addedCount: Int
+  public var updatedCount: Int
+  public var leftCount: Int
+  public var ratedCount: Int
 
-  public init(list: PlaceList, photos: [PlaceListPhoto]) { self.list = list; self.photos = photos }
+  public init(list: PlaceList, photos: [PlaceListPhoto], addedCount: Int = 0, updatedCount: Int = 0,
+    leftCount: Int = 0, ratedCount: Int = 0) {
+    self.list = list; self.photos = photos; self.addedCount = addedCount; self.updatedCount = updatedCount
+    self.leftCount = leftCount; self.ratedCount = ratedCount
+  }
 }
 
 extension PlaceList {
@@ -129,12 +137,17 @@ public enum PlaceListOperations {
       _ = try PlaceLabelOperations.applyBulk(labeling, to: reconciliation.newPlaces, householdID: householdID,
         neighborhoodName: neighborhoodName, authorID: authorID, now: now, ids: ids, in: db)
     }
-    return PlaceListImportResult(list: updated, photos: reconciliation.photos)
+    return PlaceListImportResult(list: updated, photos: reconciliation.photos, addedCount: reconciliation.addedCount,
+      updatedCount: reconciliation.updatedCount, leftCount: reconciliation.leftCount, ratedCount: reconciliation.ratedCount)
   }
 
   private struct ReconciliationResult {
     var photos: [PlaceListPhoto]
     var newPlaces: [Place]
+    var addedCount: Int
+    var updatedCount: Int
+    var leftCount: Int
+    var ratedCount: Int
   }
 
   private static func reconcileEntries(
@@ -167,6 +180,8 @@ public enum PlaceListOperations {
     var resolvedPlaceIDs = Set<UUID>()
     var photos: [PlaceListPhoto] = []
     var newPlaces: [Place] = []
+    var updatedCount = 0
+    var ratedCount = 0
     let orderedWinners = winners.values.sorted { Self.importOrder($0.0, $1.0) }
     for (incoming, place) in orderedWinners {
       resolvedPlaceIDs.insert(place.id)
@@ -174,6 +189,8 @@ public enum PlaceListOperations {
       keptIDs.insert(entryID)
       let existing = oldByPlace[place.id]
       if existing == nil { newPlaces.append(place) }
+      else { updatedCount += 1 }
+      if incoming.ratingAsListed?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false { ratedCount += 1 }
       if existing == nil, let imageURL = incoming.imageURL?.trimmingCharacters(in: .whitespacesAndNewlines), !imageURL.isEmpty {
         photos.append(PlaceListPhoto(placeID: place.id, imageURL: imageURL))
       }
@@ -188,10 +205,13 @@ public enum PlaceListOperations {
         try PlaceOperations.setStanding(.tried(nil), authorID: nil, now: now, for: place.id, in: db)
       }
     }
+    var leftCount = 0
     for row in oldEntries where !keptIDs.contains(row.id) && row.leftOn == nil && !resolvedPlaceIDs.contains(row.placeID) {
+      leftCount += 1
       try PlaceListEntry.find(row.id).update { $0.leftOn = #bind(today); $0.updatedAt = #bind(now) }.execute(db)
     }
-    return ReconciliationResult(photos: photos, newPlaces: newPlaces)
+    return ReconciliationResult(photos: photos, newPlaces: newPlaces, addedCount: winners.values.filter { oldByPlace[$0.1.id] == nil }.count,
+      updatedCount: updatedCount, leftCount: leftCount, ratedCount: ratedCount)
   }
 
   private static func importPlace(_ incoming: PlaceListImportEntry, householdID: UUID, now: Date,

@@ -11,7 +11,7 @@ import Testing
 @Suite struct ListExtractionTests {
   @Test("ItemList keeps printed entries, ranks, publisher and image URLs")
   func itemList() async throws {
-    let html = #"<html><head><meta property="og:site_name" content="Example Gazette"></head><h1><span>The </span><span>1</span><span>00</span> Best Restaurants<br>in New York City 2026</h1><script type="application/ld+json">{"@type":"ItemList","name":"Invented Places","publisher":{"@type":"Organization","name":"Example Press"},"itemListElement":[{"@type":"ListItem","position":1,"item":{"@type":"Restaurant","name":"The Sample Cafe","description":"An invented neighborhood cafe.","image":"https://example.com/cafe.jpg"}},{"@type":"ListItem","position":2,"item":{"name":"Corner Noodles"}},{"@type":"ListItem","position":4,"item":{"name":"Sample Ramen"}},{"@type":"ListItem","position":4,"item":{"name":"Sample Tacos"}},{"@type":"ListItem","position":6,"item":{"name":"Sample Bakery"}},{"@type":"ListItem","position":7}]}</script></html>"#
+    let html = #"<html><head><meta property="og:site_name" content="Example Gazette"></head><h1><span>The </span><span>1</span><span>00</span> Best Restaurants<br>in New York City 2026</h1><script type="application/ld+json">{"@type":"ItemList","name":"Invented Places","publisher":{"@type":"Organization","name":"Example Press"},"itemListElement":[{"@type":"ListItem","position":1,"item":{"@type":"Restaurant","name":"The Sample Cafe","description":"An invented neighborhood cafe.","image":"https://example.com/cafe.jpg","aggregateRating":{"ratingValue":8.3}}},{"@type":"ListItem","position":2,"item":{"name":"Corner Noodles"}},{"@type":"ListItem","position":4,"item":{"name":"Sample Ramen"}},{"@type":"ListItem","position":4,"item":{"name":"Sample Tacos"}},{"@type":"ListItem","position":6,"item":{"name":"Sample Bakery"}},{"@type":"ListItem","position":7}]}</script></html>"#
     let result = try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
     #expect(result.rung == .itemList)
     #expect(result.title == "The 100 Best Restaurants in New York City 2026")
@@ -38,6 +38,84 @@ import Testing
     let html = #"<script type="application/ld+json">{"@type":"ItemList","itemListElement":[{"item":{"name":"Aggregate Cafe","aggregateRating":{"ratingValue":8.4,"bestRating":10}}},{"item":{"name":"Reviewed Bistro","review":[{"reviewRating":{"ratingValue":3,"bestRating":4}}]}},{"item":{"name":"Numeric Cafe","aggregateRating":{"ratingValue":4}}},{"item":{"name":"Unrated Diner"}}]}</script>"#
     let result = try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
     expectNoDifference(result.entries.map(\.rating), ["8.4", "3/4", "4", nil])
+    #expect(result.modelCalls == 0)
+  }
+
+  @Test("rating names normalize entities, case, diacritics, punctuation, and whitespace")
+  func ratingNameNormalization() {
+    let entries = [ExtractedListEntry(name: "Fish &amp; Lobster Co."), ExtractedListEntry(name: "Café Ño")]
+    let merged = ListRatingsTextExtractor.merge([
+      ListTextRating(rank: nil, name: "Fish & Lobster Co", rating: "8.3"),
+      ListTextRating(rank: nil, name: "Cafe No", rating: "★★")
+    ], into: entries)
+    expectNoDifference(merged.map(\.rating), ["8.3", "★★"])
+  }
+
+  @Test("ItemList decodes text and keeps addresses and valid coordinates")
+  func itemListEntitiesAddressAndCoordinates() async throws {
+    let html = #"<script type="application/ld+json">{"@type":"ItemList","name":"Fish &amp; Chips","publisher":{"name":"Joe&#39;s Press"},"itemListElement":[{"position":1,"item":{"name":"Fish &amp; Lobster Co.","description":"Joe&#39;s &rsquo;special&rsquo;","image":"https://example.com/fish&amp;chips.jpg","address":{"@type":"PostalAddress","streetAddress":"12 Main St","addressLocality":"Brooklyn","addressRegion":"NY","postalCode":"11211"},"geo":{"latitude":"40.71","longitude":-73.95},"aggregateRating":{"ratingValue":8.2}}},{"position":2,"item":{"name":"String Address","address":"5 Example Ave","geo":{"latitude":0,"longitude":0},"aggregateRating":{"ratingValue":4}}}]}</script>"#
+    let result = try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+    #expect(result.title == "Fish & Chips")
+    #expect(result.publisher == "Joe's Press")
+    #expect(result.entries[0].name == "Fish & Lobster Co.")
+    #expect(result.entries[0].blurb == "Joe's ’special’")
+    #expect(result.entries[0].imageURL == "https://example.com/fish&chips.jpg")
+    #expect(result.entries[0].address == "12 Main St, Brooklyn, NY 11211")
+    #expect(result.entries[0].latitude == 40.71)
+    #expect(result.entries[0].longitude == -73.95)
+    #expect(result.entries[1].address == "5 Example Ave")
+    #expect(result.entries[1].latitude == nil)
+    #expect(result.entries[1].longitude == nil)
+  }
+
+  @Test("unrated ItemList entries receive text ratings by rank and normalized name")
+  func itemListRatingsFromText() async throws {
+    let html = #"<main><p>8.3 · Fish &amp; Lobster Co.</p><p>Café Ño · ★★</p><p>Unrated Diner</p></main><script type="application/ld+json">{"@type":"ItemList","itemListElement":[{"position":1,"item":{"name":"Fish &amp; Lobster Co."}},{"position":2,"item":{"name":"Café Ño"}},{"position":3,"item":{"name":"Unrated Diner"}}]}</script>"#
+    let requests = ListModelCallCounter()
+    let result = try await withDependencies {
+      $0.modelClient = StubModelClient { request in
+        _ = await requests.next()
+        let rows: [[String: Any]] = [
+          ["rank": 1, "name": "Fish & Lobster Co", "rating": "8.3"],
+          ["rank": NSNull(), "name": "Cafe No", "rating": "★★"]
+        ]
+        let data = try JSONSerialization.data(withJSONObject: ["entries": rows])
+        return ModelResponse(text: String(decoding: data, as: UTF8.self), usage: ModelUsage(inputTokens: 11, outputTokens: 7))
+      }
+    } operation: {
+      try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+    }
+    #expect(await requests.count == 1)
+    #expect(result.modelCalls == 1)
+    #expect(result.ratingsFromText)
+    expectNoDifference(result.entries.map(\.rating), ["8.3", "★★", nil])
+    #expect(result.inputTokens == 11)
+    #expect(result.outputTokens == 7)
+  }
+
+  @Test("ambiguous and failed text ratings stay unrated with a warning")
+  func ambiguousAndFailedRatings() async throws {
+    let html = #"<main><p>8.3 Cafe</p></main><script type="application/ld+json">{"@type":"ItemList","itemListElement":[{"position":1,"item":{"name":"Cafe"}},{"position":1,"item":{"name":"Cafe"}}]}</script>"#
+    let ambiguous = try await withDependencies {
+      $0.modelClient = StubModelClient { _ in
+        let rows: [[String: Any]] = [["rank": 1, "name": "Cafe", "rating": "8.3"]]
+        let data = try JSONSerialization.data(withJSONObject: ["entries": rows])
+        return ModelResponse(text: String(decoding: data, as: UTF8.self))
+      }
+    } operation: {
+      try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+    }
+    #expect(ambiguous.entries.allSatisfy { $0.rating == nil })
+    #expect(!ambiguous.ratingsFromText)
+    #expect(ambiguous.warnings.contains("Ratings couldn't be read from the page's text."))
+    let failed = try await withDependencies {
+      $0.modelClient = StubModelClient { _ in throw TestModelError.unavailable }
+    } operation: {
+      try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+    }
+    #expect(failed.entries.allSatisfy { $0.rating == nil })
+    #expect(!failed.ratingsFromText)
+    #expect(failed.warnings.contains("Ratings couldn't be read from the page's text."))
   }
 
   @Test("model extraction preserves a printed rating and treats an empty rating as absent")
@@ -249,3 +327,5 @@ private actor ListModelCallCounter {
   private(set) var count = 0
   func next() -> Int { defer { count += 1 }; return count }
 }
+
+private enum TestModelError: Error { case unavailable }

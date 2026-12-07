@@ -21,6 +21,8 @@ public final class ListImportModel {
 
   public private(set) var incoming: IncomingPlaces
   public let rung: ListExtractionResult.Rung
+  public let ratingsFromText: Bool
+  public let extractionWarnings: [String]
   public var title: String
   public var publisher: String
   public var addNeighborhoods = true
@@ -66,6 +68,8 @@ public final class ListImportModel {
   public init(extraction: ListExtractionResult, matching: ListMatchingResult, pageURL: String) {
     self.pageURL = pageURL
     rung = extraction.rung
+    ratingsFromText = extraction.ratingsFromText
+    extractionWarnings = extraction.warnings
     title = extraction.title ?? ""
     publisher = extraction.publisher ?? ""
     let rows = extraction.entries.enumerated().map { index, entry in
@@ -234,3 +238,13 @@ public final class ListImportModel {
 }
 
 public enum ListImportError: Error { case unresolvedRows }
+
+public enum PlaceListImportConfirmation {
+  public static func message(for result: PlaceListImportResult, isUpdate: Bool) -> String {
+    var parts = ["\(result.addedCount + result.updatedCount) places"]
+    if isUpdate, result.addedCount > 0 { parts.append("\(result.addedCount) new") }
+    if result.leftCount > 0 { parts.append("\(result.leftCount) left") }
+    if result.ratedCount > 0 { parts.append("\(result.ratedCount) rated") }
+    return "\(isUpdate ? "Updated" : "Imported") \(result.list.title) · " + parts.joined(separator: " · ")
+  }
+}
