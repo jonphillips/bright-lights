@@ -769,6 +769,7 @@ private struct PlaceCheckSheetRowView: View {
       parts.append("Last visit \(date.formatted(Date.FormatStyle(timeZone: Calendar.newYork.timeZone).month(.abbreviated).day()))")
     }
     if let season = PlaceCardWords.season(row.season, today: row.today) { parts.append(season) }
+    if let hours = PlaceHoursSummary.make(row.place.hours, today: row.today) { parts.append(hours) }
     return parts
   }
   var body: some View {
@@ -901,6 +902,7 @@ struct PlaceDetailView: View {
           }
         }
       }
+      PlaceHoursDetailSection(place: currentPlace) { readHoursFromWebsiteAgain() }
       Section("Interest") {
         ScrollView(.horizontal) {
           HStack(spacing: 8) {
@@ -1255,6 +1257,13 @@ struct PlaceDetailView: View {
   private func deleteVisit(_ visit: PlaceVisit) {
     Task { do { try await database.write { db in try PlaceOperations.deleteVisit(visit.id, in: db) } }
       catch { errorMessage = error.localizedDescription } }
+  }
+  private func readHoursFromWebsiteAgain() {
+    Task {
+      do {
+        try await database.write { db in try PlaceOperations.clearHandHours(for: place.id, in: db) }
+      } catch { errorMessage = error.localizedDescription }
+    }
   }
   private func deletePlace() {
     Task { do { try await database.write { db in try PlaceOperations.deletePlace(place.id, in: db) }; dismiss() }

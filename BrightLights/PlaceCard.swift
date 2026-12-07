@@ -40,6 +40,9 @@ struct PlaceCard: View {
           Text([content.kind.rawValue.capitalized, content.standing, content.season]
             .compactMap { $0 }.joined(separator: " · "))
             .font(.subheadline).foregroundStyle(.secondary)
+          if let hoursSummary = content.hoursSummary {
+            Text(hoursSummary).font(.subheadline).foregroundStyle(.secondary)
+          }
         }
         if let entry = content.contextEntry {
           listEntry(entry, isContext: true)
