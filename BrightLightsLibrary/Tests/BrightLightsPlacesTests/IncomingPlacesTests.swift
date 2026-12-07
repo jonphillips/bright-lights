@@ -1,6 +1,8 @@
 import BrightLightsExtraction
 import BrightLightsPlaces
 import BrightLightsSchema
+import Clocks
+import Dependencies
 import Foundation
 import MapPlacesKit
 import Testing
@@ -231,6 +233,54 @@ struct IncomingPlacesTests {
         standing: place.standing)
     }
     #expect(incoming.rows.map(\.been) == [false, true, false])
+  }
+
+  @Test func chatReviewDefaultsExistingLabelsAndTriedPlacesOnAndSupportsRemoval() throws {
+    let place = MapPlace(id: UUID(), name: "Already ours", latitude: 40.7, longitude: -73.9)
+    let existingLabelID = UUID()
+    var incoming = IncomingPlaces(origin: .chat(title: "Chat picks", note: nil, fileURL: nil), rows: [
+      IncomingPlaceRow(entry: ExtractedListEntry(name: "Already ours"), match: .matched(place, foundBy: nil),
+        standing: .tried(nil), chatLabels: [
+          IncomingChatLabel(facet: "Cuisine", name: "Sichuan", existingLabelID: existingLabelID, accepted: true),
+          IncomingChatLabel(facet: "Cuisine", name: "Szechuan", existingLabelID: nil,
+            closestLabelName: "Sichuan", accepted: false)
+        ])
+    ])
+    let rowID = try #require(incoming.rows.first?.id)
+    incoming.setStanding(rowID: rowID, .tried(nil))
+    let row = try #require(incoming.rows.first)
+    #expect(row.been)
+    #expect(row.chatLabels.map(\.accepted) == [true, false])
+    incoming.setChatLabel(rowID: row.id, labelID: "Cuisine|Sichuan", accepted: false)
+    incoming.setChatLabel(rowID: row.id, labelID: "Cuisine|Szechuan", accepted: true)
+    incoming.setAcceptsChatImage(rowID: row.id, false)
+    #expect(incoming.rows.first?.chatLabels.map(\.accepted) == [false, true])
+    #expect(incoming.rows.first?.acceptsChatImage == false)
+  }
+
+  @Test func chatMatchingRewritesMapResultToStoredPlaceAndStanding() async throws {
+    let householdID = UUID()
+    let stored = Place(id: UUID(), householdID: householdID, name: "Saved Cafe", latitude: 40.72,
+      longitude: -73.95, address: "Saved address", mapItemIdentifier: "saved-cafe", standing: .notForUs)
+    let mapResult = MapPlace(id: UUID(), name: "Saved Cafe", latitude: 40.721, longitude: -73.951,
+      address: "Map address", mapItemIdentifier: "saved-cafe")
+    let contract = try BLPlacesContract.decode(#"{"title":"Chat picks","places":[{"name":"Saved Cafe","why":"Invented reason"}]}"#)
+    let search = MapPlaceSearchClient(search: { _, _ in [] }, searchPointsOfInterest: { _, _ in [mapResult] },
+      complete: { _, _ in [] }, resolve: { _ in nil })
+    let model = ListImportModel(chatContract: contract, fileURL: nil)
+    await withDependencies {
+      $0.mapPlaceSearch = search
+      $0.continuousClock = ImmediateClock()
+    } operation: {
+      await model.prepareChatReview(facets: [], labels: [], assignments: [], places: [stored], householdID: householdID)
+    }
+    let row = try #require(model.incoming.rows.first)
+    #expect(row.savedPlaceID == stored.id)
+    #expect(row.matchedPlace?.id == stored.id)
+    #expect(row.matchedPlace?.latitude == stored.latitude)
+    #expect(row.matchedPlace?.address == stored.address)
+    #expect(row.standing == .notForUs)
+    #expect(!row.been)
   }
 
   @Test func nameOnlyBadgeRequiresAnAddressAndUnrankedRowsSortLastByName() {

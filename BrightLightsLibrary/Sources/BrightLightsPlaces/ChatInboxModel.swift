@@ -37,7 +37,6 @@ public final class ChatInboxModel {
   @ObservationIgnored private var watcher: ChatInboxObservation?
   @ObservationIgnored private var watcherTask: Task<Void, Never>?
   @ObservationIgnored private var folder: ChatAccessFolder?
-  @ObservationIgnored private var generation = 0
   @ObservationIgnored private var reading = Set<URL>()
   @ObservationIgnored private var claimed = Set<URL>()
   private var snapshots: [ChatInboxSnapshot] = []
@@ -56,10 +55,8 @@ public final class ChatInboxModel {
   }
 
   public func prepare() async {
-    let current = generation
     do {
       let folder = try await container.resolveAndCreateInbox()
-      guard current == generation else { return }
       self.folder = folder
       if watcher == nil {
         let newWatcher = makeWatcher(folder)
@@ -75,10 +72,19 @@ public final class ChatInboxModel {
 
   public func claim(_ url: URL) async throws {
     guard let folder else { return }
-    try await files.claim(folder, url, Self.placesKind)
+    let previousSnapshots = snapshots
+    let previousEntry = cache[url]
     claimed.insert(url)
     cache[url] = nil
     snapshots.removeAll { $0.url == url }
+    do {
+      try await files.claim(folder, url, Self.placesKind)
+    } catch {
+      claimed.remove(url)
+      snapshots = previousSnapshots
+      cache[url] = previousEntry
+      throw error
+    }
   }
 
   private func receive(_ values: [ChatInboxSnapshot]) {
@@ -86,19 +92,18 @@ public final class ChatInboxModel {
     claimed.formIntersection(urls)
     snapshots = values.filter { !claimed.contains($0.url) && $0.url.pathExtension == Self.placesKind.fileExtension }
     for snapshot in snapshots where snapshot.isCurrent && cache[snapshot.url] == nil && reading.insert(snapshot.url).inserted {
-      let current = generation
       Task {
         defer { reading.remove(snapshot.url) }
         do {
           let text = try await files.read(snapshot.url)
-          guard current == generation else { return }
+          guard snapshots.contains(where: { $0.url == snapshot.url }), !claimed.contains(snapshot.url) else { return }
           do {
             let contract = try BLPlacesContract.decode(text)
             let date = (try? snapshot.url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
             cache[snapshot.url] = .places(contract, staged: date, fileURL: snapshot.url)
           } catch { cache[snapshot.url] = .unreadable(fileURL: snapshot.url, reason: error.localizedDescription) }
         } catch {
-          guard current == generation else { return }
+          guard snapshots.contains(where: { $0.url == snapshot.url }), !claimed.contains(snapshot.url) else { return }
           cache[snapshot.url] = .unreadable(fileURL: snapshot.url, reason: error.localizedDescription)
         }
       }

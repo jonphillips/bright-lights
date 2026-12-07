@@ -5,6 +5,10 @@ public struct BLPlacesContract: Decodable, Equatable, Sendable {
     public var facet: String?
     public var label: String
 
+    public init(facet: String? = nil, label: String) {
+      self.facet = facet; self.label = label
+    }
+
     private enum CodingKeys: String, CodingKey { case facet, label }
 
     public init(from decoder: any Decoder) throws {
@@ -81,6 +85,18 @@ public struct BLPlacesContract: Decodable, Equatable, Sendable {
     guard !hasMarker else { return decoded }
     return Self(title: decoded.title, note: decoded.note, places: decoded.places,
       warnings: ["Missing BL-PLACES v1 contract line."])
+  }
+
+  /// Paste defaults to BL-PLACES when no marker is present. A marked paste is routed by its
+  /// contract line so another chat file kind can add its own decoder without guessing from JSON.
+  public static func decodePaste(_ rawText: String) throws -> Self {
+    let text = unfenced(rawText)
+    let marker = text.split(separator: "\n", omittingEmptySubsequences: false).first?
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    if let marker, marker.hasPrefix("BL-"), marker != "BL-PLACES v1" {
+      throw ContractError("This clipboard contains a different chat contract. Paste a BL-PLACES v1 set.")
+    }
+    return try decode(text)
   }
 
   /// Text as a chat prints it: trimmed, and out of a Markdown code fence when the whole text is one.

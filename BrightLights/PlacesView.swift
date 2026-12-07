@@ -6,6 +6,11 @@ import MapPlacesKit
 import SQLiteData
 import Sharing
 import SwiftUI
+#if os(iOS)
+import UIKit
+#else
+import AppKit
+#endif
 
 struct PlacesView: View {
   @FetchAll private var households: [Household]
@@ -132,7 +137,8 @@ struct PlacesView: View {
             selectedChatReview = ChatReviewRequest(contract: contract, fileURL: url)
           } else { showingChatInbox = true }
         } label: {
-          Label("From Chat · \(chatInbox.entries.count) sets", systemImage: "bubble.left.and.text.bubble.right")
+          Label("From Chat · \(chatInbox.entries.count) \(chatInbox.entries.count == 1 ? "set" : "sets")",
+            systemImage: "bubble.left.and.text.bubble.right")
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal)
             .padding(.vertical, 10)
@@ -163,7 +169,7 @@ struct PlacesView: View {
     }
     .sheet(item: $selectedChatReview) { request in
       NavigationStack {
-        ChatPlacesReviewView(request: request) {}
+        ListImportReviewView(chatRequest: request, onChatClaim: claimChatFile)
       }
     }
     .toolbar {
@@ -171,6 +177,7 @@ struct PlacesView: View {
         Menu {
           Button("Add place", systemImage: "plus") { destination = .search }
             .disabled(household == nil)
+          Button("Paste from Chat", systemImage: "doc.on.clipboard") { pasteChat() }
         } label: { Label("Places", systemImage: "ellipsis.circle") }
       }
     }
@@ -208,6 +215,24 @@ struct PlacesView: View {
     }
     .task(id: mapSelection) { await handleMapSelection() }
     .task { await chatInbox.prepare() }
+  }
+
+  private func pasteChat() {
+#if os(iOS)
+    let text = UIPasteboard.general.string
+#else
+    let text = NSPasteboard.general.string(forType: .string)
+#endif
+    guard let text else { errorMessage = "The clipboard has no text."; return }
+    do { selectedChatReview = ChatReviewRequest(contract: try BLPlacesContract.decodePaste(text), fileURL: nil) }
+    catch { errorMessage = error.localizedDescription }
+  }
+
+  private func claimChatFile(_ url: URL) {
+    Task {
+      do { try await chatInbox.claim(url) }
+      catch { errorMessage = error.localizedDescription }
+    }
   }
 
   private var placeList: some View {

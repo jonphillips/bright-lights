@@ -21,7 +21,7 @@ public enum PlaceStagingOperations {
       let existing = try mapPlace.mapItemIdentifier.flatMap { identifier in
         try Place.where { $0.mapItemIdentifier.eq(identifier) && $0.householdID.eq(householdID) }
           .fetchAll(db).first
-      } ?? Place.find(mapPlace.id).fetchOne(db)
+      } ?? Place.find(mapPlace.id).fetchOne(db).flatMap { $0.householdID == householdID ? $0 : nil }
       let place: Place
       if let existing {
         place = existing
@@ -53,9 +53,13 @@ public enum PlaceStagingOperations {
           labelID = label.id
           createdLabels[key] = labelID
         }
-        if let facetID { try PlaceLabelOperations.assign(labelID: labelID, to: place.id,
-          replacingFacet: facetID, authorID: authorID, now: now, in: db) }
-        else { try PlaceLabelOperations.assign(labelID: labelID, to: place.id, authorID: authorID, now: now, in: db) }
+        if facet?.seedKey == .neighborhood {
+          let assignedIDs = Set(try PlaceLabelAssignment.where { $0.placeID.eq(place.id) }.fetchAll(db).map(\.labelID))
+          let neighborhoodIDs = try PlaceLabel.where { $0.householdID.eq(householdID) && $0.facetID.eq(facetID) }
+            .fetchAll(db).map(\.id)
+          if !assignedIDs.isDisjoint(with: neighborhoodIDs) { continue }
+        }
+        try PlaceLabelOperations.assign(labelID: labelID, to: place.id, authorID: authorID, now: now, in: db)
       }
       if let image = images[index], try PlaceImageOperations.images(for: place.id, in: db).count < PlaceImageOperations.limit {
         try PlaceImageOperations.add(image, to: place.id, source: .chat, sourceURL: incoming.image_page,

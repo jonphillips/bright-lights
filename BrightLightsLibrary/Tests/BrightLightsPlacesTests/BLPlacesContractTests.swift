@@ -22,6 +22,19 @@ import Testing
     #expect(tagged.places.count == 1)
   }
 
+  @Test func pasteRoutesUnmarkedJSONToPlacesAndRejectsOtherContractLines() throws {
+    let unmarked = try BLPlacesContract.decodePaste(String(validText.dropFirst("BL-PLACES v1\n".count)))
+    #expect(unmarked.title == "Sichuan in Flushing")
+    #expect(unmarked.warnings == ["Missing BL-PLACES v1 contract line."])
+    #expect(try BLPlacesContract.decodePaste(validText).places.count == 1)
+    #expect(throws: BLPlacesContract.ContractError.self) {
+      try BLPlacesContract.decodePaste("BL-OTHER v1\n{}")
+    }
+    #expect(throws: BLPlacesContract.ContractError.self) {
+      try BLPlacesContract.decodePaste("not JSON")
+    }
+  }
+
   @Test func rejectsInvalidTitleWhyCountLabelsAndImageSources() throws {
     let failures: [(String, String)] = [
       ("{\"places\":[{\"name\":\"Invented Pepper Bowl\",\"why\":\"Invented reason\"}]}", "Title"),
