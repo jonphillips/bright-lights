@@ -101,6 +101,10 @@ import Testing
     let periodID = model.days[Weekday.tuesday.rawValue].periods[0].id
     model.setTime("17:30", isOpening: true, periodID: periodID, on: .tuesday)
     #expect(model.hasInvalidPeriods)
+    model.setStatus(.closed, for: .tuesday)
+    #expect(!model.hasInvalidPeriods)
+    model.setStatus(.open, for: .tuesday)
+    #expect(model.hasInvalidPeriods)
     model.setTime("22:30", isOpening: false, periodID: periodID, on: .tuesday)
     #expect(!model.hasInvalidPeriods)
   }

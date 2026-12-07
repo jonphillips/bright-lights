@@ -58,7 +58,7 @@ public final class PlaceHoursEditorModel {
   private let placeID: UUID
 
   public var hasInvalidPeriods: Bool {
-    days.flatMap(\.periods).contains(where: \.hasInvalidTimeEntry)
+    days.filter { $0.status == .open }.flatMap(\.periods).contains(where: \.hasInvalidTimeEntry)
   }
 
   public func clearError() { errorMessage = nil }
