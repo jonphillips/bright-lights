@@ -21,6 +21,9 @@
     place's website for hours can also record its menu page and its booking page (Resy, OpenTable, Tock, or its
     own), each with the page it was found on. The booking page is also where the booking rule is read, so both
     come from one fetch. They're permanent columns, so they're pinned together with hours.
+  - **Through the chat refresh?** ADR-0018's `BL-REFRESH` could carry menu and booking links, and even a booking
+    rule, as version 2, since the chat already reads those pages. M10's ADR decides whether the Mac, the chat, or
+    both find them.
 - **A list survey, before any list-specific code** (2026-12-02). The import path has no Times-specific code: the
   page is read from the browser's DOM, then `ItemList` JSON-LD, then the model in chunks, then Apple Maps matching.
   Once the Times list passes end to end, Jon imports 3–4 lists of different shapes (one page with addresses, a
