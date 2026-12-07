@@ -302,6 +302,9 @@ public struct PlaceVisit: Identifiable, Equatable, Sendable {
 }
 
 public enum PlaceOperations {
+  // S1's pinned schema limits the retained website quote to 500 characters.
+  private static let maximumPrintedHoursLength = 500
+
   public static func add(
     _ captured: MapPlace, kind: PlaceKind, householdID: UUID, standing: PlaceStanding = .toTry(.normal),
     now: Date = .now, id: UUID = UUID(), in db: Database
@@ -350,6 +353,31 @@ public enum PlaceOperations {
       $0.hoursCheckedAt = #bind(nil as Date?)
       $0.updatedAt = #bind(now)
     }.execute(db)
+  }
+
+  /// Writes a website reading, or only advances the check date when no schedule was found.
+  /// A hand edit made after the queue was read always wins.
+  @discardableResult
+  public static func recordWebsiteHours(
+    _ hours: WeeklyHours?, sourceURL: String?, asPrinted: String?, now: Date,
+    for placeID: UUID, in db: Database
+  ) throws -> Bool {
+    guard let place = try Place.find(placeID).fetchOne(db),
+      place.hoursSource != PlaceHoursSource.hand.rawValue
+    else { return false }
+    let encoded = hours?.encoded()
+    try Place.find(placeID).update { row in
+      if let encoded {
+        row.hoursEncoded = #bind(encoded)
+        row.hoursSource = #bind(PlaceHoursSource.website.rawValue)
+        row.hoursSourceURL = #bind(sourceURL)
+        row.hoursAsPrinted = #bind(asPrinted.map { String($0.prefix(maximumPrintedHoursLength)) })
+        row.hoursReadAt = #bind(now)
+      }
+      row.hoursCheckedAt = #bind(now)
+      row.updatedAt = #bind(now)
+    }.execute(db)
+    return true
   }
 
   public static func updateDetails(

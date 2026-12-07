@@ -39,7 +39,7 @@ private struct PageFetchResult {
   var partialFailure: Bool
 }
 
-private actor PassPacer {
+actor PassPacer {
   private var lastRequestEndedAt: Date?
   private var robotsByHost: [String: RobotsRules] = [:]
 
@@ -80,6 +80,18 @@ public struct SourceChecker: Sendable {
   public init() {}
 
   public func runPass(in database: any DatabaseWriter, checkAll: Bool = false, now: Date = .now) async -> [SourceCheckReport] {
+    await runPass(in: database, checkAll: checkAll, now: now, readsHours: false).sources
+  }
+
+  public func runPassWithHours(
+    in database: any DatabaseWriter, checkAll: Bool = false, now: Date = .now
+  ) async -> CheckerPassReport {
+    await runPass(in: database, checkAll: checkAll, now: now, readsHours: true)
+  }
+
+  private func runPass(
+    in database: any DatabaseWriter, checkAll: Bool, now: Date, readsHours: Bool
+  ) async -> CheckerPassReport {
     let sources = (try? await database.read { try Source.canonical.fetchAll($0) }) ?? []
     let stays = (try? await database.read { try Stay.fetchAll($0) }) ?? []
     let due = checkAll ? sources.filter { $0.mode == .automated && $0.retiredAt == nil }
@@ -92,10 +104,13 @@ public struct SourceChecker: Sendable {
       reports.append(report)
       logReport(report, source: source)
     }
+    let hours = readsHours
+      ? await PlaceHoursReader().read(in: database, now: now, using: pacer)
+      : PlaceHoursCheckReport(tried: 0, found: 0, nothingFound: 0, blockedByRobots: 0)
     try? await database.write { db in
       try Listing.pruneExpired(before: now.addingTimeInterval(-SourceCheckingPolicy.pruningAge), in: db)
     }
-    return reports
+    return CheckerPassReport(sources: reports, hours: hours)
   }
 
   private func check(_ source: Source, in database: any DatabaseWriter, now: Date, pacer: PassPacer) async -> SourceCheckReport {

@@ -56,6 +56,8 @@ def load_records(folder: Path) -> list[dict[str, Any]]:
                 record["_checkedAt"] = parse_date(record["checkedAt"])
             except (KeyError, TypeError, ValueError) as error:
                 raise RuntimeError(f"invalid checkedAt in {path}:{line_number}") from error
+            if record.get("kind") not in (None, "hours"):
+                raise RuntimeError(f"unsupported report kind in {path}:{line_number}: {record.get('kind')!r}")
             records.append(record)
     return records
 
@@ -65,23 +67,34 @@ def summarize(records: list[dict[str, Any]], now: dt.datetime, days: int) -> dic
     window = [record for record in records if cutoff <= record["_checkedAt"] <= now]
     by_night: dict[str, list[dict[str, Any]]] = {}
     by_source: dict[str, list[dict[str, Any]]] = {}
+    hours_by_night: dict[str, list[dict[str, Any]]] = {}
     for record in window:
         night = record["_checkedAt"].astimezone().date().isoformat()
         by_night.setdefault(night, []).append(record)
-        by_source.setdefault(record["registryID"], []).append(record)
+        if record.get("kind") == "hours":
+            hours_by_night.setdefault(night, []).append(record)
+        elif "registryID" in record:
+            by_source.setdefault(record["registryID"], []).append(record)
 
     nights = []
     for night, entries in sorted(by_night.items()):
+        source_entries = [entry for entry in entries if entry.get("kind") != "hours"]
+        hours_entries = hours_by_night.get(night, [])
         nights.append({
             "date": night,
             "build": entries[-1].get("build", "unknown"),
-            "sourcesChecked": len(entries),
-            "failed": sum(item.get("outcome") == "failed" for item in entries),
-            "unchanged": sum(item.get("outcome") == "unchanged" for item in entries),
-            "modelCalls": sum(item.get("modelCalls", 0) for item in entries),
-            "new": sum(item.get("new", 0) for item in entries),
-            "changed": sum(item.get("changed", 0) for item in entries),
-            "markedMissing": sum(item.get("markedMissing", 0) for item in entries),
+            "sourcesChecked": len(source_entries),
+            "failed": sum(item.get("outcome") == "failed" for item in source_entries),
+            "unchanged": sum(item.get("outcome") == "unchanged" for item in source_entries),
+            "modelCalls": sum(item.get("modelCalls", 0) for item in source_entries),
+            "new": sum(item.get("new", 0) for item in source_entries),
+            "changed": sum(item.get("changed", 0) for item in source_entries),
+            "markedMissing": sum(item.get("markedMissing", 0) for item in source_entries),
+            "hoursTried": sum(item.get("tried", 0) for item in hours_entries),
+            "hoursFound": sum(item.get("found", 0) for item in hours_entries),
+            "hoursNothingFound": sum(item.get("nothingFound", 0) for item in hours_entries),
+            "hoursBlockedByRobots": sum(item.get("blockedByRobots", 0) for item in hours_entries),
+            "hoursReported": bool(hours_entries),
         })
 
     failing = []
@@ -140,6 +153,11 @@ def render(summary: dict[str, Any]) -> str:
             f"failed {night['failed']} · unchanged {night['unchanged']} · model calls {night['modelCalls']} · "
             f"new {night['new']} · changed {night['changed']} · missing {night['markedMissing']}"
         )
+        if night["hoursReported"]:
+            lines.append(
+                f"  hours · tried {night['hoursTried']} · found {night['hoursFound']} · "
+                f"nothing found {night['hoursNothingFound']} · blocked by robots {night['hoursBlockedByRobots']}"
+            )
     for section, title in (("failing", "Failing"), ("dropping", "Dropping"), ("empty", "Empty"), ("flagged", "Flagged")):
         if summary[section]:
             lines.append(f"{title}:")

@@ -59,6 +59,25 @@ struct CheckReportTests {
     #expect(failedJSON.contains("\"complete\":false"))
   }
 
+  @Test func hoursReportIsAppendedAsItsOwnVersionedNightlyLine() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let date = date("2026-11-20")
+    let hours = HoursCheckReportRecord(checkedAt: date, build: "test",
+      report: PlaceHoursCheckReport(tried: 4, found: 2, nothingFound: 1, blockedByRobots: 1))
+
+    try CheckReportWriter.append([], hours: hours, date: date, deviceID: UUID(), container: root)
+
+    let directory = root.appendingPathComponent("CheckReports", isDirectory: true)
+    let file = try #require(FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).first)
+    let line = try String(contentsOf: file, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+    #expect(line.contains("\"kind\":\"hours\""))
+    #expect(line.contains("\"tried\":4"))
+    #expect(line.contains("\"found\":2"))
+    #expect(line.contains("\"nothingFound\":1"))
+    #expect(line.contains("\"blockedByRobots\":1"))
+  }
+
   @Test func writerAppendsMonthlyFilesAndPrunesOnlyThisDevicesOldFiles() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     defer { try? FileManager.default.removeItem(at: root) }
