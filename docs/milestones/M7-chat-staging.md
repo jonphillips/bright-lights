@@ -21,7 +21,8 @@ The order after it (Jon, 2026-12-02, and 2026-12-06): **M9** opening hours
 
 **Between S2 and S3** (Jon, 2026-12-05): the effort [device-pass-round-2](../efforts/archive/device-pass-round-2.md) runs
 first, because it fixes a crash and a Capture review that can't be saved. Then map search, the app-group store and the
-share extension run ([ADR-0016](../decisions/0016-map-search-and-the-share-sheet.md)), and S3 follows them.
+share extension run ([ADR-0016](../decisions/0016-map-search-and-the-share-sheet.md)), and S3 follows them. All four
+have merged (the share extension last, #114, 2026-12-07), so S3 is next.
 
 Each slice is one dispatch, in this order. S1 to S3 are expanded below. S4's goal and pinned decisions are part of
 this plan; the architect expands it before dispatching, once S1's device pass has shown the reads work through the
@@ -287,18 +288,47 @@ watches the inbox with `ChatInboxWatcher`, reads with `ChatInboxFileClient`, and
 7. **Paste.** **From Chat → Paste** reads the clipboard through `BLPlacesContract` and opens the same review with
    `.chat(…fileURL: nil)`. A decode error shows its message. Import from a paste claims nothing.
 
+### Settled since this plan was written (2026-12-07)
+
+S3 was planned on 2026-12-05. Since then, list import has gained list-wide labels, ratings and address-assisted
+matching, the share extension has shipped, and M10 has been planned on top of this inbox. These points add to the
+decisions above, and win where they differ.
+
+8. **One inbox, two kinds of file, one of them now.** M10 S3 adds `blrefresh` files and `BL-REFRESH` paste to this
+   same From Chat (ADR-0018 D5). So `ChatInboxModel` watches through a list of `ChatInboxItemKind`s, holding only
+   `blplaces` for now, and each entry is an enum, `ChatInboxEntry`, with the cases `.places(BLPlacesContract,
+   staged: Date, fileURL: URL)` and `.unreadable(fileURL: URL, reason: String)`. M10 adds a case and a kind. Paste
+   chooses its decoder by the contract line, and with no line it tries `BL-PLACES`, so M10 adds a branch without
+   changing this one. Nothing for refresh is built here.
+9. **A chat set's review drops the list's parts.** `ListImportReviewView` switches on the origin:
+   - `.chat` shows a header with the set's title and note, where a list shows the **List** section (title and
+     publisher) and the **Updating** line;
+   - **Labels** keeps **Add neighborhoods**, since a chat's `area` isn't a label, but drops **Labels for every
+     place**, because each row carries its own chips (decision 4);
+   - there's no line saying where the entries were read from, no **Rating** line and no **Left the list**;
+   - the title is "From Chat" and the button is "Import N places". Nothing creates a `PlaceList`.
+10. **Entitlements, concretely.** The iOS and Mac apps share the App ID `com.jonphillips.BrightLights`, and the Mac
+    already uses iCloud Documents with it, so the identifier should need no change in the developer portal. Only
+    the iOS app's two entitlements files change. `BrightLightsShare`'s don't, because the extension never reads the
+    inbox.
+11. **The Mac shows From Chat too.** It's the same Places screen, and the Mac's entitlements already reach the
+    container. Importing on the mini is allowed, and it's the same transaction.
+12. **No hours on import.** A chat place comes in with no hours, the same as a place added from the map.
+
 ### The work
 
 1. Entitlements (1).
-2. `BrightLightsPlaces`: `ChatInboxModel`, the `.chat` origin, the review's chat state (why, picture, chips),
-   `PlaceStagingOperations.importStaged` (2, 4, 5, 7).
-3. The app: the banner, the sets list with Paste, and the chat rows in `ListImportReviewView` (3, 4). Closeout.
+2. `BrightLightsPlaces`: `ChatInboxModel` and `ChatInboxEntry`, the `.chat` origin, the review's chat state (why,
+   picture, chips), `PlaceStagingOperations.importStaged` (2, 4, 5, 7, 8).
+3. The app: the banner, the sets list with Paste, and the chat rows in `ListImportReviewView` (3, 4, 9, 11).
+   Closeout.
 
 ### Tests
 
 Package, with invented places and generated images:
 - `ChatInboxModel` with a stub file client: sets newest first; an unreadable file shows as unreadable; a claimed
-  file leaves the list.
+  file leaves the list; a file of another extension in the folder is ignored (8).
+- Paste: text with no contract line decodes as `BL-PLACES` (8).
 - The review: existing labels start accepted and new ones off; a toggle sticks; Remove drops the picture; "Already
   ours" rows start Been at their standing.
 - `importStaged`: new places are to try, someday, with labels and a `chat` picture; an existing place gains only
