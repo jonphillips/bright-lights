@@ -1,3 +1,4 @@
+import BrightLightsExtraction
 import Foundation
 
 /// The name and address advertised by a public venue page.
@@ -43,16 +44,8 @@ public struct PlacePageDetails: Equatable, Sendable {
     guard let object = value as? [String: Any] else { return [] }
     var results: [[String: Any]] = []
     if let graph = object["@graph"] { results += venueObjects(in: graph) }
-    if isVenue(object["@type"]) { results.append(object) }
+    if SchemaOrgVenue.isVenue(object["@type"]) { results.append(object) }
     return results
-  }
-
-  private static func isVenue(_ type: Any?) -> Bool {
-    let types = (type as? [String]) ?? (type as? String).map { [$0] } ?? []
-    return types.contains { raw in
-      let name = raw.split(separator: "/").last.map(String.init) ?? raw
-      return ["Restaurant", "LocalBusiness", "Place"].contains(name)
-    }
   }
 
   private static func address(in value: Any?) -> String? {
@@ -99,8 +92,9 @@ public struct PlacePageDetails: Equatable, Sendable {
     return String(value[range])
   }
 
+  /// Safari's rendered DOM escapes `&` in attributes and text, so "Smith &amp; Co" is decoded before matching.
   private static func clean(_ value: String) -> String? {
-    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    let trimmed = ExtractionEngine.decodeEntities(value).trimmingCharacters(in: .whitespacesAndNewlines)
     return trimmed.isEmpty ? nil : trimmed
   }
 }

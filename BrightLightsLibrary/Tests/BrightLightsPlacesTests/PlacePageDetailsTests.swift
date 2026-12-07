@@ -39,4 +39,31 @@ import Testing
       name: "Invented Theater"
     ))
   }
+
+  @Test func readsABarsSchemaOrgSubtype() {
+    let html = """
+      <script type="application/ld+json">
+      {"@context":"https://schema.org","@type":"BarOrPub","name":"Invented Tavern",
+       "address":"9 Imaginary Place, Brooklyn, NY"}
+      </script>
+      <title>Invented Tavern | Home</title>
+      """
+
+    #expect(PlacePageDetails.read(from: html) == PlacePageDetails(
+      name: "Invented Tavern", address: "9 Imaginary Place, Brooklyn, NY"
+    ))
+  }
+
+  @Test func decodesEntitiesInRenderedMarkup() {
+    let openGraph = """
+      <meta property="og:title" content="Invented Oyster &amp; Chop">
+      <meta property="og:street-address" content="12 Pretend Street">
+      """
+    #expect(PlacePageDetails.read(from: openGraph) == PlacePageDetails(
+      name: "Invented Oyster & Chop", address: "12 Pretend Street"
+    ))
+    #expect(PlacePageDetails.read(from: "<title>Invented Joe&#39;s</title>") == PlacePageDetails(
+      name: "Invented Joe's"
+    ))
+  }
 }

@@ -16,6 +16,7 @@ struct ShareConfirmView: View {
         .toolbar {
           ToolbarItem(placement: .cancellationAction) {
             Button("Cancel", action: onClose)
+              .disabled(model.destination == .saving)
           }
           ToolbarItem(placement: .confirmationAction) {
             switch model.destination {

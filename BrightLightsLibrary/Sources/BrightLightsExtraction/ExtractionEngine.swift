@@ -411,7 +411,7 @@ public struct ExtractionEngine: Sendable {
     return normalize(decodeEntities(stripped))
   }
 
-  static func decodeEntities(_ value: String) -> String {
+  public static func decodeEntities(_ value: String) -> String {
     let named = value.replacingOccurrences(of: "&amp;", with: "&")
       .replacingOccurrences(of: "&rsquo;", with: "’").replacingOccurrences(of: "&lsquo;", with: "‘")
       .replacingOccurrences(of: "&ldquo;", with: "“").replacingOccurrences(of: "&rdquo;", with: "”")

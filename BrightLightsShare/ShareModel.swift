@@ -114,6 +114,8 @@ final class ShareModel {
     }
   }
 
+  /// A contact card or dropped pin has no Apple Maps identity; look for one near it. Without a match the
+  /// shared location still stands (a contact card is added at its address), and the form offers Search Maps.
   private func resolve(_ candidate: MapPlace, savedPlaces: [Place]) async {
     guard candidate.mapItemIdentifier == nil else {
       set(candidate, savedPlaces: savedPlaces)
@@ -121,17 +123,18 @@ final class ShareModel {
     }
     do {
       let match = try await ListMatching().match([
-        ExtractedListEntry(name: candidate.name, address: candidate.address)
+        ExtractedListEntry(name: candidate.name, address: candidate.address,
+          latitude: candidate.latitude, longitude: candidate.longitude)
       ])
       if case let .matched(resolved)? = match.matches.first {
         set(resolved, savedPlaces: savedPlaces)
       } else {
-        destination = .search(candidate.name)
+        set(candidate, savedPlaces: savedPlaces)
       }
     } catch is CancellationError {
       return
     } catch {
-      destination = .search(candidate.name)
+      set(candidate, savedPlaces: savedPlaces)
     }
   }
 

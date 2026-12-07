@@ -281,14 +281,7 @@ public struct PlaceHoursReader: Sendable {
     return value as? [String] ?? []
   }
 
-  /// The brief's three, and the schema.org food and drink types bars and cafés publish as.
-  private static let placeTypes: Set<String> = [
-    "Restaurant", "LocalBusiness", "Place", "FoodEstablishment", "BarOrPub", "Brewery", "CafeOrCoffeeShop",
-    "Bakery", "Distillery", "Winery", "FastFoodRestaurant", "IceCreamShop",
-  ]
-
   private static func isPlace(_ object: [String: Any]) -> Bool {
-    let types = strings(object["@type"]).map { $0.split(separator: "/").last.map(String.init) ?? $0 }
-    return types.contains { placeTypes.contains($0) }
+    SchemaOrgVenue.isVenue(object["@type"])
   }
 }
