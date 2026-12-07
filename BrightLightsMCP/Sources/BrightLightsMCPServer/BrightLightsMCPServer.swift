@@ -4,6 +4,7 @@ import BrightLightsSchema
 import Foundation
 import LLMHandoffKit
 import MCPServerKit
+import OpeningHoursKit
 import SQLiteData
 
 private struct PlaceLabelInput: Decodable, Sendable {
@@ -20,6 +21,7 @@ private struct FindPlacesInput: Decodable, Sendable {
   var standing: String?
   var list: String?
   var not_yet: Bool?
+  var open_on: String?
 }
 private struct StagePlacesInput: Decodable, Sendable { var text: String }
 private struct StagePlacesResult: Encodable, Sendable {
@@ -51,7 +53,12 @@ private struct PlaceOutput: Encodable, Sendable {
   var lists: [PlaceListOutput]
   var last_visit: String?
   var season: String?
+  var hours: [PlaceHoursDayOutput]?
+  var hours_source: String?
+  var hours_source_url: String?
+  var hours_date: String?
 }
+private struct PlaceHoursDayOutput: Encodable, Sendable { var day: String; var display: String }
 private struct PlacesResult: Encodable, Sendable {
   var places: [PlaceOutput]
   var total: Int
@@ -79,7 +86,7 @@ public enum BrightLightsMCPServer {
   BL-PLACES v1
   {"title":"Sichuan in Flushing","places":[{"name":"Invented Pepper Bowl","area":"Flushing","address":"12 Example Street, Queens, NY","website":"https://example.test/pepper-bowl","why":"Its hand-pulled noodles and chile oil fit the Sichuan dinner we are looking for.","labels":[{"facet":"Cuisine","label":"Sichuan"}]}]}
 
-  Use an existing label whenever one fits, and send a new label only when none does. Jon reviews staged sets in Bright Lights → Places → From Chat. If a new label means an existing one, stage the corrected set again. Bright Lights does not know opening hours, so never say a place is open. If a read fails or times out, say so rather than guess. If staging fails or times out, print the complete BL-PLACES text so Jon can paste it into Bright Lights.
+  Use an existing label whenever one fits, and send a new label only when none does. Jon reviews staged sets in Bright Lights → Places → From Chat. If a new label means an existing one, stage the corrected set again. find_places includes published opening hours when known. Hours come from the place's website and can be wrong; unknown isn't closed, and say when a day is unknown. Use open_on with today or a weekday name to filter by the day. If a read fails or times out, say so rather than guess. If staging fails or times out, print the complete BL-PLACES text so Jon can paste it into Bright Lights.
   """
 
   public static func make(
@@ -110,7 +117,7 @@ public enum BrightLightsMCPServer {
             },
             loose_labels: vocabulary.looseLabels.map { VocabularyLabel(name: $0.name, places: $0.placeCount) },
             kinds: PlaceKind.allCases.map(\.rawValue),
-            meals: Meal.allCases.map(\.rawValue)
+            meals: BrightLightsSchema.Meal.allCases.map(\.rawValue)
           ))
         }
       },
@@ -120,12 +127,13 @@ public enum BrightLightsMCPServer {
           "facet": .object(["type": .string("string")]), "label": .object(["type": .string("string")])
         ]), "required": .array([.string("label")]), "additionalProperties": .bool(false)])]),
         "facet": .object(["type": .string("string")]), "kind": .object(["type": .string("string"), "enum": .array(PlaceKind.allCases.map { .string($0.rawValue) })]),
-        "meal": .object(["type": .string("string"), "enum": .array(Meal.allCases.map { .string($0.rawValue) })]),
+        "meal": .object(["type": .string("string"), "enum": .array(BrightLightsSchema.Meal.allCases.map { .string($0.rawValue) })]),
         "standing": .object(["type": .string("string"), "enum": .array([.string("to_try"), .string("tried"), .string("not_for_us")])]),
-        "list": .object(["type": .string("string")]), "not_yet": .object(["type": .string("boolean")])
+        "list": .object(["type": .string("string")]), "not_yet": .object(["type": .string("boolean")]),
+        "open_on": .object(["type": .string("string"), "enum": .array([.string("today")] + Weekday.allCases.map { .string($0.label.lowercased()) })])
       ], required: [])) { input in
         let payload = try Self.decode(FindPlacesInput.self, from: input)
-        return try read { db in try Self.findPlaces(payload, in: db) }
+        return try read { db in try Self.findPlaces(payload, in: db, now: now()) }
       },
       tool("list_lists", "List followed place lists with their current score.", schema: schema([:], required: [])) { _ in
         try read { db in
@@ -228,7 +236,7 @@ public enum BrightLightsMCPServer {
     return household
   }
 
-  private static func findPlaces(_ input: FindPlacesInput, in db: Database) throws -> MCPToolResult {
+  private static func findPlaces(_ input: FindPlacesInput, in db: Database, now: Date) throws -> MCPToolResult {
     let household = try household(in: db)
     let places = try Place.where { $0.householdID.eq(household.id) }.fetchAll(db)
     let assignments = try PlaceLabelAssignment.fetchAll(db)
@@ -275,6 +283,13 @@ public enum BrightLightsMCPServer {
       guard let parsed = PlaceFilter.MealChoice(rawValue: raw) else { throw ReadError("Unknown meal \(raw).") }
       meal = parsed
     } else { meal = .any }
+    let openDay: PlaceFilter.OpenDay?
+    if let raw = input.open_on {
+      guard let parsed = PlaceFilter.OpenDay(storedValue: raw) else {
+        throw ReadError("Unknown open_on day. Use today or a weekday name.")
+      }
+      openDay = parsed
+    } else { openDay = nil }
     let list = input.list.flatMap { query in
       allLists.first { PlaceLabel.normalized($0.title) == PlaceLabel.normalized(query)
         || PlaceLabel.normalized(PlaceListShortName.value(for: $0)) == PlaceLabel.normalized(query) }
@@ -282,7 +297,8 @@ public enum BrightLightsMCPServer {
     if input.list != nil, list == nil { throw ReadError("Unknown list \(input.list!). Call list_lists to see followed lists.") }
     let filter = PlaceFilter(kind: kind, meal: meal, standing: choice,
       includesNotForUs: input.standing == "not_for_us", listChoice: list.map { .list($0.id) } ?? .anyPlace,
-      memberships: memberships, labels: PlaceLabelFilter(selectedIDs: selectedIDs), labelIDs: labelIDs, vocabulary: vocabulary)
+      memberships: memberships, today: now, labels: PlaceLabelFilter(selectedIDs: selectedIDs),
+      labelIDs: labelIDs, vocabulary: vocabulary, open: openDay)
     let filtered = places.filter { place in
       guard filter.includes(place) else { return false }
       if input.standing == "not_for_us", place.standing != .notForUs { return false }
@@ -311,9 +327,15 @@ public enum BrightLightsMCPServer {
       let lastVisit = lastVisits[place.id].map(Self.dateOnly)
       return PlaceOutput(name: place.name, address: place.address, neighborhood: neighborhood,
         kind: place.kind.rawValue,
-        meals: Meal.allCases.filter(place.meals.values.contains).map(\.rawValue), standing: standing, website: place.websiteURL,
+        meals: BrightLightsSchema.Meal.allCases.filter(place.meals.values.contains).map(\.rawValue), standing: standing, website: place.websiteURL,
         labels: placeLabels, lists: placeMemberships.map { PlaceListOutput(list: $0.list.title, rank: $0.rank, of: countByList[$0.list.id, default: 0]) },
-        last_visit: lastVisit, season: Self.season(place.when))
+        last_visit: lastVisit, season: Self.season(place.when),
+        hours: place.hours.map { hours in
+          Weekday.allCases.map { weekday in PlaceHoursDayOutput(day: weekday.label, display: hours.hours[weekday].display) }
+        },
+        hours_source: place.hours?.source.rawValue,
+        hours_source_url: place.hours?.sourceURL,
+        hours_date: place.hours.map { Self.dateOnly($0.readAt) })
     }
     let note = filtered.count > outputs.count ? "Showing the first 40 of \(filtered.count) matches. Narrow the filter to see more." : nil
     return .json(PlacesResult(places: outputs, total: filtered.count, note: note))

@@ -36,6 +36,7 @@ struct PlacesView: View {
   @State private var errorMessage: String?
   @Shared(.appStorage("brightLightsPlaceKindFilter")) private var kindFilterRaw = PlaceFilter.Kind.all.rawValue
   @Shared(.appStorage("brightLightsPlaceMealFilter")) private var mealFilterRaw = PlaceFilter.MealChoice.any.rawValue
+  @Shared(.appStorage("brightLightsPlaceOpenFilter")) private var openFilterRaw = ""
   @Shared(.appStorage("brightLightsPlaceStandingFilter")) private var standingFilterRaw = PlaceFilter.Standing.everything.rawValue
   @Shared(.appStorage("brightLightsShowNotForUsPlaces")) private var includesNotForUs = false
   @Shared(.appStorage("brightLightsHideOutOfSeason")) private var hidesOutOfSeason = false
@@ -73,7 +74,7 @@ struct PlacesView: View {
       listChoice: listChoice, memberships: listMemberships, today: dateNow,
       labels: PlaceLabelFilter(selectedIDs: selectedLabelIDs),
       labelIDs: Dictionary(grouping: placeLabelAssignments, by: \.placeID).mapValues { Set($0.map(\.labelID)) },
-      vocabulary: vocabulary
+      vocabulary: vocabulary, open: openDay
     )
   }
   private var listMemberships: [UUID: [PlaceListMembership]] {
@@ -97,6 +98,11 @@ struct PlacesView: View {
     get { PlaceFilter.MealChoice(rawValue: mealFilterRaw) ?? .any }
     nonmutating set { $mealFilterRaw.withLock { $0 = newValue.rawValue } }
   }
+  private var openDay: PlaceFilter.OpenDay? {
+    get { openFilterRaw.isEmpty ? nil : PlaceFilter.OpenDay(storedValue: openFilterRaw) }
+    nonmutating set { $openFilterRaw.withLock { $0 = newValue?.storedValue ?? "" } }
+  }
+  private var openFilterTitle: String { openDay.map { "Open · \($0.title)" } ?? "Open" }
   private var standingFilter: PlaceFilter.Standing {
     get { PlaceFilter.Standing(rawValue: standingFilterRaw) ?? .everything }
     nonmutating set { $standingFilterRaw.withLock { $0 = newValue.rawValue } }
@@ -310,6 +316,15 @@ struct PlacesView: View {
           }
             .fixedSize()
         }
+        Menu(openFilterTitle) {
+          Button("Any") { openDay = nil }
+          Button("Today") { openDay = .today }
+          Divider()
+          ForEach(PlaceFilter.OpenDay.weekdays, id: \.storedValue) { day in
+            Button(day.title) { openDay = day }
+          }
+        }
+        .fixedSize()
         Menu(listFilterTitle) {
           Button("Any place") { setListFilter(.anyPlace) }
           Button("On any list") { setListFilter(.onAnyList) }
@@ -769,7 +784,11 @@ private struct PlaceCheckSheetRowView: View {
       parts.append("Last visit \(date.formatted(Date.FormatStyle(timeZone: Calendar.newYork.timeZone).month(.abbreviated).day()))")
     }
     if let season = PlaceCardWords.season(row.season, today: row.today) { parts.append(season) }
-    if let hours = PlaceHoursSummary.make(row.place.hours, today: row.today) { parts.append(hours) }
+    if row.hasUnknownHours {
+      parts.append("Hours unknown")
+    } else if let hours = PlaceHoursSummary.make(row.place.hours, today: row.today) {
+      parts.append(hours)
+    }
     return parts
   }
   var body: some View {

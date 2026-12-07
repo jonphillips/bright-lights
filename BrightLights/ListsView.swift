@@ -129,6 +129,7 @@ private struct PlaceListDetailView: View {
   @Shared(.currentPersonID) private var currentPersonIDString
   @Dependency(\.date.now) private var dateNow
   @State private var selectedFilter = ListPlaceFilter.all
+  @Shared(.appStorage("brightLightsPlaceOpenFilter")) private var openFilterRaw = ""
   @State private var mapSelection: MapSelection<Place.ID>?
   @Shared(.appStorage("brightLightsListMapMode")) private var compactMode = ListDetailMode.list
   @State private var mapCamera: MapCameraPosition = .region(MKCoordinateRegion(
@@ -141,8 +142,14 @@ private struct PlaceListDetailView: View {
     PlaceListProjection(entries: allEntries.filter { $0.listID == list.id }, places: places)
   }
   private var visibleRows: [PlaceListProjection.Row] {
-    selectedFilter == .all ? projection.rows : projection.notYetRows
+    let rows = selectedFilter == .all ? projection.rows : projection.notYetRows
+    let filter = PlaceFilter(today: dateNow, open: openDay)
+    return rows.filter { filter.includes($0.place) }
   }
+  private var openDay: PlaceFilter.OpenDay? {
+    openFilterRaw.isEmpty ? nil : PlaceFilter.OpenDay(storedValue: openFilterRaw)
+  }
+  private var openFilterTitle: String { openDay.map { "Open · \($0.title)" } ?? "Open" }
   private var placeImageCovers: [UUID: PlaceImageCover] {
     PlaceImageCoverProjection.make(placeImageRows)
   }
@@ -196,14 +203,25 @@ private struct PlaceListDetailView: View {
       Section {
         Text("\(projection.score.been) of \(projection.score.total) · \(projection.score.ourPlaces) our places · \(projection.score.notForUs) not for us")
           .font(.subheadline.weight(.medium))
-        Picker("Show", selection: $selectedFilter) {
-          ForEach(ListPlaceFilter.allCases) { filter in Text(filter.title).tag(filter) }
-        }.pickerStyle(.segmented)
+        HStack {
+          Picker("Show", selection: $selectedFilter) {
+            ForEach(ListPlaceFilter.allCases) { filter in Text(filter.title).tag(filter) }
+          }.pickerStyle(.segmented)
+          Menu(openFilterTitle) {
+            Button("Any") { $openFilterRaw.withLock { $0 = "" } }
+            Button("Today") { $openFilterRaw.withLock { $0 = "today" } }
+            Divider()
+            ForEach(PlaceFilter.OpenDay.weekdays, id: \.storedValue) { day in
+              Button(day.title) { $openFilterRaw.withLock { $0 = day.storedValue } }
+            }
+          }
+          .fixedSize()
+        }
       }
       Section {
         let covers = placeImageCovers
         ForEach(visibleRows) { row in
-          PlaceListRow(row: row, cover: covers[row.place.id],
+          PlaceListRow(row: row, cover: covers[row.place.id], openDay: openDay, today: dateNow,
             onOpen: { model.show(.card(row.place.id, .row)) }, onBeen: { beginBeen(row.place) })
             .popover(item: cardDestination(for: row.place.id, anchor: .row)) { destination in card(for: destination) }
             .contentShape(Rectangle())
@@ -328,6 +346,8 @@ private struct PlaceListDetailView: View {
 private struct PlaceListRow: View {
   let row: PlaceListProjection.Row
   let cover: PlaceImageCover?
+  let openDay: PlaceFilter.OpenDay?
+  let today: Date
   let onOpen: () -> Void
   let onBeen: () -> Void
   var body: some View {
@@ -346,6 +366,11 @@ private struct PlaceListRow: View {
             .accessibilityLabel(PlaceListRowText.nameAndRating(name: row.entry.nameAsListed, rating: row.entry.ratingAsListed))
             if let details = row.entry.detailsAsListed { Text(details).font(.caption).foregroundStyle(.secondary) }
             if let verdict = verdictText(row.place.standing) { Text(verdict).font(.caption).foregroundStyle(.secondary) }
+            if PlaceFilter(today: today, open: openDay).hasUnknownHours(for: row.place) {
+              Text("Hours unknown").font(.caption).foregroundStyle(.secondary)
+            } else if let hours = PlaceHoursSummary.make(row.place.hours, today: today) {
+              Text(hours).font(.caption).foregroundStyle(.secondary)
+            }
           }
         }
         .contentShape(Rectangle())
