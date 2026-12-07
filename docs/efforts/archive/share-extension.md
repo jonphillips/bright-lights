@@ -5,7 +5,7 @@ web page, through the map's add path, so a place we already have is found rather
 app-group store as a second writer that never runs sync. Galavant's share target, with its location and page parts
 lifted into `MapPlacesKit` and `WebExtractorKit`. Listings still come in only through Capture. No schema change.
 
-**Implements:** [ADR-0016](../decisions/0016-map-search-and-the-share-sheet.md) D2, D3, D6 and D7. Galavant
+**Implements:** [ADR-0016](../../decisions/0016-map-search-and-the-share-sheet.md) D2, D3, D6 and D7. Galavant
 ADR-0020, and jon-platform `persistence-and-sync.md` § Capture into a shared container. Branch
 `effort/share-extension`, plus a jon-platform package PR first.
 
