@@ -4,7 +4,7 @@
 websites by the Mac at night, shown on every card, corrected by hand when wrong, and filtered to what's open on a
 day. Decision: [ADR-0017](../decisions/0017-opening-hours.md). It runs next, ahead of M7 S3 and M8 (Jon,
 2026-12-06), after the [list-ratings](../efforts/archive/list-ratings.md) effort. Booking windows and menu and booking links
-are M10. The repo is public, so every fixture uses invented places and pages.*
+are now part of M10, chat refresh and booking (ADR-0018). The repo is public, so every fixture uses invented places and pages.*
 
 ## Slice ledger
 
@@ -119,7 +119,7 @@ websites and writes what it finds, with its source.
    - **Reading a page:** `JSONLDReader` for `openingHours` strings or `openingHoursSpecification` objects on a
      Restaurant, LocalBusiness or Place, turned into lines `WeeklyHoursParser` takes. If there are none, it's
      nothing found. **No model call** ([ADR-0017 Amendment 1](../decisions/0017-opening-hours.md#amendment-1--the-mac-reads-structured-hours-only-a-chat-refresh-finds-the-rest-2026-12-07)):
-     the places it can't read wait for a chat refresh (ADR-0018, M11).
+     the places it can't read wait for a chat refresh (ADR-0018, M10).
    - **What it writes**, in one write per place: found, the hours, source `website`, the page URL, the words (the
      JSON-LD lines joined), `hoursReadAt` and `hoursCheckedAt` now. Not found,
      `hoursCheckedAt` only. A place whose `hoursSource` became `hand` since the queue was read is skipped at write

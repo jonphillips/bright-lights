@@ -8,9 +8,9 @@ every fixture uses invented places.*
 
 The order after it (Jon, 2026-12-02, and 2026-12-06): **M9** opening hours
 ([ADR-0017](../decisions/0017-opening-hours.md)) runs before S3, then **M8** lenses
-([ADR-0015](../decisions/0015-place-lenses.md)), then **M10** booking windows and menu and booking links
-(`open-questions.md`). **M11** chat refresh ([ADR-0018](../decisions/0018-chat-refreshes-places.md)) is proposed to
-follow S3, ahead of S4 and M8 (2026-12-07).
+([ADR-0015](../decisions/0015-place-lenses.md)). **M10**, chat refresh and booking
+([ADR-0018](../decisions/0018-chat-refreshes-places.md)), is proposed to follow S3, ahead of S4 and M8
+(2026-12-07).
 
 ## Slice ledger
 

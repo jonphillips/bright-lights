@@ -80,7 +80,7 @@ What exists:
 - **Six new columns on `places`,** permanent once deployed. M9 S1 pins them.
 - **A jon-platform package,** `OpeningHoursKit`, with a `SEAM-LEDGER.md` row marked lifted.
 - **What was M9 splits.** M9 is now opening hours, and it runs next. Booking windows and menu and booking links
-  become **M10**, after M8, and still read from the same pages.
+  become **M10**. (Amendment 1: a chat refresh finds them instead, ADR-0018.)
 - **`meals` stays hand-set.** ADR-0007 D4 allowed deriving it from website hours. Whether hours should fill it is
   decided after M9 has run for a while.
 

@@ -5,25 +5,12 @@
 - **Theater runs as a listing type (device-pass-fixes, 2026-12-05).** Playwrights Horizons' homepage names a production and its run end date, but not individual performance times. This source is weekly manual until Bright Lights decides whether to model a production run as one listing or add a showtime schedule.
 - **Editorial signal.** How does a critic's pick attach to a listing? For places, ADR-0011's lists answer it: a
   list Jon reads under his own subscription is imported from the in-app browser. Listings are still open.
-- **Booking windows, and menu and booking links (M10).** With M9's hours, what turns a list into "which of these
-  can we eat at during this stay, and when must we book". Opening hours moved ahead as M9 (ADR-0017, 2026-12-06).
-  The direction from 2026-11-30, for its own ADR:
-  - **Booking windows** reuse Galavant ADR-0056's `BookingWindowRule` (days ahead, monthly, fixed date, any time;
-    `GalavantSchema/BookingWindow.swift`): the model reads the rule with its source and quote, and code works out
-    the date. A to-try food place with a rule, pinned to a stay's day, gives a deadline in Coming up beside ticket
-    on-sales, and a local reminder on Jon's iPhone. Two apps would then carry the rule, so lifting it into
-    jon-platform is that milestone's first slice (`SEAM-LEDGER.md` has the row).
-  - **Filling them in** runs on the Mac mini at night (ADR-0003), beside M9's hours reading and from the same pages,
-    with a source link and quote on each finding. A booking release time is the costly mistake, so a finding is accepted
-    with a tap at first, as in Galavant ADR-0056 D6.
-  - **A list's best filter** comes from both: "open while we're here, and bookable in time".
-  - **A menu link and a booking link** (Jon, 2026-12-02) belong in the same ADR. The nightly pass that reads a
-    place's website for hours can also record its menu page and its booking page (Resy, OpenTable, Tock, or its
-    own), each with the page it was found on. The booking page is also where the booking rule is read, so both
-    come from one fetch. They're permanent columns, so they're pinned together with hours.
-  - **Through the chat refresh?** ADR-0018's `BL-REFRESH` could carry menu and booking links, and even a booking
-    rule, as version 2, since the chat already reads those pages. M10's ADR decides whether the Mac, the chat, or
-    both find them.
+- **Booking windows, and menu and booking links** moved into M10, chat refresh and booking (ADR-0018, 2026-12-07):
+  a chat finds them, and an opening for a pinned place goes on a calendar. Still open from the earlier direction:
+  - **A list's best filter**: "open while we're here, and bookable in time", from hours and booking rules together.
+    Decide after M10 has run, with M8's lenses.
+  - **Bookable rules Galavant doesn't have,** such as "Sundays at noon for the next week". Add a case to
+    `BookingWindowKit` when a real place needs one, not before.
 - **A list survey, before any list-specific code** (2026-12-02). The import path has no Times-specific code: the
   page is read from the browser's DOM, then `ItemList` JSON-LD, then the model in chunks, then Apple Maps matching.
   Once the Times list passes end to end, Jon imports 3–4 lists of different shapes (one page with addresses, a
