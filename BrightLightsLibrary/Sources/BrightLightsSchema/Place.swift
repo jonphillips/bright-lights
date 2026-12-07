@@ -1,6 +1,7 @@
 import Foundation
 import Dependencies
 import MapPlacesKit
+import OpeningHoursKit
 import SQLiteData
 
 public enum Priority: String, CaseIterable, Sendable {
@@ -60,6 +61,15 @@ public enum Meal: String, QueryBindable, CaseIterable, Sendable {
     case .lateNight: "Late night"
     }
   }
+
+  public init?(openingHoursKitMeal: OpeningHoursKit.Meal) {
+    guard let meal = Self(rawValue: openingHoursKitMeal.rawValue) else { return nil }
+    self = meal
+  }
+
+  public var openingHoursKitMeal: OpeningHoursKit.Meal? {
+    OpeningHoursKit.Meal(rawValue: rawValue)
+  }
 }
 
 public struct Meals: Equatable, Sendable, RawRepresentable, QueryBindable {
@@ -71,6 +81,29 @@ public struct Meals: Equatable, Sendable, RawRepresentable, QueryBindable {
   }
   public var rawValue: String {
     Meal.allCases.filter(values.contains).map(\.rawValue).joined(separator: ",")
+  }
+}
+
+public enum PlaceHoursSource: String, Codable, Sendable {
+  case website
+  case hand
+}
+
+/// A weekly schedule and its provenance as one value. Hand edits cannot retain a URL or quote.
+public struct PlaceHours: Equatable, Codable, Sendable {
+  public var hours: WeeklyHours
+  public var source: PlaceHoursSource
+  public var sourceURL: String?
+  public var asPrinted: String?
+  public var readAt: Date
+
+  public init(hours: WeeklyHours, source: PlaceHoursSource, sourceURL: String? = nil,
+    asPrinted: String? = nil, readAt: Date) {
+    self.hours = hours
+    self.source = source
+    self.sourceURL = source == .website ? sourceURL : nil
+    self.asPrinted = source == .website ? asPrinted : nil
+    self.readAt = readAt
   }
 }
 
@@ -172,13 +205,45 @@ public struct Place: Identifiable, Equatable, Sendable {
   public var onceEnd: Date?
   public var createdAt: Date
   public var updatedAt: Date
+  @Column("hours") public private(set) var hoursEncoded: String?
+  public private(set) var hoursSource: String?
+  public private(set) var hoursSourceURL: String?
+  public private(set) var hoursAsPrinted: String?
+  public private(set) var hoursReadAt: Date?
+  public var hoursCheckedAt: Date?
+
+  public var hours: PlaceHours? {
+    get {
+      guard let schedule = WeeklyHours.decode(hoursEncoded), let rawSource = hoursSource,
+        let source = PlaceHoursSource(rawValue: rawSource), let readAt = hoursReadAt
+      else { return nil }
+      return PlaceHours(hours: schedule, source: source, sourceURL: hoursSourceURL,
+        asPrinted: hoursAsPrinted, readAt: readAt)
+    }
+    set {
+      guard let newValue, let encoded = newValue.hours.encoded() else {
+        hoursEncoded = nil
+        hoursSource = nil
+        hoursSourceURL = nil
+        hoursAsPrinted = nil
+        hoursReadAt = nil
+        return
+      }
+      hoursEncoded = encoded
+      hoursSource = newValue.source.rawValue
+      hoursSourceURL = newValue.sourceURL
+      hoursAsPrinted = newValue.asPrinted
+      hoursReadAt = newValue.readAt
+    }
+  }
 
   public init(
     id: UUID, householdID: UUID, name: String, latitude: Double, longitude: Double,
     address: String? = nil, mapItemIdentifier: String? = nil, websiteURL: String? = nil,
     kind: PlaceKind = .other, meals: Meals = Meals(), standing: PlaceStanding = .toTry(.normal),
     authorID: UUID? = nil, note: String? = nil, when: PlaceWhen = .always,
-    createdAt: Date = .now, updatedAt: Date = .now
+    createdAt: Date = .now, updatedAt: Date = .now, hours: PlaceHours? = nil,
+    hoursCheckedAt: Date? = nil
   ) {
     self.id = id; self.householdID = householdID; self.name = name
     self.latitude = latitude; self.longitude = longitude; self.address = address
@@ -186,7 +251,10 @@ public struct Place: Identifiable, Equatable, Sendable {
     self.kind = kind; self.meals = meals; self.standing = standing; self.authorID = authorID
     self.note = note; self.whenKind = .always; self.seasonStart = nil; self.seasonEnd = nil
     self.onceStart = nil; self.onceEnd = nil; self.createdAt = createdAt; self.updatedAt = updatedAt
+    self.hoursEncoded = nil; self.hoursSource = nil; self.hoursSourceURL = nil; self.hoursAsPrinted = nil
+    self.hoursReadAt = nil; self.hoursCheckedAt = hoursCheckedAt
     self.when = when
+    self.hours = hours
   }
 
   public var when: PlaceWhen {
@@ -256,6 +324,31 @@ public enum PlaceOperations {
     for placeID: UUID, in db: Database) throws {
     try Place.find(placeID).update {
       $0.standing = #bind(standing); $0.authorID = #bind(authorID); $0.updatedAt = #bind(now)
+    }.execute(db)
+  }
+
+  public static func setHours(_ hours: WeeklyHours, for placeID: UUID, now: Date, in db: Database) throws {
+    let encoded = hours.encoded()
+    try Place.find(placeID).update {
+      $0.hoursEncoded = #bind(encoded)
+      $0.hoursSource = #bind(encoded == nil ? nil : PlaceHoursSource.hand.rawValue)
+      $0.hoursSourceURL = #bind(nil as String?)
+      $0.hoursAsPrinted = #bind(nil as String?)
+      $0.hoursReadAt = #bind(encoded == nil ? nil : now)
+      $0.updatedAt = #bind(now)
+    }.execute(db)
+  }
+
+  public static func clearHandHours(for placeID: UUID, now: Date, in db: Database) throws {
+    guard try Place.find(placeID).fetchOne(db)?.hoursSource == PlaceHoursSource.hand.rawValue else { return }
+    try Place.find(placeID).update {
+      $0.hoursEncoded = #bind(nil as String?)
+      $0.hoursSource = #bind(nil as String?)
+      $0.hoursSourceURL = #bind(nil as String?)
+      $0.hoursAsPrinted = #bind(nil as String?)
+      $0.hoursReadAt = #bind(nil as Date?)
+      $0.hoursCheckedAt = #bind(nil as Date?)
+      $0.updatedAt = #bind(now)
     }.execute(db)
   }
 

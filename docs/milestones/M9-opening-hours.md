@@ -8,7 +8,7 @@ are now part of M10, chat refresh and booking (ADR-0018). The repo is public, so
 
 ## Slice ledger
 
-- [ ] **S1** — Hours on a place
+- [x] **S1** — Hours on a place
 - [ ] **S2** — The Mac reads hours
 - [ ] **S3** — What's open
 

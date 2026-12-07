@@ -18,6 +18,7 @@ let package = Package(
     .package(path: "../../jon-platform/packages/MapPlacesKit"),
     .package(path: "../../jon-platform/packages/ImagingKit"),
     .package(path: "../../jon-platform/packages/PageImagesKit"),
+    .package(path: "../../jon-platform/packages/OpeningHoursKit"),
     .package(path: "../../jon-platform/packages/CloudSyncKit"),
     .package(url: "https://github.com/groue/GRDB.swift", from: "7.6.0"),
     .package(url: "https://github.com/pointfreeco/swift-custom-dump", from: "1.3.3"),
@@ -57,7 +58,8 @@ let package = Package(
         .product(name: "PageImagesKit", package: "PageImagesKit"),
         .product(name: "LLMClientKit", package: "LLMClientKit"),
         .product(name: "SQLiteData", package: "sqlite-data"),
-        .product(name: "Dependencies", package: "swift-dependencies")
+        .product(name: "Dependencies", package: "swift-dependencies"),
+        .product(name: "OpeningHoursKit", package: "OpeningHoursKit")
       ],
       exclude: ["Resources/README.md"],
       resources: [.copy("Resources/nyc-neighborhoods.json")]
@@ -70,7 +72,8 @@ let package = Package(
         .product(name: "MapPlacesKit", package: "MapPlacesKit"),
         .product(name: "ImagingKit", package: "ImagingKit"),
         .product(name: "SQLiteData", package: "sqlite-data"),
-        .product(name: "Dependencies", package: "swift-dependencies")
+        .product(name: "Dependencies", package: "swift-dependencies"),
+        .product(name: "OpeningHoursKit", package: "OpeningHoursKit")
       ],
       resources: [.copy("Resources/registry.json")]
     ),
@@ -98,6 +101,7 @@ let package = Package(
       name: "BrightLightsSchemaTests",
       dependencies: [
         "BrightLightsSchema", "BrightLightsExtraction",
+        .product(name: "OpeningHoursKit", package: "OpeningHoursKit"),
         .product(name: "ImagingKit", package: "ImagingKit"),
         .product(name: "GRDB", package: "GRDB.swift"),
         .product(name: "SQLiteData", package: "sqlite-data"),
@@ -113,6 +117,7 @@ let package = Package(
       name: "BrightLightsPlacesTests",
       dependencies: [
         "BrightLightsPlaces", "BrightLightsSchema", "BrightLightsExtraction",
+        .product(name: "OpeningHoursKit", package: "OpeningHoursKit"),
         .product(name: "LLMClientKit", package: "LLMClientKit"),
         .product(name: "PageImagesKit", package: "PageImagesKit"),
         .product(name: "DependenciesTestSupport", package: "swift-dependencies"),

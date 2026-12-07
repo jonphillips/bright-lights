@@ -769,6 +769,7 @@ private struct PlaceCheckSheetRowView: View {
       parts.append("Last visit \(date.formatted(Date.FormatStyle(timeZone: Calendar.newYork.timeZone).month(.abbreviated).day()))")
     }
     if let season = PlaceCardWords.season(row.season, today: row.today) { parts.append(season) }
+    if let hours = PlaceHoursSummary.make(row.place.hours, today: row.today) { parts.append(hours) }
     return parts
   }
   var body: some View {
@@ -851,6 +852,7 @@ struct PlaceDetailView: View {
   @State private var labelPickerScope: UUID?
   @State private var showingAddToStay = false
   @State private var showingDelete = false
+  @State private var confirmingHoursReset = false
   @State private var errorMessage: String?
   @State private var isEditing = false
   @State private var editSnapshot: Place?
@@ -901,6 +903,7 @@ struct PlaceDetailView: View {
           }
         }
       }
+      PlaceHoursDetailSection(place: currentPlace) { confirmingHoursReset = true }
       Section("Interest") {
         ScrollView(.horizontal) {
           HStack(spacing: 8) {
@@ -1118,6 +1121,13 @@ struct PlaceDetailView: View {
       Button("Delete place and visits", role: .destructive) { deletePlace() }
       Button("Cancel", role: .cancel) {}
     }
+    .confirmationDialog("Read hours from their website?", isPresented: $confirmingHoursReset,
+      titleVisibility: .visible) {
+      Button("Clear hours", role: .destructive, action: readHoursFromWebsiteAgain)
+      Button("Cancel", role: .cancel) {}
+    } message: {
+      Text("Your edited hours are cleared now. The Mac reads the website on its next check.")
+    }
     .alert("Couldn't save place", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
       Button("OK", role: .cancel) { errorMessage = nil }
     } message: { Text(errorMessage ?? "") }
@@ -1255,6 +1265,14 @@ struct PlaceDetailView: View {
   private func deleteVisit(_ visit: PlaceVisit) {
     Task { do { try await database.write { db in try PlaceOperations.deleteVisit(visit.id, in: db) } }
       catch { errorMessage = error.localizedDescription } }
+  }
+  private func readHoursFromWebsiteAgain() {
+    let now = dateNow
+    Task {
+      do {
+        try await database.write { db in try PlaceOperations.clearHandHours(for: place.id, now: now, in: db) }
+      } catch { errorMessage = error.localizedDescription }
+    }
   }
   private func deletePlace() {
     Task { do { try await database.write { db in try PlaceOperations.deletePlace(place.id, in: db) }; dismiss() }
