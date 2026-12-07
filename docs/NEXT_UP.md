@@ -1,6 +1,6 @@
-# Next Up — M9 · S3: What's open
+# Next Up — Ratings from the page's text, and what the structured data already carries
 
-**Slices:** M9 · S3
-**Briefs:** [docs/milestones/M9-opening-hours.md § S3](milestones/M9-opening-hours.md#s3--whats-open)
+**Slices:** effort `list-ratings-text`
+**Briefs:** [docs/efforts/list-ratings-text.md](efforts/list-ratings-text.md)
 **Done when:** per the brief
 **Owed:** see [device-passes.md](device-passes.md)
