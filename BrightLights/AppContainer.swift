@@ -1,6 +1,8 @@
 import Dependencies
 import BrightLightsChecking
+import CloudSyncKit
 import SQLiteData
+import OSLog
 import SwiftUI
 import BrightLightsSchema
 import Sharing
@@ -48,6 +50,7 @@ enum AppScreen: String, CaseIterable, Identifiable {
 
 struct AppContainer: View {
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  @Environment(\.scenePhase) private var scenePhase
   @SceneStorage("brightLights.selection") private var storedSelection = ""
   @FetchAll(Stay.order(by: \.arrivesOn)) private var stays
   @FetchAll(Source.active.order(by: \.name)) private var sources
@@ -59,6 +62,9 @@ struct AppContainer: View {
   @State private var browserModel: BrowserModel
   @State private var sourceFixesModel = SourceFixesModel()
   @State private var labelSuggestionsModel = PlaceLabelSuggestionsModel()
+  @Dependency(\.defaultSyncEngine) private var syncEngine
+  @Dependency(\.defaultDatabase) private var database
+  @Dependency(\.syncStartGate) private var syncStartGate
 
   init() {
     let browserModel = BrowserModel()
@@ -114,6 +120,31 @@ struct AppContainer: View {
     .onChange(of: router.selection) { _, newValue in storedSelection = newValue?.rawValue ?? "" }
     .onChange(of: horizontalSizeClass, initial: true) { _, sizeClass in
       router.setRegularWidth(sizeClass != .compact)
+    }
+    .onChange(of: scenePhase) { _, phase in
+      guard phase == .active else { return }
+      Task { await drainShareChangesIfNeeded() }
+    }
+  }
+
+  private func drainShareChangesIfNeeded() async {
+    let gate = syncStartGate
+    let engine = syncEngine
+    let database = database
+    await gate.run {
+      guard engine.isRunning else { return }
+      let pendingCount = (try? await CloudSync.pendingRecordZoneChangeCount(in: database)) ?? 0
+      guard BrightLightsSyncPolicy.shouldRestartForPendingChanges(pendingCount) else { return }
+      engine.stop()
+      do {
+        try await gate.start {
+          try await engine.start()
+          try await engine.syncChanges()
+        }
+      } catch {
+        Logger(subsystem: "com.jonphillips.BrightLights", category: "Sync")
+          .error("Share changes could not be drained: \(error.localizedDescription, privacy: .public)")
+      }
     }
   }
 

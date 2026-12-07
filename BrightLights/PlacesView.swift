@@ -721,43 +721,6 @@ private enum PlaceDestination: Identifiable {
   }
 }
 
-enum PlaceMapAction {
-  case add
-  case open(Place)
-
-  static func resolve(candidate: MapPlace, savedPlaces: [Place]) -> Self {
-    guard let identifier = candidate.mapItemIdentifier,
-      let place = savedPlaces.first(where: { $0.mapItemIdentifier == identifier }) else { return .add }
-    return .open(place)
-  }
-
-  static func ownedPlace(at coordinate: CLLocationCoordinate2D, savedPlaces: [Place]) -> Place? {
-    let tap = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
-    return savedPlaces.compactMap { place -> (Place, CLLocationDistance)? in
-      let location = CLLocation(latitude: place.latitude, longitude: place.longitude)
-      let distance = tap.distance(from: location)
-      return distance <= 8 ? (place, distance) : nil
-    }.sorted {
-      if $0.1 != $1.1 { return $0.1 < $1.1 }
-      return $0.0.id.uuidString < $1.0.id.uuidString
-    }.first?.0
-  }
-
-  var title: String {
-    switch self {
-    case .add: "Add place"
-    case .open: "Open place"
-    }
-  }
-
-  var systemImage: String {
-    switch self {
-    case .add: "plus"
-    case .open: "arrow.right.circle"
-    }
-  }
-}
-
 private struct PlaceKindFilterButton: View {
   let filter: PlaceFilter.Kind
   let isSelected: Bool

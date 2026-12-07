@@ -36,6 +36,7 @@ D15).
 - **M9 S2:** On the mini, install the build with scripts/install-bright-lights and let a night run. Confirm scripts/check-report --days 1 reports the hours counts; inspect three found places on iPad and verify each source link and schedule; hand-edit one and confirm the next night preserves it. ([M9](milestones/archive/M9-opening-hours.md))
 - **M9 S3:** On TestFlight on the iPad and with the mini helper reinstalled, choose Open → Monday with Dinner in Places and a list. Confirm Monday-closed places disappear, unknown-hours places remain labeled Hours unknown, and ChatGPT reports hours and unknown days for a Monday dinner query. ([M9](milestones/archive/M9-opening-hours.md))
 - **list-ratings-text:** On TestFlight on the iPad, verify The Infatuation's Greenpoint ratings, source caption, address-assisted matching and import summary; verify the Times' 100 remains unrated. ([brief](efforts/archive/list-ratings-text.md))
+- **share-extension:** On TestFlight, share a new and an existing place from Maps, a venue page and an article from Safari, and a contact card; confirm the added place syncs to the other device after returning to Bright Lights while it is still running. ([brief](efforts/archive/share-extension.md))
 
 ## Progress
 

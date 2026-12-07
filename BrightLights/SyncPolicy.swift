@@ -16,4 +16,8 @@ enum BrightLightsSyncPolicy {
       true
     #endif
   }
+
+  static func shouldRestartForPendingChanges(_ count: Int) -> Bool {
+    count > 0
+  }
 }

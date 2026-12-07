@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-07 — Places from the share sheet (`effort/share-extension`)
+
+- **Result:** Added BrightLightsShare for Apple Maps, vCard, and web-page shares. It resolves duplicates and saves reviewed places through existing place and sync paths without a schema change.
+- **Verification:** Ran against 8b0de18 (pushed to origin/effort/share-extension). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; swift test --package-path /Users/jon/code/jon-platform-pr276/packages/WebExtractorKit; swift test --package-path /Users/jon/code/jon-platform-pr276/packages/MapPlacesKit; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -derivedDataPath /tmp/rv276/dd -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS -derivedDataPath /tmp/rv276/dd -skipMacroValidation CODE_SIGNING_ALLOWED=NO build. Failed: none. Full check-drift passed: BrightLightsLibrary and BrightLightsMCP tests, strict SwiftLint, report fixture, iOS test-bundle and iOS builds, and macOS build. One existing SQLiteData dependency-identity warning remains.
+- **Owed:** share-extension's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-07 — Ratings from the page's text, and what the structured data already carries (`effort/list-ratings-text`)
 
 - **Result:** Added optional text ratings for unrated structured place lists, preserved ItemList entities, addresses and coordinates for matching, and added import summaries.
