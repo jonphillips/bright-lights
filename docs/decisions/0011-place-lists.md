@@ -9,6 +9,8 @@ Lists get their own screen.*
 
 *Amended 2026-12-06 (Amendment 1, below): an entry also keeps the rating the list prints beside it, such as The
 Infatuation's score.*
+*Amended 2026-12-07 (Amendment 2, below): when a list's structured data has no ratings, the page's text supplies
+them.*
 
 ## Context
 
@@ -134,3 +136,24 @@ details line, and the `ItemList` rung drops it.
 
 **Rejected:** a ratings table of its own now. Every rating Jon wants is on a list, and an entry is already the
 record of what a list said.
+
+## Amendment 2 — Ratings the structured data leaves out (2026-12-07)
+
+**Why.** Jon's gate for Amendment 1, 2026-12-07: The Infatuation's Greenpoint guide read through the `ItemList` rung
+and kept no ratings. Its schema.org `ItemList` has every place, with address and coordinates, but no rating, and the
+scores are printed only in the page's text. Because the `ItemList` rung succeeded, the model never read that text.
+`open-questions.md` had predicted the shape: "`ItemList` wins with thinner data".
+
+**Decision (Jon, 2026-12-07).**
+
+1. **When every entry the structured data gives is unrated, one model read of the page's text fills the ratings.** It
+   asks only for each entry's rank, name and rating, and a rating joins its entry by rank, else by name. Everything
+   else still comes from the structured data, which is the more faithful source for names and places. One rated
+   entry means the structured data carries ratings, and the text isn't read.
+2. **The read is a bonus, never a requirement.** With no model, or a failed read, the import goes ahead unrated and
+   says so in a warning.
+3. **The review says where the ratings came from:** "Read from the page's structured data, ratings from its text".
+
+**Rejected:** reading the site's own embedded data, where The Infatuation also keeps its scores. That's a per-site
+adapter, and ADR-0004's test for one isn't met. Also rejected: dropping to the model rung for the whole list when
+ratings are missing, which would trade the structured data's names and coordinates for a reading of the text.
