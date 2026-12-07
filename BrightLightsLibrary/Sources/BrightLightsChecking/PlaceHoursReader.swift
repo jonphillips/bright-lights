@@ -58,7 +58,8 @@ public enum HoursPageLink {
       let href = nsHTML.substring(with: match.range(at: 2)).replacingOccurrences(of: "&amp;", with: "&")
       guard let url = URL(string: href, relativeTo: pageURL)?.absoluteURL,
         ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-        url.host?.lowercased() == host
+        url.host?.lowercased() == host,
+        !isSamePage(url, as: pageURL)
       else { continue }
       let text = nsHTML.substring(with: match.range(at: 3))
         .replacingOccurrences(of: #"(?is)<[^>]+>"#, with: " ", options: .regularExpression)
@@ -70,6 +71,18 @@ public enum HoursPageLink {
     }
     return best?.url
   }
+
+  /// "#hours" on the home page is the page already read, not a second one.
+  private static func isSamePage(_ url: URL, as pageURL: URL) -> Bool {
+    func key(_ url: URL) -> String {
+      var components = URLComponents(url: url, resolvingAgainstBaseURL: true)
+      components?.fragment = nil
+      let path = components?.path ?? ""
+      components?.path = path.hasSuffix("/") ? String(path.dropLast()) : path
+      return components?.string?.lowercased() ?? url.absoluteString.lowercased()
+    }
+    return key(url) == key(pageURL)
+  }
 }
 
 public struct PlaceHoursCheckReport: Equatable, Sendable {
@@ -77,12 +90,15 @@ public struct PlaceHoursCheckReport: Equatable, Sendable {
   public var found: Int
   public var nothingFound: Int
   public var blockedByRobots: Int
+  /// The site didn't answer (no HTTP response). Still checked, so a dead site waits 30 days like the rest.
+  public var failed: Int
 
-  public init(tried: Int, found: Int, nothingFound: Int, blockedByRobots: Int) {
+  public init(tried: Int, found: Int, nothingFound: Int, blockedByRobots: Int, failed: Int = 0) {
     self.tried = tried
     self.found = found
     self.nothingFound = nothingFound
     self.blockedByRobots = blockedByRobots
+    self.failed = failed
   }
 }
 
@@ -105,40 +121,41 @@ public struct PlaceHoursReader: Sendable {
     var tried = 0
     var found = 0
     var blockedByRobots = 0
+    var failed = 0
     for place in queue {
       guard !Task.isCancelled else { break }
+      let (outcome, result) = await attempt(place, using: pacer)
+      // A place turned to hand hours since the queue was read is skipped, and isn't counted.
+      let didWrite = (try? await database.write { db in
+        try PlaceOperations.recordWebsiteHours(
+          result?.hours, sourceURL: result?.url.absoluteString, asPrinted: result?.lines.joined(separator: "\n"),
+          now: now, for: place.id, in: db
+        )
+      }) ?? false
+      guard didWrite else { continue }
       tried += 1
-      do {
-        let result = try await read(place, using: pacer)
-        if let result {
-          let didWrite = try await database.write { db in
-            try PlaceOperations.recordWebsiteHours(
-              result.hours, sourceURL: result.url.absoluteString, asPrinted: result.lines.joined(separator: "\n"),
-              now: now, for: place.id, in: db
-            )
-          }
-          if didWrite { found += 1 }
-        } else {
-          try await database.write { db in
-            _ = try PlaceOperations.recordWebsiteHours(nil, sourceURL: nil, asPrinted: nil, now: now,
-              for: place.id, in: db)
-          }
-        }
-      } catch HoursReadError.blockedByRobots {
-        blockedByRobots += 1
-        try? await database.write { db in
-          _ = try PlaceOperations.recordWebsiteHours(nil, sourceURL: nil, asPrinted: nil, now: now,
-            for: place.id, in: db)
-        }
-      } catch {
-        try? await database.write { db in
-          _ = try PlaceOperations.recordWebsiteHours(nil, sourceURL: nil, asPrinted: nil, now: now,
-            for: place.id, in: db)
-        }
+      switch outcome {
+      case .found: found += 1
+      case .blockedByRobots: blockedByRobots += 1
+      case .failed: failed += 1
+      case .nothingFound: break
       }
     }
     return PlaceHoursCheckReport(tried: tried, found: found,
-      nothingFound: tried - found - blockedByRobots, blockedByRobots: blockedByRobots)
+      nothingFound: tried - found - blockedByRobots - failed, blockedByRobots: blockedByRobots, failed: failed)
+  }
+
+  private enum Outcome { case found, nothingFound, blockedByRobots, failed }
+
+  private func attempt(_ place: Place, using pacer: PassPacer) async -> (Outcome, Result?) {
+    do {
+      let result = try await read(place, using: pacer)
+      return (result == nil ? .nothingFound : .found, result)
+    } catch HoursReadError.blockedByRobots {
+      return (.blockedByRobots, nil)
+    } catch {
+      return (.failed, nil)
+    }
   }
 
   private struct Result: Sendable {
@@ -167,23 +184,22 @@ public struct PlaceHoursReader: Sendable {
       if let rules { await pacer.cache(rules, for: host) }
     }
     guard let rules, rules.allows(websiteURL) else { throw HoursReadError.blockedByRobots }
-    let home = try? await pacedFetch(websiteURL, using: pacer)
-    if let home, home.statusCode != 403, home.statusCode != 429, (200..<300).contains(home.statusCode),
-      !SourceChecker.isChallengePage(home.document),
-      let result = Self.hours(in: home.document, sourceURL: home.effectiveURL) {
-      return result
-    }
-    guard let home, home.statusCode != 403, home.statusCode != 429,
-      (200..<300).contains(home.statusCode), !SourceChecker.isChallengePage(home.document),
-      let nextURL = HoursPageLink.best(in: home.document, pageURL: home.effectiveURL),
+    // A fetch that throws (no answer at all) is a failure, not nothing found.
+    let home = try await pacedFetch(websiteURL, using: pacer)
+    guard Self.isReadable(home) else { return nil }
+    if let result = Self.hours(in: home.document, sourceURL: home.effectiveURL) { return result }
+    guard let nextURL = HoursPageLink.best(in: home.document, pageURL: home.effectiveURL),
       nextURL.host?.lowercased() == host
     else { return nil }
     guard rules.allows(nextURL) else { throw HoursReadError.blockedByRobots }
-    guard let page = try? await pacedFetch(nextURL, using: pacer),
-      (200..<300).contains(page.statusCode), page.statusCode != 403, page.statusCode != 429,
-      !SourceChecker.isChallengePage(page.document)
-    else { return nil }
+    let page = try await pacedFetch(nextURL, using: pacer)
+    guard Self.isReadable(page) else { return nil }
     return Self.hours(in: page.document, sourceURL: page.effectiveURL)
+  }
+
+  /// A 2xx that isn't a challenge; a 403, 429 or challenge counts as nothing found.
+  private static func isReadable(_ page: FetchedPage) -> Bool {
+    (200..<300).contains(page.statusCode) && !SourceChecker.isChallengePage(page.document)
   }
 
   private func pacedFetch(_ url: URL, using pacer: PassPacer) async throws -> FetchedPage {
@@ -204,24 +220,50 @@ public struct PlaceHoursReader: Sendable {
     return Result(hours: hours, url: sourceURL, lines: lines)
   }
 
-  private static func structuredLines(in document: String) -> [String] {
+  /// The hours of the one place on the page. Two places with different hours (a group's site listing its
+  /// locations) can't be told apart, so that's nothing found.
+  static func structuredLines(in document: String) -> [String] {
     let roots = (try? JSONLDReader.roots(in: document)) ?? []
-    var lines: [String] = []
+    var schedules: [[String]] = []
     for root in roots {
       for object in objects(in: root) where isPlace(object) {
-        if let values = object["openingHours"] as? [String] { lines.append(contentsOf: values) }
-        if let value = object["openingHours"] as? String { lines.append(value) }
-        for specification in objects(in: object["openingHoursSpecification"] as Any) {
-          let days = strings(specification["dayOfWeek"])
-            .map { $0.split(separator: "/").last.map(String.init) ?? $0 }
-          guard !days.isEmpty else { continue }
-          let opens = specification["opens"] as? String ?? ""
-          let closes = specification["closes"] as? String ?? ""
-          lines.append("\(days.joined(separator: ",")) \(opens)-\(closes)")
-        }
+        let lines = lines(in: object)
+        if !lines.isEmpty, !schedules.contains(lines) { schedules.append(lines) }
       }
     }
-    return lines
+    return schedules.count == 1 ? schedules[0] : []
+  }
+
+  /// `openingHoursSpecification` when present, since it's the more exact form; `openingHours` otherwise.
+  private static func lines(in object: [String: Any]) -> [String] {
+    var specified: [String] = []
+    for specification in objects(in: object["openingHoursSpecification"] as Any) {
+      // A dated specification is a holiday or a season, not the usual week.
+      guard specification["validFrom"] == nil, specification["validThrough"] == nil else { continue }
+      let days = strings(specification["dayOfWeek"])
+        .map { $0.split(separator: "/").last.map(String.init) ?? $0 }
+      guard !days.isEmpty else { continue }
+      let opens = clock(specification["opens"])
+      let closes = clock(specification["closes"])
+      // schema.org marks a closed day with opens and closes both 00:00.
+      if opens == "00:00", closes == "00:00" {
+        specified.append("\(days.joined(separator: ",")) closed")
+      } else if let opens, let closes {
+        specified.append("\(days.joined(separator: ",")) \(opens)-\(closes)")
+      }
+    }
+    if !specified.isEmpty { return specified }
+    return strings(object["openingHours"])
+  }
+
+  /// "17:00:00" or "17:00" as "17:00", the form `WeeklyHoursParser` reads.
+  private static func clock(_ value: Any?) -> String? {
+    guard let text = (value as? String)?.trimmingCharacters(in: .whitespaces) else { return nil }
+    let parts = text.split(separator: ":")
+    guard parts.count >= 2, let hour = Int(parts[0]), parts[1].count == 2, let minute = Int(parts[1]),
+      (0...24).contains(hour), (0..<60).contains(minute)
+    else { return nil }
+    return String(format: "%02d:%02d", hour, minute)
   }
 
   private static func objects(in value: Any) -> [[String: Any]] {
@@ -239,8 +281,14 @@ public struct PlaceHoursReader: Sendable {
     return value as? [String] ?? []
   }
 
+  /// The brief's three, and the schema.org food and drink types bars and cafés publish as.
+  private static let placeTypes: Set<String> = [
+    "Restaurant", "LocalBusiness", "Place", "FoodEstablishment", "BarOrPub", "Brewery", "CafeOrCoffeeShop",
+    "Bakery", "Distillery", "Winery", "FastFoodRestaurant", "IceCreamShop",
+  ]
+
   private static func isPlace(_ object: [String: Any]) -> Bool {
     let types = strings(object["@type"]).map { $0.split(separator: "/").last.map(String.init) ?? $0 }
-    return types.contains { ["Restaurant", "LocalBusiness", "Place"].contains($0) }
+    return types.contains { placeTypes.contains($0) }
   }
 }

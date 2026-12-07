@@ -98,6 +98,7 @@ public struct HoursCheckReportRecord: Codable, Equatable, Sendable {
   public var found: Int
   public var nothingFound: Int
   public var blockedByRobots: Int
+  public var failed: Int
 
   public init(checkedAt: Date, build: String, report: PlaceHoursCheckReport) {
     let formatter = ISO8601DateFormatter()
@@ -110,6 +111,7 @@ public struct HoursCheckReportRecord: Codable, Equatable, Sendable {
     self.found = report.found
     self.nothingFound = report.nothingFound
     self.blockedByRobots = report.blockedByRobots
+    self.failed = report.failed
   }
 }
 

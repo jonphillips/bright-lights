@@ -94,6 +94,7 @@ def summarize(records: list[dict[str, Any]], now: dt.datetime, days: int) -> dic
             "hoursFound": sum(item.get("found", 0) for item in hours_entries),
             "hoursNothingFound": sum(item.get("nothingFound", 0) for item in hours_entries),
             "hoursBlockedByRobots": sum(item.get("blockedByRobots", 0) for item in hours_entries),
+            "hoursFailed": sum(item.get("failed", 0) for item in hours_entries),
             "hoursReported": bool(hours_entries),
         })
 
@@ -157,6 +158,7 @@ def render(summary: dict[str, Any]) -> str:
             lines.append(
                 f"  hours · tried {night['hoursTried']} · found {night['hoursFound']} · "
                 f"nothing found {night['hoursNothingFound']} · blocked by robots {night['hoursBlockedByRobots']}"
+                + (f" · no answer {night['hoursFailed']}" if night["hoursFailed"] else "")
             )
     for section, title in (("failing", "Failing"), ("dropping", "Dropping"), ("empty", "Empty"), ("flagged", "Flagged")):
         if summary[section]:

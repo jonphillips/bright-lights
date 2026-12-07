@@ -147,10 +147,10 @@ struct PlaceHoursReaderTests {
     let report = await withDependencies { $0.sourceCheckClient = client } operation: {
       await PlaceHoursReader().read(in: database, now: now, using: PassPacer())
     }
-    #expect(report.tried == 2)
+    #expect(report.tried == 1)
     #expect(report.found == 0)
     #expect(report.blockedByRobots == 1)
-    #expect(report.nothingFound == 1)
+    #expect(report.nothingFound == 0)
     let saved = try await database.read { db in
       (try Place.find(handDuringRead.id).fetchOne(db), try Place.find(disallowed.id).fetchOne(db))
     }
@@ -158,6 +158,53 @@ struct PlaceHoursReaderTests {
     #expect(saved.0?.hoursCheckedAt == nil)
     #expect(saved.1?.hoursCheckedAt == now)
     #expect(!(await recorder.urls()).contains { $0.host == "bar.example" && $0.path != "/robots.txt" })
+  }
+  @Test func structuredLinesReadSecondsClosedDaysAndFoodTypes() {
+    func page(_ json: String) -> String { #"<script type="application/ld+json">"# + json + "</script>" }
+    let bar = page(#"{"@type":"BarOrPub","openingHoursSpecification":[{"dayOfWeek":"Monday","opens":"17:00:00","closes":"23:30:00"},{"dayOfWeek":["Tuesday","Wednesday"],"opens":"00:00","closes":"00:00"}]}"#)
+    #expect(PlaceHoursReader.structuredLines(in: bar) == ["Monday 17:00-23:30", "Tuesday,Wednesday closed"])
+    let hours = WeeklyHoursParser.parse(PlaceHoursReader.structuredLines(in: bar))
+    #expect(hours?[.monday] == .open([ServicePeriod(interval: OpenInterval(open: 1020, close: 1410))]))
+    #expect(hours?[.tuesday] == .closed)
+    let cafe = page(#"{"@type":"CafeOrCoffeeShop","openingHours":"Mo-Fr 07:00-15:00"}"#)
+    #expect(PlaceHoursReader.structuredLines(in: cafe) == ["Mo-Fr 07:00-15:00"])
+  }
+
+  @Test func structuredLinesPreferSpecificationAndSkipDatedOnes() {
+    let html = #"<script type="application/ld+json">{"@type":"Restaurant","openingHours":"Mo 11:00-22:00","openingHoursSpecification":[{"dayOfWeek":"Monday","opens":"11:00","closes":"22:00"},{"dayOfWeek":"Monday","opens":"12:00","closes":"16:00","validFrom":"2026-12-24","validThrough":"2026-12-26"}]}</script>"#
+    #expect(PlaceHoursReader.structuredLines(in: html) == ["Monday 11:00-22:00"])
+  }
+
+  @Test func structuredLinesGiveNothingForTwoPlacesWithDifferentHours() {
+    let group = #"<script type="application/ld+json">{"@graph":[{"@type":"Restaurant","name":"Invented North","openingHours":"Mo-Su 11:00-22:00"},{"@type":"Restaurant","name":"Invented South","openingHours":"Mo-Su 12:00-23:00"}]}</script>"#
+    #expect(PlaceHoursReader.structuredLines(in: group).isEmpty)
+    let repeated = #"<script type="application/ld+json">{"@graph":[{"@type":"Restaurant","openingHours":"Mo-Su 11:00-22:00"},{"@type":"LocalBusiness","openingHours":"Mo-Su 11:00-22:00"}]}</script>"#
+    #expect(PlaceHoursReader.structuredLines(in: repeated) == ["Mo-Su 11:00-22:00"])
+  }
+
+  @Test func bestLinkSkipsAnchorsOnTheSamePage() {
+    let home = URL(string: "https://diner.example/")!
+    let html = ##"<a href="#hours">Hours</a><a href="/about">About us</a>"##
+    #expect(HoursPageLink.best(in: html, pageURL: home)?.path == "/about")
+  }
+
+  @Test func siteThatDoesNotAnswerIsCountedAsFailedAndStillChecked() async throws {
+    let now = Date(timeIntervalSince1970: 1_900_000_000)
+    let household = Household(id: UUID())
+    let silent = Place(id: UUID(), householdID: household.id, name: "Invented Tavern", latitude: 0, longitude: 0,
+      websiteURL: "https://tavern.example", kind: .drink)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try Place.insert { Place.Draft(silent) }.execute(db)
+    }
+    let client = SourceCheckClient(fetch: { _, _ in throw URLError(.cannotConnectToHost) }, wait: { _ in })
+    let report = await withDependencies { $0.sourceCheckClient = client } operation: {
+      await PlaceHoursReader().read(in: database, now: now, using: PassPacer())
+    }
+    #expect(report == PlaceHoursCheckReport(tried: 1, found: 0, nothingFound: 0, blockedByRobots: 0, failed: 1))
+    let saved = try await database.read { db in try Place.find(silent.id).fetchOne(db) }
+    #expect(saved?.hoursCheckedAt == now)
+    #expect(saved?.hours == nil)
   }
 }
 

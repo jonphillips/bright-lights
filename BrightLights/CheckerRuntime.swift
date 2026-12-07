@@ -112,6 +112,8 @@ enum CheckerRuntime {
       Logger(subsystem: "com.jonphillips.BrightLights", category: "SourceChecks")
         .error("CloudKit sync after source check failed: \(error.localizedDescription, privacy: .public)")
     }
+    // Most hourly ticks check nothing; they write no report lines.
+    guard !passReport.sources.isEmpty || passReport.hours.tried > 0 else { return passReport.sources }
     do {
       let sources = try await db.read { try Source.canonical.fetchAll($0) }
       let sourcesByID = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0) })
@@ -123,7 +125,8 @@ enum CheckerRuntime {
             deviceName: deviceName, source: $0, report: report)
         }
       }
-      let hoursRecord = HoursCheckReportRecord(checkedAt: checkedAt, build: build, report: passReport.hours)
+      let hoursRecord = passReport.hours.tried > 0
+        ? HoursCheckReportRecord(checkedAt: checkedAt, build: build, report: passReport.hours) : nil
       try await checkReportClient.append(records, hoursRecord, checkedAt, id)
     } catch {
       Logger(subsystem: "com.jonphillips.BrightLights", category: "SourceChecks")
