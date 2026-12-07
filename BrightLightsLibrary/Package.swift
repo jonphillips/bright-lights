@@ -39,7 +39,8 @@ let package = Package(
         .product(name: "SQLiteData", package: "sqlite-data"),
         .product(name: "Dependencies", package: "swift-dependencies"),
         .product(name: "WebExtractorKit", package: "WebExtractorKit"),
-        .product(name: "LLMClientKit", package: "LLMClientKit")
+        .product(name: "LLMClientKit", package: "LLMClientKit"),
+        .product(name: "OpeningHoursKit", package: "OpeningHoursKit")
       ]
     ),
     .target(
@@ -93,7 +94,8 @@ let package = Package(
         "BrightLightsChecking", "BrightLightsSchema", "BrightLightsExtraction",
         .product(name: "SQLiteData", package: "sqlite-data"),
         .product(name: "DependenciesTestSupport", package: "swift-dependencies"),
-        .product(name: "LLMClientKit", package: "LLMClientKit")
+        .product(name: "LLMClientKit", package: "LLMClientKit"),
+        .product(name: "OpeningHoursKit", package: "OpeningHoursKit")
       ],
       resources: [.copy("Fixtures")]
     ),

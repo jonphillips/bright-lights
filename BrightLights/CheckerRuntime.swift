@@ -105,31 +105,34 @@ enum CheckerRuntime {
     }
     let checker = SourceChecker()
     let checkedAt = Date.now
-    let reports = await checker.runPass(in: db, checkAll: all, now: checkedAt)
+    let passReport = await checker.runPassWithHours(in: db, checkAll: all, now: checkedAt)
     do {
       try await syncEngine.syncChanges()
     } catch {
       Logger(subsystem: "com.jonphillips.BrightLights", category: "SourceChecks")
         .error("CloudKit sync after source check failed: \(error.localizedDescription, privacy: .public)")
     }
-    guard !reports.isEmpty else { return reports }
+    // Most hourly ticks check nothing; they write no report lines.
+    guard !passReport.sources.isEmpty || passReport.hours.tried > 0 else { return passReport.sources }
     do {
       let sources = try await db.read { try Source.canonical.fetchAll($0) }
       let sourcesByID = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0) })
       let deviceName = Host.current().localizedName ?? ProcessInfo.processInfo.hostName
       let build = BuildStamp.fromMainBundle().displayValue
-      let records = reports.compactMap { report in
+      let records = passReport.sources.compactMap { report in
         sourcesByID[report.sourceID].map {
           CheckReportRecord(checkedAt: checkedAt, trigger: trigger, build: build,
             deviceName: deviceName, source: $0, report: report)
         }
       }
-      try await checkReportClient.append(records, checkedAt, id)
+      let hoursRecord = passReport.hours.tried > 0
+        ? HoursCheckReportRecord(checkedAt: checkedAt, build: build, report: passReport.hours) : nil
+      try await checkReportClient.append(records, hoursRecord, checkedAt, id)
     } catch {
       Logger(subsystem: "com.jonphillips.BrightLights", category: "SourceChecks")
         .error("Could not append check report: \(error.localizedDescription, privacy: .public)")
     }
-    return reports
+    return passReport.sources
   }
 }
 #endif

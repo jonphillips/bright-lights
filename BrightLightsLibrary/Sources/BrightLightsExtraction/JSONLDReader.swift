@@ -1,7 +1,7 @@
 import Foundation
 
-enum JSONLDReader {
-  static func roots(in document: String, isJSON: Bool = false) throws -> [Any] {
+public enum JSONLDReader {
+  public static func roots(in document: String, isJSON: Bool = false) throws -> [Any] {
     if isJSON {
       return [try JSONSerialization.jsonObject(with: Data(document.utf8))]
     }
