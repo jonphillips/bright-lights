@@ -210,7 +210,7 @@ public enum PlaceListOperations {
       leftCount += 1
       try PlaceListEntry.find(row.id).update { $0.leftOn = #bind(today); $0.updatedAt = #bind(now) }.execute(db)
     }
-    return ReconciliationResult(photos: photos, newPlaces: newPlaces, addedCount: winners.values.filter { oldByPlace[$0.1.id] == nil }.count,
+    return ReconciliationResult(photos: photos, newPlaces: newPlaces, addedCount: newPlaces.count,
       updatedCount: updatedCount, leftCount: leftCount, ratedCount: ratedCount)
   }
 

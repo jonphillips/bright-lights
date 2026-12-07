@@ -148,7 +148,7 @@ public struct ListMatching: Sendable {
           if result == .searchFailed { break }
           continue
         }
-        result = Self.match(candidates, to: entry, coordinatesOnly: step == .coordinates)
+        result = Self.match(candidates, to: entry)
         successfulStep = step
         break
       }
@@ -183,32 +183,20 @@ public struct ListMatching: Sendable {
     }
   }
 
-  private static func match(_ candidates: [MapPlace], to entry: ExtractedListEntry, coordinatesOnly: Bool = false) -> ListMatch {
-    guard !candidates.isEmpty else { return .notFound }
-    if let latitude = entry.latitude, let longitude = entry.longitude {
-      let coordinate = CLLocation(latitude: latitude, longitude: longitude)
-      let nearby = candidates.compactMap { place -> (MapPlace, CLLocationDistance)? in
-        let distance = coordinate.distance(from: CLLocation(latitude: place.latitude, longitude: place.longitude))
-        return distance <= 150 ? (place, distance) : nil
-      }.sorted { $0.1 < $1.1 }
-      let origin = CLLocation(latitude: entry.latitude ?? 0, longitude: entry.longitude ?? 0)
-      if let match = nearby.first(where: { place, _ in
-        Self.nameMatches(entry.name, place.name) || StreetAddressNormalization.sharesPlaceNameWord(entry.name, place.name)
-      })?.0 { return .matched(match) }
-      if coordinatesOnly { return .uncertain(candidates.sorted {
-        origin.distance(from: CLLocation(latitude: $0.latitude, longitude: $0.longitude))
-          < origin.distance(from: CLLocation(latitude: $1.latitude, longitude: $1.longitude))
-      }) }
-    }
-    let orderedCandidates: [MapPlace]
+  private static func match(_ candidates: [MapPlace], to entry: ExtractedListEntry) -> ListMatch {
+    var orderedCandidates = candidates
     if let latitude = entry.latitude, let longitude = entry.longitude {
       let origin = CLLocation(latitude: latitude, longitude: longitude)
-      orderedCandidates = candidates.sorted {
-        origin.distance(from: CLLocation(latitude: $0.latitude, longitude: $0.longitude))
-          < origin.distance(from: CLLocation(latitude: $1.latitude, longitude: $1.longitude))
+      func distance(_ place: MapPlace) -> CLLocationDistance {
+        origin.distance(from: CLLocation(latitude: place.latitude, longitude: place.longitude))
       }
-    } else {
-      orderedCandidates = candidates
+      orderedCandidates = candidates.sorted { distance($0) < distance($1) }
+      if let nearby = orderedCandidates.first(where: {
+        distance($0) <= 150
+          && (nameMatches(entry.name, $0.name) || StreetAddressNormalization.sharesPlaceNameWord(entry.name, $0.name))
+      }) {
+        return .matched(nearby)
+      }
     }
     guard let best = orderedCandidates.first else { return .notFound }
     if nameMatches(entry.name, best.name) {

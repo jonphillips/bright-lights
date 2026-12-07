@@ -51,8 +51,9 @@ public struct ListExtraction: Sendable {
         if read.complete {
           entries = ListRatingsTextExtractor.merge(read.rows, into: entries)
           ratingsFromText = entries.contains { $0.rating != nil }
-          if !ratingsFromText { warnings.append("Ratings couldn't be read from the page's text.") }
-        } else {
+        }
+        // A page that prints no ratings is not a failure; a failed read, or ratings that fit no entry, is.
+        if !read.complete || (!read.rows.isEmpty && !ratingsFromText) {
           warnings.append("Ratings couldn't be read from the page's text.")
         }
       }
@@ -337,7 +338,7 @@ public struct ListExtraction: Sendable {
     ]]], "required": ["entries"], "additionalProperties": .bool(false)]
   }
 
-  private static func modelRows(_ text: String) -> [[String: Any]]? {
+  static func modelRows(_ text: String) -> [[String: Any]]? {
     let value = text.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) }
     if let rows = (value as? [String: Any])?["entries"] as? [[String: Any]] { return rows }
     guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start <= end,
@@ -347,7 +348,7 @@ public struct ListExtraction: Sendable {
     return object["entries"] as? [[String: Any]]
   }
 
-  private static func string(_ value: Any?) -> String? {
+  static func string(_ value: Any?) -> String? {
     guard let text = value as? String else { return nil }
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     return trimmed.isEmpty ? nil : trimmed

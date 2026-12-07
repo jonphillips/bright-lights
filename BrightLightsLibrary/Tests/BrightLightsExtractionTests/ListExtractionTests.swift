@@ -51,6 +51,32 @@ import Testing
     expectNoDifference(merged.map(\.rating), ["8.3", "★★"])
   }
 
+  @Test("an entry read twice in overlapping chunks keeps its rating unless the two readings differ")
+  func ratingMergeOverlap() {
+    let entries = [ExtractedListEntry(rank: 1, name: "Sample Cafe"), ExtractedListEntry(rank: 2, name: "Sample Bar")]
+    let merged = ListRatingsTextExtractor.merge([
+      ListTextRating(rank: 1, name: "Sample Cafe", rating: "8.3"),
+      ListTextRating(rank: 1, name: "Sample Cafe", rating: "8.3"),
+      ListTextRating(rank: 2, name: "Sample Bar", rating: "7.1"),
+      ListTextRating(rank: nil, name: "Sample Bar", rating: "7.4")
+    ], into: entries)
+    expectNoDifference(merged.map(\.rating), ["8.3", nil])
+  }
+
+  @Test("a page that prints no ratings stays unrated without a warning")
+  func itemListWithoutPrintedRatings() async throws {
+    let html = #"<main><p>Sample Cafe</p></main><script type="application/ld+json">{"@type":"ItemList","itemListElement":[{"position":1,"item":{"name":"Sample Cafe"}}]}</script>"#
+    let result = try await withDependencies {
+      $0.modelClient = StubModelClient { _ in ModelResponse(text: #"{"entries":[]}"#) }
+    } operation: {
+      try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+    }
+    #expect(result.modelCalls == 1)
+    #expect(!result.ratingsFromText)
+    #expect(result.entries.allSatisfy { $0.rating == nil })
+    #expect(result.warnings.isEmpty)
+  }
+
   @Test("ItemList decodes text and keeps addresses and valid coordinates")
   func itemListEntitiesAddressAndCoordinates() async throws {
     let html = #"<script type="application/ld+json">{"@type":"ItemList","name":"Fish &amp; Chips","publisher":{"name":"Joe&#39;s Press"},"itemListElement":[{"position":1,"item":{"name":"Fish &amp; Lobster Co.","description":"Joe&#39;s &rsquo;special&rsquo;","image":"https://example.com/fish&amp;chips.jpg","address":{"@type":"PostalAddress","streetAddress":"12 Main St","addressLocality":"Brooklyn","addressRegion":"NY","postalCode":"11211"},"geo":{"latitude":"40.71","longitude":-73.95},"aggregateRating":{"ratingValue":8.2}}},{"position":2,"item":{"name":"String Address","address":"5 Example Ave","geo":{"latitude":0,"longitude":0},"aggregateRating":{"ratingValue":4}}}]}</script>"#

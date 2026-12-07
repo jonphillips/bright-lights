@@ -61,7 +61,8 @@ import Testing
     let nearby = MapPlace(id: UUID(), name: "Greenpoint Fish Market", latitude: nearbyCoordinate.latitude,
       longitude: nearbyCoordinate.longitude)
     let distant = MapPlace(id: UUID(), name: "Other Cafe", latitude: 40.704, longitude: -73.95)
-    let distantExactName = MapPlace(id: UUID(), name: "Far Cafe", latitude: 40.704, longitude: -73.95)
+    let distantSharedWord = MapPlace(id: UUID(), name: "Far Bakery", latitude: 40.704, longitude: -73.95)
+    let distantExactName = MapPlace(id: UUID(), name: "Near Cafe", latitude: 40.7035, longitude: -73.95)
     let scopes = SearchScopes()
     let client = MapPlaceSearchClient(
       search: { _, _ in [] },
@@ -69,7 +70,8 @@ import Testing
         await scopes.append(scope)
         if case .viewport = scope {
           if query == "Fish & Lobster Co." { return [nearby, distant] }
-          if query == "Far Cafe" { return [distantExactName] }
+          if query == "Far Cafe" { return [distantSharedWord] }
+          if query == "Near Cafe" { return [distant, distantExactName] }
         }
         return []
       },
@@ -83,14 +85,18 @@ import Testing
       try await ListMatching().match([
         ExtractedListEntry(name: "Fish & Lobster Co.", address: "12 Example St",
           latitude: origin.coordinate.latitude, longitude: origin.coordinate.longitude),
-        ExtractedListEntry(name: "Far Cafe", latitude: origin.coordinate.latitude, longitude: origin.coordinate.longitude)
+        ExtractedListEntry(name: "Far Cafe", latitude: origin.coordinate.latitude, longitude: origin.coordinate.longitude),
+        ExtractedListEntry(name: "Near Cafe", latitude: origin.coordinate.latitude, longitude: origin.coordinate.longitude)
       ])
     }
-    #expect(result.foundAt == [.coordinates, .coordinates])
+    #expect(result.foundAt == [.coordinates, .coordinates, .coordinates])
     #expect(result.matches[0] == .matched(nearby))
-    #expect(result.matches[1] == .uncertain([distantExactName]))
+    // 440 m away and sharing only a word: not matched by distance.
+    #expect(result.matches[1] == .uncertain([distantSharedWord]))
+    // Past 150 m an exact name still matches by the name rule once candidates are ordered nearest first.
+    #expect(result.matches[2] == .matched(distantExactName))
     let recordedScopes = await scopes.values
-    #expect(recordedScopes.count == 2)
+    #expect(recordedScopes.count == 3)
     if case .viewport = recordedScopes[0] {} else { Issue.record("Expected a coordinate viewport first") }
   }
 

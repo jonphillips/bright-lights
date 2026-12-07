@@ -43,9 +43,9 @@ struct ListRatingsTextExtractor: Sendable {
             prompt: "Page: \(pageURL.absoluteString)\nChunk \(index + 1) of \(chunks.count):\n\(chunks[index])",
             maxTokens: Self.replyTokenLimit, responseFormat: .jsonSchema(name: "place_list_ratings", schema: schema))
           guard let response = try? await modelClient.complete(request) else { return nil }
-          let rows = Self.modelRows(response.text)
+          let rows = ListExtraction.modelRows(response.text)
           let parsed = (rows ?? []).compactMap { row -> ListTextRating? in
-            guard let name = Self.string(row["name"]), let rating = Self.string(row["rating"]) else { return nil }
+            guard let name = ListExtraction.string(row["name"]), let rating = ListExtraction.string(row["rating"]) else { return nil }
             return ListTextRating(rank: row["rank"] as? Int, name: name, rating: rating)
           }
           return ChunkResult(index: index, rows: parsed,
@@ -71,19 +71,17 @@ struct ListRatingsTextExtractor: Sendable {
   }
 
   static func merge(_ ratings: [ListTextRating], into entries: [ExtractedListEntry]) -> [ExtractedListEntry] {
-    var ratingTargets = Array<Int?>(repeating: nil, count: ratings.count)
-    var entryClaims = Array(repeating: 0, count: entries.count)
-    for (ratingIndex, rating) in ratings.enumerated() {
+    // Overlapping chunks read an entry twice; the same rating twice isn't a conflict, two different ones are.
+    var claims = Array(repeating: Set<String>(), count: entries.count)
+    for rating in ratings {
       let rankMatches = rating.rank.map { rank in entries.indices.filter { entries[$0].rank == rank } } ?? []
       let candidates = rankMatches.isEmpty ? entries.indices.filter { normalized(entries[$0].name) == normalized(rating.name) } : rankMatches
       guard candidates.count == 1 else { continue }
-      ratingTargets[ratingIndex] = candidates[0]
-      entryClaims[candidates[0]] += 1
+      claims[candidates[0]].insert(rating.rating)
     }
     var result = entries
-    for index in ratings.indices {
-      guard let target = ratingTargets[index], entryClaims[target] == 1 else { continue }
-      result[target].rating = ratings[index].rating
+    for index in entries.indices where claims[index].count == 1 {
+      result[index].rating = claims[index].first
     }
     return result
   }
@@ -93,21 +91,5 @@ struct ListRatingsTextExtractor: Sendable {
       .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
     return decoded.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || CharacterSet.whitespacesAndNewlines.contains($0) }
       .map(String.init).joined().split(whereSeparator: \.isWhitespace).joined(separator: " ")
-  }
-
-  private static func modelRows(_ text: String) -> [[String: Any]]? {
-    let value = text.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) }
-    if let rows = (value as? [String: Any])?["entries"] as? [[String: Any]] { return rows }
-    guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start <= end,
-      let data = String(text[start...end]).data(using: .utf8),
-      let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-    else { return nil }
-    return object["entries"] as? [[String: Any]]
-  }
-
-  private static func string(_ value: Any?) -> String? {
-    guard let text = value as? String else { return nil }
-    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    return trimmed.isEmpty ? nil : trimmed
   }
 }
