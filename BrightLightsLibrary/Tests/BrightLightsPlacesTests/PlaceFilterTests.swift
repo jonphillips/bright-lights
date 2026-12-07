@@ -88,6 +88,49 @@ import Testing
     #expect(filter.hasUnknownHours(for: unknown))
   }
 
+  @Test func openDayKeepsAnUnknownDayOnAPlaceWithHours() {
+    var days = Array(repeating: DayHours.closed, count: 7)
+    days[Weekday.monday.rawValue] = .unknown
+    let place = makePlace(name: "Silent Monday", meals: [.dinner], hours: hours(days))
+    let anyMeal = PlaceFilter(today: .distantPast, open: .weekday(.monday))
+    let dinner = PlaceFilter(kind: .food, meal: .dinner, today: .distantPast, open: .weekday(.monday))
+
+    #expect(anyMeal.includes(place))
+    #expect(anyMeal.hasUnknownHours(for: place))
+    #expect(dinner.includes(place))
+    #expect(dinner.hasUnknownHours(for: place))
+    #expect(PlaceFilter(today: .distantPast, open: .weekday(.tuesday)).includes(place) == false)
+  }
+
+  @Test func openDayWithMealRejectsClosedAndKeepsOpenWithoutServiceDetail() {
+    var closedDays = Array(repeating: DayHours.unknown, count: 7)
+    closedDays[Weekday.monday.rawValue] = .closed
+    let closed = makePlace(name: "Closed", meals: [.dinner], hours: hours(closedDays))
+    var bareDays = Array(repeating: DayHours.unknown, count: 7)
+    bareDays[Weekday.monday.rawValue] = .open([])
+    let bare = makePlace(name: "Open, no detail", meals: [.dinner], hours: hours(bareDays))
+    let filter = PlaceFilter(kind: .food, meal: .dinner, today: .distantPast, open: .weekday(.monday))
+
+    #expect(filter.includes(closed) == false)
+    #expect(filter.hasUnknownHours(for: closed) == false)
+    #expect(filter.includes(bare))
+    #expect(filter.hasUnknownHours(for: bare))
+  }
+
+  @Test func passesOpenDayIgnoresEveryOtherDimension() {
+    var days = Array(repeating: DayHours.unknown, count: 7)
+    days[Weekday.monday.rawValue] = .closed
+    let notForUs = makePlace(name: "Not for us", standing: .notForUs)
+    let closedNotForUs = makePlace(name: "Closed, not for us", standing: .notForUs, hours: hours(days))
+    let anyDay = PlaceFilter(today: .distantPast)
+    let monday = PlaceFilter(today: .distantPast, open: .weekday(.monday))
+
+    #expect(anyDay.includes(notForUs) == false)
+    #expect(anyDay.passesOpenDay(notForUs))
+    #expect(monday.passesOpenDay(notForUs))
+    #expect(monday.passesOpenDay(closedNotForUs) == false)
+  }
+
   @Test func listMembershipFiltersCombineWithOtherFiltersAndAddsTheFirstBadge() {
     let listed = makePlace(name: "Listed", kind: .food, standing: .toTry(.normal), meals: [.dinner])
     let unlisted = makePlace(name: "Unlisted", kind: .food, standing: .toTry(.normal), meals: [.dinner])

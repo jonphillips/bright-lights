@@ -144,7 +144,7 @@ public struct PlaceFilter: Equatable, Sendable {
   }
 
   public func includes(_ place: Place) -> Bool {
-    guard includesOpenDay(place) else { return false }
+    guard passesOpenDay(place) else { return false }
     let placeMemberships = memberships[place.id, default: []]
     guard labels.includes(labelIDs[place.id, default: []], vocabulary: vocabulary) else { return false }
     switch listChoice {
@@ -184,7 +184,9 @@ public struct PlaceFilter: Equatable, Sendable {
     return false
   }
 
-  private func includesOpenDay(_ place: Place) -> Bool {
+  /// The Open day test alone, with no other dimension: a list's detail shows every place on it,
+  /// not-for-us included, and narrows only by the day.
+  public func passesOpenDay(_ place: Place) -> Bool {
     guard let open, let weekday = open.resolvedWeekday(today: today), let hours = place.hours?.hours else { return true }
     switch hours[weekday] {
     case .closed:

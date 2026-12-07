@@ -144,7 +144,7 @@ private struct PlaceListDetailView: View {
   private var visibleRows: [PlaceListProjection.Row] {
     let rows = selectedFilter == .all ? projection.rows : projection.notYetRows
     let filter = PlaceFilter(today: dateNow, open: openDay)
-    return rows.filter { filter.includes($0.place) }
+    return rows.filter { filter.passesOpenDay($0.place) }
   }
   private var openDay: PlaceFilter.OpenDay? {
     openFilterRaw.isEmpty ? nil : PlaceFilter.OpenDay(storedValue: openFilterRaw)
