@@ -24,6 +24,9 @@ struct PlacesView: View {
   @Dependency(\.uuid) private var uuid
   @Shared(.currentPersonID) private var currentPersonIDString
   @State private var destination: PlaceDestination?
+  @State private var chatInbox = ChatInboxModel()
+  @State private var showingChatInbox = false
+  @State private var selectedChatReview: ChatReviewRequest?
   @State private var deletingPlace: Place?
   @State private var selectedPlaceID: Place.ID?
   @State private var mapCamera: MapCameraPosition = .region(Self.initialMapRegion)
@@ -122,6 +125,21 @@ struct PlacesView: View {
 
   var body: some View {
     VStack(spacing: 0) {
+      if !chatInbox.entries.isEmpty {
+        Button {
+          if chatInbox.entries.count == 1,
+            case let .places(contract, _, url) = chatInbox.entries[0] {
+            selectedChatReview = ChatReviewRequest(contract: contract, fileURL: url)
+          } else { showingChatInbox = true }
+        } label: {
+          Label("From Chat · \(chatInbox.entries.count) sets", systemImage: "bubble.left.and.text.bubble.right")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal)
+            .padding(.vertical, 10)
+            .background(Color.accentColor.opacity(0.10))
+        }
+        .buttonStyle(.plain)
+      }
       filterBar
       if horizontalSizeClass == .compact {
         Picker("Places view", selection: $compactPresentation) {
@@ -140,6 +158,14 @@ struct PlacesView: View {
       }
     }
     .navigationTitle("Places")
+    .sheet(isPresented: $showingChatInbox) {
+      NavigationStack { ChatInboxListView(model: chatInbox) }
+    }
+    .sheet(item: $selectedChatReview) { request in
+      NavigationStack {
+        ChatPlacesReviewView(request: request) {}
+      }
+    }
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
         Menu {
@@ -181,6 +207,7 @@ struct PlacesView: View {
       mapSelection = nil
     }
     .task(id: mapSelection) { await handleMapSelection() }
+    .task { await chatInbox.prepare() }
   }
 
   private var placeList: some View {

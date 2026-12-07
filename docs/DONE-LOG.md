@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-07 — M7 · S3 — From Chat, on the devices (`m7/s3-from-chat-on-the-devices`)
+
+- **Result:** Added iCloud Drive inbox observation, the From Chat and paste review flows, and one-transaction place, label, and picture import.
+- **Verification:** Ran against 30594ab (NOT pushed: no upstream branch). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,name=iPhone 18 Pro -onlyUsePackageVersionsFromResolvedFile test -only-testing:BrightLightsTests/ShareSyncPolicyTests; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; swift test --package-path BrightLightsLibrary --filter PlacePageDetailsTests|PlaceHoursReader. Failed: none. SwiftLint passed; package tests and the iOS app, app test bundle, and macOS app builds passed.
+- **Owed:** M7 S3's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-07 — Places from the share sheet (`effort/share-extension`)
 
 - **Result:** Added BrightLightsShare for Apple Maps, vCard, and web-page shares. It resolves duplicates and saves reviewed places through existing place and sync paths without a schema change.
