@@ -1,7 +1,42 @@
 import BrightLightsSchema
 import Foundation
+import OpeningHoursKit
 
 public struct PlaceFilter: Equatable, Sendable {
+  public enum OpenDay: Equatable, Sendable {
+    case today
+    case weekday(Weekday)
+
+    public static let weekdays: [Self] = Weekday.allCases.map(Self.weekday)
+
+    public init?(storedValue: String) {
+      if storedValue == "today" { self = .today; return }
+      guard let weekday = Weekday.allCases.first(where: { $0.label.lowercased() == storedValue.lowercased() }) else { return nil }
+      self = .weekday(weekday)
+    }
+
+    public var storedValue: String {
+      switch self {
+      case .today: "today"
+      case let .weekday(weekday): weekday.label.lowercased()
+      }
+    }
+
+    public var title: String {
+      switch self {
+      case .today: "Today"
+      case let .weekday(weekday): weekday.label
+      }
+    }
+
+    public func resolvedWeekday(today: Date, calendar: Calendar = .current) -> Weekday? {
+      switch self {
+      case .today: Weekday.from(today, calendar: calendar)
+      case let .weekday(weekday): weekday
+      }
+    }
+  }
+
   public enum ListChoice: Equatable, Sendable {
     case anyPlace
     case onAnyList
@@ -49,7 +84,7 @@ public struct PlaceFilter: Equatable, Sendable {
 
     public static var visibleCases: [Self] { [.any, .lunch, .dinner] }
     public static var moreCases: [Self] { [.breakfast, .lateNight] }
-    public var meal: Meal? { self == .any ? nil : Meal(rawValue: rawValue) }
+    public var meal: BrightLightsSchema.Meal? { self == .any ? nil : BrightLightsSchema.Meal(rawValue: rawValue) }
     public var title: String { self == .any ? "Any meal" : meal?.title ?? rawValue.capitalized }
   }
 
@@ -78,6 +113,7 @@ public struct PlaceFilter: Equatable, Sendable {
   public var labels: PlaceLabelFilter
   public var labelIDs: [UUID: Set<UUID>]
   public var vocabulary: PlaceVocabulary
+  public var open: OpenDay?
 
   public init(
     kind: Kind = .all,
@@ -90,7 +126,8 @@ public struct PlaceFilter: Equatable, Sendable {
     today: Date = .now,
     labels: PlaceLabelFilter = PlaceLabelFilter(),
     labelIDs: [UUID: Set<UUID>] = [:],
-    vocabulary: PlaceVocabulary = .empty
+    vocabulary: PlaceVocabulary = .empty,
+    open: OpenDay? = nil
   ) {
     self.kind = kind
     self.meal = meal
@@ -103,9 +140,11 @@ public struct PlaceFilter: Equatable, Sendable {
     self.labels = labels
     self.labelIDs = labelIDs
     self.vocabulary = vocabulary
+    self.open = open
   }
 
   public func includes(_ place: Place) -> Bool {
+    guard passesOpenDay(place) else { return false }
     let placeMemberships = memberships[place.id, default: []]
     guard labels.includes(labelIDs[place.id, default: []], vocabulary: vocabulary) else { return false }
     switch listChoice {
@@ -131,6 +170,33 @@ public struct PlaceFilter: Equatable, Sendable {
     }
     guard kind == .food, let meal = meal.meal else { return true }
     return place.kind == .food && place.meals.values.contains(meal)
+  }
+
+  /// True when the selected day passes because hours are missing or do not assert
+  /// whether the place serves the selected meal.
+  public func hasUnknownHours(for place: Place) -> Bool {
+    guard let open, let weekday = open.resolvedWeekday(today: today) else { return false }
+    guard let hours = place.hours?.hours else { return true }
+    if let meal = meal.meal, kind == .food, let openingHoursMeal = meal.openingHoursKitMeal {
+      return hours.serves(openingHoursMeal, on: weekday) == nil
+    }
+    if case .unknown = hours[weekday] { return true }
+    return false
+  }
+
+  /// The Open day test alone, with no other dimension: a list's detail shows every place on it,
+  /// not-for-us included, and narrows only by the day.
+  public func passesOpenDay(_ place: Place) -> Bool {
+    guard let open, let weekday = open.resolvedWeekday(today: today), let hours = place.hours?.hours else { return true }
+    switch hours[weekday] {
+    case .closed:
+      return false
+    case .unknown:
+      return true
+    case .open:
+      guard kind == .food, let meal = meal.meal, let openingHoursMeal = meal.openingHoursKitMeal else { return true }
+      return hours.serves(openingHoursMeal, on: weekday) != false
+    }
   }
 }
 

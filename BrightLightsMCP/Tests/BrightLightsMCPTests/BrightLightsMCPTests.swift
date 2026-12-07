@@ -3,6 +3,7 @@ import BrightLightsPlaces
 import BrightLightsSchema
 import Foundation
 import MCPServerKit
+import OpeningHoursKit
 import SQLiteData
 import Testing
 
@@ -30,7 +31,10 @@ import Testing
         facetID: facetID, name: "Sichuan", createdAt: date, updatedAt: date)) }.execute(db)
       try Place.insert { Place.Draft(Place(id: placeID, householdID: householdID, name: "Invented Noodle House",
         latitude: 40.7, longitude: -73.9, address: "123 Example Street", kind: .food,
-        meals: Meals([.dinner]), standing: .toTry(.someday), createdAt: date, updatedAt: date)) }.execute(db)
+        meals: Meals([.dinner]), standing: .toTry(.someday), createdAt: date, updatedAt: date,
+        hours: PlaceHours(hours: WeeklyHours(days: [
+          .closed, .open([ServicePeriod(meal: .dinner)]), .unknown, .unknown, .unknown, .unknown, .unknown
+        ]), source: .website, sourceURL: "https://example.test/hours", asPrinted: "Tue dinner", readAt: date))) }.execute(db)
       try PlaceLabelAssignment.insert { PlaceLabelAssignment.Draft(PlaceLabelAssignment(
         id: PlaceLabelAssignment.id(placeID: placeID, labelID: labelID), placeID: placeID, labelID: labelID, createdAt: date
       )) }.execute(db)
@@ -72,6 +76,14 @@ import Testing
     #expect(notForUs.contains("Invented Not For Us"))
     let byKindAndMeal = try await call("find_places", arguments: ["kind": "food", "meal": "dinner"], on: server)
     #expect(byKindAndMeal.contains("Invented Noodle House"))
+    #expect(byKindAndMeal.contains("\"day\":\"Monday\",\"display\":\"Closed\""))
+    #expect(byKindAndMeal.contains("\"hours_source\":\"website\""))
+    #expect(byKindAndMeal.contains("\"hours_source_url\":\"https://example.test/hours\""))
+    #expect(byKindAndMeal.contains("\"hours_date\":\"2023-11-14\""))
+    let closedMonday = try await call("find_places", arguments: ["kind": "food", "meal": "dinner", "open_on": "monday"], on: server)
+    #expect(!closedMonday.contains("Invented Noodle House"))
+    let openTuesday = try await call("find_places", arguments: ["kind": "food", "meal": "dinner", "open_on": "tuesday"], on: server)
+    #expect(openTuesday.contains("Invented Noodle House"))
 
     let (unknown, isError) = try await callResult("find_places", arguments: ["labels": [["facet": "Cuisine", "label": "Szechuan"]]], on: server)
     #expect(unknown.contains("Closest match: Sichuan"))

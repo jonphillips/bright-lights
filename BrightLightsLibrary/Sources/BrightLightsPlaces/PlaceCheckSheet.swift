@@ -8,6 +8,7 @@ public struct PlaceCheckSheet: Equatable, Sendable {
     public var season: PlaceSeason
     public var listBadge: String?
     public var today: Date
+    public var hasUnknownHours: Bool
     public var id: UUID { place.id }
   }
 
@@ -28,7 +29,7 @@ public struct PlaceCheckSheet: Equatable, Sendable {
     let mealIndependentFilter = PlaceFilter(
       kind: filter.kind, meal: .any, standing: filter.standing, includesNotForUs: filter.includesNotForUs,
       hidesOutOfSeason: filter.hidesOutOfSeason, listChoice: filter.listChoice,
-      memberships: filter.memberships, today: filter.today
+      memberships: filter.memberships, today: filter.today, open: filter.open
     )
     let placesMissingMeals = places.filter(mealIndependentFilter.includes)
       .filter { $0.kind == .food && $0.meals.values.isEmpty }
@@ -53,7 +54,8 @@ public struct PlaceCheckSheet: Equatable, Sendable {
       }.map { place in
         Row(place: place, lastVisit: lastVisits[place.id] ?? nil,
           season: PlaceSeason.resolve(place.when, today: today),
-          listBadge: filter.memberships[place.id]?.first?.badgeText, today: today)
+          listBadge: filter.memberships[place.id]?.first?.badgeText, today: today,
+          hasUnknownHours: filter.hasUnknownHours(for: place))
       }
       return rows.isEmpty ? nil : Group(title: title, rows: rows)
     }

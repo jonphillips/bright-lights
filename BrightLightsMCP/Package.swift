@@ -7,6 +7,7 @@ let package = Package(
   products: [.executable(name: "brightlights-mcp", targets: ["BrightLightsMCP"])],
   dependencies: [
     .package(path: "../BrightLightsLibrary"),
+    .package(path: "../../jon-platform/packages/OpeningHoursKit"),
     .package(path: "../../jon-platform/Vendor/sqlite-data"),
     .package(path: "../../jon-platform/packages/ChatAccessKit"),
     .package(path: "../../jon-platform/packages/MCPServerKit"),
@@ -16,6 +17,7 @@ let package = Package(
     .target(name: "BrightLightsMCPServer", dependencies: [
       .product(name: "BrightLightsSchema", package: "BrightLightsLibrary"),
       .product(name: "BrightLightsPlaces", package: "BrightLightsLibrary"),
+      .product(name: "OpeningHoursKit", package: "OpeningHoursKit"),
       .product(name: "SQLiteData", package: "sqlite-data"),
       .product(name: "ChatAccessKit", package: "ChatAccessKit"),
       .product(name: "MCPServerKit", package: "MCPServerKit"),
@@ -28,6 +30,7 @@ let package = Package(
     .testTarget(name: "BrightLightsMCPTests", dependencies: [
       "BrightLightsMCPServer", .product(name: "BrightLightsSchema", package: "BrightLightsLibrary"),
       .product(name: "BrightLightsPlaces", package: "BrightLightsLibrary"),
+      .product(name: "OpeningHoursKit", package: "OpeningHoursKit"),
       .product(name: "SQLiteData", package: "sqlite-data"),
       .product(name: "MCPServerKit", package: "MCPServerKit")
     ])

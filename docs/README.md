@@ -19,7 +19,7 @@
 - [M5 — Lists](milestones/archive/M5-lists.md)
 - [M6 — Pictures and labels](milestones/archive/M6-pictures-and-labels.md)
 - [M7 — Chat staging](milestones/M7-chat-staging.md)
-- [M9 — Opening hours](milestones/M9-opening-hours.md) (runs before M7 S3 and M8)
+- [M9 — Opening hours](milestones/archive/M9-opening-hours.md) (runs before M7 S3 and M8)
 - [M10 — Chat refresh and booking](milestones/M10-chat-refresh-and-booking.md) (proposed: after M7 S3)
 - [Chat Access setup](chat-access-setup.md)
 - [Product brainstorm](BRAINSTORM.md)
