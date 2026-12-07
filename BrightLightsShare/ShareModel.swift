@@ -1,3 +1,4 @@
+import BrightLightsExtraction
 import BrightLightsPlaces
 import BrightLightsSchema
 import CloudSyncKit
@@ -47,8 +48,8 @@ final class ShareModel {
         return
       }
       guard let page = await SharedWebPage.from(providers),
-        let details = PlacePageDetails.read(from: page.html)
-          ?? page.title.map({ PlacePageDetails(name: $0) })
+        let details = (page.html.flatMap({ PlacePageDetails.read(from: $0) })
+          ?? page.title.map({ PlacePageDetails(name: $0) }))
       else {
         destination = .failure("Bright Lights couldn't find a place name on this share.")
         return
@@ -88,11 +89,15 @@ final class ShareModel {
     do {
       let pendingBefore = try await CloudSync.pendingRecordZoneChangeCount(in: database)
       let newID = uuid()
-      var captured = candidate
-      captured.name = draftName.trimmingCharacters(in: .whitespacesAndNewlines)
+      var editedCandidate = candidate
+      editedCandidate.name = draftName.trimmingCharacters(in: .whitespacesAndNewlines)
+      let captured = editedCandidate
+      let selectedKind = kind
+      let selectedStanding = standing
+      let timestamp = dateNow
       let saved = try await database.write { db in
-        try PlaceOperations.add(captured, kind: kind, householdID: householdID,
-          standing: standing, now: dateNow, id: newID, in: db)
+        try PlaceOperations.add(captured, kind: selectedKind, householdID: householdID,
+          standing: selectedStanding, now: timestamp, id: newID, in: db)
       }
       guard saved.id == newID else {
         destination = .already(saved)

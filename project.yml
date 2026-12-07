@@ -167,6 +167,8 @@ targets:
             NSExtensionJavaScriptPreprocessingFile: ExtensionPreProcessing
     dependencies:
       - package: BrightLightsLibrary
+        product: BrightLightsExtraction
+      - package: BrightLightsLibrary
         product: BrightLightsSchema
       - package: BrightLightsLibrary
         product: BrightLightsPlaces
@@ -205,8 +207,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.jonphillips.BrightLightsTests
     dependencies:
       - target: BrightLights
-      - package: BrightLightsLibrary
-        product: BrightLightsPlaces
       - package: swift-dependencies
         product: DependenciesTestSupport
   BrightLightsUITests:

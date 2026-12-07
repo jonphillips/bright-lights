@@ -128,15 +128,18 @@ struct AppContainer: View {
   }
 
   private func drainShareChangesIfNeeded() async {
-    await syncStartGate.run {
-      guard syncEngine.isRunning else { return }
+    let gate = syncStartGate
+    let engine = syncEngine
+    let database = database
+    await gate.run {
+      guard engine.isRunning else { return }
       let pendingCount = (try? await CloudSync.pendingRecordZoneChangeCount(in: database)) ?? 0
       guard BrightLightsSyncPolicy.shouldRestartForPendingChanges(pendingCount) else { return }
-      syncEngine.stop()
+      engine.stop()
       do {
-        try await syncStartGate.start {
-          try await syncEngine.start()
-          try await syncEngine.syncChanges()
+        try await gate.start {
+          try await engine.start()
+          try await engine.syncChanges()
         }
       } catch {
         Logger(subsystem: "com.jonphillips.BrightLights", category: "Sync")

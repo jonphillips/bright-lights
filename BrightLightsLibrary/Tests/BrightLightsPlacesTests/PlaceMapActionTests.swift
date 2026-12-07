@@ -4,7 +4,6 @@ import MapPlacesKit
 import BrightLightsSchema
 import BrightLightsPlaces
 import Testing
-@testable import BrightLights
 
 struct PlaceMapActionTests {
   @Test func actionDistinguishesNewAndSavedMapPlaces() {
