@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-07 — Ratings from the page's text, and what the structured data already carries (`effort/list-ratings-text`)
+
+- **Result:** Added optional text ratings for unrated structured place lists, preserved ItemList entities, addresses and coordinates for matching, and added import summaries.
+- **Verification:** Ran against 2ee190c (pushed to origin/effort/list-ratings-text). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator CODE_SIGNING_ALLOWED=NO build; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
+- **Owed:** list-ratings-text's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-07 — M9 · S3: What's open (`m9/s3-what-s-open`)
 
 - **Result:** Added open-day filtering to Places and list details, and exposed weekly hours and open_on filtering in find_places.
