@@ -34,6 +34,7 @@ D15).
 - **Labels for a whole list:** On TestFlight on the iPad, apply labels to the Greenpoint list and inspect three places; import a new list with a chosen loose label and confirm it syncs to iPhone; manually change a Neighborhood and confirm a later bulk run preserves it. ([brief](efforts/archive/list-labels.md))
 - **The rating a list prints:** Jon's run of 2026-12-07 on the iPad: the field is in Production, the helper is current, and an update of the Infatuation Greenpoint guide read through structured data that has no ratings, so none appeared. [list-ratings-text](efforts/list-ratings-text.md)'s gate finishes this one, Times 100 check included: when it passes, delete both lines. ([brief](efforts/archive/list-ratings.md))
 - **M9 S1:** Deploy the six places columns to Production, install the current MCP helper on the mini, and verify hand-edited hours and cross-device sync on TestFlight. ([M9](milestones/M9-opening-hours.md))
+- **M9 S2:** On the mini, install the build with scripts/install-bright-lights and let a night run. Confirm scripts/check-report --days 1 reports the hours counts; inspect three found places on iPad and verify each source link and schedule; hand-edit one and confirm the next night preserves it. ([M9](milestones/M9-opening-hours.md))
 
 ## Progress
 

@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-07 — The Mac reads structured place hours (`m9/s2-the-mac-reads-hours`)
+
+- **Result:** The Mac now reads structured opening hours after source checks, honors host robots rules and the 25-place daily cap, and preserves hand edits. The report summarizes attempted, found, not-found, and robots-blocked hours reads by night.
+- **Verification:** Ran against d726f08 (pushed to origin/m9/s2-the-mac-reads-hours). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. The check-report fixture passed.
+- **Owed:** M9 S2's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-06 — M9 S1: Hours on a place (`m9/s1-hours-on-a-place`)
 
 - **Result:** Added shared opening-hours support, migration v15, PlaceHours persistence, the weekly editor, detail display, and card and row summaries.
