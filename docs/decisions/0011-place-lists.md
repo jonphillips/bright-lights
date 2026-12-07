@@ -7,6 +7,9 @@ said, and a **score**, "31 of 100", that is ours together. An entry's check mark
 second flag. Lists change (the Times updates its list monthly), so a re-import shows what's new and what left.
 Lists get their own screen.*
 
+*Amended 2026-12-06 (Amendment 1, below): an entry also keeps the rating the list prints beside it, such as The
+Infatuation's score.*
+
 ## Context
 
 Jon asked on 2026-11-30 to point a model at a published list, starting with the Times' "100 Best Restaurants in New
@@ -107,3 +110,27 @@ What exists already:
   stay, and when must we book". They need their own decision, which `open-questions.md` sketches.
 - **Galavant could use the same layer.** The shape is recorded in jon-platform's `SEAM-LEDGER.md`, and nothing is
   lifted until a second app wants it.
+
+## Amendment 1 — The rating a list prints (2026-12-06)
+
+**Why.** Jon, 2026-12-06: "when the info is available for free, like on Infatuation, I don't want to lose it.
+More info is better." An Infatuation guide shows its score beside each place. The import reads the name, rank,
+details, blurb, address and image, and the score has no field of its own. At best the model folds it into the
+details line, and the `ItemList` rung drops it.
+
+**Decision (Jon, 2026-12-06).**
+
+1. **An entry keeps the rating as the list prints it,** in a new column, `placeListEntries.ratingAsListed`: "8.4",
+   "★★", "4.5/5". It's what the list said, so D9 holds. It's never copied into the place's own fields, and a
+   re-import updates it like the rest of the entry (D5).
+2. **It comes only from list import.** A critic's review page isn't read for its stars. Jon: a place on the Times'
+   100 doesn't need its rating. A separate record of ratings from review pages (Galavant ADR-0015's evaluation) waits
+   until ratings that aren't on a list matter.
+3. **Every reading rung tries for it.** The `ItemList` rung reads an item's `aggregateRating` or
+   `review.reviewRating` when there is one, and the model rung has a `rating` field. A list that prints no rating
+   leaves it empty.
+4. **It's shown wherever the entry is,** beside the list's name: in the list, on the place's card and detail, and in
+   the import review.
+
+**Rejected:** a ratings table of its own now. Every rating Jon wants is on a list, and an entry is already the
+record of what a list said.

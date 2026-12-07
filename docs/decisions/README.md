@@ -15,11 +15,12 @@ jon-platform `docs/adr/`.
 | [0008](0008-the-stay-plan.md) | The stay plan: a list and the days, with errands from a shared Reminders list | accepted |
 | [0009](0009-production-and-wendy.md) | Production starts empty; registry writes gated by version; a shared household survives; Wendy joins through a share; one store per environment (Amendment 1) | accepted |
 | [0010](0010-taste-suggests-jon-decides.md) | Taste: counts sort a screen, the model suggests keep or clear with a reason, and only a tap decides; taste notes; the suggestion kept beside the decision | proposed |
-| [0011](0011-place-lists.md) | Place lists: a published list we follow, every entry a place, the check mark is the place's standing, and our score on it | accepted |
+| [0011](0011-place-lists.md) | Place lists: a published list we follow, every entry a place, the check mark is the place's standing, and our score on it; the rating a list prints (Amendment 1) | accepted |
 | [0012](0012-place-pictures.md) | Place pictures: Galavant's image tiers, from a list, the website, a chat or Photos, processed by a lifted `ImagingKit`; the website's pictures found by a lifted `PageImagesKit` (Amendment 1) | proposed |
-| [0013](0013-facets-and-labels.md) | Facets and labels: facets are rows, a label belongs to one or none, and the model only suggests against our vocabulary | proposed |
+| [0013](0013-facets-and-labels.md) | Facets and labels: facets are rows, a label belongs to one or none, and the model only suggests against our vocabulary; labels for a whole list (Amendment 2) | proposed |
 | [0014](0014-chat-stages-places.md) | Chat stages places: an MCP helper on the mini reads our vocabulary and stages labeled places for review; the chat also plans (Amendment 1); the helper is its own package (Amendment 2) | proposed |
 | [0015](0015-place-lenses.md) | Place lenses: a saved query with shelves, beside the lists | proposed |
 | [0016](0016-map-search-and-the-share-sheet.md) | Search on the map, our places first; places from the share sheet; the store moves into an app group | proposed |
+| [0017](0017-opening-hours.md) | Opening hours: `WeeklyHours` on a place, read from its website by the Mac at night, a hand edit wins, filtered by what's open | proposed |
 
 Status changes to **accepted** when Jon merges the plan PR that proposes it.
