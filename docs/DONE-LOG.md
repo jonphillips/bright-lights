@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-06 — The rating a list prints (`effort/the-rating-a-list-prints`)
+
+- **Result:** Published list ratings now survive import and re-import, appear with list entries and place badges, and remain visible in the import review with its extraction source.
+- **Verification:** Ran against 70bfd1f (pushed to origin/effort/the-rating-a-list-prints). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swiftlint lint --strict --config .swiftlint.yml; swift test --package-path BrightLightsLibrary. Failed: none. 297 library tests passed, including the expected issue-reporting case; iOS app build passed; SwiftLint clean.
+- **Owed:** effort's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-06 — Labels for a whole list (`effort/labels-for-a-whole-list`)
 
 - **Result:** Added bulk Neighborhood and chosen-label writes for list import, update review, and saved lists, with a preview that shares the write decision.

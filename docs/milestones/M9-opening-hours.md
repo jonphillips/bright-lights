@@ -3,7 +3,7 @@
 *Architect, 2026-12-06. Arc: from places with no hours, to places whose days and times are read from their own
 websites by the Mac at night, shown on every card, corrected by hand when wrong, and filtered to what's open on a
 day. Decision: [ADR-0017](../decisions/0017-opening-hours.md). It runs next, ahead of M7 S3 and M8 (Jon,
-2026-12-06), after the [list-ratings](../efforts/list-ratings.md) effort. Booking windows and menu and booking links
+2026-12-06), after the [list-ratings](../efforts/archive/list-ratings.md) effort. Booking windows and menu and booking links
 are M10. The repo is public, so every fixture uses invented places and pages.*
 
 ## Slice ledger

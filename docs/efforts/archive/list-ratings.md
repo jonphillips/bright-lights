@@ -4,7 +4,7 @@
 "8.4", in a new column `placeListEntries.ratingAsListed`. Both reading rungs try for it, a re-import updates it, and
 it shows wherever the entry does. Synced schema, so Jon merges and deploys it to Production.
 
-**Implements:** [ADR-0011](../decisions/0011-place-lists.md) Amendment 1. Branch `effort/list-ratings`.
+**Implements:** [ADR-0011](../../decisions/0011-place-lists.md) Amendment 1. Branch `effort/list-ratings`.
 **Builds on:** `ExtractedListEntry` and `ListExtraction` (`BrightLightsExtraction`), `PlaceListImportEntry`,
 `PlaceListOperations.importList`, `ListImportReviewView`, `ListsView`'s `PlaceListRow`, and `PlaceCardContent`.
 
