@@ -78,6 +78,12 @@ struct ChatPlacesReviewView: View {
             )).disabled(exists)
           }
           if place.image_url != nil {
+            if let image = previewImage(for: index) {
+              image.resizable().scaledToFit().frame(maxHeight: 180).clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+            if let host = place.image_page.flatMap({ URL(string: $0)?.host }) {
+              Text("Picture from \(host)").font(.caption).foregroundStyle(.secondary)
+            }
             Toggle("Include picture", isOn: Binding(get: { acceptedImages.contains(index) }, set: { value in
               if value { acceptedImages.insert(index) } else { acceptedImages.remove(index) }
             }))
@@ -206,6 +212,17 @@ struct ChatPlacesReviewView: View {
     case .notForUs: "Not for us"
     case .toTry: "To try"
     }
+  }
+
+  private func previewImage(for index: Int) -> Image? {
+    guard let data = images[index]?.thumbnail else { return nil }
+#if os(iOS)
+    guard let image = UIImage(data: data) else { return nil }
+    return Image(uiImage: image)
+#else
+    guard let image = NSImage(data: data) else { return nil }
+    return Image(nsImage: image)
+#endif
   }
 
   private func importPlaces() {
