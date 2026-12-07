@@ -16,16 +16,26 @@ public enum PlaceHoursDayStatus: String, CaseIterable, Equatable, Identifiable, 
 public struct EditableHoursPeriod: Identifiable, Equatable, Sendable {
   public var id: UUID
   public var meal: OpeningHoursKit.Meal?
-  public var interval: OpenInterval?
   public var openingTime = ""
   public var closingTime = ""
 
-  public init(id: UUID, meal: OpeningHoursKit.Meal? = .dinner, interval: OpenInterval? = nil) {
+  public init(id: UUID, meal: OpeningHoursKit.Meal? = nil, interval: OpenInterval? = nil) {
     self.id = id
     self.meal = meal
-    self.interval = interval
     self.openingTime = interval.map { OpenInterval.clockText($0.open) } ?? ""
     self.closingTime = interval.map { OpenInterval.clockText($0.close) } ?? ""
+  }
+
+  public var hasInvalidTimeEntry: Bool {
+    let openingIsEmpty = openingTime.trimmingCharacters(in: .whitespaces).isEmpty
+    let closingIsEmpty = closingTime.trimmingCharacters(in: .whitespaces).isEmpty
+    if openingIsEmpty && closingIsEmpty { return false }
+    guard !openingIsEmpty, !closingIsEmpty else { return true }
+    return OpenInterval.parse(open: openingTime, close: closingTime) == nil
+  }
+
+  public var validationMessage: String? {
+    hasInvalidTimeEntry ? "Use 24-hour times, like 17:30" : nil
   }
 }
 
@@ -46,6 +56,10 @@ public final class PlaceHoursEditorModel {
   public private(set) var errorMessage: String?
   public var days: [EditableHoursDay]
   private let placeID: UUID
+
+  public var hasInvalidPeriods: Bool {
+    days.flatMap(\.periods).contains(where: \.hasInvalidTimeEntry)
+  }
 
   public func clearError() { errorMessage = nil }
 
@@ -77,7 +91,7 @@ public final class PlaceHoursEditorModel {
 
   public func addPeriod(to weekday: Weekday) {
     days[weekday.rawValue].status = .open
-    days[weekday.rawValue].periods.append(EditableHoursPeriod(id: uuid()))
+    days[weekday.rawValue].periods.append(EditableHoursPeriod(id: uuid(), meal: nil))
   }
 
   public func removePeriod(_ id: UUID, from weekday: Weekday) {
@@ -115,6 +129,7 @@ public final class PlaceHoursEditorModel {
 
   @discardableResult
   public func save() async -> Bool {
+    guard !hasInvalidPeriods else { return false }
     do {
       let schedule = scheduleToSave() ?? .unknown
       let now = dateNow

@@ -71,4 +71,37 @@ import Testing
     let empty = PlaceHoursEditorModel(placeID: UUID(), hours: nil)
     #expect(empty.scheduleToSave() == nil)
   }
+
+  @Test(.dependencies { $0.uuid = .incrementing }) @MainActor
+  func editorRejectsTwelveHourTimeText() {
+    let model = PlaceHoursEditorModel(placeID: UUID(), hours: nil)
+    model.addPeriod(to: .tuesday)
+    let periodID = model.days[Weekday.tuesday.rawValue].periods[0].id
+    model.setTime("5:30pm", isOpening: true, periodID: periodID, on: .tuesday)
+    model.setTime("22:30", isOpening: false, periodID: periodID, on: .tuesday)
+    #expect(model.hasInvalidPeriods)
+    #expect(model.days[Weekday.tuesday.rawValue].periods[0].validationMessage == "Use 24-hour times, like 17:30")
+  }
+
+  @Test(.dependencies { $0.uuid = .incrementing }) @MainActor
+  func editorRejectsDottedTimeText() {
+    let model = PlaceHoursEditorModel(placeID: UUID(), hours: nil)
+    model.addPeriod(to: .tuesday)
+    let periodID = model.days[Weekday.tuesday.rawValue].periods[0].id
+    model.setTime("17.30", isOpening: true, periodID: periodID, on: .tuesday)
+    model.setTime("22:30", isOpening: false, periodID: periodID, on: .tuesday)
+    #expect(model.hasInvalidPeriods)
+    #expect(model.days[Weekday.tuesday.rawValue].periods[0].validationMessage != nil)
+  }
+
+  @Test(.dependencies { $0.uuid = .incrementing }) @MainActor
+  func editorRequiresBothTimesWhenEitherIsEntered() {
+    let model = PlaceHoursEditorModel(placeID: UUID(), hours: nil)
+    model.addPeriod(to: .tuesday)
+    let periodID = model.days[Weekday.tuesday.rawValue].periods[0].id
+    model.setTime("17:30", isOpening: true, periodID: periodID, on: .tuesday)
+    #expect(model.hasInvalidPeriods)
+    model.setTime("22:30", isOpening: false, periodID: periodID, on: .tuesday)
+    #expect(!model.hasInvalidPeriods)
+  }
 }

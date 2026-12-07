@@ -32,7 +32,7 @@ struct PlaceHoursTests {
       #expect(saved.hours == websiteHours)
       #expect(handHours.sourceURL == nil)
       #expect(handHours.asPrinted == nil)
-      try PlaceOperations.clearHandHours(for: place.id, in: db)
+      try PlaceOperations.clearHandHours(for: place.id, now: now, in: db)
       #expect(try Place.find(place.id).fetchOne(db)?.hours == websiteHours)
     }
   }
@@ -53,12 +53,15 @@ struct PlaceHoursTests {
       #expect(saved.hours?.hours == schedule)
       #expect(saved.hours?.sourceURL == nil)
       #expect(saved.hoursReadAt == now)
+      #expect(saved.updatedAt == now)
 
+      let clearedAt = now.addingTimeInterval(60)
       try Place.update { $0.hoursCheckedAt = #bind(now) }.where { $0.id.eq(place.id) }.execute(db)
-      try PlaceOperations.clearHandHours(for: place.id, in: db)
+      try PlaceOperations.clearHandHours(for: place.id, now: clearedAt, in: db)
       let cleared = try #require(try Place.find(place.id).fetchOne(db))
       #expect(cleared.hours == nil)
       #expect(cleared.hoursCheckedAt == nil)
+      #expect(cleared.updatedAt == clearedAt)
     }
   }
 }

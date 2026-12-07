@@ -205,11 +205,11 @@ public struct Place: Identifiable, Equatable, Sendable {
   public var onceEnd: Date?
   public var createdAt: Date
   public var updatedAt: Date
-  @Column("hours") public var hoursEncoded: String?
-  public var hoursSource: String?
-  public var hoursSourceURL: String?
-  public var hoursAsPrinted: String?
-  public var hoursReadAt: Date?
+  @Column("hours") public private(set) var hoursEncoded: String?
+  public private(set) var hoursSource: String?
+  public private(set) var hoursSourceURL: String?
+  public private(set) var hoursAsPrinted: String?
+  public private(set) var hoursReadAt: Date?
   public var hoursCheckedAt: Date?
 
   public var hours: PlaceHours? {
@@ -335,10 +335,11 @@ public enum PlaceOperations {
       $0.hoursSourceURL = #bind(nil as String?)
       $0.hoursAsPrinted = #bind(nil as String?)
       $0.hoursReadAt = #bind(encoded == nil ? nil : now)
+      $0.updatedAt = #bind(now)
     }.execute(db)
   }
 
-  public static func clearHandHours(for placeID: UUID, in db: Database) throws {
+  public static func clearHandHours(for placeID: UUID, now: Date, in db: Database) throws {
     guard try Place.find(placeID).fetchOne(db)?.hoursSource == PlaceHoursSource.hand.rawValue else { return }
     try Place.find(placeID).update {
       $0.hoursEncoded = #bind(nil as String?)
@@ -347,6 +348,7 @@ public enum PlaceOperations {
       $0.hoursAsPrinted = #bind(nil as String?)
       $0.hoursReadAt = #bind(nil as Date?)
       $0.hoursCheckedAt = #bind(nil as Date?)
+      $0.updatedAt = #bind(now)
     }.execute(db)
   }
 

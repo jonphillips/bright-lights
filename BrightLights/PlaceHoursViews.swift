@@ -80,9 +80,9 @@ struct PlaceHoursEditor: View {
     }
     .navigationTitle("Edit hours")
     .toolbar {
-      ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
       ToolbarItem(placement: .confirmationAction) {
         Button("Save") { Task { if await model.save() { dismiss() } } }
+          .disabled(model.hasInvalidPeriods)
       }
     }
     .alert("Couldn't save hours", isPresented: Binding(
@@ -105,18 +105,23 @@ private struct EditableHoursPeriodFields: View {
     VStack(alignment: .leading, spacing: 10) {
       VStack(alignment: .leading, spacing: 5) {
         Text("Meal").font(.caption).foregroundStyle(.secondary)
-        Picker("Meal", selection: Binding(
-          get: { period.meal?.rawValue ?? "" },
-          set: { mealChanged(OpeningHoursKit.Meal(rawValue: $0)) }
+        Picker("Meal", selection: Binding<OpeningHoursKit.Meal?>(
+          get: { period.meal },
+          set: mealChanged
         )) {
-          Text("Any meal").tag("")
-          ForEach(OpeningHoursKit.Meal.allCases, id: \.rawValue) { meal in Text(meal.label).tag(meal.rawValue) }
+          Text("None").tag(OpeningHoursKit.Meal?.none)
+          ForEach(OpeningHoursKit.Meal.allCases, id: \.rawValue) { meal in
+            Text(meal.label).tag(Optional(meal))
+          }
         }
         .labelsHidden()
       }
       HStack {
         StackedHourTextField(title: "Opens", text: period.openingTime, changed: openingTimeChanged)
         StackedHourTextField(title: "Closes", text: period.closingTime, changed: closingTimeChanged)
+      }
+      if let message = period.validationMessage {
+        Text(message).font(.caption).foregroundStyle(.red)
       }
       Button("Remove period", systemImage: "minus.circle", role: .destructive, action: remove)
         .font(.caption)
