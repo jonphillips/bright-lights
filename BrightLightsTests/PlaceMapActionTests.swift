@@ -2,6 +2,7 @@ import Foundation
 import CoreLocation
 import MapPlacesKit
 import BrightLightsSchema
+import BrightLightsPlaces
 import Testing
 @testable import BrightLights
 

@@ -18,6 +18,8 @@ packages:
     path: BrightLightsLibrary
   MapPlacesKit:
     path: ../jon-platform/packages/MapPlacesKit
+  WebExtractorKit:
+    path: ../jon-platform/packages/WebExtractorKit
   ImagingKit:
     path: ../jon-platform/packages/ImagingKit
   PageImagesKit:
@@ -85,6 +87,8 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
     dependencies:
+      - target: BrightLightsShare
+        destinationFilters: [iOS]
       - package: BrightLightsLibrary
         product: BrightLightsSchema
       - package: BrightLightsLibrary
@@ -141,6 +145,54 @@ targets:
             mkdir -p "$DERIVED_FILE_DIR"
             /usr/bin/plutil -create xml1 "$stamp_plist"
             "$SRCROOT/scripts/write-build-stamp" "$stamp_plist" "$SRCROOT"
+  BrightLightsShare:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "27.0"
+    sources:
+      - BrightLightsShare
+      - ../jon-platform/packages/WebExtractorKit/Sources/WebExtractorKit/ExtensionPreProcessing.js
+    info:
+      path: BrightLightsShare/Info.plist
+      properties:
+        CFBundleDisplayName: Bright Lights
+        BrightLightsAppGroupID: $(BRIGHT_LIGHTS_APP_GROUP)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule: 'SUBQUERY(extensionItems, $item, SUBQUERY($item.attachments, $att, ANY $att.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url" || ANY $att.registeredTypeIdentifiers UTI-CONFORMS-TO "public.vcard" || ANY $att.registeredTypeIdentifiers UTI-CONFORMS-TO "com.apple.mapkit.map-item").@count > 0).@count > 0'
+            NSExtensionJavaScriptPreprocessingFile: ExtensionPreProcessing
+    dependencies:
+      - package: BrightLightsLibrary
+        product: BrightLightsSchema
+      - package: BrightLightsLibrary
+        product: BrightLightsPlaces
+      - package: MapPlacesKit
+        product: MapPlacesKit
+      - package: WebExtractorKit
+        product: WebExtractorKit
+      - package: CloudSyncKit
+        product: CloudSyncKit
+      - package: sqlite-data
+        product: SQLiteData
+      - package: swift-dependencies
+        product: Dependencies
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jonphillips.BrightLights.share
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: NO
+        APPLICATION_EXTENSION_API_ONLY: YES
+      configs:
+        Debug:
+          CODE_SIGN_ENTITLEMENTS: BrightLightsShare/BrightLightsShare.entitlements
+          BRIGHT_LIGHTS_APP_GROUP: group.com.jonphillips.BrightLights.dev
+        Release:
+          CODE_SIGN_ENTITLEMENTS: BrightLightsShare/BrightLightsShare-Production.entitlements
+          BRIGHT_LIGHTS_APP_GROUP: group.com.jonphillips.BrightLights
   BrightLightsTests:
     type: bundle.unit-test
     platform: iOS
@@ -153,6 +205,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.jonphillips.BrightLightsTests
     dependencies:
       - target: BrightLights
+      - package: BrightLightsLibrary
+        product: BrightLightsPlaces
       - package: swift-dependencies
         product: DependenciesTestSupport
   BrightLightsUITests:
