@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-08 — Bright Lights adopts the shared Mac installer (`effort/effort-install-mac-app-dispatch`)
+
+- **Result:** Bright Lights now uses the shared config-driven installer through scripts/install-bright-lights. The shared implementation merged from jon-platform branch `effort/effort-install-mac-app-dispatch` in [PR #286](https://github.com/jonphillips/jon-platform/pull/286); this branch carries Bright Lights’ config, live-only AppKit SIGTERM handler, SSH setup note, and regression test.
+- **Verification:** Ran against c58a933 (pushed to origin/effort/effort-install-mac-app-dispatch). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. scripts/check-drift.sh passed, including strict SwiftLint, both package test suites, the check-report fixture, iOS test-bundle compilation, and iOS and macOS app builds. The live-context policy assertion compiled in the existing iOS-hosted test bundle.
+- **Owed:** `install-mac-app`'s device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-08 — M7 S1b: The helper reads a snapshot (`m7/s1b-the-helper-reads-a-snapshot`)
 
 - **Result:** The Mac app writes an atomic SQLite snapshot without picture rows, and the chat helper reads Production and Development snapshots with clear missing and stale status.

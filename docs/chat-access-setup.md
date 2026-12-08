@@ -7,6 +7,9 @@ database. Bright Lights must be running on the mini for the snapshot to stay cur
 
 ## First-time setup
 
+For an SSH install of the Mac app, run `scripts/install-bright-lights --yes` from this checkout. Without `--yes`,
+the installer asks in the terminal before quitting a running app.
+
 1. **Install the helper** from this checkout on the mini:
 
    ```sh
