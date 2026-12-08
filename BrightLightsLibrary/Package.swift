@@ -20,7 +20,7 @@ let package = Package(
     .package(path: "../../jon-platform/packages/PageImagesKit"),
     .package(path: "../../jon-platform/packages/OpeningHoursKit"),
     .package(path: "../../jon-platform/packages/ChatAccessKit"),
-    .package(path: "/private/tmp/jon-platform-booking-window-kit/packages/BookingWindowKit"),
+    .package(path: "../../jon-platform/packages/BookingWindowKit"),
     .package(path: "../../jon-platform/packages/CloudSyncKit"),
     .package(url: "https://github.com/groue/GRDB.swift", from: "7.6.0"),
     .package(url: "https://github.com/pointfreeco/swift-custom-dump", from: "1.3.3"),
