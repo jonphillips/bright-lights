@@ -56,7 +56,11 @@ public struct PlaceRefreshQueue: Sendable {
     places: [Place], plan: [Plan], now: Date,
     filter: Filter? = nil, limit: Int = defaultLimit
   ) -> [Candidate] {
-    let cap = min(max(limit, 0), maximumLimit)
+    Array(due(places: places, plan: plan, now: now, filter: filter).prefix(min(max(limit, 0), maximumLimit)))
+  }
+
+  /// Every place due, in queue order, uncapped: `next` pages it, and its count is the chat's total.
+  public static func due(places: [Place], plan: [Plan], now: Date, filter: Filter? = nil) -> [Candidate] {
     let placeByID = Dictionary(uniqueKeysWithValues: places.map { ($0.id, $0) })
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "America/New_York")!
@@ -81,13 +85,20 @@ public struct PlaceRefreshQueue: Sendable {
       if pinnedPriority[place.id] != nil { return true }
       return place.facts.refreshedAt.map { now.timeIntervalSince($0) >= refreshInterval } ?? true
     }
-    var byID: [UUID: Candidate] = [:]
-    for candidate in matchingPlans where byID[candidate.place.id] == nil { byID[candidate.place.id] = candidate }
+    // The stay a place is shown with: its first-tier stay, else its earliest stay that hasn't ended. Never an ended one.
+    var byID = pinnedPriority
+    for candidate in upcomingPlans where pinnedPriority[candidate.place.id] == nil {
+      if let current = byID[candidate.place.id],
+        (current.stay?.arrivesOn ?? .distantFuture) <= (candidate.stay?.arrivesOn ?? .distantFuture) { continue }
+      byID[candidate.place.id] = candidate
+    }
     return eligible.sorted { lhs, rhs in
       let leftPinned = pinnedPriority[lhs.id]
       let rightPinned = pinnedPriority[rhs.id]
-      if let leftPinned, let rightPinned, leftPinned.stay?.arrivesOn != rightPinned.stay?.arrivesOn {
-        return (leftPinned.stay?.arrivesOn ?? .distantFuture) < (rightPinned.stay?.arrivesOn ?? .distantFuture)
+      if let leftPinned, let rightPinned {
+        let left = leftPinned.stay?.arrivesOn ?? .distantFuture, right = rightPinned.stay?.arrivesOn ?? .distantFuture
+        if left != right { return left < right }
+        return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
       }
       if leftPinned != nil || rightPinned != nil { return leftPinned != nil }
       let leftTier = tier(lhs)
@@ -98,7 +109,7 @@ public struct PlaceRefreshQueue: Sendable {
         return (lhs.facts.refreshedAt ?? .distantPast) < (rhs.facts.refreshedAt ?? .distantPast)
       }
       return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
-    }.prefix(cap).map { place in byID[place.id] ?? Candidate(place: place) }
+    }.map { place in byID[place.id] ?? Candidate(place: place) }
   }
 
   private static func tier(_ place: Place) -> Int {

@@ -39,7 +39,7 @@ D15).
 - **share-extension:** On TestFlight, share a new and an existing place from Maps, a venue page and an article from Safari, and a contact card; confirm the added place syncs to the other device after returning to Bright Lights while it is still running. ([brief](efforts/archive/share-extension.md))
 - **M7 S3:** On TestFlight, finish the S3 device pass on iPad, iPhone, and Wendy’s phone, including chat import, cross-device visibility, and BL-PLACES paste fallback. ([M7](milestones/M7-chat-staging.md))
 - **M10 S1:** Deploy six places columns and install the MCP helper; seed a sample dossier from Settings → Debug, verify the details and booking link, rating removal syncs while preserving the other rating, and find_places still answers. ([M10](milestones/M10-chat-refresh-and-booking.md))
-- **M10 S2:** On the mini, install the helper from main; in ChatGPT refresh five places including the next stay, confirm approval before staging and one refresh inbox file, then check that an invalid hours line is corrected. ([M10](milestones/M10-chat-refresh-and-booking.md))
+- **M10 S2:** On the mini, install the helper from main; in ChatGPT refresh five places including the next stay, confirm approval before staging, at least one booking rule with its quote, and one refresh inbox file, then check that an invalid hours line is corrected. ([M10](milestones/M10-chat-refresh-and-booking.md))
 
 ## Progress
 

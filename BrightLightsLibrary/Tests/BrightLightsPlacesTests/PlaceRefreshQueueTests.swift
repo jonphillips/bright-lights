@@ -48,4 +48,41 @@ import Testing
     let filtered = PlaceRefreshQueue.next(places: places, plan: plan, now: now, filter: .stay(stay.id), limit: 10)
     #expect(filtered.map(\.place.id) == [places[0].id])
   }
+
+  @Test func ordersPinnedPlacesByStayThenNameAndShowsOnlyUpcomingStays() throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let householdID = UUID()
+    let ended = Stay(id: UUID(), householdID: householdID, arrivesOn: now.addingTimeInterval(-40 * 86_400),
+      departure: .booked(now.addingTimeInterval(-35 * 86_400)))
+    let soon = Stay(id: UUID(), householdID: householdID, arrivesOn: now.addingTimeInterval(2 * 86_400),
+      departure: .booked(now.addingTimeInterval(5 * 86_400)))
+    let later = Stay(id: UUID(), householdID: householdID, arrivesOn: now.addingTimeInterval(30 * 86_400),
+      departure: .booked(now.addingTimeInterval(33 * 86_400)))
+    let window = PlaceBookingWindow(rule: .anyTime, timeZoneID: "America/New_York", source: .hand, foundAt: now)
+    func place(_ name: String, booked: Bool = false) throws -> Place {
+      let facts = try #require(PlaceFacts(bookingWindow: booked ? window : nil, refreshedAt: now.addingTimeInterval(-86_400)))
+      return Place(id: UUID(), householdID: householdID, name: name, latitude: 0, longitude: 0,
+        createdAt: now, updatedAt: now, facts: facts)
+    }
+    let zebra = try place("Zebra Invented"), alpha = try place("Alpha Invented"), early = try place("Later Stay Invented")
+    let booked = try place("Booked Invented", booked: true), past = try place("Past Invented")
+    let plan = [
+      (later, early), (soon, zebra), (soon, alpha), (ended, alpha), (soon, booked), (ended, past)
+    ].map { PlaceRefreshQueue.Plan(item: StayPlanItem(id: UUID(), stayID: $0.0.id, placeID: $0.1.id), stay: $0.0) }
+    let result = PlaceRefreshQueue.next(places: [early, zebra, booked, past, alpha], plan: plan, now: now, limit: 25)
+    #expect(result.map(\.place.name) == ["Alpha Invented", "Zebra Invented", "Later Stay Invented"])
+    #expect(result.map(\.stay?.id) == [soon.id, soon.id, later.id])
+  }
+
+  @Test func dueCountsEveryPlaceThatNextPages() {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let householdID = UUID()
+    let places = (0..<30).map { index in
+      Place(id: UUID(), householdID: householdID, name: "Place \(index)", latitude: 0, longitude: 0,
+        createdAt: now.addingTimeInterval(TimeInterval(index)), updatedAt: now)
+    }
+    #expect(PlaceRefreshQueue.due(places: places, plan: [], now: now).count == 30)
+    #expect(PlaceRefreshQueue.next(places: places, plan: [], now: now).map(\.place.name)
+      == (0..<10).map { "Place \($0)" })
+  }
 }

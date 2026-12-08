@@ -113,7 +113,9 @@ import Testing
     #expect(server.instructions?.contains("stage_places") == true)
     #expect(server.instructions?.contains("places_to_refresh") == true)
     #expect(server.instructions?.contains("stage_place_updates") == true)
-    #expect(MCPServer.instructionsHeadStandsAlone(String((server.instructions ?? "").prefix(512))))
+    let head = String((server.instructions ?? "").prefix(512))
+    for tool in server.tools { #expect(head.contains(tool.name), "\(tool.name) is past the first 512 characters") }
+    #expect(server.instructions?.contains("image_page") == true)
   }
 
   @Test func stagePlacesValidatesLabelsAndReplacesOnlyRecentSameTitle() async throws {
@@ -196,6 +198,7 @@ import Testing
     let (staged, isError) = try await callResult("stage_place_updates", arguments: ["text": text], on: server)
     #expect(!isError)
     #expect(staged.contains("1 places · 1 nothing found"))
+    #expect(staged.contains("Offer the next batch."))
     let files = try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil)
     #expect(files.count == 1)
     #expect(files.first?.pathExtension == "blrefresh")

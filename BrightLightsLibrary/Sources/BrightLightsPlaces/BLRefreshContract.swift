@@ -68,7 +68,7 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
         case .fixed:
           let raw = try c.decode(String.self, forKey: .at)
           let parts = raw.split(separator: "T", omittingEmptySubsequences: false)
-          guard parts.count == 2, let date = LocalDate(iso8601: String(parts[0])),
+          guard parts.count == 2, let date = LocalDate(iso8601: String(parts[0])), date.iso8601 == parts[0],
             let clock = LocalTime(iso8601: String(parts[1])), clock.iso8601 == parts[1] else {
             throw DecodingError.dataCorruptedError(forKey: .at, in: c, debugDescription: "Use YYYY-MM-DDTHH:mm.")
           }
@@ -157,15 +157,20 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
       let rows = object?["places"] as? [[String: Any]] ?? []
       let location = placeIndex.flatMap { rows.indices.contains($0) ? rows[$0]["ref"] as? String : nil }
       let prefix = location.map { "place \($0): " } ?? ""
-      throw ContractError("\(prefix)Could not decode BL-REFRESH JSON: \(error)")
+      throw ContractError("\(prefix)Could not decode BL-REFRESH JSON: \(describe(error))")
     }
     guard (1...25).contains(decoded.places.count) else { throw ContractError("A refresh set must contain 1–25 places.") }
     for place in decoded.places { try validate(place) }
+    var seen = Set<String>()
+    for place in decoded.places where !seen.insert(place.ref).inserted {
+      throw ContractError("place \(place.ref): appears more than once; send one entry per place.")
+    }
     return Self(places: decoded.places, warnings: hasMarker ? [] : ["Missing BL-REFRESH v1 contract line."])
   }
 
   public static func validateName(_ sent: String, matches actual: String) -> Bool {
     let a = PlaceLabel.normalized(actual), b = PlaceLabel.normalized(sent)
+    guard !a.isEmpty, !b.isEmpty else { return false }
     return a == b || a.contains(b) || b.contains(a)
   }
 
@@ -185,7 +190,7 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
     if let hours = place.hours {
       try https(hours.source, field: "hours source", fail: fail); try quote(hours.quote, field: "hours", fail: fail)
       guard !hours.lines.isEmpty else { throw fail("hours must include at least one line.") }
-      for (index, line) in hours.lines.enumerated() where WeeklyHoursParser.parse([line]) == nil {
+      for (index, line) in hours.lines.enumerated() where !hoursLineIsValid(line) {
         throw fail("hours line \(index + 1), '\(line)', doesn't parse; use 'Tu-Th 17:30-22:00'.")
       }
     }
@@ -216,6 +221,36 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
       case let .monthly(day, months, _): guard (1...31).contains(day), (0...12).contains(months) else { throw fail("booking day_of_month must be 1–31 and months_ahead 0–12.") }
       case .fixedDate, .anyTime, .noReservations: break
       }
+    }
+  }
+
+  /// A line names its days, then `closed` or 24-hour ranges: "Tu-Th 17:30-22:00", "Fr 12:00-15:00, 17:30-23:00",
+  /// "Mo closed". `WeeklyHoursParser` alone reads "Tu-Th 5:30-10" as open with no times, so the shape is checked first.
+  private static func hoursLineIsValid(_ line: String) -> Bool {
+    let day = #"(?:mo|tu|we|th|fr|sa|su)[a-z]*"#
+    let days = #"\#(day)(?:-\#(day))?(?:\s*,\s*\#(day)(?:-\#(day))?)*"#
+    let clock = #"(?:[01]?\d|2\d):[0-5]\d"#
+    let range = #"\#(clock)\s*[-–]\s*\#(clock)"#
+    let pattern = #"^\s*\#(days)\s+(?:closed|\#(range)(?:\s*,\s*\#(range))*)\s*$"#
+    guard line.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil else { return false }
+    return WeeklyHoursParser.parse([line]) != nil
+  }
+
+  /// A decoding failure as a path and a reason a chat can act on: "places[0].booking.rule.time: Use HH:mm."
+  private static func describe(_ error: any Error) -> String {
+    guard let error = error as? DecodingError else { return error.localizedDescription }
+    func path(_ keys: [any CodingKey]) -> String {
+      let joined = keys.map { $0.intValue.map { "[\($0)]" } ?? ".\($0.stringValue)" }.joined()
+      return joined.hasPrefix(".") ? String(joined.dropFirst()) : joined
+    }
+    switch error {
+    case let .keyNotFound(key, context): return "\(path(context.codingPath + [key])) is required."
+    case let .typeMismatch(type, context): return "\(path(context.codingPath)) must be \(type)."
+    case let .valueNotFound(_, context): return "\(path(context.codingPath)) is required."
+    case let .dataCorrupted(context):
+      let at = path(context.codingPath)
+      return at.isEmpty ? context.debugDescription : "\(at): \(context.debugDescription)"
+    @unknown default: return "\(error)"
     }
   }
 

@@ -124,9 +124,9 @@ public enum BrightLightsMCPServer {
   BL-REFRESH v1
   {"places":[{"ref":"a1b2c3d4","name":"Invented Pepper Bowl","booking":{"rule":{"kind":"days_ahead","days":30,"time":"09:00"},"url":"https://booking.example.test/pepper-bowl","source":"https://example.test/reservations","quote":"Reservations open 30 days ahead at 9 AM."}}]}
 
-  Use an existing label whenever one fits, and send a new label only when none does. Jon reviews staged sets in Bright Lights → Places → From Chat. If a new label means an existing one, stage the corrected set again. find_places includes published opening hours when known. Hours come from the place's website and can be wrong; unknown isn't closed, and say when a day is unknown. Use open_on with today or a weekday name to filter by the day. If a read fails or times out, say so rather than guess. If staging fails or times out, print the complete BL-PLACES text so Jon can paste it into Bright Lights.
+  Use images only from the place's site or a published page you read; include both image_url and image_page. Use an existing label whenever one fits, and send a new label only when none does. Jon reviews staged sets in Bright Lights → Places → From Chat. If a new label means an existing one, stage the corrected set again. find_places includes published opening hours when known. Hours come from the place's website and can be wrong; unknown isn't closed, and say when a day is unknown. Use open_on with today or a weekday name to filter by the day. If a read fails or times out, say so rather than guess. If staging fails or times out, print the complete BL-PLACES text so Jon can paste it into Bright Lights.
 
-  For BL-REFRESH, check the place's own site and booking page first for hours, status, website and booking rules; use an aggregator only when those say nothing. Never guess hours or infer booking rules. Copy ratings with counts from the page that prints them. Write known_for in your own words, at most two sentences, and list no more than five dishes. Use nothing_found when there is no reliable finding. Every source must be https; quote the page for status, hours, price and booking. Ask before stage_place_updates. If staging fails, print the complete BL-REFRESH text.
+  For BL-REFRESH, check the place's own site and booking page first for hours, status, website and booking rules; use an aggregator only when those say nothing. Never guess hours or infer booking rules. Copy ratings with counts from the page that prints them. Write known_for in your own words, at most two sentences, and list no more than five dishes. Use nothing_found when there is no reliable finding. Write each hours line as days then 24-hour ranges or closed: "Tu-Th 17:30-22:00", "Fr 12:00-15:00, 17:30-23:00", "Mo closed". Every source must be https; quote the page for status, hours, price and booking. Ask before stage_place_updates. If staging fails, print the complete BL-REFRESH text.
   """
 
   public static func make(
@@ -260,7 +260,7 @@ public enum BrightLightsMCPServer {
           _ = try inbox.stage(payload.text, slug: "Refresh \(Self.dateOnly(stagedAt)) \(contract.places.count)", now: stagedAt)
           let emptyCount = contract.places.filter(\.nothing_found).count
           return .json(StageRefreshResult(staged: "\(contract.places.count) places · \(emptyCount) nothing found",
-            next: "Jon reviews them in Bright Lights → Places → From Chat.",
+            next: "Jon reviews them in Bright Lights → Places → From Chat. Offer the next batch.",
             warning: contract.warnings.isEmpty ? nil : contract.warnings))
         }
     ])
@@ -419,7 +419,7 @@ public enum BrightLightsMCPServer {
         hours_source: place.hours?.source.rawValue,
         hours_source_url: place.hours?.sourceURL,
         hours_date: place.hours.map { Self.dateOnly($0.readAt) },
-        status: place.facts.businessStatus.map { $0 == .temporarilyClosed ? "temporarily_closed" : $0.rawValue },
+        status: place.facts.businessStatus.map(Self.statusWord),
         status_source: place.facts.dossier.sources.businessStatus.map { Self.sourceHost($0.url) },
         status_date: place.facts.dossier.sources.businessStatus.map { Self.dateOnly($0.at) },
         price: place.facts.priceLevel,
@@ -496,8 +496,8 @@ public enum BrightLightsMCPServer {
       }
       return true
     }
-    let candidates = PlaceRefreshQueue.next(places: filteredPlaces, plan: plan, now: now,
-      filter: stayID.map(PlaceRefreshQueue.Filter.stay), limit: PlaceRefreshQueue.maximumLimit)
+    let candidates = PlaceRefreshQueue.due(places: filteredPlaces, plan: plan, now: now,
+      filter: stayID.map(PlaceRefreshQueue.Filter.stay))
     let outputs = candidates.prefix(limit).map { candidate -> RefreshCandidateOutput in
       let place = candidate.place
       let facts = place.facts
@@ -507,7 +507,7 @@ public enum BrightLightsMCPServer {
         known.append("hours: \(Weekday.allCases.map { "\($0.label) \(hours.hours[$0].display)" }.joined(separator: "; ")) · \(source), \(dateOnly(hours.readAt))")
       }
       if let status = facts.businessStatus, let source = facts.dossier.sources.businessStatus {
-        known.append("status: \(status.rawValue) · \(sourceHost(source.url)), \(dateOnly(source.at))")
+        known.append("status: \(Self.statusWord(status)) · \(sourceHost(source.url)), \(dateOnly(source.at))")
       }
       if let price = facts.priceLevel, let source = facts.dossier.sources.priceLevel { known.append("price: \(String(repeating: "$", count: price)) · \(sourceHost(source.url)), \(dateOnly(source.at))") }
       if let item = facts.dossier.knownFor { known.append("known for: \(item.value) · \(sourceHost(item.source.url)), \(dateOnly(item.source.at))") }
@@ -550,6 +550,10 @@ public enum BrightLightsMCPServer {
     let formatter = DateFormatter(); formatter.calendar = Calendar(identifier: .gregorian)
     formatter.timeZone = TimeZone(identifier: "America/New_York"); formatter.dateFormat = "yyyy-MM-dd"
     return formatter.string(from: date)
+  }
+  /// BL-REFRESH's spelling, so what a chat reads is what it sends back.
+  private static func statusWord(_ status: PlaceBusinessStatus) -> String {
+    status == .temporarilyClosed ? "temporarily_closed" : status.rawValue
   }
   private static func sourceHost(_ raw: String) -> String {
     guard let host = URL(string: raw)?.host else { return "unknown source" }
