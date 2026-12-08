@@ -82,6 +82,7 @@ struct PlaceFactsDebugView: View {
 struct PlaceFactsDetailSections: View {
   let place: Place
   let removeFact: (PlaceFact) -> Void
+  let editBooking: () -> Void
 
   var body: some View {
     let facts = place.facts
@@ -116,8 +117,8 @@ struct PlaceFactsDetailSections: View {
         }
       }
     }
-    if hasBooking(facts) {
-      Section("Booking") {
+    Section("Booking") {
+      Button("Edit", systemImage: "pencil", action: editBooking)
         if let window = facts.bookingWindow {
           VStack(alignment: .leading, spacing: 4) {
             Text(window.rule.summary)
@@ -146,7 +147,6 @@ struct PlaceFactsDetailSections: View {
             Button("Remove", systemImage: "trash", role: .destructive) { removeFact(.bookingURL) }
           }
         }
-      }
     }
   }
 
@@ -155,8 +155,100 @@ struct PlaceFactsDetailSections: View {
       || !facts.dossier.ratings.isEmpty || facts.dossier.menuURL != nil
   }
 
-  private func hasBooking(_ facts: PlaceFacts) -> Bool {
-    facts.bookingWindow != nil || facts.dossier.walkInOnly || facts.bookingURL != nil
+}
+
+struct BookingRuleEditor: View {
+  @Environment(\.dismiss) private var dismiss
+  @State private var model: BookingRuleEditorModel
+
+  init(place: Place) {
+    _model = State(initialValue: BookingRuleEditorModel(place: place))
+  }
+
+  var body: some View {
+    Form {
+      Section("Booking rule") {
+        StackedFormField(title: "Kind") {
+          Picker("Kind", selection: $model.kind) {
+            ForEach(BookingRuleKind.allCases) { Text($0.title).tag($0) }
+          }
+          .labelsHidden()
+        }
+        switch model.kind {
+        case .daysAhead:
+          integerField("Days ahead", value: $model.daysAhead)
+          openingTimeField
+        case .sameDayMonthsAhead:
+          integerField("Months before", value: $model.monthsAhead)
+          openingTimeField
+        case .monthly:
+          integerField("Day of month", value: $model.dayOfMonth)
+          integerField("Months before", value: $model.monthsAhead)
+          openingTimeField
+        case .fixedDate:
+          StackedFormField(title: "Opens on") { DatePicker("Opens on", selection: $model.opensOn, displayedComponents: .date).labelsHidden() }
+          openingTimeField
+        case .anyTime, .walkInOnly: EmptyView()
+        }
+      }
+      Section("Booking link") {
+        StackedFormField(title: "URL") { urlField }
+      }
+    }
+    .navigationTitle("Booking rule")
+    .toolbar {
+      ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+      ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(model.isSaving || !model.isValid) }
+    }
+    .alert("Couldn't save booking rule", isPresented: Binding(
+      get: { model.errorMessage != nil }, set: { if !$0 { model.clearError() } }
+    )) { Button("OK", role: .cancel) { model.clearError() } } message: { Text(model.errorMessage ?? "") }
+  }
+
+  @ViewBuilder
+  private var openingTimeField: some View {
+    Toggle("Opening time stated", isOn: $model.hasOpeningTime)
+    if model.hasOpeningTime {
+      StackedFormField(title: "Opens at") { DatePicker("Opens at", selection: $model.opensAt, displayedComponents: .hourAndMinute).labelsHidden() }
+    }
+  }
+
+  private func integerField(_ title: String, value: Binding<Int>) -> some View {
+    StackedFormField(title: title) {
+      #if os(iOS)
+      TextField(title, value: value, format: .number).keyboardType(.numberPad)
+      #else
+      TextField(title, value: value, format: .number)
+      #endif
+    }
+  }
+
+  @ViewBuilder
+  private var urlField: some View {
+    #if os(iOS)
+    TextField("URL", text: $model.bookingURL).keyboardType(.URL).textInputAutocapitalization(.never)
+    #else
+    TextField("URL", text: $model.bookingURL)
+    #endif
+  }
+
+  private func save() {
+    Task {
+      if await model.save() { dismiss() }
+    }
+  }
+}
+
+private struct StackedFormField<Content: View>: View {
+  let title: String
+  @ViewBuilder var content: Content
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(title).font(.subheadline).foregroundStyle(.secondary)
+      content.frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .padding(.vertical, 4)
   }
 }
 

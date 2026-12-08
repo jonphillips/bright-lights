@@ -902,6 +902,7 @@ struct PlaceDetailView: View {
   @State private var onceEnd: Date
   @State private var factsModel = PlaceFactsModel()
   @State private var showingVisit = false
+  @State private var showingBookingEditor = false
   @State private var showingLabelPicker = false
   @State private var labelPickerScope: UUID?
   @State private var showingAddToStay = false
@@ -959,7 +960,7 @@ struct PlaceDetailView: View {
       }
       PlaceBusinessStatusBanner(place: currentPlace, removeFact: removeFact)
       PlaceHoursDetailSection(place: currentPlace) { confirmingHoursReset = true }
-      PlaceFactsDetailSections(place: currentPlace, removeFact: removeFact)
+      PlaceFactsDetailSections(place: currentPlace, removeFact: removeFact, editBooking: { showingBookingEditor = true })
       Section("Interest") {
         ScrollView(.horizontal) {
           HStack(spacing: 8) {
@@ -1168,6 +1169,9 @@ struct PlaceDetailView: View {
     }
     .sheet(isPresented: $showingLabelPicker) {
       NavigationStack { LabelPickerView(placeID: place.id, householdID: place.householdID, scopeFacetID: labelPickerScope) }
+    }
+    .sheet(isPresented: $showingBookingEditor) {
+      NavigationStack { BookingRuleEditor(place: currentPlace) }
     }
     .sheet(isPresented: $showingAddToStay) {
       NavigationStack { AddPlaceToStayView(place: livePlace ?? place) }

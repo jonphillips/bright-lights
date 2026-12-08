@@ -63,6 +63,7 @@ let package = Package(
         .product(name: "SQLiteData", package: "sqlite-data"),
         .product(name: "Dependencies", package: "swift-dependencies"),
         .product(name: "OpeningHoursKit", package: "OpeningHoursKit"),
+        .product(name: "BookingWindowKit", package: "BookingWindowKit"),
         .product(name: "ChatAccessKit", package: "ChatAccessKit")
       ],
       exclude: ["Resources/README.md"],

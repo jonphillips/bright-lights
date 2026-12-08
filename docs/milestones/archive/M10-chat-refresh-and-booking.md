@@ -5,15 +5,15 @@ hand, to places a chat refreshes now and then (hours, whether they're still open
 ratings, menu and booking links, and when reservations open), each fact carrying its page, reviewed by Jon as one
 diff with the flags first and accepted in one tap, and to a "Book it" event on Jon's calendar at the moment booking
 opens for a place pinned to a stay. It replaces the booking-window milestone `open-questions.md` held.
-Decision: [ADR-0018](../decisions/0018-chat-refreshes-places.md), with [ADR-0017 Amendment 1](../decisions/0017-opening-hours.md#amendment-1--the-mac-reads-structured-hours-only-a-chat-refresh-finds-the-rest-2026-12-07).
+Decision: [ADR-0018](../../decisions/0018-chat-refreshes-places.md), with [ADR-0017 Amendment 1](../../decisions/0017-opening-hours.md#amendment-1--the-mac-reads-structured-hours-only-a-chat-refresh-finds-the-rest-2026-12-07).
 The repo is public, so every fixture uses invented places and pages.*
 
 ## Slice ledger
 
 - [x] **S1** — What we know about a place
 - [x] **S2** — The refresh tools
-- [ ] **S3** — The changes review
-- [ ] **S4** — When booking opens, on a calendar
+- [x] **S3** — The changes review
+- [x] **S4** — When booking opens, on a calendar
 
 Each slice is one dispatch, in this order.
 
