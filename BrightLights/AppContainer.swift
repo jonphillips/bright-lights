@@ -56,6 +56,8 @@ struct AppContainer: View {
   @FetchAll(Source.active.order(by: \.name)) private var sources
   @FetchAll(Listing.canonical) private var listings
   @FetchAll private var reactions: [Reaction]
+  @FetchAll private var places: [Place]
+  @FetchAll private var stayPlanItems: [StayPlanItem]
   @FetchAll private var tasteRecords: [TasteRecord]
   @State private var router: AppRouter
   @State private var filter = WhatsOnFilter.picked
@@ -65,6 +67,10 @@ struct AppContainer: View {
   @Dependency(\.defaultSyncEngine) private var syncEngine
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.syncStartGate) private var syncStartGate
+  @Dependency(\.bookingCalendarClient) private var bookingCalendarClient
+  @Dependency(\.date.now) private var dateNow
+  @Shared(.appStorage("brightLightsBookingCalendar")) private var bookingCalendarID = ""
+  @Shared(.appStorage("brightLightsBookingEventIdentifiers")) private var bookingEventIdentifiers = ""
 
   init() {
     let browserModel = BrowserModel()
@@ -73,6 +79,14 @@ struct AppContainer: View {
   }
 
   private var roundsBadgeCount: Int { RoundsProjection(sources: sources, stays: stays, now: .now).badgeCount }
+  private var bookingOpenings: [BookingOpening] {
+    BookingOpening.all(places: places, stays: stays, planItems: stayPlanItems, now: dateNow)
+  }
+  private var bookingReconciliationKey: String {
+    let pins = stayPlanItems.map { "\($0.id):\($0.updatedAt.timeIntervalSince1970)" }.sorted().joined(separator: ",")
+    let rules = places.map { "\($0.id):\($0.bookingWindowEncoded ?? ""):\($0.bookingURL ?? "")" }.sorted().joined(separator: ",")
+    return "\(bookingCalendarID)|\(pins)|\(rules)"
+  }
 
   var body: some View {
     @Bindable var router = router
@@ -123,7 +137,33 @@ struct AppContainer: View {
     }
     .onChange(of: scenePhase) { _, phase in
       guard phase == .active else { return }
-      Task { await drainShareChangesIfNeeded() }
+      Task {
+        await drainShareChangesIfNeeded()
+        reconcileBookingCalendar()
+      }
+    }
+    .task(id: bookingReconciliationKey) { reconcileBookingCalendar() }
+  }
+
+  @MainActor
+  private func reconcileBookingCalendar() {
+    guard bookingCalendarClient.access() == .authorized else { return }
+    let data = bookingEventIdentifiers.data(using: .utf8) ?? Data()
+    var identifiers = (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
+    let desired = bookingCalendarID.isEmpty ? [] : BookingCalendarPlan.desired(openings: bookingOpenings, now: dateNow)
+    do {
+      try BookingCalendarReconciler(client: bookingCalendarClient).reconcile(
+        events: desired, calendarID: bookingCalendarID, now: dateNow, storedIdentifiers: &identifiers
+      )
+      if let data = try? JSONEncoder().encode(identifiers), let value = String(data: data, encoding: .utf8) {
+        $bookingEventIdentifiers.withLock { $0 = value }
+      }
+    } catch {
+      if let data = try? JSONEncoder().encode(identifiers), let value = String(data: data, encoding: .utf8) {
+        $bookingEventIdentifiers.withLock { $0 = value }
+      }
+      Logger(subsystem: "com.jonphillips.BrightLights", category: "BookingCalendar")
+        .error("Booking reminders could not be reconciled: \(error.localizedDescription, privacy: .public)")
     }
   }
 
@@ -245,6 +285,25 @@ private struct HideScreenListNavigationBar: ViewModifier {
   }
 }
 
+private enum ComingUpDeadline: Identifiable {
+  case onSale(WhatsOnItem)
+  case booking(BookingOpening)
+
+  var id: String {
+    switch self {
+    case let .onSale(item): "sale:\(item.id)"
+    case let .booking(opening): "booking:\(opening.id)"
+    }
+  }
+
+  var date: Date {
+    switch self {
+    case let .onSale(item): item.listing.onSaleAt ?? .distantFuture
+    case let .booking(opening): opening.opensAt
+    }
+  }
+}
+
 private struct WhatsOnScreen: View {
   let mode: WhatsOnMode
   @Binding var filter: WhatsOnFilter
@@ -253,6 +312,7 @@ private struct WhatsOnScreen: View {
   @FetchAll(Source.active.order(by: \.name)) private var sources
   @FetchAll(Stay.order(by: \.arrivesOn)) private var stays
   @FetchAll private var places: [Place]
+  @FetchAll private var stayPlanItems: [StayPlanItem]
   @FetchAll private var reactions: [Reaction]
   @FetchAll(Person.order(by: \.createdAt)) private var people: [Person]
   @Shared(.currentPersonID) private var currentPersonIDString
@@ -272,6 +332,10 @@ private struct WhatsOnScreen: View {
 
   private var projection: WhatsOnProjection {
     WhatsOnProjection(listings: allListings, sources: sources, stays: stays, reactions: reactions, places: places, now: .now, calendar: .current)
+  }
+
+  private var bookingOpenings: [BookingOpening] {
+    BookingOpening.all(places: places, stays: stays, planItems: stayPlanItems, now: .now)
   }
 
   private var allListings: [Listing] {
@@ -313,6 +377,62 @@ private struct WhatsOnScreen: View {
 
   private var passedItems: [WhatsOnItem] { projection.passedItems }
 
+  private var mixedDeadlines: [ComingUpDeadline] {
+    let sales = projection.deadlines.onSale.map { ComingUpDeadline.onSale($0) }
+    let openings = bookingOpenings.filter { !$0.hasPassed }.map { ComingUpDeadline.booking($0) }
+    return (sales + openings).sorted { $0.date < $1.date }
+  }
+
+  @ViewBuilder
+  private func bookingOpeningRow(_ opening: BookingOpening) -> some View {
+    let targetDate = bookingTargetDescription(opening.scope)
+    let label = opening.hasPassed
+      ? "Booking open now · \(opening.place.name) \(targetDate)"
+      : "Book \(opening.place.name) · opens \(openingTime(opening.opensAt, timeZoneID: opening.place.facts.bookingWindow?.timeZoneID)) \(targetDate)"
+    if let url = opening.place.facts.bookingURL.flatMap(URL.init(string:)) {
+      Link(destination: url) { Text(label).frame(maxWidth: .infinity, alignment: .leading) }
+    } else {
+      NavigationLink { PlaceDetailView(place: opening.place) } label: { Text(label) }
+    }
+  }
+
+  private func bookingTargetDescription(_ scope: BookingOpening.Scope) -> String {
+    switch scope {
+    case let .day(day): "for \(bookingTargetDate(day))"
+    case let .onward(day): "for the \(ordinalDay(day)) onward"
+    }
+  }
+
+  private func bookingTargetDate(_ date: Date) -> String {
+    let formatter = DateFormatter()
+    formatter.timeZone = TimeZone(identifier: "America/New_York")
+    formatter.dateFormat = "EEE MMM d"
+    return formatter.string(from: date)
+  }
+
+  private func ordinalDay(_ date: Date) -> String {
+    let day = Calendar(identifier: .gregorian).component(.day, from: date)
+    let mod100 = day % 100
+    let suffix: String
+    if (11...13).contains(mod100) { suffix = "th" }
+    else {
+      switch day % 10 { case 1: suffix = "st"; case 2: suffix = "nd"; case 3: suffix = "rd"; default: suffix = "th" }
+    }
+    return "\(day)\(suffix)"
+  }
+
+  private func openingTime(_ date: Date, timeZoneID: String?) -> String {
+    let formatter = DateFormatter()
+    formatter.timeStyle = .short
+    var value = formatter.string(from: date)
+    if let timeZoneID, let placeTimeZone = TimeZone(identifier: timeZoneID), placeTimeZone != .current {
+      let placeName = timeZoneID.split(separator: "/").last.map { $0.replacingOccurrences(of: "_", with: " ") }
+        ?? placeTimeZone.identifier
+      value += " \(placeName)"
+    }
+    return value
+  }
+
   @ViewBuilder
   private var whileHereContent: some View {
     if let group = projection.whileHere {
@@ -339,16 +459,22 @@ private struct WhatsOnScreen: View {
 
   private var comingUpContent: some View {
     List {
-      if !projection.deadlines.onSale.isEmpty || !projection.deadlines.closing.isEmpty || !projection.deadlines.ending.isEmpty {
+      if !projection.deadlines.onSale.isEmpty || !bookingOpenings.isEmpty || !projection.deadlines.closing.isEmpty || !projection.deadlines.ending.isEmpty {
         Section("Deadlines") {
-          ForEach(projection.deadlines.onSale) { item in
-            NavigationLink { ListingDetailView(item: item) } label: {
-              VStack(alignment: .leading) {
-                Text("On sale \(nyDate(item.listing.onSaleAt!)): \(item.listing.title)")
-                Text(item.sourceName).font(.caption).foregroundStyle(.secondary)
+          ForEach(mixedDeadlines) { deadline in
+            switch deadline {
+            case let .onSale(item):
+              NavigationLink { ListingDetailView(item: item) } label: {
+                VStack(alignment: .leading) {
+                  Text("On sale \(nyDate(item.listing.onSaleAt!)): \(item.listing.title)")
+                  Text(item.sourceName).font(.caption).foregroundStyle(.secondary)
+                }
               }
+            case let .booking(opening):
+              bookingOpeningRow(opening)
             }
           }
+          ForEach(bookingOpenings.filter(\.hasPassed)) { opening in bookingOpeningRow(opening) }
           ForEach(projection.deadlines.closing, id: \.item.id) { deadline in
             NavigationLink { ListingDetailView(item: deadline.item) } label: {
               VStack(alignment: .leading) {

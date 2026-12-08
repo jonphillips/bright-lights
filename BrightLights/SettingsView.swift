@@ -88,8 +88,7 @@ struct SettingsView: View {
           }
         }
         ForEach(people.sorted { $0.createdAt < $1.createdAt }) { person in
-          LabeledContent(person.displayName.isEmpty ? "Unnamed person" : person.displayName,
-            value: person.id == currentPersonID ? "You" : "")
+          personRow(person)
         }
       }
       .onAppear(perform: loadCurrentPersonName)
@@ -115,6 +114,9 @@ struct SettingsView: View {
             ?? (errandsModel.selectedListID.isEmpty ? "None" : "Unavailable"))
         }
       }
+      #if os(iOS)
+      bookingRemindersSection
+      #endif
       Section("Taste") {
         NavigationLink("Taste notes") { TasteNotesView() }
         LabeledContent("Suggestion provider", value: suggestionProviderName)
@@ -368,4 +370,90 @@ struct SettingsView: View {
       }
     }
   }
+
+  private func personRow(_ person: Person) -> some View {
+    let name = person.displayName.isEmpty ? "Unnamed person" : person.displayName
+    let value = person.id == currentPersonID ? "You" : ""
+    return LabeledContent(name, value: value)
+  }
+
+  #if os(iOS)
+  private var bookingRemindersSection: some View {
+    Section("Booking reminders") {
+      BookingCalendarSettingsRow()
+    }
+  }
+  #endif
 }
+
+#if os(iOS)
+private struct BookingCalendarSettingsRow: View {
+  @Shared(.appStorage("brightLightsBookingCalendar")) private var calendarID = ""
+  @Dependency(\.bookingCalendarClient) private var client
+  @State private var calendars: [BookingCalendar] = []
+  @State private var isChoosingCalendar = false
+  @State private var errorMessage: String?
+
+  private var selectedCalendarName: String? { calendars.first { $0.id == calendarID }?.title }
+
+  var body: some View {
+    Group {
+      Toggle("Booking reminders", isOn: Binding(
+        get: { !calendarID.isEmpty }, set: { isEnabled in
+          if isEnabled { Task { await enable() } }
+          else { setCalendarID("") }
+        }
+      ))
+      if !calendarID.isEmpty {
+        Button {
+          calendars = client.calendars()
+          isChoosingCalendar = true
+        } label: {
+          LabeledContent("Calendar", value: selectedCalendarName ?? "Choose a calendar")
+        }
+      }
+    }
+    .sheet(isPresented: $isChoosingCalendar) {
+      NavigationStack {
+        List(calendars) { calendar in
+          Button {
+            setCalendarID(calendar.id)
+            isChoosingCalendar = false
+          } label: {
+            HStack {
+              Text(calendar.title)
+              Spacer()
+              if calendar.id == calendarID { Image(systemName: "checkmark") }
+            }
+          }
+        }
+        .navigationTitle("Booking calendar")
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { isChoosingCalendar = false } } }
+      }
+    }
+    .alert("Booking reminders", isPresented: Binding(
+      get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
+    )) { Button("OK", role: .cancel) { errorMessage = nil } } message: { Text(errorMessage ?? "") }
+  }
+
+  @MainActor
+  private func enable() async {
+    do {
+      guard try await client.requestAccess() else {
+        errorMessage = "Allow full calendar access in Settings to add booking reminders."
+        return
+      }
+      calendars = client.calendars()
+      guard !calendars.isEmpty else {
+        errorMessage = "No writable calendars are available."
+        return
+      }
+      isChoosingCalendar = true
+    } catch { errorMessage = error.localizedDescription }
+  }
+
+  private func setCalendarID(_ value: String) {
+    $calendarID.withLock { $0 = value }
+  }
+}
+#endif
