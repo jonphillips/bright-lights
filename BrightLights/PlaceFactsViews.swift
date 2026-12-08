@@ -1,8 +1,5 @@
 import BrightLightsPlaces
 import BrightLightsSchema
-import BookingWindowKit
-import CoreLocation
-import Dependencies
 import Foundation
 import SQLiteData
 import SwiftUI
@@ -160,66 +157,36 @@ struct PlaceFactsDetailSections: View {
 
 }
 
-private enum BookingRuleKind: String, CaseIterable, Identifiable {
-  case daysAhead
-  case sameDayMonthsAhead
-  case monthly
-  case fixedDate
-  case anyTime
-  case walkInOnly
-
-  var id: Self { self }
-  var title: String {
-    switch self {
-    case .daysAhead: "Days ahead"
-    case .sameDayMonthsAhead: "Same day N months before"
-    case .monthly: "On a day each month"
-    case .fixedDate: "A fixed date"
-    case .anyTime: "Any time"
-    case .walkInOnly: "Walk-in only"
-    }
-  }
-}
-
 struct BookingRuleEditor: View {
   @Environment(\.dismiss) private var dismiss
-  @Dependency(\.defaultDatabase) private var database
-  @Dependency(\.date.now) private var dateNow
-  let place: Place
-  @State private var kind: BookingRuleKind = .daysAhead
-  @State private var daysAhead = 30
-  @State private var monthsAhead = 1
-  @State private var dayOfMonth = 1
-  @State private var opensOn = Date.now
-  @State private var opensAt = Date.now
-  @State private var hasOpeningTime = true
-  @State private var bookingURL = ""
-  @State private var didLoad = false
-  @State private var isSaving = false
-  @State private var errorMessage: String?
+  @State private var model: BookingRuleEditorModel
+
+  init(place: Place) {
+    _model = State(initialValue: BookingRuleEditorModel(place: place))
+  }
 
   var body: some View {
     Form {
       Section("Booking rule") {
         StackedFormField(title: "Kind") {
-          Picker("Kind", selection: $kind) {
+          Picker("Kind", selection: $model.kind) {
             ForEach(BookingRuleKind.allCases) { Text($0.title).tag($0) }
           }
           .labelsHidden()
         }
-        switch kind {
+        switch model.kind {
         case .daysAhead:
-          integerField("Days ahead", value: $daysAhead)
+          integerField("Days ahead", value: $model.daysAhead)
           openingTimeField
         case .sameDayMonthsAhead:
-          integerField("Months before", value: $monthsAhead)
+          integerField("Months before", value: $model.monthsAhead)
           openingTimeField
         case .monthly:
-          integerField("Day of month", value: $dayOfMonth)
-          integerField("Months before", value: $monthsAhead)
+          integerField("Day of month", value: $model.dayOfMonth)
+          integerField("Months before", value: $model.monthsAhead)
           openingTimeField
         case .fixedDate:
-          StackedFormField(title: "Opens on") { DatePicker("Opens on", selection: $opensOn, displayedComponents: .date).labelsHidden() }
+          StackedFormField(title: "Opens on") { DatePicker("Opens on", selection: $model.opensOn, displayedComponents: .date).labelsHidden() }
           openingTimeField
         case .anyTime, .walkInOnly: EmptyView()
         }
@@ -231,19 +198,18 @@ struct BookingRuleEditor: View {
     .navigationTitle("Booking rule")
     .toolbar {
       ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-      ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(isSaving || !isValid) }
+      ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(model.isSaving || !model.isValid) }
     }
-    .task { loadIfNeeded() }
     .alert("Couldn't save booking rule", isPresented: Binding(
-      get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
-    )) { Button("OK", role: .cancel) { errorMessage = nil } } message: { Text(errorMessage ?? "") }
+      get: { model.errorMessage != nil }, set: { if !$0 { model.clearError() } }
+    )) { Button("OK", role: .cancel) { model.clearError() } } message: { Text(model.errorMessage ?? "") }
   }
 
   @ViewBuilder
   private var openingTimeField: some View {
-    Toggle("Opening time stated", isOn: $hasOpeningTime)
-    if hasOpeningTime {
-      StackedFormField(title: "Opens at") { DatePicker("Opens at", selection: $opensAt, displayedComponents: .hourAndMinute).labelsHidden() }
+    Toggle("Opening time stated", isOn: $model.hasOpeningTime)
+    if model.hasOpeningTime {
+      StackedFormField(title: "Opens at") { DatePicker("Opens at", selection: $model.opensAt, displayedComponents: .hourAndMinute).labelsHidden() }
     }
   }
 
@@ -260,108 +226,16 @@ struct BookingRuleEditor: View {
   @ViewBuilder
   private var urlField: some View {
     #if os(iOS)
-    TextField("URL", text: $bookingURL).keyboardType(.URL).textInputAutocapitalization(.never)
+    TextField("URL", text: $model.bookingURL).keyboardType(.URL).textInputAutocapitalization(.never)
     #else
-    TextField("URL", text: $bookingURL)
+    TextField("URL", text: $model.bookingURL)
     #endif
   }
 
-  private var isValid: Bool {
-    switch kind {
-    case .daysAhead: daysAhead >= 0
-    case .sameDayMonthsAhead: monthsAhead >= 0
-    case .monthly: (1...31).contains(dayOfMonth) && monthsAhead >= 0
-    case .fixedDate, .anyTime, .walkInOnly: true
-    }
-  }
-
-  private func loadIfNeeded() {
-    guard !didLoad else { return }
-    didLoad = true
-    bookingURL = place.facts.bookingURL ?? ""
-    guard let window = place.facts.bookingWindow else {
-      if place.facts.dossier.walkInOnly { kind = .walkInOnly }
-      return
-    }
-    switch window.rule {
-    case let .daysAhead(days, time): kind = .daysAhead; daysAhead = days; setTime(time)
-    case let .sameDayMonthsAhead(months, time): kind = .sameDayMonthsAhead; monthsAhead = months; setTime(time)
-    case let .monthly(day, months, time): kind = .monthly; dayOfMonth = day; monthsAhead = months; setTime(time)
-    case let .fixedDate(value):
-      kind = .fixedDate
-      opensOn = value.date.date(in: TimeZone(identifier: window.timeZoneID) ?? .current) ?? dateNow
-      opensAt = date(for: value.time)
-    case .anyTime: kind = .anyTime
-    }
-  }
-
-  private func setTime(_ time: LocalTime?) {
-    hasOpeningTime = time != nil
-    if let time { opensAt = date(for: time) }
-  }
-
-  private func date(for time: LocalTime) -> Date {
-    let calendar = Calendar.current
-    var components = calendar.dateComponents([.year, .month, .day], from: dateNow)
-    components.hour = time.hour
-    components.minute = time.minute
-    return calendar.date(from: components) ?? dateNow
-  }
-
-  private func localTime() -> LocalTime? {
-    guard hasOpeningTime else { return nil }
-    let components = Calendar.current.dateComponents([.hour, .minute], from: opensAt)
-    return LocalTime(hour: components.hour ?? 0, minute: components.minute ?? 0)
-  }
-
-  private func makeRule(in timeZone: TimeZone) -> BookingWindowRule {
-    switch kind {
-    case .daysAhead: .daysAhead(daysAhead, releaseTime: localTime())
-    case .sameDayMonthsAhead: .sameDayMonthsAhead(monthsAhead, releaseTime: localTime())
-    case .monthly: .monthly(dayOfMonth: dayOfMonth, monthsAhead: monthsAhead, releaseTime: localTime())
-    case .fixedDate:
-      .fixedDate(LocalDateTime(
-        date: LocalDate(date: opensOn, in: timeZone), time: localTime() ?? LocalTime(hour: 0, minute: 0)!
-      ))
-    case .anyTime, .walkInOnly: .anyTime
-    }
-  }
-
   private func save() {
-    isSaving = true
     Task {
-      do {
-        let now = dateNow
-        var facts = place.facts
-        facts.bookingURL = bookingURL.isEmpty ? nil : bookingURL
-        facts.dossier.sources.bookingURL = bookingURL.isEmpty ? nil : PlaceSource(url: bookingURL, at: now)
-        facts.dossier.walkInOnly = kind == .walkInOnly
-        if kind == .walkInOnly {
-          facts.bookingWindow = nil
-        } else {
-          let previousWindow = place.facts.bookingWindow
-          let previousZoneID = previousWindow?.timeZoneID ?? "America/New_York"
-          var zoneID = previousZoneID
-          var rule = makeRule(in: TimeZone(identifier: previousZoneID) ?? .current)
-          if previousWindow?.rule != rule {
-            zoneID = await resolvedTimeZoneID()
-            rule = makeRule(in: TimeZone(identifier: zoneID) ?? .current)
-          }
-          facts.bookingWindow = PlaceBookingWindow(rule: rule, timeZoneID: zoneID, source: .hand, foundAt: now)
-        }
-        let updatedFacts = facts
-        try await database.write { db in try PlaceOperations.setFacts(updatedFacts, for: place.id, now: now, in: db) }
-        dismiss()
-      } catch { errorMessage = error.localizedDescription }
-      isSaving = false
+      if await model.save() { dismiss() }
     }
-  }
-
-  private func resolvedTimeZoneID() async -> String {
-    let location = CLLocation(latitude: place.latitude, longitude: place.longitude)
-    if let placemark = try? await CLGeocoder().reverseGeocodeLocation(location).first,
-      let timeZone = placemark.timeZone { return timeZone.identifier }
-    return "America/New_York"
   }
 }
 
