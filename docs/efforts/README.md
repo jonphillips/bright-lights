@@ -9,3 +9,4 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
+| [list-convergence](list-convergence.md) | jon-platform `persistence-and-sync.md` law 3 | Ready |

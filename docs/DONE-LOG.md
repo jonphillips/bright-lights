@@ -7,7 +7,11 @@ History, newest first. The PR that completes a dispatch adds its entry naming it
 
 - **Result:** The Mac app writes an atomic SQLite snapshot without picture rows, and the chat helper reads Production and Development snapshots with clear missing and stale status.
 - **Verification:** Ran against 4b90d7c (NOT pushed: no upstream branch). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -configuration Release -destination platform=macOS -derivedDataPath /Users/jon/code/bright-lights/.build/InstallDerivedData -clonedSourcePackagesDirPath /Users/jon/code/bright-lights/.build/InstallSourcePackages -onlyUsePackageVersionsF; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; swift test --filter BookingRuleEditorModelTests. Failed: none. check-drift passed: SwiftLint, library and MCP suites, check-report fixture, iOS app test build and build, and macOS build.
-- **Owed:** M7 S1b's device gate, in [device-passes.md](device-passes.md).
+- **Device gate:** passed on Jon's device report of 2026-12-08, built from `daa5343`. Settings → Chat access showed a
+  fresh snapshot. In ChatGPT on the iPad, the labels, Williamsburg and NYT list reads matched the app. A place marked
+  tried left the Williamsburg answer within a minute. So S4 goes ahead as planned. ChatGPT also flagged a duplicated
+  Infatuation Greenpoint list ([list-convergence](efforts/list-convergence.md)) and Greenpoint places with no
+  Neighborhood label (lists imported on 2026-12-02, before ADR-0013 Amendment 2; Lists → Label places… fixes them).
 
 ## 2026-12-08 — M10 · S4: When booking opens, on a calendar (`m10/s4-when-booking-opens-on-a-calendar`)
 
