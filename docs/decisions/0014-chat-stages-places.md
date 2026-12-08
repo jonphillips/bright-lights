@@ -1,7 +1,7 @@
 # ADR-0014: Chat stages places — a helper on the Mac mini reads our vocabulary and stages labeled places for review
 
 *Status: proposed — 2026-11-30; Amendment 1 (planning reads) proposed 2026-12-02; Amendment 2 (the helper is its
-own package) proposed 2026-12-05. Summary: A chat in ChatGPT, Claude or Codex can read what Bright Lights knows (the
+own package) proposed 2026-12-05; Amendment 3 (the helper reads a snapshot) proposed 2026-12-08. Summary: A chat in ChatGPT, Claude or Codex can read what Bright Lights knows (the
 facets and labels in use, the lists, and which places we have and how they stand) and **stage** a set of places,
 each with suggested labels in our own vocabulary, an image link and a reason. The staged set waits on Jon's devices
 in the same review that imports a list (ADR-0011 D8), and one tap imports it. The helper is embedded in Bright
@@ -155,3 +155,47 @@ D2 left open whether a helper launched by `tunnel-client` can read the app's dat
 
 **Considered and rejected:** embedding as D1 had it, for the reason in point 1. A helper that ships inside the app
 would update with it, but the migration check gives the same safety with one installer.
+
+## Amendment 3 — the helper reads a snapshot the Mac app writes (2026-12-08)
+
+Written with [M7 S1b](../milestones/M7-chat-staging.md#s1b--the-helper-reads-a-snapshot). Amendment 2-D3 made the
+direct read the plan, to be proven by M7 S1's device pass. It failed. Every read returned "SQLite error 23:
+authorization denied" (2026-12-08).
+
+**Why.** ADR-0016 moved the Mac app's store into its app group (`~/Library/Group Containers/group.com.jonphillips.
+BrightLights/`) so the share extension could reach it. macOS keeps other processes out of an app's group container.
+The helper runs under `tunnel-client`, isn't signed with the app group, and has no "access data from other apps"
+grant, so opening the store fails with `EPERM`, which SQLite reports as error 23. Amendment 2-D1's reasoning, that
+the app isn't sandboxed so the helper can read the store by path, stopped holding when the store moved. A Claude
+Code session on the mini gets the same refusal listing that folder.
+
+1. **The Mac app writes a snapshot of its store, and the helper reads that.** This is D2's export. It's a SQLite copy
+   of the main schema, made with `VACUUM main INTO` and without the picture bytes (`placeImages` rows), which no
+   tool reads. It's written to `~/Library/Application Support/BrightLights/`, a folder the unsandboxed app owns and
+   any process of Jon's can read without a grant. It's written to a temporary file, then renamed over the old one,
+   so a reader never sees half a file.
+2. **The format's version is the migration list it carries.** The snapshot keeps `grdb_migrations`, so Amendment
+   2-D2's check runs unchanged against it. A helper older than the snapshot fails loudly, and so does one newer.
+   Every read tool's code stays as it is. Only the path changes.
+3. **It's as fresh as the mini's sync.** The Mac app writes it at launch and after its own tables change, a few
+   seconds after a burst settles. That covers a change synced from Wendy's phone or Jon's iPad. Writes to the sync
+   metadatabase alone don't trigger one. Only the Mac app writes it; the iPhone and iPad never do.
+4. **A missing or failed snapshot is a status, not silence** (jon-platform `ui-and-platforms.md` § Mac privacy
+   grants). The Mac app's Settings shows when it last wrote the snapshot, or the last failure. The helper's error
+   for a missing snapshot tells the chat to open Bright Lights on the mini.
+
+**Considered and rejected:**
+- **Granting `tunnel-client` access to other apps' data.** Every app's helper runs under it, so every helper would
+  reach every app's container. The grant also belongs to the one signed app that does the work, and an unattended
+  Mac never waits on a prompt.
+- **Signing the helper with the app group** (jon-platform ADR-0007 D2's first branch). On macOS a `group.`
+  identifier needs a provisioning profile, which only a bundle carries. So the helper would become an app bundle
+  with its own signing, which Amendment 2 chose against. Whether that read works silently is still unproven.
+- **A derived JSON export holding only the fields the tools need.** That would mean a second copy of every read
+  (vocabulary, filter, list score, and S4's stays and distances) written against a new format. A snapshot keeps one
+  set of reads. D5's limits still hold at the tool boundary, where the model sees output.
+- **Moving the store back out of the app group.** The share extension needs it there (ADR-0016).
+
+**Consequences:** no synced schema change. M7 gains S1b ahead of S4, and S4 waits on S1b's device pass instead of
+S1's. Reads lag the app by a few seconds. The snapshot is a second copy of our data on the mini, in a folder only
+Jon's account reads, and it holds no pictures. jon-platform ADR-0007's Open item gets the finding.
