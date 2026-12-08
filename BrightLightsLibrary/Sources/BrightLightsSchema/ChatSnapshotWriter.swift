@@ -18,6 +18,11 @@ public actor ChatSnapshotWriter {
     task = Task { await run(database: database, destination: destination) }
   }
 
+  public func stop() {
+    task?.cancel()
+    task = nil
+  }
+
   private func run(database: any DatabaseWriter, destination: URL) async {
     @Dependency(\.continuousClock) var clock
     @Dependency(\.date) var date
@@ -55,6 +60,9 @@ public actor ChatSnapshotWriter {
           }
         }
       }
+    } catch is CancellationError {
+      pendingWrite?.cancel()
+      return
     } catch {
       record(error: error, at: date())
     }
