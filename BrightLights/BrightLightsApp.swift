@@ -2,6 +2,11 @@ import CloudKit
 import ChatAccessKit
 import CloudSyncKit
 import Dependencies
+#if os(macOS)
+import AppKit
+import Darwin
+import Dispatch
+#endif
 import OSLog
 import SQLiteData
 import SwiftUI
@@ -21,6 +26,7 @@ struct BrightLightsApp: App {
 
   init() {
     @Dependency(\.brightLightsChatAccessContainer) var chatAccessContainer
+    @Dependency(\.context) var context
     @Shared(.checkerDeviceID) var checkerDeviceID
     if UUID(uuidString: checkerDeviceID) == nil {
       $checkerDeviceID.withLock { $0 = UUID().uuidString }
@@ -65,7 +71,7 @@ struct BrightLightsApp: App {
     }
     Task { await startSyncIfEnabled() }
 #if os(macOS)
-    @Dependency(\.context) var context
+    TerminationSignalHandler.installIfNeeded(context: context)
     @Dependency(\.defaultDatabase) var database
     if context == .live {
       let writer = ChatSnapshotWriter()
@@ -98,6 +104,30 @@ struct BrightLightsApp: App {
   var body: some Scene {
     WindowGroup { AppContainer() }
   }
+}
+
+#if os(macOS)
+@MainActor
+private enum TerminationSignalHandler {
+  private static var source: DispatchSourceSignal?
+
+  static func installIfNeeded(context: DependencyContext) {
+    guard shouldInstallTerminationSignalHandler(context: context) else { return }
+    signal(SIGTERM, SIG_IGN)
+    let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+    source.setEventHandler {
+      MainActor.assumeIsolated {
+        NSApplication.shared.terminate(nil)
+      }
+    }
+    source.resume()
+    self.source = source
+  }
+}
+#endif
+
+func shouldInstallTerminationSignalHandler(context: DependencyContext) -> Bool {
+  context == .live
 }
 
 func startSyncIfEnabled() async {
