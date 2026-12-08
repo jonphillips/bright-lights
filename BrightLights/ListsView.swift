@@ -368,9 +368,12 @@ private struct PlaceListRow: View {
             .accessibilityLabel(PlaceListRowText.nameAndRating(name: row.entry.nameAsListed, rating: row.entry.ratingAsListed))
             if let details = row.entry.detailsAsListed { Text(details).font(.caption).foregroundStyle(.secondary) }
             if let verdict = verdictText(row.place.standing) { Text(verdict).font(.caption).foregroundStyle(.secondary) }
-            if PlaceFilter(today: today, open: openDay).hasUnknownHours(for: row.place) {
+            if let facts = PlaceFactsSummary.make(row.place.facts) { Text(facts).font(.caption).foregroundStyle(.secondary) }
+            if row.place.facts?.businessStatus == .closed {
+              Text("Closed for good").font(.caption).foregroundStyle(.secondary)
+            } else if PlaceFilter(today: today, open: openDay).hasUnknownHours(for: row.place) {
               Text("Hours unknown").font(.caption).foregroundStyle(.secondary)
-            } else if let hours = PlaceHoursSummary.make(row.place.hours, today: today) {
+            } else if let hours = PlaceFactsSummary.hoursLine(row.place.facts, hours: row.place.hours, today: today) {
               Text(hours).font(.caption).foregroundStyle(.secondary)
             }
           }

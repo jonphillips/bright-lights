@@ -25,10 +25,11 @@ struct PlaceHoursDetailSection: View {
         if hours.source == .hand {
           Text("Edited by hand").font(.caption).foregroundStyle(.secondary)
         } else if let url = hours.sourceURL.flatMap(URL.init(string:)) {
-          Link("From their site, \(hours.readAt.formatted(.dateTime.month(.abbreviated).day()))", destination: url)
+          Link(PlaceSourceCaption.make(sourceURL: hours.sourceURL ?? url.absoluteString,
+            at: hours.readAt, websiteURL: place.websiteURL), destination: url)
             .font(.caption)
         } else {
-          Text("From their site, \(hours.readAt.formatted(.dateTime.month(.abbreviated).day()))")
+          Text(PlaceSourceCaption.make(sourceURL: hours.sourceURL ?? "", at: hours.readAt, websiteURL: place.websiteURL))
             .font(.caption).foregroundStyle(.secondary)
         }
       }

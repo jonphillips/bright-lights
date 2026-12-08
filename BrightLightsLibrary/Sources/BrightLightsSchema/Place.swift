@@ -205,6 +205,12 @@ public struct Place: Identifiable, Equatable, Sendable {
   public var onceEnd: Date?
   public var createdAt: Date
   public var updatedAt: Date
+  public internal(set) var businessStatus: PlaceBusinessStatus?
+  public internal(set) var priceLevel: Int?
+  @Column("bookingWindow") public private(set) var bookingWindowEncoded: String?
+  public internal(set) var bookingURL: String?
+  @Column("dossier") public private(set) var dossierEncoded: String?
+  public internal(set) var refreshedAt: Date?
   @Column("hours") public private(set) var hoursEncoded: String?
   public private(set) var hoursSource: String?
   public private(set) var hoursSourceURL: String?
@@ -237,13 +243,30 @@ public struct Place: Identifiable, Equatable, Sendable {
     }
   }
 
+  public var facts: PlaceFacts? {
+    get {
+      PlaceFacts(businessStatus: businessStatus, priceLevel: priceLevel,
+        bookingWindow: PlaceBookingWindow.decode(bookingWindowEncoded), bookingURL: bookingURL,
+        websiteURL: websiteURL, dossier: PlaceDossier.decode(dossierEncoded), refreshedAt: refreshedAt)
+    }
+    set {
+      websiteURL = newValue?.websiteURL
+      businessStatus = newValue?.businessStatus
+      priceLevel = newValue?.priceLevel
+      bookingWindowEncoded = newValue?.bookingWindow?.encoded()
+      bookingURL = newValue?.bookingURL
+      dossierEncoded = newValue?.dossier.encoded()
+      refreshedAt = newValue?.refreshedAt
+    }
+  }
+
   public init(
     id: UUID, householdID: UUID, name: String, latitude: Double, longitude: Double,
     address: String? = nil, mapItemIdentifier: String? = nil, websiteURL: String? = nil,
     kind: PlaceKind = .other, meals: Meals = Meals(), standing: PlaceStanding = .toTry(.normal),
     authorID: UUID? = nil, note: String? = nil, when: PlaceWhen = .always,
     createdAt: Date = .now, updatedAt: Date = .now, hours: PlaceHours? = nil,
-    hoursCheckedAt: Date? = nil
+    hoursCheckedAt: Date? = nil, facts: PlaceFacts? = nil
   ) {
     self.id = id; self.householdID = householdID; self.name = name
     self.latitude = latitude; self.longitude = longitude; self.address = address
@@ -251,10 +274,13 @@ public struct Place: Identifiable, Equatable, Sendable {
     self.kind = kind; self.meals = meals; self.standing = standing; self.authorID = authorID
     self.note = note; self.whenKind = .always; self.seasonStart = nil; self.seasonEnd = nil
     self.onceStart = nil; self.onceEnd = nil; self.createdAt = createdAt; self.updatedAt = updatedAt
+    self.businessStatus = nil; self.priceLevel = nil; self.bookingWindowEncoded = nil
+    self.bookingURL = nil; self.dossierEncoded = nil; self.refreshedAt = nil
     self.hoursEncoded = nil; self.hoursSource = nil; self.hoursSourceURL = nil; self.hoursAsPrinted = nil
     self.hoursReadAt = nil; self.hoursCheckedAt = hoursCheckedAt
     self.when = when
     self.hours = hours
+    if let facts { self.facts = facts }
   }
 
   public var when: PlaceWhen {

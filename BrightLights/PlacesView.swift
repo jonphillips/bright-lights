@@ -799,9 +799,12 @@ private struct PlaceCheckSheetRowView: View {
       parts.append("Last visit \(date.formatted(Date.FormatStyle(timeZone: Calendar.newYork.timeZone).month(.abbreviated).day()))")
     }
     if let season = PlaceCardWords.season(row.season, today: row.today) { parts.append(season) }
-    if row.hasUnknownHours {
+    if let facts = PlaceFactsSummary.make(row.place.facts) { parts.append(facts) }
+    if row.place.facts?.businessStatus == .closed {
+      parts.append("Closed for good")
+    } else if row.hasUnknownHours {
       parts.append("Hours unknown")
-    } else if let hours = PlaceHoursSummary.make(row.place.hours, today: row.today) {
+    } else if let hours = PlaceFactsSummary.hoursLine(row.place.facts, hours: row.place.hours, today: row.today) {
       parts.append(hours)
     }
     return parts
@@ -881,6 +884,7 @@ struct PlaceDetailView: View {
   @State private var toMonthDay: MonthDay
   @State private var onceStart: Date
   @State private var onceEnd: Date
+  @State private var factsModel = PlaceFactsModel()
   @State private var showingVisit = false
   @State private var showingLabelPicker = false
   @State private var labelPickerScope: UUID?
@@ -937,7 +941,9 @@ struct PlaceDetailView: View {
           }
         }
       }
+      PlaceBusinessStatusBanner(place: currentPlace, removeFact: removeFact)
       PlaceHoursDetailSection(place: currentPlace) { confirmingHoursReset = true }
+      PlaceFactsDetailSections(place: currentPlace, removeFact: removeFact)
       Section("Interest") {
         ScrollView(.horizontal) {
           HStack(spacing: 8) {
@@ -1306,6 +1312,13 @@ struct PlaceDetailView: View {
       do {
         try await database.write { db in try PlaceOperations.clearHandHours(for: place.id, now: now, in: db) }
       } catch { errorMessage = error.localizedDescription }
+    }
+  }
+
+  private func removeFact(_ fact: PlaceFact) {
+    Task {
+      do { try await factsModel.remove(fact, from: currentPlace.id) }
+      catch { errorMessage = error.localizedDescription }
     }
   }
   private func deletePlace() {

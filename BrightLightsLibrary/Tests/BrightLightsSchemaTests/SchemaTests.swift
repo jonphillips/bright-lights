@@ -981,8 +981,9 @@ struct SchemaTests {
       #expect(placeColumns == [
         "id", "householdID", "name", "latitude", "longitude", "address", "mapItemIdentifier", "websiteURL",
         "kind", "meals", "standing", "authorID", "note", "whenKind", "seasonStart", "seasonEnd",
-        "onceStart", "onceEnd", "createdAt", "updatedAt", "hours", "hoursSource", "hoursSourceURL",
-        "hoursAsPrinted", "hoursReadAt", "hoursCheckedAt"
+        "onceStart", "onceEnd", "createdAt", "updatedAt", "businessStatus", "priceLevel", "bookingWindow",
+        "bookingURL", "dossier", "refreshedAt", "hours", "hoursSource", "hoursSourceURL", "hoursAsPrinted",
+        "hoursReadAt", "hoursCheckedAt"
       ])
       #expect(visitColumns == [
         "id", "placeID", "day", "meal", "note", "authorID", "createdAt"

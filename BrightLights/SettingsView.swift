@@ -1,4 +1,5 @@
 import BrightLightsChecking
+import BrightLightsPlaces
 import BrightLightsSchema
 import BrightLightsTaste
 import CloudKit
@@ -177,6 +178,9 @@ struct SettingsView: View {
       Section("About") {
         LabeledContent("App", value: "Bright Lights")
         LabeledContent("Neighborhood boundaries", value: "NYC Department of City Planning")
+      }
+      Section("Debug") {
+        NavigationLink("Place facts") { PlaceFactsDebugView() }
       }
       Section("Model") {
         Picker("Provider", selection: $modelProvider) {
