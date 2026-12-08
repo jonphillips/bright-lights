@@ -162,7 +162,9 @@ struct SettingsView: View {
           LabeledContent("Last snapshot failure", value: "\(snapshotFailure) · \(snapshotFailureDate.formatted())")
             .foregroundStyle(.secondary)
         } else if snapshotLastWritten > .distantPast {
-          LabeledContent("Snapshot written", value: snapshotLastWritten.formatted(.relative(presentation: .named)))
+          TimelineView(.everyMinute) { _ in
+            LabeledContent("Snapshot written", value: snapshotLastWritten.formatted(.relative(presentation: .named)))
+          }
         } else {
           LabeledContent("Snapshot", value: "Not written yet")
         }

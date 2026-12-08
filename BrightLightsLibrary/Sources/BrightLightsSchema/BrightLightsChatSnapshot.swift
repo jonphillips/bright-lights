@@ -19,12 +19,10 @@ public enum BrightLightsChatSnapshot {
         }
         try db.execute(sql: "VACUUM")
       }
-      if fileManager.fileExists(atPath: destination.path) {
-        guard Darwin.rename(temporary.path, destination.path) == 0 else {
-          throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-        }
-      } else {
-        try fileManager.moveItem(at: temporary, to: destination)
+      try copy.close()
+      // rename(2) replaces an existing snapshot atomically, and creates one when there is none.
+      guard Darwin.rename(temporary.path, destination.path) == 0 else {
+        throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
       }
     } catch {
       try? fileManager.removeItem(at: temporary)

@@ -174,6 +174,26 @@ struct SchemaTests {
     #expect(applied == Set(BrightLightsDatabaseMigrations.makeMigrator().migrations))
   }
 
+  @Test func failedChatSnapshotWriteKeepsTheOldSnapshotAndLeavesNoTemporaryFile() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
+      try? FileManager.default.removeItem(at: directory)
+    }
+    let source = try DatabaseQueue()
+    try BrightLightsDatabaseMigrations.makeMigrator().migrate(source)
+    let destination = directory.appendingPathComponent("chat-snapshot.sqlite")
+    try BrightLightsChatSnapshot.write(from: source, to: destination)
+    let before = try Data(contentsOf: destination)
+
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory.path)
+    #expect(throws: (any Error).self) { try BrightLightsChatSnapshot.write(from: source, to: destination) }
+
+    #expect(try Data(contentsOf: destination) == before)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["chat-snapshot.sqlite"])
+  }
+
   @Test func tasteNoteEditabilityAndSubjectPrefill() {
     let authorID = UUID()
     let note = TasteNote(id: UUID(), householdID: UUID(), authorID: authorID, body: "A note")

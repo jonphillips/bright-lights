@@ -26,14 +26,14 @@ public actor ChatSnapshotWriter {
   private func run(database: any DatabaseWriter, destination: URL) async {
     @Dependency(\.continuousClock) var clock
     @Dependency(\.date) var date
-    let observation = ValueObservation.tracking { db -> String in
-      let tables = try String.fetchAll(db, sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+    // The value is only a trigger: a count per table tracks the same region as the rows, without reading them.
+    let observation = ValueObservation.tracking { db -> [Int] in
+      let tables = try String.fetchAll(db, sql: "SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
         .filter { $0 != "placeImages" && $0 != "grdb_migrations" }.sorted()
       return try tables.map { table in
         let escaped = table.replacingOccurrences(of: "\"", with: "\"\"")
-        let rows = try Row.fetchAll(db, sql: "SELECT * FROM \"\(escaped)\"")
-        return "\(table):\(rows.map(String.init(describing:)).joined(separator: "|"))"
-      }.joined(separator: "\n")
+        return try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM main.\"\(escaped)\"") ?? 0
+      }
     }
     var isInitialValue = true
     var pendingWrite: Task<Void, Never>?
