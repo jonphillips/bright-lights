@@ -120,7 +120,7 @@ import Testing
     #expect(unchanged.mutations.isEmpty)
   }
 
-  @Test func reconciliationKeepsPassedEventAndDoesNotRecreateHandDeletedOpening() throws {
+  @Test func reconciliationKeepsPassedEventUntrackedAndForgetsAPassedDeletion() throws {
     let value = fixture(rule: .daysAhead(30, releaseTime: nil), meal: nil, now: Self.date("2027-02-13T10:00:00-05:00"))
     let opening = try #require(BookingOpening.all(places: [value.place], stays: [value.stay], planItems: [value.item], now: value.now).first)
     let pastEvent = BookingCalendarStoredEvent(identifier: "past-event", calendarID: "home", title: "Past",
@@ -130,19 +130,82 @@ import Testing
       calendarID: "home", now: value.now
     )
     #expect(kept.mutations.isEmpty)
-    #expect(kept.identifiers[opening.id] == "past-event")
+    #expect(kept.identifiers[opening.id] == nil)
 
     let deleted = BookingCalendarReconciliationPlan.make(
       desired: BookingCalendarPlan.desired(openings: [opening], now: value.now),
       storedIdentifiers: [opening.id: "deleted-by-user"], storedEvents: [:], calendarID: "home", now: value.now
     )
     #expect(deleted.mutations.isEmpty)
-    #expect(deleted.identifiers[opening.id] == "")
+    #expect(deleted.identifiers[opening.id] == nil)
   }
+  @Test func aPlaceZoneWestOfNewYorkKeepsThePinnedDay() throws {
+    let value = fixture(rule: .daysAhead(30, releaseTime: LocalTime(hour: 9, minute: 0)), meal: nil,
+      day: Self.date("2027-03-14T00:00:00-05:00"), timeZoneID: "America/Los_Angeles")
+    let opening = try #require(BookingOpening.all(places: [value.place], stays: [value.stay], planItems: [value.item], now: value.now).first)
+    #expect(opening.opensAt == Self.date("2027-02-12T09:00:00-08:00"))
+  }
+
+  @Test func comingUpKeepsAPassedOpeningUntilTheStayStarts() throws {
+    let value = fixture(rule: .daysAhead(30, releaseTime: nil), meal: nil, now: Self.date("2027-02-13T10:00:00-05:00"))
+    let opening = try #require(BookingOpening.all(places: [value.place], stays: [value.stay], planItems: [value.item], now: value.now).first)
+    #expect(opening.isShownInComingUp(now: value.now))
+    #expect(!opening.isShownInComingUp(now: Self.date("2027-03-14T08:00:00-04:00")))
+    #expect(opening.comingUpLabel() == "Booking open now · Cafe Sample for the 14th onward")
+  }
+
+  @Test func comingUpLabelGivesTheOpeningDayAndNamesThePlaceZoneWhenItDiffers() throws {
+    let value = fixture(rule: .daysAhead(30, releaseTime: LocalTime(hour: 9, minute: 0)), meal: nil,
+      day: Self.date("2027-03-14T00:00:00-05:00"))
+    let opening = try #require(BookingOpening.all(places: [value.place], stays: [value.stay], planItems: [value.item], now: value.now).first)
+    let locale = Locale(identifier: "en_US_POSIX")
+    let newYork = try #require(TimeZone(identifier: "America/New_York"))
+    let london = try #require(TimeZone(identifier: "Europe/London"))
+    let inNewYork = opening.comingUpLabel(deviceTimeZone: newYork, locale: locale)
+    #expect(inNewYork.hasPrefix("Book Cafe Sample · opens Fri, Feb 12"))
+    #expect(inNewYork.hasSuffix("for Sun Mar 14"))
+    #expect(!inNewYork.contains("New York"))
+    let inLondon = opening.openingDescription(deviceTimeZone: london, locale: locale)
+    #expect(inLondon.contains("2:00"))
+    #expect(inLondon.hasSuffix("New York)"))
+  }
+
+  @Test func aHandDeletionIsRememberedOnlyForThatOpening() throws {
+    let value = fixture(rule: .daysAhead(30, releaseTime: LocalTime(hour: 9, minute: 0)), meal: nil, day: nil)
+    let opening = try #require(BookingOpening.all(places: [value.place], stays: [value.stay], planItems: [value.item], now: value.now).first)
+    let event = try #require(BookingCalendarPlan.desired(openings: [opening], now: value.now).first)
+    let marker = BookingCalendarReconciliationPlan.deletedMarker(event.startsAt)
+
+    let deleted = BookingCalendarReconciliationPlan.make(
+      desired: [event], storedIdentifiers: [event.openingID: "event-1"], storedEvents: [:], calendarID: "home", now: value.now
+    )
+    #expect(deleted.mutations.isEmpty)
+    #expect(deleted.identifiers[event.openingID] == marker)
+
+    let again = BookingCalendarReconciliationPlan.make(
+      desired: [event], storedIdentifiers: [event.openingID: marker], storedEvents: [:], calendarID: "home", now: value.now
+    )
+    #expect(again.mutations.isEmpty)
+    #expect(again.identifiers[event.openingID] == marker)
+
+    let moved = BookingCalendarEvent(openingID: event.openingID, title: event.title,
+      startsAt: event.startsAt.addingTimeInterval(86_400), endsAt: event.endsAt.addingTimeInterval(86_400),
+      url: event.url, notes: event.notes)
+    let recreated = BookingCalendarReconciliationPlan.make(
+      desired: [moved], storedIdentifiers: [event.openingID: marker], storedEvents: [:], calendarID: "home", now: value.now
+    )
+    #expect(recreated.mutations == [.create(openingID: event.openingID, event: moved)])
+
+    let unpinned = BookingCalendarReconciliationPlan.make(
+      desired: [], storedIdentifiers: [event.openingID: marker], storedEvents: [:], calendarID: "home", now: value.now
+    )
+    #expect(unpinned.identifiers.isEmpty)
+  }
+
 
   private func fixture(
     rule: BookingWindowRule, meal: Meal?, day: Date? = nil,
-    now: Date? = nil, walkInOnly: Bool = false
+    now: Date? = nil, walkInOnly: Bool = false, timeZoneID: String = "America/New_York"
   ) -> (place: Place, stay: Stay, item: StayPlanItem, day: Date, now: Date) {
     let placeID = UUID()
     let stayID = UUID()
@@ -151,7 +214,7 @@ import Testing
     let now = now ?? Self.date("2027-01-01T12:00:00-05:00")
     let source = PlaceSource(url: "https://source.example/bookings", quote: "Reservations open thirty days ahead.", at: now)
     let dossier = PlaceDossier(walkInOnly: walkInOnly, sources: .init(bookingURL: source))
-    let window = PlaceBookingWindow(rule: rule, timeZoneID: "America/New_York", source: .chat,
+    let window = PlaceBookingWindow(rule: rule, timeZoneID: timeZoneID, source: .chat,
       sourceURL: source.url, quote: source.quote, foundAt: now)
     let facts = PlaceFacts(bookingWindow: window, bookingURL: "https://reserve.example/cafe", dossier: dossier)!
     let place = Place(id: placeID, householdID: UUID(), name: "Cafe Sample", latitude: 40.7, longitude: -73.9, facts: facts)

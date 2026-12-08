@@ -206,7 +206,7 @@ extension BookingCalendarClient: DependencyKey {
       },
       event: { identifier in
         #if os(iOS)
-          guard let event = box.store.calendarItem(withIdentifier: identifier) as? EKEvent else { return nil }
+          guard let event = box.store.event(withIdentifier: identifier) else { return nil }
           return BookingCalendarEventRecord(identifier: identifier, calendarID: event.calendar.calendarIdentifier,
             title: event.title, startsAt: event.startDate,
             endsAt: event.endDate, url: event.url, notes: event.notes)
@@ -219,7 +219,7 @@ extension BookingCalendarClient: DependencyKey {
           guard let calendar = box.store.calendar(withIdentifier: calendarID), calendar.allowsContentModifications else {
             throw BookingCalendarClientError.calendarUnavailable
           }
-          let event = identifier.flatMap { box.store.calendarItem(withIdentifier: $0) as? EKEvent } ?? EKEvent(eventStore: box.store)
+          let event = identifier.flatMap { box.store.event(withIdentifier: $0) } ?? EKEvent(eventStore: box.store)
           event.calendar = calendar
           event.title = desired.title
           event.startDate = desired.startsAt
@@ -239,7 +239,7 @@ extension BookingCalendarClient: DependencyKey {
       },
       remove: { identifier in
         #if os(iOS)
-          guard let event = box.store.calendarItem(withIdentifier: identifier) as? EKEvent else { return }
+          guard let event = box.store.event(withIdentifier: identifier) else { return }
           try box.store.remove(event, span: .thisEvent, commit: true)
         #else
           throw BookingCalendarClientError.unavailable
@@ -281,7 +281,8 @@ struct BookingCalendarReconciler {
   func reconcile(events: [BookingCalendarEvent], calendarID: String, now: Date,
     storedIdentifiers: inout [String: String]) throws {
     var storedEvents: [String: BookingCalendarStoredEvent] = [:]
-    for identifier in Set(storedIdentifiers.values) where !identifier.isEmpty {
+    for identifier in Set(storedIdentifiers.values)
+    where BookingCalendarReconciliationPlan.deletedStart(identifier) == nil {
       if let event = client.event(identifier) {
         storedEvents[identifier] = BookingCalendarStoredEvent(identifier: identifier, calendarID: event.calendarID,
           title: event.title, startsAt: event.startsAt, endsAt: event.endsAt, url: event.url, notes: event.notes)
@@ -290,9 +291,7 @@ struct BookingCalendarReconciler {
     let plan = BookingCalendarReconciliationPlan.make(
       desired: events, storedIdentifiers: storedIdentifiers, storedEvents: storedEvents, calendarID: calendarID, now: now
     )
-    for (openingID, identifier) in plan.identifiers where identifier.isEmpty {
-      storedIdentifiers[openingID] = ""
-    }
+    storedIdentifiers = plan.identifiers
     for mutation in plan.mutations {
       switch mutation {
       case let .create(openingID, event):

@@ -52,7 +52,8 @@ public struct BookingOpening: Equatable, Identifiable, Sendable {
       case .dinner: mealTime = LocalTime(hour: 19, minute: 0)
       default: mealTime = nil
       }
-      let openingDay = LocalDate(date: targetDay, in: timeZone)
+      // The pinned day is a New York calendar day: read it there, not in the place's zone.
+      let openingDay = LocalDate(date: targetDay, in: stayCalendar.timeZone)
       guard let opensAt = window.rule.usingMealTimeWhenUnstated(mealTime)
         .opening(forMealOn: openingDay, mealTime: mealTime, in: timeZone, now: now),
         window.rule != .anyTime
@@ -65,6 +66,70 @@ public struct BookingOpening: Equatable, Identifiable, Sendable {
       return $0.place.name.localizedStandardCompare($1.place.name) == .orderedAscending
     }
   }
+
+  /// Coming up keeps a passed opening ("Booking open now") until the stay starts.
+  public func isShownInComingUp(now: Date) -> Bool {
+    !hasPassed || now < Self.newYorkCalendar.startOfDay(for: stay.arrivesOn)
+  }
+
+  /// "for Sat Mar 14" or "for the 14th onward".
+  public var targetDescription: String {
+    switch scope {
+    case let .day(day): "for \(Self.targetDate(day))"
+    case let .onward(day): "for the \(Self.ordinalDay(day)) onward"
+    }
+  }
+
+  /// Coming up's row: "Book Lilia · opens Fri Feb 13, 9:00 AM for Sat Mar 14", or "Booking open now · …".
+  public func comingUpLabel(deviceTimeZone: TimeZone = .current, locale: Locale = .current) -> String {
+    if hasPassed { return "Booking open now · \(place.name) \(targetDescription)" }
+    return "Book \(place.name) · opens \(openingDescription(deviceTimeZone: deviceTimeZone, locale: locale)) \(targetDescription)"
+  }
+
+  /// The opening in the device's zone, with the place's own time named when the zones differ:
+  /// "Fri Feb 13, 2:00 PM (9:00 AM New York)".
+  public func openingDescription(deviceTimeZone: TimeZone = .current, locale: Locale = .current) -> String {
+    let dayAndTime = Date.FormatStyle(date: .omitted, time: .omitted, locale: locale, timeZone: deviceTimeZone)
+      .weekday(.abbreviated).month(.abbreviated).day().hour().minute()
+    var value = opensAt.formatted(dayAndTime)
+    if let zoneID = place.facts.bookingWindow?.timeZoneID, let placeZone = TimeZone(identifier: zoneID),
+      placeZone.secondsFromGMT(for: opensAt) != deviceTimeZone.secondsFromGMT(for: opensAt) {
+      let time = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: placeZone)
+      let city = zoneID.split(separator: "/").last.map { $0.replacingOccurrences(of: "_", with: " ") } ?? zoneID
+      value += " (\(opensAt.formatted(time)) \(city))"
+    }
+    return value
+  }
+
+  static var newYorkCalendar: Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/New_York") ?? .current
+    return calendar
+  }
+
+  static func targetDate(_ date: Date) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = newYorkCalendar.timeZone
+    formatter.dateFormat = "EEE MMM d"
+    return formatter.string(from: date)
+  }
+
+  static func ordinalDay(_ date: Date) -> String {
+    let day = newYorkCalendar.component(.day, from: date)
+    let suffix: String
+    if (11...13).contains(day % 100) {
+      suffix = "th"
+    } else {
+      switch day % 10 {
+      case 1: suffix = "st"
+      case 2: suffix = "nd"
+      case 3: suffix = "rd"
+      default: suffix = "th"
+      }
+    }
+    return "\(day)\(suffix)"
+  }
 }
 
 public struct BookingCalendarEvent: Equatable, Identifiable, Sendable {
@@ -75,6 +140,15 @@ public struct BookingCalendarEvent: Equatable, Identifiable, Sendable {
   public let url: URL?
   public let notes: String
   public var id: String { openingID }
+
+  public init(openingID: String, title: String, startsAt: Date, endsAt: Date, url: URL?, notes: String) {
+    self.openingID = openingID
+    self.title = title
+    self.startsAt = startsAt
+    self.endsAt = endsAt
+    self.url = url
+    self.notes = notes
+  }
 }
 
 public struct BookingCalendarStoredEvent: Equatable, Sendable {
@@ -115,17 +189,25 @@ public struct BookingCalendarReconciliationPlan: Equatable, Sendable {
     var identifiers = storedIdentifiers
     var mutations: [BookingCalendarMutation] = []
     for (openingID, identifier) in storedIdentifiers.sorted(by: { $0.key < $1.key }) {
-      guard !identifier.isEmpty else { continue }
+      if let deletedStart = deletedStart(identifier) {
+        // Jon deleted this opening's event: don't recreate it, unless the opening has since moved.
+        if desiredByID[openingID]?.startsAt != deletedStart { identifiers.removeValue(forKey: openingID) }
+        continue
+      }
       guard let existing = storedEvents[identifier] else {
-        // The empty identifier records a user's deletion so this opening is not recreated.
-        identifiers[openingID] = ""
+        if let desired = desiredByID[openingID] {
+          identifiers[openingID] = deletedMarker(desired.startsAt)
+        } else {
+          identifiers.removeValue(forKey: openingID)
+        }
         continue
       }
       guard let desired = desiredByID[openingID] else {
         if existing.startsAt >= now {
           mutations.append(.remove(openingID: openingID, identifier: identifier))
-          identifiers.removeValue(forKey: openingID)
         }
+        // A passed event stays on the calendar, but it's no longer tracked.
+        identifiers.removeValue(forKey: openingID)
         continue
       }
       let changed = existing.calendarID != calendarID || existing.title != desired.title
@@ -137,6 +219,19 @@ public struct BookingCalendarReconciliationPlan: Equatable, Sendable {
       mutations.append(.create(openingID: event.openingID, event: event))
     }
     return Self(mutations: mutations, identifiers: identifiers)
+  }
+
+  private static let deletedPrefix = "deleted@"
+
+  /// Records that Jon deleted the event for the opening at `start`.
+  public static func deletedMarker(_ start: Date) -> String {
+    "\(deletedPrefix)\(Int(start.timeIntervalSince1970))"
+  }
+
+  /// The opening start a deletion marker records, or nil when `identifier` names an event.
+  public static func deletedStart(_ identifier: String) -> Date? {
+    guard identifier.hasPrefix(deletedPrefix), let seconds = Int(identifier.dropFirst(deletedPrefix.count)) else { return nil }
+    return Date(timeIntervalSince1970: TimeInterval(seconds))
   }
 }
 
@@ -150,11 +245,7 @@ public enum BookingCalendarPlan {
     openings.compactMap { opening in
       guard !opening.hasPassed, opening.opensAt >= now,
         let window = opening.place.facts.bookingWindow else { return nil }
-      let target: String
-      switch opening.scope {
-      case let .day(day): target = "for \(targetDate(day))"
-      case let .onward(day): target = "for the \(ordinalDay(day)) onward"
-      }
+      let target = opening.targetDescription
       let provenance = [window.rule.summary, window.quote, window.sourceURL].compactMap { $0 }.joined(separator: "\n")
       return BookingCalendarEvent(
         openingID: opening.id,
@@ -167,31 +258,6 @@ public enum BookingCalendarPlan {
     }
   }
 
-  private static func targetDate(_ date: Date) -> String {
-    let formatter = DateFormatter()
-    formatter.timeZone = TimeZone(identifier: "America/New_York")
-    formatter.dateFormat = "EEE MMM d"
-    return formatter.string(from: date)
-  }
-
-  private static func ordinalDay(_ date: Date) -> String {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(identifier: "America/New_York")!
-    let day = calendar.component(.day, from: date)
-    let remainder = day % 100
-    let suffix: String
-    if (11...13).contains(remainder) {
-      suffix = "th"
-    } else {
-      switch day % 10 {
-      case 1: suffix = "st"
-      case 2: suffix = "nd"
-      case 3: suffix = "rd"
-      default: suffix = "th"
-      }
-    }
-    return "\(day)\(suffix)"
-  }
 }
 
 private extension BookingWindowRule {

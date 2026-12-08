@@ -85,7 +85,8 @@ struct AppContainer: View {
   private var bookingReconciliationKey: String {
     let pins = stayPlanItems.map { "\($0.id):\($0.updatedAt.timeIntervalSince1970)" }.sorted().joined(separator: ",")
     let rules = places.map { "\($0.id):\($0.bookingWindowEncoded ?? ""):\($0.bookingURL ?? "")" }.sorted().joined(separator: ",")
-    return "\(bookingCalendarID)|\(pins)|\(rules)"
+    let stayDates = stays.map { "\($0.id):\($0.arrivesOn.timeIntervalSince1970)" }.sorted().joined(separator: ",")
+    return "\(bookingCalendarID)|\(pins)|\(rules)|\(stayDates)"
   }
 
   var body: some View {
@@ -335,7 +336,9 @@ private struct WhatsOnScreen: View {
   }
 
   private var bookingOpenings: [BookingOpening] {
-    BookingOpening.all(places: places, stays: stays, planItems: stayPlanItems, now: .now)
+    let now = Date.now
+    return BookingOpening.all(places: places, stays: stays, planItems: stayPlanItems, now: now)
+      .filter { $0.isShownInComingUp(now: now) }
   }
 
   private var allListings: [Listing] {
@@ -379,58 +382,18 @@ private struct WhatsOnScreen: View {
 
   private var mixedDeadlines: [ComingUpDeadline] {
     let sales = projection.deadlines.onSale.map { ComingUpDeadline.onSale($0) }
-    let openings = bookingOpenings.filter { !$0.hasPassed }.map { ComingUpDeadline.booking($0) }
+    let openings = bookingOpenings.map { ComingUpDeadline.booking($0) }
     return (sales + openings).sorted { $0.date < $1.date }
   }
 
   @ViewBuilder
   private func bookingOpeningRow(_ opening: BookingOpening) -> some View {
-    let targetDate = bookingTargetDescription(opening.scope)
-    let label = opening.hasPassed
-      ? "Booking open now · \(opening.place.name) \(targetDate)"
-      : "Book \(opening.place.name) · opens \(openingTime(opening.opensAt, timeZoneID: opening.place.facts.bookingWindow?.timeZoneID)) \(targetDate)"
+    let label = opening.comingUpLabel()
     if let url = opening.place.facts.bookingURL.flatMap(URL.init(string:)) {
       Link(destination: url) { Text(label).frame(maxWidth: .infinity, alignment: .leading) }
     } else {
       NavigationLink { PlaceDetailView(place: opening.place) } label: { Text(label) }
     }
-  }
-
-  private func bookingTargetDescription(_ scope: BookingOpening.Scope) -> String {
-    switch scope {
-    case let .day(day): "for \(bookingTargetDate(day))"
-    case let .onward(day): "for the \(ordinalDay(day)) onward"
-    }
-  }
-
-  private func bookingTargetDate(_ date: Date) -> String {
-    let formatter = DateFormatter()
-    formatter.timeZone = TimeZone(identifier: "America/New_York")
-    formatter.dateFormat = "EEE MMM d"
-    return formatter.string(from: date)
-  }
-
-  private func ordinalDay(_ date: Date) -> String {
-    let day = Calendar(identifier: .gregorian).component(.day, from: date)
-    let mod100 = day % 100
-    let suffix: String
-    if (11...13).contains(mod100) { suffix = "th" }
-    else {
-      switch day % 10 { case 1: suffix = "st"; case 2: suffix = "nd"; case 3: suffix = "rd"; default: suffix = "th" }
-    }
-    return "\(day)\(suffix)"
-  }
-
-  private func openingTime(_ date: Date, timeZoneID: String?) -> String {
-    let formatter = DateFormatter()
-    formatter.timeStyle = .short
-    var value = formatter.string(from: date)
-    if let timeZoneID, let placeTimeZone = TimeZone(identifier: timeZoneID), placeTimeZone != .current {
-      let placeName = timeZoneID.split(separator: "/").last.map { $0.replacingOccurrences(of: "_", with: " ") }
-        ?? placeTimeZone.identifier
-      value += " \(placeName)"
-    }
-    return value
   }
 
   @ViewBuilder
@@ -474,7 +437,6 @@ private struct WhatsOnScreen: View {
               bookingOpeningRow(opening)
             }
           }
-          ForEach(bookingOpenings.filter(\.hasPassed)) { opening in bookingOpeningRow(opening) }
           ForEach(projection.deadlines.closing, id: \.item.id) { deadline in
             NavigationLink { ListingDetailView(item: deadline.item) } label: {
               VStack(alignment: .leading) {
