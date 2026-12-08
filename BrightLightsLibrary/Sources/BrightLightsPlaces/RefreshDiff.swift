@@ -1,0 +1,234 @@
+import BookingWindowKit
+import BrightLightsSchema
+import Foundation
+import OpeningHoursKit
+
+public struct RefreshDiff: Equatable, Sendable {
+  /// ADR-0018 D6's corroboration window: 30 calendar days expressed as seconds.
+  private static let recentWebsiteWindow: TimeInterval = 30 * 24 * 60 * 60
+
+  public enum Field: Equatable, Hashable, Sendable {
+    case status, hours, website, price, knownFor, dishes, rating(String), menu, booking, bookingURL, walkInOnly
+  }
+
+  public enum FlagReason: String, Equatable, Sendable {
+    case closed, closesDay, handHours, recentWebsiteHours, websiteHost, ratingDrop, bookingChange, thirdPartyBooking
+  }
+
+  public enum Kind: Equatable, Sendable {
+    case flag(FlagReason)
+    case change
+    case addition
+    case declinedBefore
+  }
+
+  public struct Line: Identifiable, Equatable, Sendable {
+    public var id: String { "\(field.storageKey):\(valueKey)" }
+    public var field: Field
+    public var oldValue: String?
+    public var newValue: String
+    public var sourceHost: String
+    public var quote: String?
+    public var sourceURL: String
+    public var kind: Kind
+    public var details: [String]
+    public var startsOn: Bool { kind == .change || kind == .addition }
+    public var valueKey: String
+
+    public init(field: Field, oldValue: String?, newValue: String, sourceHost: String, quote: String?,
+      sourceURL: String, kind: Kind, valueKey: String, details: [String] = []) {
+      self.field = field; self.oldValue = oldValue; self.newValue = newValue; self.sourceHost = sourceHost
+      self.quote = quote; self.sourceURL = sourceURL; self.kind = kind; self.valueKey = valueKey; self.details = details
+    }
+  }
+
+  public struct PlaceDiff: Identifiable, Equatable, Sendable {
+    public var id: String { place.id.uuidString }
+    public var place: BrightLightsSchema.Place
+    public var lines: [Line]
+    public var confirmed: Bool
+  }
+
+  public var places: [PlaceDiff]
+
+  public static func make(_ contract: BLRefreshContract, current: [BrightLightsSchema.Place], now: Date) -> Self {
+    let byRef = Dictionary(grouping: current, by: { PlaceRefreshQueue.ref(for: $0.id) })
+    return Self(places: contract.places.compactMap { incoming in
+      guard let matches = byRef[incoming.ref], matches.count == 1, let place = matches.first else { return nil }
+      let lines = lines(for: incoming, place: place, now: now)
+      return PlaceDiff(place: place, lines: lines, confirmed: incoming.nothing_found || lines.isEmpty)
+    })
+  }
+
+  public static func host(_ rawURL: String) -> String {
+    URL(string: rawURL)?.host?.lowercased().replacingOccurrences(of: "^www\\.", with: "", options: .regularExpression) ?? rawURL
+  }
+
+  private static func lines(for incoming: BLRefreshContract.Place, place: BrightLightsSchema.Place, now: Date) -> [Line] {
+    let facts = place.facts
+    return statusLines(incoming, facts: facts) + hoursLines(incoming, place: place, now: now)
+      + websiteAndPriceLines(incoming, place: place, facts: facts) + dossierLines(incoming, facts: facts)
+      + bookingLines(incoming, place: place, facts: facts)
+  }
+
+  private static func statusLines(_ incoming: BLRefreshContract.Place, facts: PlaceFacts) -> [Line] {
+    guard let status = incoming.status,
+      let value = PlaceBusinessStatus(rawValue: status.value == "temporarily_closed" ? "temporarilyClosed" : status.value) else { return [] }
+    let old = facts.businessStatus?.rawValue
+    let reason: FlagReason? = value != .open && (old == nil || old == PlaceBusinessStatus.open.rawValue) ? .closed : nil
+    return makeLine(.status, old: old, new: value.rawValue, url: status.source, quote: status.quote, facts: facts,
+      reason: reason, declinedKey: value.rawValue).map { [$0] } ?? []
+  }
+
+  private static func hoursLines(_ incoming: BLRefreshContract.Place, place: BrightLightsSchema.Place, now: Date) -> [Line] {
+    guard let hours = incoming.hours, let parsed = WeeklyHoursParser.parse(hours.lines) else { return [] }
+    let old = place.hours?.hours
+    let merged = WeeklyHoursChange.merge(old: old, incoming: parsed)
+    guard old != merged else { return [] }
+    let recentWebsiteRead = place.hours.map {
+      $0.source == .website && $0.sourceURL.map(host) == place.websiteURL.map(host)
+        && now.timeIntervalSince($0.readAt) <= recentWebsiteWindow
+    } ?? false
+    let reason: FlagReason? = place.hours?.source == .hand ? .handHours
+      : (old.map { WeeklyHoursChange.closesAnOpenDay(old: $0, new: merged) } == true ? .closesDay
+        : (recentWebsiteRead ? .recentWebsiteHours : nil))
+    let newValue = WeeklyHoursChange.sentences(old: old, new: merged).joined(separator: " · ")
+    return makeLine(.hours, old: old.map { WeeklyHoursChange.sentences(old: nil, new: $0).joined(separator: " · ") },
+      new: newValue.isEmpty ? "Hours updated" : newValue, url: hours.source, quote: hours.quote, facts: place.facts,
+      reason: reason, details: WeeklyHoursChange.daySentences(old: old, new: merged)).map { [$0] } ?? []
+  }
+
+  private static func websiteAndPriceLines(_ incoming: BLRefreshContract.Place, place: BrightLightsSchema.Place,
+    facts: PlaceFacts) -> [Line] {
+    var lines: [Line] = []
+    if let website = incoming.website {
+      let reason: FlagReason? = place.websiteURL.flatMap { host($0) == host(website.value) ? nil : .websiteHost }
+      if let line = makeLine(.website, old: place.websiteURL, new: website.value, url: website.source,
+        quote: nil, facts: facts, reason: reason) { lines.append(line) }
+    }
+    if let price = incoming.price {
+      let new = String(repeating: "$", count: price.value)
+      let old = facts.priceLevel.map { String(repeating: "$", count: $0) }
+      if let line = makeLine(.price, old: old, new: new, url: price.source, quote: price.quote,
+        facts: facts, declinedKey: String(price.value)) { lines.append(line) }
+    }
+    return lines
+  }
+
+  private static func dossierLines(_ incoming: BLRefreshContract.Place, facts: PlaceFacts) -> [Line] {
+    var lines: [Line] = []
+    if let known = incoming.known_for {
+      if let line = makeLine(.knownFor, old: facts.dossier.knownFor?.value, new: known.value,
+        url: known.source, quote: nil, facts: facts, declinedKey: known.value) { lines.append(line) }
+      if !known.dishes.isEmpty,
+        let line = makeLine(.dishes, old: facts.dossier.dishes.map(\.value).joined(separator: ", "),
+          new: known.dishes.joined(separator: ", "), url: known.source, quote: nil, facts: facts,
+          declinedKey: known.dishes.joined(separator: ",")) { lines.append(line) }
+    }
+    for rating in incoming.ratings {
+      let old = facts.dossier.ratings.first { $0.site.localizedCaseInsensitiveCompare(rating.site) == .orderedSame }
+      let value = "\(rating.site) \(rating.value.formatted()) (\(rating.count))"
+      let reason: FlagReason? = old.map { $0.value - rating.value >= $0.scale / 5 } == true ? .ratingDrop : nil
+      if let line = makeLine(.rating(rating.site), old: old.map { "\($0.site) \($0.value.formatted()) (\($0.count))" },
+        new: value, url: rating.url, quote: nil, facts: facts, reason: reason,
+        declinedKey: "\(rating.value)/\(rating.scale)") { lines.append(line) }
+    }
+    if let menu = incoming.menu,
+      let line = makeLine(.menu, old: facts.dossier.menuURL?.value, new: menu.url, url: menu.url,
+        quote: nil, facts: facts) { lines.append(line) }
+    return lines
+  }
+
+  private static func bookingLines(_ incoming: BLRefreshContract.Place, place: BrightLightsSchema.Place,
+    facts: PlaceFacts) -> [Line] {
+    guard let booking = incoming.booking else { return [] }
+    var lines: [Line] = []
+    let old = facts.dossier.walkInOnly ? "Walk-in only" : facts.bookingWindow?.rule.summary
+    let new = booking.rule.windowRule?.summary ?? (booking.rule == .noReservations ? "Walk-in only" : "Any time")
+    let sourceHost = host(booking.source)
+    let allowed = [place.websiteURL, facts.bookingURL, booking.url].compactMap { $0 }.map(host)
+      + ["resy.com", "exploretock.com", "opentable.com", "sevenrooms.com"]
+    let reason: FlagReason? = old != nil && old != new ? .bookingChange
+      : (booking.rule.windowRule != nil && !allowed.contains(where: { sourceHost == $0 || sourceHost.hasSuffix(".\($0)") }) ? .thirdPartyBooking : nil)
+    if booking.rule == .noReservations {
+      if let line = makeLine(.walkInOnly, old: facts.dossier.walkInOnly ? "Walk-in only" : facts.bookingWindow?.rule.summary,
+        new: "Walk-in only", url: booking.source, quote: booking.quote, facts: facts,
+        reason: facts.bookingWindow == nil ? nil : .bookingChange, declinedKey: "true") { lines.append(line) }
+    } else if let line = makeLine(.booking, old: old, new: new, url: booking.source,
+      quote: booking.quote, facts: facts, reason: reason) { lines.append(line) }
+    if let url = booking.url,
+      let line = makeLine(.bookingURL, old: facts.bookingURL, new: url, url: booking.source,
+        quote: booking.quote, facts: facts, declinedKey: url) { lines.append(line) }
+    return lines
+  }
+
+  private static func makeLine(_ field: Field, old: String?, new: String, url: String, quote: String?, facts: PlaceFacts,
+    reason: FlagReason? = nil, declinedKey: String? = nil, details: [String] = []) -> Line? {
+    guard old != new else { return nil }
+    let key = declinedKey ?? new
+    let declined = facts.dossier.declined.contains { $0.field == field.storageKey && $0.valueKey == key }
+    let kind: Kind = declined ? .declinedBefore : reason.map(Kind.flag) ?? (old == nil ? .addition : .change)
+    return Line(field: field, oldValue: old, newValue: new, sourceHost: host(url), quote: quote,
+      sourceURL: url, kind: kind, valueKey: key, details: details)
+  }
+}
+
+public enum WeeklyHoursChange {
+  public static func merge(old: WeeklyHours?, incoming: WeeklyHours) -> WeeklyHours {
+    guard let old else { return incoming }
+    var merged = old
+    for day in Weekday.allCases where incoming[day] != .unknown { merged[day] = incoming[day] }
+    return merged
+  }
+
+  public static func closesAnOpenDay(old: WeeklyHours, new: WeeklyHours) -> Bool {
+    Weekday.allCases.contains { isOpen(old[$0]) && new[$0].isClosed }
+  }
+
+  public static func sentences(old: WeeklyHours?, new: WeeklyHours) -> [String] {
+    let details = daySentences(old: old, new: new)
+    return details.count >= 3 ? ["Hours changed on \(details.count) days"] : details
+  }
+
+  public static func daySentences(old: WeeklyHours?, new: WeeklyHours) -> [String] {
+    let baseline = old ?? .unknown
+    let changed = Weekday.allCases.filter { baseline[$0] != new[$0] }
+    guard !changed.isEmpty else { return [] }
+    return changed.map { day in
+      switch new[day] {
+      case .unknown: return "Hours for \(day.shortLabel)"
+      case .closed: return isOpen(baseline[day]) ? "Now closed \(day.shortLabel)" : "Closed \(day.shortLabel)"
+      case let .open(periods):
+        let hours = periods.map(\.display).joined(separator: ", ")
+        if isUnknown(baseline[day]) { return "\(day.shortLabel) now open\(hours.isEmpty ? "" : ", \(hours)")" }
+        return "\(day.shortLabel) hours changed\(hours.isEmpty ? "" : " to \(hours)")"
+      }
+    }
+  }
+
+  private static func isOpen(_ hours: DayHours) -> Bool {
+    if case .open = hours { true } else { false }
+  }
+
+  private static func isUnknown(_ hours: DayHours) -> Bool {
+    if case .unknown = hours { true } else { false }
+  }
+}
+
+extension RefreshDiff.Field {
+  var storageKey: String {
+    switch self {
+    case .status: "businessStatus"
+    case .hours: "hours"
+    case .website: "websiteURL"
+    case .price: "priceLevel"
+    case .knownFor: "knownFor"
+    case .dishes: "dishes"
+    case let .rating(site): "rating:\(site)"
+    case .menu: "menuURL"
+    case .booking: "bookingWindow"
+    case .bookingURL: "bookingURL"
+    case .walkInOnly: "walkInOnly"
+    }
+  }
+}

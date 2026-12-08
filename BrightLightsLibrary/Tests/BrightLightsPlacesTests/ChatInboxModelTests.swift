@@ -15,19 +15,26 @@ struct ChatInboxModelTests {
     defer { try? FileManager.default.removeItem(at: root) }
     let older = folder.inboxURL.appending(path: "a-older.blplaces")
     let unreadable = folder.inboxURL.appending(path: "z-unreadable.blplaces")
+    let refresh = folder.inboxURL.appending(path: "m-refresh.blrefresh")
     let otherKind = folder.inboxURL.appending(path: "other.txt")
     try Data().write(to: older); try Data().write(to: unreadable); try Data().write(to: otherKind)
+    try FileManager.default.createDirectory(at: folder.processedURL, withIntermediateDirectories: true)
+    let recent = folder.processedURL.appending(path: "recent-processed.blrefresh")
+    try Data("BL-REFRESH v1\n{\"places\":[{\"ref\":\"a1b2c3d4\",\"name\":\"Cafe Invented\",\"nothing_found\":true}]}".utf8).write(to: recent)
 
     let (stream, continuation) = AsyncStream<[ChatInboxSnapshot]>.makeStream(bufferingPolicy: .bufferingNewest(1))
     let claims = InboxClaimRecorder()
     let valid = #"{"title":"Invented places","places":[{"name":"Invented Cafe","why":"Invented reason"}]}"#
+    let refreshText = "BL-REFRESH v1\n{\"places\":[{\"ref\":\"a1b2c3d4\",\"name\":\"Cafe Invented\",\"nothing_found\":true}]}"
+    let now = Date()
     let model = ChatInboxModel()
     try await withDependencies {
-      $0.date.now = Date(timeIntervalSince1970: 1_800_000_000)
+      $0.date.now = now
       $0.brightLightsPlacesChatAccessContainer = ChatAccessContainerClient(
         resolveFolder: { folder }, resolveAndCreateInbox: { folder })
       $0.chatInboxFiles = ChatInboxFileClient(read: { url in
         if url == unreadable { throw InboxReadError.unreadable }
+        if url.pathExtension == "blrefresh" { return refreshText }
         return valid
       }, claim: { _, url, _ in await claims.record(url) }, maintain: { _, _, _ in })
       $0.chatInboxWatcher = { _ in ChatInboxObservation(snapshots: stream, stop: { continuation.finish() }) }
@@ -36,10 +43,11 @@ struct ChatInboxModelTests {
       continuation.yield([
         ChatInboxSnapshot(url: older, name: older.lastPathComponent, isCurrent: true),
         ChatInboxSnapshot(url: unreadable, name: unreadable.lastPathComponent, isCurrent: true),
+        ChatInboxSnapshot(url: refresh, name: refresh.lastPathComponent, isCurrent: true),
         ChatInboxSnapshot(url: otherKind, name: otherKind.lastPathComponent, isCurrent: true)
       ])
-      for _ in 0..<40 where model.entries.count < 2 { await Task.yield() }
-      #expect(model.entries.count == 2)
+      for _ in 0..<40 where model.entries.count < 3 { await Task.yield() }
+      #expect(model.entries.count == 3)
       let sortedEntries = model.entries.sorted {
         if $0.stagedAt != $1.stagedAt { return $0.stagedAt > $1.stagedAt }
         return $0.fileURL.lastPathComponent > $1.fileURL.lastPathComponent
@@ -47,9 +55,11 @@ struct ChatInboxModelTests {
       #expect(model.entries.map(\.fileURL) == sortedEntries.map(\.fileURL))
       #expect(model.entries.contains { if case .unreadable = $0 { true } else { false } })
       #expect(model.entries.contains { if case .places = $0 { true } else { false } })
+      #expect(model.entries.contains { if case .refresh = $0 { true } else { false } })
+      #expect(model.recentRefreshes.map(\.fileURL.lastPathComponent) == [recent.lastPathComponent])
 
       try await model.claim(unreadable)
-      #expect(model.entries.map(\.fileURL) == [older])
+      #expect(Set(model.entries.map(\.fileURL)) == [older, refresh])
     }
     #expect(await claims.urls == [unreadable])
   }

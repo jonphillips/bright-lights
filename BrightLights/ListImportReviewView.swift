@@ -34,10 +34,10 @@ struct ListImportReviewView: View {
     ))
   }
 
-  init(chatRequest: ChatReviewRequest, onChatClaim: ((URL) -> Void)? = nil) {
+  init(chatContract: BLPlacesContract, fileURL: URL?, onChatClaim: ((URL) -> Void)? = nil) {
     onImported = nil
     self.onChatClaim = onChatClaim
-    _model = State(initialValue: ListImportModel(chatContract: chatRequest.contract, fileURL: chatRequest.fileURL))
+    _model = State(initialValue: ListImportModel(chatContract: chatContract, fileURL: fileURL))
   }
 
   var body: some View {

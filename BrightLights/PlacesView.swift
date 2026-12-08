@@ -130,14 +130,17 @@ struct PlacesView: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      if !chatInbox.entries.isEmpty {
+      if !chatInbox.entries.isEmpty || !chatInbox.recentRefreshes.isEmpty {
         Button {
-          if chatInbox.entries.count == 1,
-            case let .places(contract, _, url) = chatInbox.entries[0] {
-            selectedChatReview = ChatReviewRequest(contract: contract, fileURL: url)
+          if chatInbox.entries.count == 1 {
+            switch chatInbox.entries[0] {
+            case let .places(contract, _, url): selectedChatReview = ChatReviewRequest(places: contract, fileURL: url)
+            case let .refresh(contract, _, url): selectedChatReview = ChatReviewRequest(refresh: contract, fileURL: url)
+            case .unreadable: showingChatInbox = true
+            }
           } else { showingChatInbox = true }
         } label: {
-          Label("From Chat · \(chatInbox.entries.count) \(chatInbox.entries.count == 1 ? "set" : "sets")",
+          Label(chatInbox.entries.isEmpty ? "From Chat · Recent" : "From Chat · \(chatInbox.entries.count) \(chatInbox.entries.count == 1 ? "set" : "sets")",
             systemImage: "bubble.left.and.text.bubble.right")
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal)
@@ -169,7 +172,13 @@ struct PlacesView: View {
     }
     .sheet(item: $selectedChatReview) { request in
       NavigationStack {
-        ListImportReviewView(chatRequest: request, onChatClaim: claimChatFile)
+        switch request.content {
+        case let .places(contract): ListImportReviewView(chatContract: contract, fileURL: request.fileURL, onChatClaim: claimChatFile)
+        case let .refresh(contract): RefreshReviewView(contract: contract, fileURL: request.fileURL,
+          onClaim: claimChatFile, sourceText: request.sourceText, onSavePasteReceipt: { text, snapshot in
+            try await chatInbox.savePastedRefresh(text, snapshot: snapshot)
+          })
+        }
       }
     }
     .toolbar {
@@ -177,6 +186,7 @@ struct PlacesView: View {
         Menu {
           Button("Add place", systemImage: "plus") { destination = .search }
             .disabled(household == nil)
+          Button("From Chat", systemImage: "bubble.left.and.text.bubble.right") { showingChatInbox = true }
           Button("Paste from Chat", systemImage: "doc.on.clipboard") { pasteChat() }
         } label: { Label("Places", systemImage: "ellipsis.circle") }
       }
@@ -224,7 +234,7 @@ struct PlacesView: View {
     let text = NSPasteboard.general.string(forType: .string)
 #endif
     guard let text else { errorMessage = "The clipboard has no text."; return }
-    do { selectedChatReview = ChatReviewRequest(contract: try BLPlacesContract.decodePaste(text), fileURL: nil) }
+    do { selectedChatReview = try ChatReviewRequest.decodePaste(text) }
     catch { errorMessage = error.localizedDescription }
   }
 
