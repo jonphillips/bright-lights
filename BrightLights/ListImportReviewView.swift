@@ -23,10 +23,10 @@ struct ListImportReviewView: View {
   @FetchAll private var assignments: [PlaceLabelAssignment]
   @Shared(.currentPersonID) private var currentPersonID = ""
   @State private var model: ListImportModel
-  let onImported: (PlaceListImportResult, Bool) -> Void
+  let onImported: ((PlaceListImportResult, Bool) -> Void)?
   let onChatClaim: ((URL) -> Void)?
 
-  init(payload: ListImportPayload, onImported: @escaping (PlaceListImportResult, Bool) -> Void = { _, _ in }) {
+  init(payload: ListImportPayload, onImported: ((PlaceListImportResult, Bool) -> Void)? = nil) {
     self.onImported = onImported
     onChatClaim = nil
     _model = State(initialValue: ListImportModel(
@@ -35,7 +35,7 @@ struct ListImportReviewView: View {
   }
 
   init(chatRequest: ChatReviewRequest, onChatClaim: ((URL) -> Void)? = nil) {
-    onImported = { _, _ in }
+    onImported = nil
     self.onChatClaim = onChatClaim
     _model = State(initialValue: ListImportModel(chatContract: chatRequest.contract, fileURL: chatRequest.fileURL))
   }
@@ -179,7 +179,7 @@ struct ListImportReviewView: View {
           VStack(alignment: .leading) {
             Text(row.savedPlaceID == nil ? place.name : "Already ours · \(place.name)").font(.subheadline.weight(.medium))
             if let address = place.address { Text(address).font(.caption).foregroundStyle(.secondary) }
-            if !model.isChat, let neighborhood = neighborhoodText(for: row) { Text(neighborhood).font(.caption).foregroundStyle(.secondary) }
+            if let neighborhood = neighborhoodText(for: row) { Text(neighborhood).font(.caption).foregroundStyle(.secondary) }
             if row.wasMatchedByNameOnly {
               Text("By name only").font(.caption).foregroundStyle(.orange)
             }
@@ -225,7 +225,7 @@ struct ListImportReviewView: View {
         }
         let result = try await model.importButtonTapped(householdID: household.id,
           authorID: UUID(uuidString: currentPersonID))
-        onImported(result, model.updatingList != nil)
+        onImported?(result, model.updatingList != nil)
         dismiss()
       } catch { model.showError(error.localizedDescription) }
     }

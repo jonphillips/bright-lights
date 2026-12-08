@@ -1,8 +1,10 @@
 import BrightLightsPlaces
 import BrightLightsSchema
+import Clocks
 import Dependencies
 import DependenciesTestSupport
 import Foundation
+import PageImagesKit
 import MapPlacesKit
 import SQLiteData
 import Testing
@@ -76,8 +78,10 @@ struct PlaceStagingOperationsTests {
     }
     let result = try await database.write { db in
       try PlaceStagingOperations.importStaged(contract, matches: maps.map(ListMatch.matched), skipped: [],
+        addNeighborhoods: true,
         acceptedLabels: [
-          0: [BLPlacesContract.Label(facet: "Cuisine", label: "Sichuan"), BLPlacesContract.Label(facet: "Cuisine", label: "Mapo")],
+          0: [BLPlacesContract.Label(facet: "Cuisine", label: "Sichuan"), BLPlacesContract.Label(facet: "Cuisine", label: "Mapo"),
+            BLPlacesContract.Label(facet: "Neighborhood", label: "Astoria")],
           1: [BLPlacesContract.Label(facet: "Cuisine", label: "Mapo")]
         ], images: [:], been: [], householdID: household.id, authorID: nil, now: now,
         ids: UUID.init, in: db)
@@ -89,9 +93,40 @@ struct PlaceStagingOperationsTests {
     #expect(savedPlaces.count == 2)
     #expect(savedPlaces.first(where: { $0.id == place.id })?.standing == .notForUs)
     #expect(savedLabels.filter { $0.name == "Mapo" }.count == 1)
-    #expect(assignments.filter { $0.labelID == greenpoint.id }.map(\.placeID) == [place.id])
+    #expect(!savedLabels.contains { $0.name == "Astoria" })
+    #expect(assignments.contains { $0.labelID == greenpoint.id && $0.placeID == place.id })
     #expect(assignments.filter { $0.labelID == existingCuisine.id }.map(\.placeID) == [place.id])
     #expect(assignments.filter { $0.labelID == savedLabels.first(where: { $0.name == "Mapo" })?.id }.count == 2)
+    let secondPlace = try #require(savedPlaces.first(where: { $0.mapItemIdentifier == "second-noodle-room" }))
+    let inferredNeighborhood = try #require(NYCNeighborhoods.name(at: secondPlace.latitude, longitude: secondPlace.longitude))
+    #expect(savedLabels.contains { $0.name == inferredNeighborhood && $0.facetID == neighborhood.id })
+    let inferredID = try #require(savedLabels.first { $0.name == inferredNeighborhood }?.id)
+    #expect(assignments.contains { $0.placeID == secondPlace.id && $0.labelID == inferredID })
+  }
+
+  @Test func failedChatPictureFetchStillImportsPlaceWithoutAnImage() async throws {
+    let household = Household(id: UUID())
+    let contract = try BLPlacesContract.decode(#"{"title":"Invented places","places":[{"name":"Invented Cafe","why":"Invented reason","image_url":"https://images.example/cafe.jpg","image_page":"https://cafe.example/"}]}"#)
+    let fetchedImages = await withDependencies {
+      $0.continuousClock = ImmediateClock()
+      $0.pictureFetchClient = PictureFetchClient(fetch: { _, _ in throw URLError(.notConnectedToInternet) })
+    } operation: {
+      await ChatStagedImageFetcher().fetch(contract)
+    }
+    #expect(fetchedImages.isEmpty)
+    try await database.write { db in try Household.insert { Household.Draft(household) }.execute(db) }
+    let mapPlace = MapPlace(id: UUID(), name: "Invented Cafe", latitude: 40.718, longitude: -73.956,
+      mapItemIdentifier: "invented-cafe")
+    let result = try await database.write { db in
+      try PlaceStagingOperations.importStaged(contract, matches: [.matched(mapPlace)], skipped: [],
+        acceptedLabels: [:], images: fetchedImages, been: [], householdID: household.id, authorID: nil,
+        now: Date(timeIntervalSince1970: 1_800_000_000), ids: UUID.init, in: db)
+    }
+    let places = try await database.read { db in try Place.where { $0.householdID.eq(household.id) }.fetchAll(db) }
+    let images = try await database.read { db in try PlaceImage.fetchAll(db) }
+    #expect(result.importedCount == 1)
+    #expect(places.map(\.name) == ["Invented Cafe"])
+    #expect(images.isEmpty)
   }
 
   @Test func ignoresFifthImageAndRollsBackAllWritesOnFailure() async throws {

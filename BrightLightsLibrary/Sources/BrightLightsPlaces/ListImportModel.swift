@@ -142,6 +142,7 @@ public final class ListImportModel {
       }
       incoming.setChatLabels(rowID: row.id, reviewedLabels)
     }
+    cacheNeighborhoods()
     chatImages = await ChatStagedImageFetcher().fetch(chatContract)
   }
 
@@ -176,6 +177,7 @@ public final class ListImportModel {
     }
     let now = dateNow
     let idGenerator = uuid
+    let includeNeighborhoods = addNeighborhoods
     let resolvedMatches = matches
     let skippedRows = skipped
     let reviewedLabels = acceptedLabels
@@ -183,6 +185,7 @@ public final class ListImportModel {
     let beenRows = been
     return try await database.write { db in
       try PlaceStagingOperations.importStaged(chatContract, matches: resolvedMatches, skipped: skippedRows,
+        addNeighborhoods: includeNeighborhoods,
         acceptedLabels: reviewedLabels, images: acceptedImages, been: beenRows, householdID: householdID,
         authorID: authorID, now: now, ids: { idGenerator() }, in: db)
     }

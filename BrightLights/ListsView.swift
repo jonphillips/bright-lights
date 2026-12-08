@@ -1,16 +1,10 @@
 import BrightLightsPlaces
 import BrightLightsSchema
-import ChatAccessKit
 import Dependencies
 import MapKit
 import Sharing
 import SQLiteData
 import SwiftUI
-#if os(iOS)
-import UIKit
-#else
-import AppKit
-#endif
 
 struct ListsView: View {
   @Environment(AppRouter.self) private var router
@@ -138,8 +132,6 @@ private struct PlaceListDetailView: View {
   @Shared(.appStorage("brightLightsPlaceOpenFilter")) private var openFilterRaw = ""
   @State private var mapSelection: MapSelection<Place.ID>?
   @Shared(.appStorage("brightLightsListMapMode")) private var compactMode = ListDetailMode.list
-  @State private var chatReview: ChatReviewRequest?
-  @State private var chatPasteError: String?
   @State private var mapCamera: MapCameraPosition = .region(MKCoordinateRegion(
     center: CLLocationCoordinate2D(latitude: 40.72, longitude: -73.96),
     span: MKCoordinateSpan(latitudeDelta: 0.22, longitudeDelta: 0.22)
@@ -182,12 +174,8 @@ private struct PlaceListDetailView: View {
       ToolbarItem(placement: .primaryAction) {
         Menu {
           Button("Label places…", systemImage: "tag") { model.show(.labelPlaces(list)) }
-          Button("Paste from Chat", systemImage: "doc.on.clipboard") { pasteChat() }
         } label: { Label("List", systemImage: "ellipsis.circle") }
       }
-    }
-    .sheet(item: $chatReview) { request in
-      NavigationStack { ListImportReviewView(chatRequest: request) }
     }
     .sheet(item: Binding(get: {
       if case let .labelPlaces(list) = model.destination { list } else { nil }
@@ -203,9 +191,6 @@ private struct PlaceListDetailView: View {
     .alert("Couldn't update place", isPresented: Binding(get: { if case .error = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } })) {
       Button("OK", role: .cancel) { model.show(nil) }
     } message: { if case let .error(message) = model.destination { Text(message) } }
-    .alert("From Chat", isPresented: Binding(get: { chatPasteError != nil }, set: { if !$0 { chatPasteError = nil } })) {
-      Button("OK", role: .cancel) { chatPasteError = nil }
-    } message: { Text(chatPasteError ?? "") }
     .onChange(of: mapSelection) { _, selection in
       guard let selection else { return }
       if let id = selection.value, visibleRows.contains(where: { $0.place.id == id }) {
@@ -213,17 +198,6 @@ private struct PlaceListDetailView: View {
       }
       mapSelection = nil
     }
-  }
-
-  private func pasteChat() {
-#if os(iOS)
-    let text = UIPasteboard.general.string
-#else
-    let text = NSPasteboard.general.string(forType: .string)
-#endif
-    guard let text else { chatPasteError = "The clipboard has no text."; return }
-    do { chatReview = ChatReviewRequest(contract: try BLPlacesContract.decodePaste(text), fileURL: nil) }
-    catch { chatPasteError = error.localizedDescription }
   }
 
   private var listPane: some View {

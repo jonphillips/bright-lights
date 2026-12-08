@@ -9,9 +9,15 @@ public enum PlaceStagingOperations {
 
   /// Applies the person's review in one write. Images are processed before this method is called.
   public static func importStaged(_ contract: BLPlacesContract, matches: [ListMatch], skipped: Set<Int>,
+    addNeighborhoods: Bool = false,
     acceptedLabels: [Int: [BLPlacesContract.Label]], images: [Int: ProcessedImage], been: Set<Int>,
     householdID: UUID, authorID: UUID?, now: Date, ids: () -> UUID, in db: Database) throws -> Result {
     let facets = try PlaceFacet.where { $0.householdID.eq(householdID) }.fetchAll(db)
+    var labels = try PlaceLabel.where { $0.householdID.eq(householdID) }.fetchAll(db)
+    let neighborhoodFacet = facets.first { $0.seedKey == .neighborhood }
+    let neighborhoodLabelIDs = Set(labels.filter { $0.facetID == neighborhoodFacet?.id }.map(\.id))
+    let assignments = try PlaceLabelAssignment.fetchAll(db)
+    var placesWithNeighborhood = Set(assignments.filter { neighborhoodLabelIDs.contains($0.labelID) }.map(\.placeID))
     var createdLabels: [String: UUID] = [:]
     var imported = 0
     var skippedCount = 0
@@ -32,31 +38,25 @@ public enum PlaceStagingOperations {
         try Place.insert { Place.Draft(created) }.execute(db)
         place = created
       }
+      if addNeighborhoods, let neighborhoodFacet, !placesWithNeighborhood.contains(place.id),
+        let name = NYCNeighborhoods.name(at: place.latitude, longitude: place.longitude) {
+        let labelID = try labelID(for: name, facetID: neighborhoodFacet.id, householdID: householdID,
+          labels: &labels, createdLabels: &createdLabels, now: now, ids: ids, in: db)
+        try PlaceLabelOperations.assign(labelID: labelID, to: place.id, authorID: authorID, now: now, in: db)
+        placesWithNeighborhood.insert(place.id)
+      }
       for requested in acceptedLabels[index, default: []] {
         let facet = requested.facet.flatMap { name in
           facets.first { PlaceLabel.normalized($0.name) == PlaceLabel.normalized(name) }
         }
         let facetID = facet?.id
-        let key = "\(facetID?.uuidString ?? "none")|\(PlaceLabel.normalized(requested.label))"
-        let labelID: UUID
-        if let existing = try PlaceLabel.where({ $0.householdID.eq(householdID) && $0.facetID.eq(facetID) })
-          .fetchAll(db).first(where: { PlaceLabel.normalized($0.name) == PlaceLabel.normalized(requested.label) }) {
-          labelID = existing.id
-        } else if let cached = createdLabels[key] {
-          labelID = cached
-        } else {
-          let label = try PlaceLabelOperations.createLabel(name: requested.label, facetID: facetID,
-            householdID: householdID, now: now, id: ids, in: db)
-          labelID = label.id
-          createdLabels[key] = labelID
-        }
-        if facet?.seedKey == .neighborhood {
-          let assignedIDs = Set(try PlaceLabelAssignment.where { $0.placeID.eq(place.id) }.fetchAll(db).map(\.labelID))
-          let neighborhoodIDs = try PlaceLabel.where { $0.householdID.eq(householdID) && $0.facetID.eq(facetID) }
-            .fetchAll(db).map(\.id)
-          if !assignedIDs.isDisjoint(with: neighborhoodIDs) { continue }
-        }
+        if facet?.seedKey == .neighborhood, placesWithNeighborhood.contains(place.id) { continue }
+        let labelID = try labelID(for: requested.label, facetID: facetID, householdID: householdID,
+          labels: &labels, createdLabels: &createdLabels, now: now, ids: ids, in: db)
         try PlaceLabelOperations.assign(labelID: labelID, to: place.id, authorID: authorID, now: now, in: db)
+        if facet?.seedKey == .neighborhood {
+          placesWithNeighborhood.insert(place.id)
+        }
       }
       if let image = images[index], try PlaceImageOperations.images(for: place.id, in: db).count < PlaceImageOperations.limit {
         try PlaceImageOperations.add(image, to: place.id, source: .chat, sourceURL: incoming.image_page,
@@ -74,5 +74,21 @@ public enum PlaceStagingOperations {
     }
     guard let match = try Place.find(mapPlace.id).fetchOne(db), match.householdID == householdID else { return nil }
     return match
+  }
+
+  private static func labelID(for name: String, facetID: UUID?, householdID: UUID,
+    labels: inout [PlaceLabel], createdLabels: inout [String: UUID], now: Date,
+    ids: () -> UUID, in db: Database) throws -> UUID {
+    let normalized = PlaceLabel.normalized(name)
+    if let existing = labels.first(where: {
+      $0.facetID == facetID && PlaceLabel.normalized($0.name) == normalized
+    }) { return existing.id }
+    let key = "\(facetID?.uuidString ?? "none")|\(normalized)"
+    if let cached = createdLabels[key] { return cached }
+    let created = try PlaceLabelOperations.createLabel(name: name, facetID: facetID,
+      householdID: householdID, now: now, id: ids, in: db)
+    labels.append(created)
+    createdLabels[key] = created.id
+    return created.id
   }
 }
