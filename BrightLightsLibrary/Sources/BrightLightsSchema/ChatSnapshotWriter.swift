@@ -60,8 +60,12 @@ public actor ChatSnapshotWriter {
           continue
         }
         observedChanges += 1
-        pendingWrite?.cancel()
+        // Cancelling stops a write still waiting out its debounce. One already writing runs on, so the next waits
+        // for it: two writes never overlap.
+        let previousWrite = pendingWrite
+        previousWrite?.cancel()
         pendingWrite = Task {
+          await previousWrite?.value
           do {
             try await clock.sleep(for: .seconds(5))
             try await self.write(database: database, destination: destination, now: date())

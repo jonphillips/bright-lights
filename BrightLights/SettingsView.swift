@@ -159,7 +159,7 @@ struct SettingsView: View {
       }
       Section("Chat access") {
         if let snapshotFailure {
-          LabeledContent("Last snapshot failure", value: "\(snapshotFailure) · \(snapshotFailureDate?.formatted() ?? "")")
+          LabeledContent("Last snapshot failure", value: snapshotFailure + (snapshotFailureDate.map { " · \($0.formatted())" } ?? ""))
             .foregroundStyle(.secondary)
         } else if let snapshotLastWritten {
           TimelineView(.everyMinute) { _ in

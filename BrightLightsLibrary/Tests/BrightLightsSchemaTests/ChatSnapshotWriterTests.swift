@@ -131,6 +131,48 @@ struct ChatSnapshotWriterTests {
     }
   }
 
+  @Test func aChangeDuringASlowWriteWaitsForItToFinish() async throws {
+    let (directory, database, household) = try await makeStore()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let destination = directory.appendingPathComponent("chat-snapshot.sqlite")
+    let clock = TestClock<Duration>()
+    let gated = GatedSecondWrite()
+    let writer = ChatSnapshotWriter(write: { reader, url in try await gated.call(reader, to: url) })
+
+    try await withDependencies {
+      $0.continuousClock = clock
+      $0.date = .constant(Date(timeIntervalSince1970: 1_800_000_000))
+    } operation: {
+      await writer.start(database: database, destination: destination)
+      try await waitUntil("launch write") { await writer.writes == 1 }
+
+      func insert(_ name: String) async throws {
+        let place = Place(id: UUID(), householdID: household.id, name: name, latitude: 40.7, longitude: -73.9)
+        try await database.write { db in try Place.insert { Place.Draft(place) }.execute(db) }
+      }
+      try await insert("Invented Slow Write")
+      try await waitUntil("first change observed") { await writer.observedChanges == 1 }
+      await clock.advance(by: .seconds(5))
+      try await waitUntil("second write held open") { await gated.count == 2 }
+
+      try await insert("Invented During Write")
+      try await waitUntil("second change observed") { await writer.observedChanges == 2 }
+      await clock.advance(by: .seconds(5))
+      try await ContinuousClock().sleep(for: .milliseconds(50))
+      #expect(await gated.count == 2)
+
+      await gated.open()
+      try await waitUntil("held write finishes") { await writer.writes == 2 }
+      try await waitUntil("follow-up write") {
+        await clock.advance(by: .seconds(1))
+        return await writer.writes == 3
+      }
+      #expect(await gated.count == 3)
+      #expect(try readPlaces(at: destination).contains { $0.name == "Invented During Write" })
+      await writer.stop()
+    }
+  }
+
   private func makeStore() async throws -> (URL, DatabaseQueue, Household) {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -179,6 +221,24 @@ private actor WriteThatChangesDatabase {
       try await database.write { db in try Place.insert { Place.Draft(place) }.execute(db) }
     }
     try BrightLightsChatSnapshot.write(from: reader, to: destination)
+  }
+}
+
+private actor GatedSecondWrite {
+  private(set) var count = 0
+  private var isOpen = false
+  private var waiting: CheckedContinuation<Void, Never>?
+
+  func call(_ reader: any DatabaseReader, to destination: URL) async throws {
+    count += 1
+    if count == 2 && !isOpen { await withCheckedContinuation { waiting = $0 } }
+    try BrightLightsChatSnapshot.write(from: reader, to: destination)
+  }
+
+  func open() {
+    isOpen = true
+    waiting?.resume()
+    waiting = nil
   }
 }
 
