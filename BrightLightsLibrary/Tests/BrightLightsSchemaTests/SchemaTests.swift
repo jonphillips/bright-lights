@@ -117,6 +117,83 @@ struct SchemaTests {
       == "/Users/someone/Library/Group Containers/group.com.jonphillips.BrightLights.dev/SQLiteData.db")
   }
 
+  @Test func chatSnapshotUsesSeparateProductionAndDevelopmentFiles() {
+    let home = URL(fileURLWithPath: "/Users/someone")
+    #expect(BrightLightsStorage.chatSnapshotURL(home: home, isDebug: false).path
+      == "/Users/someone/Library/Application Support/BrightLights/chat-snapshot.sqlite")
+    #expect(BrightLightsStorage.chatSnapshotURL(home: home, isDebug: true).path
+      == "/Users/someone/Library/Application Support/BrightLights/chat-snapshot-development.sqlite")
+  }
+
+  @Test func chatSnapshotIsAReadOnlyCopyWithoutPictures() async throws {
+    let householdID = UUID(), placeID = UUID()
+    let date = Date(timeIntervalSince1970: 1_700_000_000)
+    try await database.write { db in
+      try Household.insert { Household.Draft(Household(id: householdID, name: "Invented Household", createdAt: date)) }
+        .execute(db)
+      try Place.insert { Place.Draft(Place(id: placeID, householdID: householdID, name: "Invented Bistro",
+        latitude: 40.7, longitude: -73.9, createdAt: date, updatedAt: date)) }.execute(db)
+      let image = ProcessedImage(display: Data([1, 2]), thumbnail: Data([3]), width: 1, height: 1)
+      let row = PlaceImage(id: UUID(), placeID: placeID, image: image, sourceKind: .website, createdAt: date)
+      try PlaceImage.insert { PlaceImage.Draft(row) }.execute(db)
+    }
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let destination = directory.appendingPathComponent("BrightLights/chat-snapshot.sqlite")
+    try BrightLightsChatSnapshot.write(from: database, to: destination)
+
+    var configuration = Configuration()
+    configuration.readonly = true
+    let snapshot = try DatabaseQueue(path: destination.path, configuration: configuration)
+    try await snapshot.read { db in
+      let applied = try BrightLightsDatabaseMigrations.makeMigrator().appliedIdentifiers(db)
+      let known = Set(BrightLightsDatabaseMigrations.makeMigrator().migrations)
+      let places = try Place.fetchAll(db)
+      let images = try PlaceImage.fetchAll(db)
+      let journalMode = try String.fetchOne(db, sql: "PRAGMA journal_mode")?.lowercased()
+      #expect(applied == known)
+      #expect(places.map(\.name).contains("Invented Bistro"))
+      #expect(images.isEmpty)
+      #expect(journalMode == "delete")
+    }
+    #expect(!FileManager.default.fileExists(atPath: destination.path + "-wal"))
+    #expect(!FileManager.default.fileExists(atPath: destination.path + "-shm"))
+  }
+
+  @Test func chatSnapshotReplacementLeavesAReadableDatabase() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let source = try DatabaseQueue()
+    try BrightLightsDatabaseMigrations.makeMigrator().migrate(source)
+    let destination = directory.appendingPathComponent("chat-snapshot.sqlite")
+    try BrightLightsChatSnapshot.write(from: source, to: destination)
+    try BrightLightsDatabaseMigrations.makeMigrator().migrate(source)
+    try BrightLightsChatSnapshot.write(from: source, to: destination)
+    let newReader = try DatabaseQueue(path: destination.path)
+    let applied = try newReader.read { try BrightLightsDatabaseMigrations.makeMigrator().appliedIdentifiers($0) }
+    #expect(applied == Set(BrightLightsDatabaseMigrations.makeMigrator().migrations))
+  }
+
+  @Test func failedChatSnapshotWriteKeepsTheOldSnapshotAndLeavesNoTemporaryFile() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
+      try? FileManager.default.removeItem(at: directory)
+    }
+    let source = try DatabaseQueue()
+    try BrightLightsDatabaseMigrations.makeMigrator().migrate(source)
+    let destination = directory.appendingPathComponent("chat-snapshot.sqlite")
+    try BrightLightsChatSnapshot.write(from: source, to: destination)
+    let before = try Data(contentsOf: destination)
+
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory.path)
+    #expect(throws: (any Error).self) { try BrightLightsChatSnapshot.write(from: source, to: destination) }
+
+    #expect(try Data(contentsOf: destination) == before)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["chat-snapshot.sqlite"])
+  }
+
   @Test func tasteNoteEditabilityAndSubjectPrefill() {
     let authorID = UUID()
     let note = TasteNote(id: UUID(), householdID: UUID(), authorID: authorID, body: "A note")

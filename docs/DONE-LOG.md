@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-08 — M7 S1b: The helper reads a snapshot (`m7/s1b-the-helper-reads-a-snapshot`)
+
+- **Result:** The Mac app writes an atomic SQLite snapshot without picture rows, and the chat helper reads Production and Development snapshots with clear missing and stale status.
+- **Verification:** Ran against 4b90d7c (NOT pushed: no upstream branch). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -configuration Release -destination platform=macOS -derivedDataPath /Users/jon/code/bright-lights/.build/InstallDerivedData -clonedSourcePackagesDirPath /Users/jon/code/bright-lights/.build/InstallSourcePackages -onlyUsePackageVersionsF; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; swift test --filter BookingRuleEditorModelTests. Failed: none. check-drift passed: SwiftLint, library and MCP suites, check-report fixture, iOS app test build and build, and macOS build.
+- **Owed:** M7 S1b's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-08 — M10 · S4: When booking opens, on a calendar (`m10/s4-when-booking-opens-on-a-calendar`)
 
 - **Result:** Coming up now computes reservation openings from each pinned place rule, and Settings can reconcile device-local booking events on a calendar Jon chooses. A hand editor supports every booking rule kind.

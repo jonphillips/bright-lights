@@ -138,6 +138,9 @@ public enum BrightLightsMCPServer {
   ) -> MCPServer {
     let path = databaseURL?.path ?? storeURL(home: home, isDevelopment: isDevelopment).path
     let read: @Sendable (@Sendable (Database) throws -> MCPToolResult) throws -> MCPToolResult = { operation in
+      guard FileManager.default.fileExists(atPath: path) else {
+        throw ReadError("Bright Lights on the mini hasn't written its chat snapshot yet. Open Bright Lights on the mini, then try again.")
+      }
       var configuration = Configuration()
       configuration.readonly = true
       let queue = try DatabaseQueue(path: path, configuration: configuration)
@@ -267,7 +270,7 @@ public enum BrightLightsMCPServer {
   }
 
   public static func storeURL(home: URL, isDevelopment: Bool) -> URL {
-    BrightLightsStorage.macDatabaseURL(home: home, isDebug: isDevelopment)
+    BrightLightsStorage.chatSnapshotURL(home: home, isDebug: isDevelopment)
   }
 
   private static func checkMigrations(in db: Database) throws {
@@ -278,7 +281,7 @@ public enum BrightLightsMCPServer {
       throw ReadError("Bright Lights on the Mac is newer than its chat helper. Run install-mcp-helper in the bright-lights checkout on the mini.")
     }
     if !known.isSubset(of: applied) {
-      throw ReadError("Bright Lights on the Mac has not opened its database since an update. Open Bright Lights on the mini, then try again.")
+      throw ReadError("Bright Lights on the mini hasn't written a snapshot since an update. Open Bright Lights on the mini, then try again.")
     }
   }
 

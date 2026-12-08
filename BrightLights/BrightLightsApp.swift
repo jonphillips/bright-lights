@@ -65,6 +65,21 @@ struct BrightLightsApp: App {
     }
     Task { await startSyncIfEnabled() }
 #if os(macOS)
+    @Dependency(\.context) var context
+    @Dependency(\.defaultDatabase) var database
+    if context == .live {
+      let writer = ChatSnapshotWriter()
+#if DEBUG
+      let isDebug = true
+#else
+      let isDebug = false
+#endif
+      let destination = BrightLightsStorage.chatSnapshotURL(
+        home: FileManager.default.homeDirectoryForCurrentUser,
+        isDebug: isDebug
+      )
+      Task { await writer.start(database: database, destination: destination) }
+    }
     Task {
       do {
         _ = try await chatAccessContainer.resolveAndCreateInbox()
