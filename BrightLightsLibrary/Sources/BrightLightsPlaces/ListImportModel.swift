@@ -2,6 +2,7 @@ import BrightLightsExtraction
 import BrightLightsSchema
 import Dependencies
 import Foundation
+import ImagingKit
 import MapPlacesKit
 import Observation
 
@@ -30,7 +31,9 @@ public final class ListImportModel {
   public private(set) var updatingList: PlaceList?
   public private(set) var isImporting = false
   public private(set) var destination: Destination?
+  public private(set) var chatImages: [Int: ProcessedImage] = [:]
   private let pageURL: String
+  private let chatContract: BLPlacesContract?
   private var preparedEntries: [PlaceListEntry] = []
   private var preparedPlaces: [Place] = []
   private var neighborhoodByRowID: [UUID: NeighborhoodLookup] = [:]
@@ -60,12 +63,15 @@ public final class ListImportModel {
   }
   public var knownUpdateCount: Int { incoming.rows.filter { $0.existingListEntry != nil }.count }
   public var importButtonTitle: String {
+    if isChat { return "Import \(incoming.writeCount) \(incoming.writeCount == 1 ? "place" : "places")" }
     guard updatingList != nil else { return "Import \(incoming.writeCount)" }
     let changeCount = rowsForReview.count + leftEntries.count
     return changeCount == 0 ? "Update" : "Update \(changeCount)"
   }
+  public var isChat: Bool { if case .chat = incoming.origin { true } else { false } }
 
   public init(extraction: ListExtractionResult, matching: ListMatchingResult, pageURL: String) {
+    chatContract = nil
     self.pageURL = pageURL
     rung = extraction.rung
     ratingsFromText = extraction.ratingsFromText
@@ -81,6 +87,108 @@ public final class ListImportModel {
     incoming = IncomingPlaces(origin: .list(pageURL: pageURL, title: extraction.title,
       publisher: extraction.publisher, updating: nil), rows: rows)
     cacheNeighborhoods()
+  }
+
+  public init(chatContract: BLPlacesContract, fileURL: URL?) {
+    self.chatContract = chatContract
+    pageURL = ""
+    rung = .itemList
+    ratingsFromText = false
+    extractionWarnings = chatContract.warnings
+    title = chatContract.title
+    publisher = ""
+    let rows = chatContract.places.enumerated().map { index, place in
+      IncomingPlaceRow(entry: ExtractedListEntry(name: place.name, area: place.area, address: place.address,
+        imageURL: place.image_url), match: .notFound, chatWhy: place.why,
+        chatImageURL: place.image_url, chatImagePage: place.image_page,
+        chatLabels: place.labels.map { IncomingChatLabel(facet: $0.facet, name: $0.label,
+          existingLabelID: nil, accepted: false) }, chatIndex: index)
+    }
+    incoming = IncomingPlaces(origin: .chat(title: chatContract.title, note: chatContract.note, fileURL: fileURL), rows: rows)
+  }
+
+  public func prepareChatReview(facets: [PlaceFacet], labels: [PlaceLabel], assignments: [PlaceLabelAssignment],
+    places: [Place], householdID: UUID) async {
+    guard let chatContract else { return }
+    preparedPlaces = places
+    let entries = incoming.rows.map(\.entry)
+    let matching: ListMatchingResult
+    do { matching = try await ListMatching().match(entries) }
+    catch { matching = ListMatchingResult(matches: entries.map { _ in .searchFailed }, throttleRetries: 0) }
+    for (index, row) in incoming.rows.enumerated() {
+      let match = matching.matches.indices.contains(index) ? Self.incomingMatch(matching.matches[index],
+        foundAt: matching.foundAt.indices.contains(index) ? matching.foundAt[index] : nil) : .notFound
+      incoming.setMatch(rowID: row.id, match)
+      guard case let .matched(candidate, _) = match, let saved = Self.savedPlace(for: candidate, among: places) else { continue }
+      incoming.setMatch(rowID: row.id, .matched(Self.mapPlace(saved), foundBy: nil))
+      incoming.setSavedPlaceID(rowID: row.id, saved.id)
+      incoming.setStanding(rowID: row.id, saved.standing)
+    }
+
+    let vocabulary = PlaceVocabulary.make(householdID: householdID, facets: facets, labels: labels,
+      assignments: assignments)
+    for (index, contractPlace) in chatContract.places.enumerated() where incoming.rows.indices.contains(index) {
+      let row = incoming.rows[index]
+      let reviewedLabels = contractPlace.labels.map { requested -> IncomingChatLabel in
+        let facet = requested.facet.flatMap { name in
+          vocabulary.facets.first { PlaceLabel.normalized($0.name) == PlaceLabel.normalized(name) }
+        }
+        let candidates = facet?.labels ?? vocabulary.looseLabels
+        let existing = candidates.first { PlaceLabel.normalized($0.name) == PlaceLabel.normalized(requested.label) }
+        let closestID = existing == nil ? LabelSuggestions.closestLabelID(to: requested.label, in: candidates) : nil
+        let closest = closestID.flatMap { id in candidates.first(where: { $0.id == id })?.name }
+        return IncomingChatLabel(facet: facet?.name ?? requested.facet, name: existing?.name ?? requested.label,
+          existingLabelID: existing?.id, closestLabelName: closest, accepted: existing != nil)
+      }
+      incoming.setChatLabels(rowID: row.id, reviewedLabels)
+    }
+    cacheNeighborhoods()
+    chatImages = await ChatStagedImageFetcher().fetch(chatContract)
+  }
+
+  public func setChatLabel(rowID: UUID, labelID: String, accepted: Bool) {
+    incoming.setChatLabel(rowID: rowID, labelID: labelID, accepted: accepted)
+  }
+
+  public func setAcceptsChatImage(rowID: UUID, _ accepts: Bool) {
+    incoming.setAcceptsChatImage(rowID: rowID, accepts)
+  }
+
+  @discardableResult
+  public func importChatButtonTapped(householdID: UUID, authorID: UUID? = nil) async throws -> PlaceStagingOperations.Result {
+    guard let chatContract, incoming.canImport else { throw ListImportError.unresolvedRows }
+    isImporting = true
+    defer { isImporting = false }
+    var matches = Array(repeating: ListMatch.notFound, count: chatContract.places.count)
+    var skipped = Set<Int>()
+    var been = Set<Int>()
+    var acceptedLabels: [Int: [BLPlacesContract.Label]] = [:]
+    var images: [Int: ProcessedImage] = [:]
+    for row in incoming.rows {
+      guard let index = row.chatIndex, matches.indices.contains(index) else { continue }
+      switch row.match {
+      case let .matched(place, _): matches[index] = .matched(place)
+      case .skipped: skipped.insert(index)
+      case .uncertain, .notFound, .searchFailed: throw ListImportError.unresolvedRows
+      }
+      if row.been { been.insert(index) }
+      acceptedLabels[index] = row.chatLabels.filter(\.accepted).map { BLPlacesContract.Label(facet: $0.facet, label: $0.name) }
+      if row.acceptsChatImage, let image = chatImages[index] { images[index] = image }
+    }
+    let now = dateNow
+    let idGenerator = uuid
+    let includeNeighborhoods = addNeighborhoods
+    let resolvedMatches = matches
+    let skippedRows = skipped
+    let reviewedLabels = acceptedLabels
+    let acceptedImages = images
+    let beenRows = been
+    return try await database.write { db in
+      try PlaceStagingOperations.importStaged(chatContract, matches: resolvedMatches, skipped: skippedRows,
+        addNeighborhoods: includeNeighborhoods,
+        acceptedLabels: reviewedLabels, images: acceptedImages, been: beenRows, householdID: householdID,
+        authorID: authorID, now: now, ids: { idGenerator() }, in: db)
+    }
   }
 
   public func neighborhoodName(for rowID: UUID) -> String? {
@@ -213,6 +321,19 @@ public final class ListImportModel {
     MapPlace(id: place.id, name: place.name, latitude: place.latitude, longitude: place.longitude,
       pointOfInterestCategory: place.kind.rawValue, url: place.websiteURL, address: place.address,
       mapItemIdentifier: place.mapItemIdentifier)
+  }
+
+  private static func savedPlace(for candidate: MapPlace, among places: [Place]) -> Place? {
+    if let match = places.first(where: { $0.mapItemIdentifier != nil && $0.mapItemIdentifier == candidate.mapItemIdentifier }) {
+      return match
+    }
+    if let match = places.first(where: { $0.id == candidate.id }) { return match }
+    let normalizedName = PlaceNameNormalization.normalized(candidate.name)
+    return places.first {
+      PlaceNameNormalization.normalized($0.name) == normalizedName
+        && abs($0.latitude - candidate.latitude) < 0.0001
+        && abs($0.longitude - candidate.longitude) < 0.0001
+    }
   }
 
   private func cacheNeighborhoods() {

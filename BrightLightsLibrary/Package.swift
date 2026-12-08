@@ -19,6 +19,7 @@ let package = Package(
     .package(path: "../../jon-platform/packages/ImagingKit"),
     .package(path: "../../jon-platform/packages/PageImagesKit"),
     .package(path: "../../jon-platform/packages/OpeningHoursKit"),
+    .package(path: "../../jon-platform/packages/ChatAccessKit"),
     .package(path: "../../jon-platform/packages/CloudSyncKit"),
     .package(url: "https://github.com/groue/GRDB.swift", from: "7.6.0"),
     .package(url: "https://github.com/pointfreeco/swift-custom-dump", from: "1.3.3"),
@@ -60,7 +61,8 @@ let package = Package(
         .product(name: "LLMClientKit", package: "LLMClientKit"),
         .product(name: "SQLiteData", package: "sqlite-data"),
         .product(name: "Dependencies", package: "swift-dependencies"),
-        .product(name: "OpeningHoursKit", package: "OpeningHoursKit")
+        .product(name: "OpeningHoursKit", package: "OpeningHoursKit"),
+        .product(name: "ChatAccessKit", package: "ChatAccessKit")
       ],
       exclude: ["Resources/README.md"],
       resources: [.copy("Resources/nyc-neighborhoods.json")]
@@ -122,6 +124,7 @@ let package = Package(
         .product(name: "OpeningHoursKit", package: "OpeningHoursKit"),
         .product(name: "LLMClientKit", package: "LLMClientKit"),
         .product(name: "PageImagesKit", package: "PageImagesKit"),
+        .product(name: "ChatAccessKit", package: "ChatAccessKit"),
         .product(name: "DependenciesTestSupport", package: "swift-dependencies"),
         .product(name: "CustomDump", package: "swift-custom-dump")
       ]

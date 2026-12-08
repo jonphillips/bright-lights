@@ -172,7 +172,9 @@ private struct PlaceListDetailView: View {
     .navigationTitle(list.title)
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
-        Button("Label places…", systemImage: "tag") { model.show(.labelPlaces(list)) }
+        Menu {
+          Button("Label places…", systemImage: "tag") { model.show(.labelPlaces(list)) }
+        } label: { Label("List", systemImage: "ellipsis.circle") }
       }
     }
     .sheet(item: Binding(get: {

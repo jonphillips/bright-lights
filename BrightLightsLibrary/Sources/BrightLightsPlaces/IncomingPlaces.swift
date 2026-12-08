@@ -5,6 +5,21 @@ import MapPlacesKit
 
 public enum IncomingPlaceOrigin: Sendable, Equatable {
   case list(pageURL: String, title: String?, publisher: String?, updating: PlaceList?)
+  case chat(title: String, note: String?, fileURL: URL?)
+}
+
+public struct IncomingChatLabel: Sendable, Equatable, Identifiable {
+  public var id: String { "\(facet ?? "")|\(name)" }
+  public var facet: String?
+  public var name: String
+  public var existingLabelID: UUID?
+  public var closestLabelName: String?
+  public var accepted: Bool
+
+  public init(facet: String?, name: String, existingLabelID: UUID?, closestLabelName: String? = nil, accepted: Bool) {
+    self.facet = facet; self.name = name; self.existingLabelID = existingLabelID
+    self.closestLabelName = closestLabelName; self.accepted = accepted
+  }
 }
 
 public enum IncomingPlaceMatch: Sendable, Equatable {
@@ -24,11 +39,22 @@ public struct IncomingPlaceRow: Identifiable, Sendable, Equatable {
   public var standing: PlaceStanding?
   public var skippedMatch: IncomingPlaceMatch?
   public var savedPlaceID: UUID?
+  public var chatWhy: String?
+  public var chatImageURL: String?
+  public var chatImagePage: String?
+  public var chatLabels: [IncomingChatLabel]
+  public var acceptsChatImage: Bool
+  public var chatIndex: Int?
 
   public init(id: UUID = UUID(), entry: ExtractedListEntry, match: IncomingPlaceMatch,
-    existingListEntry: PlaceListEntry? = nil, been: Bool = false, standing: PlaceStanding? = nil) {
+    existingListEntry: PlaceListEntry? = nil, been: Bool = false, standing: PlaceStanding? = nil,
+    chatWhy: String? = nil, chatImageURL: String? = nil, chatImagePage: String? = nil,
+    chatLabels: [IncomingChatLabel] = [], acceptsChatImage: Bool = true, chatIndex: Int? = nil) {
     self.id = id; self.entry = entry; self.match = match; self.skippedMatch = nil; self.savedPlaceID = nil
     self.existingListEntry = existingListEntry; self.been = been; self.standing = standing
+    self.chatWhy = chatWhy; self.chatImageURL = chatImageURL; self.chatImagePage = chatImagePage
+    self.chatLabels = chatLabels; self.acceptsChatImage = acceptsChatImage
+    self.chatIndex = chatIndex
   }
 
   public var needsReview: Bool {
@@ -115,6 +141,27 @@ public struct IncomingPlaces: Sendable, Equatable {
   public mutating func setBeen(rowID: UUID, _ been: Bool) {
     guard let index = rows.firstIndex(where: { $0.id == rowID }) else { return }
     rows[index].been = been
+  }
+
+  public mutating func setChatLabel(rowID: UUID, labelID: String, accepted: Bool) {
+    guard let rowIndex = rows.firstIndex(where: { $0.id == rowID }),
+      let labelIndex = rows[rowIndex].chatLabels.firstIndex(where: { $0.id == labelID }) else { return }
+    rows[rowIndex].chatLabels[labelIndex].accepted = accepted
+  }
+
+  public mutating func setAcceptsChatImage(rowID: UUID, _ accepts: Bool) {
+    guard let index = rows.firstIndex(where: { $0.id == rowID }) else { return }
+    rows[index].acceptsChatImage = accepts
+  }
+
+  public mutating func setChatLabels(rowID: UUID, _ labels: [IncomingChatLabel]) {
+    guard let index = rows.firstIndex(where: { $0.id == rowID }) else { return }
+    rows[index].chatLabels = labels
+  }
+
+  public mutating func setMatch(rowID: UUID, _ match: IncomingPlaceMatch) {
+    guard let index = rows.firstIndex(where: { $0.id == rowID }) else { return }
+    rows[index].match = match
   }
 
   public mutating func setSavedPlaceID(rowID: UUID, _ placeID: UUID?) {
