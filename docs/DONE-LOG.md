@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-08 — M10 · S4: When booking opens, on a calendar (`m10/s4-when-booking-opens-on-a-calendar`)
+
+- **Result:** Coming up now computes reservation openings from each pinned place rule, and Settings can reconcile device-local booking events on a calendar Jon chooses. A hand editor supports every booking rule kind.
+- **Verification:** Ran against b3ce861 (pushed to origin/m10/s4-when-booking-opens-on-a-calendar). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. The complete repo gate passed on the pushed commit: SwiftLint, 173 BrightLightsLibrary tests, 9 BrightLightsMCP tests, the app test bundle, and iOS/macOS builds.
+- **Owed:** M10 S4's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-08 — The changes review (`m10/s3-the-changes-review`)
 
 - **Result:** Moved refresh diff, review, receipt, and undo behavior into testable package code. Fixed per-place line identity, hours wording, paste routing, and undo accounting, with regression coverage for the S3 brief.
