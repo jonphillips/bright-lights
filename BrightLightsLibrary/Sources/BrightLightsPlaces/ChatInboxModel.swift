@@ -6,15 +6,27 @@ import Observation
 
 public enum ChatInboxEntry: Identifiable, Equatable, Sendable {
   case places(BLPlacesContract, staged: Date, fileURL: URL)
+  case refresh(BLRefreshContract, staged: Date, fileURL: URL)
   case unreadable(fileURL: URL, reason: String)
 
   public var id: URL {
-    switch self { case let .places(_, _, url), let .unreadable(url, _): url }
+    switch self { case let .places(_, _, url), let .refresh(_, _, url), let .unreadable(url, _): url }
   }
   public var fileURL: URL { id }
   public var stagedAt: Date {
-    if case let .places(_, staged, _) = self { staged } else { .distantPast }
+    switch self {
+    case let .places(_, staged, _), let .refresh(_, staged, _): staged
+    case .unreadable: .distantPast
+    }
   }
+}
+
+public struct ChatInboxRecentRefresh: Identifiable, Equatable, Sendable {
+  public var id: URL { fileURL }
+  public var fileURL: URL
+  public var modifiedAt: Date
+  public var text: String
+  public var receipt: RefreshReceipt?
 }
 
 public struct ChatInboxObservation: Sendable {
@@ -29,9 +41,12 @@ public struct ChatInboxObservation: Sendable {
 @Observable
 public final class ChatInboxModel {
   public static let placesKind = ChatInboxItemKind(fileExtension: "blplaces", expiresUnclaimed: true, datesProcessedByClaim: true)
+  public static let refreshKind = ChatInboxItemKind(fileExtension: "blrefresh", expiresUnclaimed: true, datesProcessedByClaim: true)
+  public static let itemKinds = [placesKind, refreshKind]
 
   @ObservationIgnored @Dependency(\.brightLightsPlacesChatAccessContainer) private var container
   @ObservationIgnored @Dependency(\.chatInboxFiles) private var files
+  @ObservationIgnored @Dependency(\.chatInboxRefreshFiles) private var refreshFiles
   @ObservationIgnored @Dependency(\.chatInboxWatcher) private var makeWatcher
   @ObservationIgnored @Dependency(\.date.now) private var now
   @ObservationIgnored private var watcher: ChatInboxObservation?
@@ -42,6 +57,7 @@ public final class ChatInboxModel {
   private var snapshots: [ChatInboxSnapshot] = []
   private var cache: [URL: ChatInboxEntry] = [:]
   public private(set) var message: String?
+  public private(set) var recentRefreshes: [ChatInboxRecentRefresh] = []
 
   public init() {}
 
@@ -65,7 +81,8 @@ public final class ChatInboxModel {
           for await values in newWatcher.snapshots { self?.receive(values) }
         }
       }
-      try await files.maintain(folder, [Self.placesKind], now)
+      try await files.maintain(folder, Self.itemKinds, now)
+      recentRefreshes = await Self.loadRecentRefreshes(from: folder, using: files, refreshFiles: refreshFiles, now: now)
       message = nil
     } catch { message = error.localizedDescription }
   }
@@ -78,7 +95,9 @@ public final class ChatInboxModel {
     cache[url] = nil
     snapshots.removeAll { $0.url == url }
     do {
-      try await files.claim(folder, url, Self.placesKind)
+      let kind = Self.itemKinds.first { $0.fileExtension == url.pathExtension } ?? Self.placesKind
+      try await files.claim(folder, url, kind)
+      recentRefreshes = await Self.loadRecentRefreshes(from: folder, using: files, refreshFiles: refreshFiles, now: now)
     } catch {
       claimed.remove(url)
       snapshots = previousSnapshots
@@ -87,10 +106,17 @@ public final class ChatInboxModel {
     }
   }
 
+  public func refreshRecent() async {
+    guard let folder else { return }
+    recentRefreshes = await Self.loadRecentRefreshes(from: folder, using: files, refreshFiles: refreshFiles, now: now)
+  }
+
   private func receive(_ values: [ChatInboxSnapshot]) {
     let urls = Set(values.map(\.url))
     claimed.formIntersection(urls)
-    snapshots = values.filter { !claimed.contains($0.url) && $0.url.pathExtension == Self.placesKind.fileExtension }
+    snapshots = values.filter { snapshot in
+      !claimed.contains(snapshot.url) && Self.itemKinds.contains(where: { $0.fileExtension == snapshot.url.pathExtension })
+    }
     for snapshot in snapshots where snapshot.isCurrent && cache[snapshot.url] == nil && reading.insert(snapshot.url).inserted {
       Task {
         defer { reading.remove(snapshot.url) }
@@ -98,9 +124,12 @@ public final class ChatInboxModel {
           let text = try await files.read(snapshot.url)
           guard snapshots.contains(where: { $0.url == snapshot.url }), !claimed.contains(snapshot.url) else { return }
           do {
-            let contract = try BLPlacesContract.decode(text)
             let date = (try? snapshot.url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-            cache[snapshot.url] = .places(contract, staged: date, fileURL: snapshot.url)
+            if snapshot.url.pathExtension == Self.refreshKind.fileExtension {
+              cache[snapshot.url] = .refresh(try BLRefreshContract.decode(text), staged: date, fileURL: snapshot.url)
+            } else {
+              cache[snapshot.url] = .places(try BLPlacesContract.decode(text), staged: date, fileURL: snapshot.url)
+            }
           } catch { cache[snapshot.url] = .unreadable(fileURL: snapshot.url, reason: error.localizedDescription) }
         } catch {
           guard snapshots.contains(where: { $0.url == snapshot.url }), !claimed.contains(snapshot.url) else { return }
@@ -109,10 +138,29 @@ public final class ChatInboxModel {
       }
     }
   }
+
+  private static func loadRecentRefreshes(from folder: ChatAccessFolder, using files: ChatInboxFileClient,
+    refreshFiles: ChatInboxRefreshFileClient, now: Date) async -> [ChatInboxRecentRefresh] {
+    /// The UX is the 14-day undo window in ADR-0018 D8, expressed as seconds.
+    let undoWindow: TimeInterval = 14 * 24 * 60 * 60
+    guard let processed = try? await refreshFiles.processed(folder) else { return [] }
+    var values: [ChatInboxRecentRefresh] = []
+    for file in processed where file.url.pathExtension == refreshKind.fileExtension {
+      guard !file.isDirectory, let modifiedAt = file.modifiedAt,
+        (0...undoWindow).contains(now.timeIntervalSince(modifiedAt)),
+        let text = try? await files.read(file.url) else { continue }
+      values.append(.init(fileURL: file.url, modifiedAt: modifiedAt, text: text, receipt: RefreshReceipt.decode(text)))
+    }
+    return values.sorted { $0.modifiedAt > $1.modifiedAt }
+  }
 }
 
 private enum ChatInboxFilesKey: DependencyKey {
   static let liveValue: ChatInboxFileClient = .live
+}
+
+private enum ChatInboxRefreshFilesKey: DependencyKey {
+  static let liveValue: ChatInboxRefreshFileClient = .live
 }
 
 private enum BrightLightsPlacesContainerKey: DependencyKey {
@@ -143,6 +191,10 @@ extension DependencyValues {
   public var chatInboxFiles: ChatInboxFileClient {
     get { self[ChatInboxFilesKey.self] }
     set { self[ChatInboxFilesKey.self] = newValue }
+  }
+  public var chatInboxRefreshFiles: ChatInboxRefreshFileClient {
+    get { self[ChatInboxRefreshFilesKey.self] }
+    set { self[ChatInboxRefreshFilesKey.self] = newValue }
   }
   public var chatInboxWatcher: @MainActor @Sendable (ChatAccessFolder) -> ChatInboxObservation {
     get { self[ChatInboxWatcherKey.self] }

@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-08 — The changes review (`m10/s3-the-changes-review`)
+
+- **Result:** Moved refresh diff, review, receipt, and undo behavior into testable package code. Fixed per-place line identity, hours wording, paste routing, and undo accounting, with regression coverage for the S3 brief.
+- **Verification:** Ran against b7b3070 (pushed to origin/m10/s3-the-changes-review). Passed: scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
+- **Owed:** M10 S3's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-08 — M10 S2: The refresh tools (`m10/s2-the-refresh-tools`)
 
 - **Result:** Added the ordered refresh queue and validated BL-REFRESH contract, then exposed read and staging MCP tools with source details and a worked example.

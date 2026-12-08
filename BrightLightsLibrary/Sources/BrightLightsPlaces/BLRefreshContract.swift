@@ -129,7 +129,7 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
   public var warnings: [String] = []
   private enum CodingKeys: String, CodingKey { case places }
 
-  private init(places: [Place], warnings: [String]) { self.places = places; self.warnings = warnings }
+  init(places: [Place], warnings: [String]) { self.places = places; self.warnings = warnings }
 
   public static func decode(_ rawText: String) throws -> Self {
     let text = BLPlacesContract.unfenced(rawText)
