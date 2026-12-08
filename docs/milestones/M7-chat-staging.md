@@ -3,7 +3,7 @@
 *Architect, 2026-12-05. Arc: from places that come in only from a list or a tap on the map, to a chat in ChatGPT,
 Claude or Codex that reads what Bright Lights knows, stages places labeled in our own vocabulary, and answers
 "where tonight?" from our stays and lists. Decision: [ADR-0014](../decisions/0014-chat-stages-places.md), with its
-Amendments 1 and 2, under jon-platform ADR-0007 and its Amendment 2. It starts after M6. The repo is public, so
+Amendments 1 to 3, under jon-platform ADR-0007 and its Amendment 2. It starts after M6. The repo is public, so
 every fixture uses invented places.*
 
 The order after it (Jon, 2026-12-02, and 2026-12-06): **M9** opening hours
@@ -17,6 +17,7 @@ The order after it (Jon, 2026-12-02, and 2026-12-06): **M9** opening hours
 - [x] **S1** — The helper and its reads
 - [x] **S2** — Staging places
 - [x] **S3** — From Chat, on the devices
+- [ ] **S1b** — The helper reads a snapshot
 - [ ] **S4** — The chat plans
 
 **Between S2 and S3** (Jon, 2026-12-05): the effort [device-pass-round-2](../efforts/archive/device-pass-round-2.md) runs
@@ -24,8 +25,8 @@ first, because it fixes a crash and a Capture review that can't be saved. Then m
 share extension run ([ADR-0016](../decisions/0016-map-search-and-the-share-sheet.md)), and S3 follows them. All four
 have merged (the share extension last, #114, 2026-12-07), so S3 is next.
 
-Each slice is one dispatch, in this order. S1 to S3 are expanded below. S4's goal and pinned decisions are part of
-this plan; the architect expands it before dispatching, once S1's device pass has shown the reads work through the
+Each slice is one dispatch, in this order. S1 to S3 and S1b are expanded below. S4's goal and pinned decisions are part of
+this plan; the architect expands it before dispatching, once S1b's device pass has shown the reads work through the
 tunnel.
 
 **Merges:** no slice adds synced schema, so the architect merges each on approve.
@@ -33,6 +34,11 @@ tunnel.
 **Device passes.** S1's pass is the one that matters for the rest: it's the first time a helper launched by
 `tunnel-client` opens the mini's database (ADR-0014 D2). S2 and S3 don't build on it, so they're dispatched without
 waiting. S4 waits for it: if the direct read fails, the architect plans ADR-0014 D2's export as S1b instead.
+
+**S1's device pass failed** (Jon, 2026-12-08): every read returned SQLite error 23, because the store now lives in
+the app group, which a helper under `tunnel-client` can't open. S1b, below, is that export
+([ADR-0014 Amendment 3](../decisions/0014-chat-stages-places.md#amendment-3--the-helper-reads-a-snapshot-the-mac-app-writes-2026-12-08)).
+S4 now waits for S1b's device pass, which reruns S1's.
 
 ## What's settled for all of M7
 
@@ -46,12 +52,12 @@ waiting. S4 waits for it: if the direct read fails, the architect plans ADR-0014
   (`PlaceVocabulary.read`), the place filter (`PlaceFilter`), the closest-label match
   (`LabelSuggestion.closestLabelID`), the list score (`PlaceListScore`), and from S2 the `BL-PLACES` decoder. The
   helper formats their results as JSON and nothing more.
-- **Which store.** The helper opens the same file the Mac app opens: Release reads
-  `BrightLights-Production.sqlite`, and `--development` reads the Debug store. Both paths come from one function
-  in `BrightLightsSchema` (`BrightLightsStorage`), which the app's `bootstrapBrightLightsDatabase` also uses, so
-  they can't drift. The same flag picks the Development chat folder, through
+- **Which store.** From S1b, the helper reads the snapshot the Mac app writes of its store, not the store
+  itself (ADR-0014 Amendment 3). Release reads the Production snapshot, and `--development` reads the Debug one.
+  Both paths come from one function in `BrightLightsSchema` (`BrightLightsStorage`), which the Mac app's snapshot
+  writer also uses, so they can't drift. The same flag picks the Development chat folder, through
   `ChatAccessHelperFolder.isDevelopment(arguments:)`.
-- **Read-only, always.** The helper opens the database with GRDB's read-only configuration: no migrations, no
+- **Read-only, always.** The helper opens the snapshot with GRDB's read-only configuration: no migrations, no
   `SyncEngine`, no metadatabase. It never writes it. The only thing it writes is a staged file (S2).
 - **A helper older than the app fails loudly.** Before the first read on each call, the helper compares the store's
   applied migrations with `BrightLightsDatabaseMigrations`' identifiers. If the store has one the helper doesn't
@@ -357,12 +363,95 @@ On TestFlight, after S2's pass has left a staged set:
 **Not in S3:** a synced staging table or Wendy's own staged sets (ADR-0014, rejected), the planning reads (S4), and
 creating lists from a chat.
 
+## S1b — The helper reads a snapshot
+
+**Goal:** the reads S1 built answer in ChatGPT again, from a snapshot the Mac app writes of its store, because the
+helper can't open the store in the app group. Branch `m7/s1b-the-helper-reads-a-snapshot`.
+
+**What's there already.** `BrightLightsStorage.macDatabaseURL(home:isDebug:)` is the helper's path today, and
+`BrightLightsMCPServer.make` opens it with a new read-only `DatabaseQueue` for each call, so a file replaced between
+calls is picked up with no change. `stageVocabulary` reads the same path. `bootstrapBrightLightsDatabase` attaches
+the sync metadatabase, so it isn't part of the main schema. No table has a persistent trigger: SQLiteData's sync
+triggers are temporary. The Mac app's Settings has Sync, Source checking and Booking reminders sections to copy.
+
+### Decisions pinned in this plan
+
+1. **The path.** `BrightLightsStorage.chatSnapshotURL(home:isDebug:)` returns
+   `~/Library/Application Support/BrightLights/chat-snapshot.sqlite`, or `chat-snapshot-development.sqlite` for
+   Debug. The helper's `storeURL` returns it, and `macDatabaseURL` is no longer used by the helper. The folder isn't
+   the old store's folder (the store used to sit directly in Application Support), so the legacy store move can't
+   mistake it for a store.
+2. **Writing it.** `BrightLightsChatSnapshot.write(from: any DatabaseReader, to: URL)` in `BrightLightsSchema`:
+   - `VACUUM main INTO` a temporary file in the same folder. It runs outside a transaction, since SQLite refuses it
+     inside one, and it works on a read-only connection.
+   - Open the copy alone, `DELETE FROM "placeImages"`, then `VACUUM`. The copy is in rollback-journal mode, so a
+     read-only open never needs `-wal` or `-shm` files. A test pins that.
+   - Rename it over the snapshot, creating the folder if it's missing. On any failure, remove the temporary file and
+     throw. The old snapshot stays.
+3. **When.** A `ChatSnapshotWriter` in `BrightLightsSchema`, started only by the Mac app (`#if os(macOS)`, in the
+   live context only, so never in tests or previews; Release and Debug alike):
+   - It writes once at launch, after the migrations run.
+   - It watches the app's own tables, not the attached metadatabase, and writes 5 seconds after the last change, so
+     a burst writes once. It never runs two writes at once.
+   - It uses `@Dependency(\.continuousClock)` and `\.date`, so tests drive the debounce.
+4. **Status.** The writer keeps `lastWritten: Date?` and `lastFailure: String?`. The Mac app's Settings gains a
+   **Chat access** section (macOS only): "Snapshot written 2 minutes ago", or the failure in words with the time it
+   happened. Failures are also logged under the `ChatSnapshot` category.
+5. **The helper's errors.** A missing snapshot: "Bright Lights on the mini hasn't written its chat snapshot yet. Open
+   Bright Lights on the mini, then try again." A snapshot missing a migration the helper knows: "Bright Lights on the
+   mini hasn't written a snapshot since an update. Open Bright Lights on the mini, then try again." The newer-app
+   error is unchanged. `stageVocabulary` keeps treating an unreadable vocabulary as "skip the label check", so
+   staging never needs the snapshot.
+6. **Docs.** `docs/chat-access-setup.md` says the tools read a snapshot the Mac app writes, so Bright Lights must be
+   running on the mini, and its troubleshooting gains the two new errors and Settings → Chat access.
+
+### The work
+
+1. `BrightLightsStorage.chatSnapshotURL`, `BrightLightsChatSnapshot.write`, and `ChatSnapshotWriter`, with tests.
+2. The Mac app starts the writer, and Settings gains Chat access.
+3. The helper reads the snapshot, with the new errors and tests.
+4. The setup doc. Closeout, whose device-pass line replaces M7 S1's.
+
+### Tests
+
+In `BrightLightsSchema`, against a temporary store migrated with `BrightLightsDatabaseMigrations` and seeded with
+invented places, a label, a list and a picture:
+
+- The snapshot opens read-only and holds the places, labels, lists and `grdb_migrations`. It has no `placeImages`
+  rows, and it's in rollback-journal mode with no `-wal` or `-shm` beside it after a read-only open.
+- Writing over an existing snapshot replaces it, and a connection opened before the write still reads the old one.
+- A write that fails (an unwritable folder) leaves the old snapshot and no temporary file, and throws.
+- The writer: launch writes once; three changes within 5 seconds write once, 5 seconds after the last; a change
+  during a write leads to one more write; a failure sets `lastFailure`, and the next success clears it.
+
+In `BrightLightsMCP`: the existing tool tests run against a snapshot made by `BrightLightsChatSnapshot.write`, not
+the migrated store. A missing snapshot, and one missing the newest migration, each make every read tool return
+`isError` with its message, while `stage_places` still stages.
+
+### Done when
+
+- `scripts/check-drift.sh` passes and CI is green.
+- Closeout (ADR-0005 D16), with a device gate whose check is § S1b device pass, replacing M7 S1's line.
+
+### S1b device pass
+
+Jon, on the mini, after merge:
+1. `scripts/install-bright-lights`, open Bright Lights, then `install-mcp-helper`. Settings → Chat access says the
+   snapshot was written moments ago.
+2. In ChatGPT on the iPad, rerun S1's device pass: "What labels do we use in Bright Lights?", "Which places in
+   Williamsburg haven't we been to?", "How are we doing on the NYT list?" Each matches the app, and none fails.
+3. On the iPad, mark one of those Williamsburg places tried. Within a minute or so, ask the second question again:
+   that place is gone from the answer.
+4. Tell the architect whether every read answered. That decides S4.
+
+**Not in S1b:** pictures for the chat, a snapshot on the iPhone or iPad, and any change to staging.
+
 ## S4 — The chat plans
 
 **Goal:** in a chat, "where should we eat before the Bell House on Friday?" or "what's unvisited in Greenpoint?"
 gets an answer from our stays, our booked shows, our lists and real walking distances, with no model call paid by
 the app ([ADR-0014 Amendment 1](../decisions/0014-chat-stages-places.md#amendment-1--the-chat-also-plans-proposed-2026-12-02)).
-Branch `m7/s4-the-chat-plans`. Expanded before dispatch.
+Branch `m7/s4-the-chat-plans`. Expanded before dispatch, after S1b's device pass.
 
 ### Decisions pinned in this plan
 
