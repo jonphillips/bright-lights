@@ -24,6 +24,13 @@ private struct FindPlacesInput: Decodable, Sendable {
   var open_on: String?
 }
 private struct StagePlacesInput: Decodable, Sendable { var text: String }
+private struct RefreshPlacesInput: Decodable, Sendable {
+  var area: String?
+  var list: String?
+  var kind: String?
+  var stay: String?
+  var limit: Int?
+}
 private struct StagePlacesResult: Encodable, Sendable {
   var staged: String
   var labels: BLPlacesLabelCheck.Result
@@ -57,13 +64,40 @@ private struct PlaceOutput: Encodable, Sendable {
   var hours_source: String?
   var hours_source_url: String?
   var hours_date: String?
+  var status: String?
+  var status_source: String?
+  var status_date: String?
+  var price: Int?
+  var price_source: String?
+  var price_date: String?
+  var known_for: String?
+  var known_for_source: String?
+  var known_for_date: String?
+  var ratings: [RefreshRatingOutput]
+  var booking: String?
+  var booking_url: String?
 }
+private struct RefreshRatingOutput: Encodable, Sendable { var site: String; var value: Double; var scale: Double; var count: Int; var url: String; var date: String }
 private struct PlaceHoursDayOutput: Encodable, Sendable { var day: String; var display: String }
 private struct PlacesResult: Encodable, Sendable {
   var places: [PlaceOutput]
   var total: Int
   var note: String?
 }
+private struct RefreshCandidateOutput: Encodable, Sendable {
+  var ref: String
+  var name: String
+  var address: String?
+  var website: String?
+  var kind: String
+  var stay: String?
+  var stay_day: String?
+  var known_now: [String]
+  var declined: [DeclinedOutput]
+}
+private struct DeclinedOutput: Encodable, Sendable { var field: String; var value: String }
+private struct RefreshCandidatesResult: Encodable, Sendable { var places: [RefreshCandidateOutput]; var total: Int }
+private struct StageRefreshResult: Encodable, Sendable { var staged: String; var next: String; var warning: [String]? }
 private struct ListOutput: Encodable, Sendable {
   var title: String
   var short_name: String
@@ -80,13 +114,19 @@ private struct ReadError: LocalizedError {
 
 public enum BrightLightsMCPServer {
   private static let instructions = """
-  Bright Lights follows Jon and Wendy's NYC places. It identifies places by name and address. Tools: get_vocabulary, find_places, list_lists, stage_places. Call get_vocabulary first. Use its labels; invent no facets. Give each place a reason. Use images only from the place's site or a published page you read; include both image_url and image_page. Never use generated, stock, or search-result images. Call stage_places instead of printing the set.
+  Bright Lights follows Jon and Wendy's NYC places. It identifies places by name and address. Tools: get_vocabulary, find_places, list_lists, stage_places, places_to_refresh, stage_place_updates. Call get_vocabulary first for labels. For a refresh, call places_to_refresh, search its places, then ask before stage_place_updates. Use existing labels; invent no facets. Give each suggested place a reason. Never use generated, stock, or search-result images. Call stage_places instead of printing the set.
 
   Stage one complete BL-PLACES v1 text. Example:
   BL-PLACES v1
   {"title":"Sichuan in Flushing","places":[{"name":"Invented Pepper Bowl","area":"Flushing","address":"12 Example Street, Queens, NY","website":"https://example.test/pepper-bowl","why":"Its hand-pulled noodles and chile oil fit the Sichuan dinner we are looking for.","labels":[{"facet":"Cuisine","label":"Sichuan"}]}]}
 
+  BL-REFRESH v1 example (invented place):
+  BL-REFRESH v1
+  {"places":[{"ref":"a1b2c3d4","name":"Invented Pepper Bowl","booking":{"rule":{"kind":"days_ahead","days":30,"time":"09:00"},"url":"https://booking.example.test/pepper-bowl","source":"https://example.test/reservations","quote":"Reservations open 30 days ahead at 9 AM."}}]}
+
   Use an existing label whenever one fits, and send a new label only when none does. Jon reviews staged sets in Bright Lights → Places → From Chat. If a new label means an existing one, stage the corrected set again. find_places includes published opening hours when known. Hours come from the place's website and can be wrong; unknown isn't closed, and say when a day is unknown. Use open_on with today or a weekday name to filter by the day. If a read fails or times out, say so rather than guess. If staging fails or times out, print the complete BL-PLACES text so Jon can paste it into Bright Lights.
+
+  For BL-REFRESH, check the place's own site and booking page first for hours, status, website and booking rules; use an aggregator only when those say nothing. Never guess hours or infer booking rules. Copy ratings with counts from the page that prints them. Write known_for in your own words, at most two sentences, and list no more than five dishes. Use nothing_found when there is no reliable finding. Every source must be https; quote the page for status, hours, price and booking. Ask before stage_place_updates. If staging fails, print the complete BL-REFRESH text.
   """
 
   public static func make(
@@ -179,6 +219,49 @@ public enum BrightLightsMCPServer {
           return .json(StagePlacesResult(staged: "\(contract.places.count) places · \(contract.title)", labels: labels,
             next: "Jon reviews them in Bright Lights → Places → From Chat.\(added)",
             warning: warnings.isEmpty ? nil : warnings))
+        },
+      tool("places_to_refresh", "Read places due for a refresh. Optional filters: area, list, kind, stay (next or a stay date), and limit (up to 25).", schema: schema([
+        "area": .object(["type": .string("string")]), "list": .object(["type": .string("string")]),
+        "kind": .object(["type": .string("string"), "enum": .array(PlaceKind.allCases.map { .string($0.rawValue) })]),
+        "stay": .object(["type": .string("string")]), "limit": .object(["type": .string("integer"), "minimum": .integer(1), "maximum": .integer(25)])
+      ], required: [])) { input in
+        let payload = try Self.decode(RefreshPlacesInput.self, from: input)
+        return try read { db in try Self.placesToRefresh(payload, in: db, now: now()) }
+      },
+      MCPTool(name: "stage_place_updates", description: "Validate and stage a complete BL-REFRESH v1 text for review in Bright Lights. Ask Jon before calling.",
+        inputSchema: schema(["text": .object(["type": .string("string")])], required: ["text"]),
+        annotations: .init(readOnly: false, destructive: false, openWorld: false)) { input in
+          let payload = try Self.decode(StagePlacesInput.self, from: input)
+          _ = try read { _ in .json(true) }
+          let contract = try BLRefreshContract.decode(payload.text)
+          _ = try read { db in
+            let household = try Self.household(in: db)
+            let places = try Place.where { $0.householdID.eq(household.id) }.fetchAll(db)
+            for incoming in contract.places {
+              let place = try PlaceRefreshQueue.resolve(incoming.ref, in: places)
+              guard BLRefreshContract.validateName(incoming.name, matches: place.name) else {
+                throw ReadError("place \(incoming.ref): name '\(incoming.name)' does not match '\(place.name)'.")
+              }
+            }
+            return .json(true)
+          }
+          let destination: URL
+          if let inboxURL { destination = inboxURL }
+          else {
+            let folder = try ChatAccessHelperFolder.existing(containerIdentifier: "iCloud.com.jonphillips.BrightLights",
+              isDevelopment: isDevelopment, home: home)
+            guard FileManager.default.fileExists(atPath: folder.inboxURL.path) else {
+              throw ReadError("The Bright Lights Chat Access inbox is missing. Open Bright Lights on the mini once, then try again.")
+            }
+            destination = folder.inboxURL
+          }
+          let stagedAt = now()
+          let inbox = HandoffInbox(root: destination, fileExtension: "blrefresh")
+          _ = try inbox.stage(payload.text, slug: "Refresh \(Self.dateOnly(stagedAt)) \(contract.places.count)", now: stagedAt)
+          let emptyCount = contract.places.filter(\.nothing_found).count
+          return .json(StageRefreshResult(staged: "\(contract.places.count) places · \(emptyCount) nothing found",
+            next: "Jon reviews them in Bright Lights → Places → From Chat.",
+            warning: contract.warnings.isEmpty ? nil : contract.warnings))
         }
     ])
   }
@@ -335,7 +418,20 @@ public enum BrightLightsMCPServer {
         },
         hours_source: place.hours?.source.rawValue,
         hours_source_url: place.hours?.sourceURL,
-        hours_date: place.hours.map { Self.dateOnly($0.readAt) })
+        hours_date: place.hours.map { Self.dateOnly($0.readAt) },
+        status: place.facts.businessStatus.map { $0 == .temporarilyClosed ? "temporarily_closed" : $0.rawValue },
+        status_source: place.facts.dossier.sources.businessStatus.map { Self.sourceHost($0.url) },
+        status_date: place.facts.dossier.sources.businessStatus.map { Self.dateOnly($0.at) },
+        price: place.facts.priceLevel,
+        price_source: place.facts.dossier.sources.priceLevel.map { Self.sourceHost($0.url) },
+        price_date: place.facts.dossier.sources.priceLevel.map { Self.dateOnly($0.at) },
+        known_for: place.facts.dossier.knownFor?.value,
+        known_for_source: place.facts.dossier.knownFor.map { sourceHost($0.source.url) },
+        known_for_date: place.facts.dossier.knownFor.map { dateOnly($0.source.at) },
+        ratings: place.facts.dossier.ratings.map { RefreshRatingOutput(site: $0.site, value: $0.value, scale: $0.scale,
+          count: $0.count, url: $0.url, date: Self.dateOnly($0.seenAt)) },
+        booking: place.facts.bookingWindow?.rule.summary,
+        booking_url: place.facts.bookingURL)
     }
     let note = filtered.count > outputs.count ? "Showing the first 40 of \(filtered.count) matches. Narrow the filter to see more." : nil
     return .json(PlacesResult(places: outputs, total: filtered.count, note: note))
@@ -347,6 +443,89 @@ public enum BrightLightsMCPServer {
       throw ReadError("Unknown facet \(name). Call get_vocabulary to see the facets Bright Lights uses.")
     }
     return facet
+  }
+
+  private static func placesToRefresh(_ input: RefreshPlacesInput, in db: Database, now: Date) throws -> MCPToolResult {
+    let household = try household(in: db)
+    let places = try Place.where { $0.householdID.eq(household.id) }.fetchAll(db)
+    let stays = try Stay.where { $0.householdID.eq(household.id) }.fetchAll(db)
+    let stayByID = Dictionary(uniqueKeysWithValues: stays.map { ($0.id, $0) })
+    let plan = try StayPlanItem.fetchAll(db).compactMap { item in
+      stayByID[item.stayID].map { PlaceRefreshQueue.Plan(item: item, stay: $0) }
+    }
+    let allLists = try PlaceList.where { $0.householdID.eq(household.id) }.fetchAll(db)
+    let entries = try PlaceListEntry.fetchAll(db).filter { $0.leftOn == nil }
+    let memberships = PlaceListMembershipProjection.make(lists: allLists, entries: entries)
+    let assignments = try PlaceLabelAssignment.fetchAll(db)
+    let vocabulary = try PlaceVocabulary.read(householdID: household.id, in: db)
+    let neighborhoodFacet = vocabulary.facets.first(where: { $0.seedKey == .neighborhood })
+    let neighborhoodIDs = Set(neighborhoodFacet?.labels.map(\.id) ?? [])
+    let neighborhoodNames = Dictionary(uniqueKeysWithValues: (neighborhoodFacet?.labels ?? []).map { ($0.id, $0.name) })
+    let placeNeighborhoods = Dictionary(grouping: assignments.filter { neighborhoodIDs.contains($0.labelID) }, by: \.placeID)
+    let list: PlaceList?
+    if let requested = input.list {
+      guard let found = allLists.first(where: {
+        PlaceLabel.normalized($0.title) == PlaceLabel.normalized(requested)
+          || PlaceLabel.normalized(PlaceListShortName.value(for: $0)) == PlaceLabel.normalized(requested)
+      }) else { throw ReadError("Unknown list \(requested). Call list_lists to see followed lists.") }
+      list = found
+    } else { list = nil }
+    let stayID: UUID?
+    if let requested = input.stay {
+      let calendar = newYorkCalendar()
+      let today = calendar.startOfDay(for: now)
+      if requested.lowercased() == "next" {
+        stayID = stays.filter { $0.dayRange(calendar: calendar).upperBound >= today }
+          .min { $0.arrivesOn < $1.arrivesOn }?.id
+      } else if let date = Self.parseDate(requested) {
+        stayID = stays.first(where: { $0.dayRange(calendar: calendar).contains(calendar.startOfDay(for: date)) })?.id
+      } else { throw ReadError("Unknown stay \(requested). Use next or a date within a stay.") }
+      guard stayID != nil else { return .json(RefreshCandidatesResult(places: [], total: 0)) }
+    } else { stayID = nil }
+    if let kind = input.kind, PlaceKind(rawValue: kind) == nil { throw ReadError("Unknown kind \(kind).") }
+    let limit = min(max(input.limit ?? PlaceRefreshQueue.defaultLimit, 1), PlaceRefreshQueue.maximumLimit)
+    let filteredPlaces = places.filter { place in
+      if let kind = input.kind, place.kind.rawValue != kind { return false }
+      if let list, !memberships[place.id, default: []].contains(where: { $0.list.id == list.id }) { return false }
+      if let area = input.area {
+        let normalized = PlaceLabel.normalized(area)
+        let neighborhood = placeNeighborhoods[place.id, default: []].compactMap { neighborhoodNames[$0.labelID] }
+        if !([place.address, place.name, place.websiteURL].compactMap { $0 }
+          .contains(where: { PlaceLabel.normalized($0).contains(normalized) })
+          || neighborhood.contains(where: { PlaceLabel.normalized($0).contains(normalized) })) { return false }
+      }
+      return true
+    }
+    let candidates = PlaceRefreshQueue.next(places: filteredPlaces, plan: plan, now: now,
+      filter: stayID.map(PlaceRefreshQueue.Filter.stay), limit: PlaceRefreshQueue.maximumLimit)
+    let outputs = candidates.prefix(limit).map { candidate -> RefreshCandidateOutput in
+      let place = candidate.place
+      let facts = place.facts
+      var known: [String] = []
+      if let hours = place.hours {
+        let source = hours.source == .hand ? "hand" : sourceHost(hours.sourceURL ?? place.websiteURL ?? "")
+        known.append("hours: \(Weekday.allCases.map { "\($0.label) \(hours.hours[$0].display)" }.joined(separator: "; ")) · \(source), \(dateOnly(hours.readAt))")
+      }
+      if let status = facts.businessStatus, let source = facts.dossier.sources.businessStatus {
+        known.append("status: \(status.rawValue) · \(sourceHost(source.url)), \(dateOnly(source.at))")
+      }
+      if let price = facts.priceLevel, let source = facts.dossier.sources.priceLevel { known.append("price: \(String(repeating: "$", count: price)) · \(sourceHost(source.url)), \(dateOnly(source.at))") }
+      if let item = facts.dossier.knownFor { known.append("known for: \(item.value) · \(sourceHost(item.source.url)), \(dateOnly(item.source.at))") }
+      for dish in facts.dossier.dishes { known.append("dish: \(dish.value) · \(sourceHost(dish.source.url)), \(dateOnly(dish.source.at))") }
+      for rating in facts.dossier.ratings { known.append("rating: \(rating.site) \(rating.value) of \(rating.scale), \(rating.count) · \(sourceHost(rating.url)), \(dateOnly(rating.seenAt))") }
+      if let menu = facts.dossier.menuURL { known.append("menu: \(menu.value) · \(sourceHost(menu.source.url)), \(dateOnly(menu.source.at))") }
+      if let url = facts.bookingURL, let source = facts.dossier.sources.bookingURL { known.append("booking link: \(url) · \(sourceHost(source.url)), \(dateOnly(source.at))") }
+      if let window = facts.bookingWindow { known.append("booking rule: \(window.rule.summary) · \(window.sourceURL.map(sourceHost) ?? "hand"), \(dateOnly(window.foundAt))") }
+      else if facts.dossier.walkInOnly { known.append("booking: Walk-in only") }
+      let declined = facts.dossier.declined.map { DeclinedOutput(field: $0.field, value: $0.valueKey) }
+      return RefreshCandidateOutput(ref: PlaceRefreshQueue.ref(for: place.id), name: place.name, address: place.address,
+        website: place.websiteURL, kind: place.kind.rawValue, stay: candidate.stay.map { stay in
+          let calendar = newYorkCalendar()
+          return "\(dateOnly(stay.arrivesOn))–\(dateOnly(StayRules.departureDate(stay.departure, arrival: stay.arrivesOn, calendar: calendar)))"
+        },
+        stay_day: candidate.planItem?.day.map(dateOnly), known_now: known, declined: declined)
+    }
+    return .json(RefreshCandidatesResult(places: outputs, total: candidates.count))
   }
 
   /// The check sheet's words, grouped: "to try", "to try · someday", "tried · our place", "not for us".
@@ -371,6 +550,20 @@ public enum BrightLightsMCPServer {
     let formatter = DateFormatter(); formatter.calendar = Calendar(identifier: .gregorian)
     formatter.timeZone = TimeZone(identifier: "America/New_York"); formatter.dateFormat = "yyyy-MM-dd"
     return formatter.string(from: date)
+  }
+  private static func sourceHost(_ raw: String) -> String {
+    guard let host = URL(string: raw)?.host else { return "unknown source" }
+    return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+  }
+  private static func parseDate(_ value: String) -> Date? {
+    let formatter = DateFormatter(); formatter.calendar = Calendar(identifier: .gregorian)
+    formatter.timeZone = TimeZone(identifier: "America/New_York"); formatter.dateFormat = "yyyy-MM-dd"; formatter.isLenient = false
+    return formatter.date(from: value)
+  }
+  private static func newYorkCalendar() -> Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/New_York")!
+    return calendar
   }
   private static func decode<T: Decodable>(_ type: T.Type, from input: MCPValue) throws -> T {
     let data = try JSONEncoder().encode(input)
