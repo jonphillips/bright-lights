@@ -1,19 +1,24 @@
 import Dependencies
 import DependenciesTestSupport
 import Foundation
-import BrightLightsSchema
+@testable import BrightLightsSchema
 import SQLiteData
+import Sharing
 import Testing
 
-@Suite(.serialized)
+@Suite(.serialized, .dependencies { $0.defaultAppStorage = .inMemory })
 struct ChatSnapshotWriterTests {
-  @Test func writesSnapshotWhenStarted() async throws {
-    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+  @Shared(.chatSnapshotLastWritten) var lastWritten
+  @Shared(.chatSnapshotFailure) var failure
+  @Shared(.chatSnapshotFailureDate) var failureDate
+
+  @Test func writesOnceFiveSecondsAfterTheLastOfThreeChanges() async throws {
+    let (directory, database, household) = try await makeStore()
     defer { try? FileManager.default.removeItem(at: directory) }
     let destination = directory.appendingPathComponent("chat-snapshot.sqlite")
-    let database = try DatabaseQueue(path: directory.appendingPathComponent("store.sqlite").path)
-    try BrightLightsDatabaseMigrations.makeMigrator().migrate(database)
+    let existingPlace = Place(id: UUID(), householdID: household.id, name: "Invented Existing Place",
+      latitude: 40.7, longitude: -73.9)
+    try await database.write { db in try Place.insert { Place.Draft(existingPlace) }.execute(db) }
     let clock = TestClock<Duration>()
     let writer = ChatSnapshotWriter()
     try await withDependencies {
@@ -21,80 +26,162 @@ struct ChatSnapshotWriterTests {
       $0.date = .constant(Date(timeIntervalSince1970: 1_800_000_000))
     } operation: {
       await writer.start(database: database, destination: destination)
-      for _ in 0..<10_000 where !FileManager.default.fileExists(atPath: destination.path) { await Task.yield() }
-      let failure = UserDefaults.standard.string(forKey: ChatSnapshotWriter.lastFailureKey) ?? "no error was recorded"
-      #expect(FileManager.default.fileExists(atPath: destination.path), "Writer error: \(failure)")
-      let initialFileNumber = try FileManager.default.attributesOfItem(atPath: destination.path)[.systemFileNumber] as? NSNumber
+      try await waitUntil("launch write") { await writer.writes == 1 && self.lastWritten != nil }
+      #expect(FileManager.default.fileExists(atPath: destination.path))
 
-      let household = Household(id: UUID(), name: "Invented Household")
-      let place = Place(id: UUID(), householdID: household.id, name: "Invented Bistro", latitude: 40.7, longitude: -73.9)
-      try await database.write { db in
-        try Household.insert { Household.Draft(household) }.execute(db)
-        try Place.insert { Place.Draft(place) }.execute(db)
+      for change in 1...3 {
+        try await database.write { db in
+          if change < 3 {
+            let place = Place(id: UUID(), householdID: household.id, name: "Invented Place \(change)",
+              latitude: 40.7, longitude: -73.9)
+            try Place.insert { Place.Draft(place) }.execute(db)
+          } else {
+            try Place.update { $0.name = #bind("Invented Updated Place") }
+              .where { $0.id.eq(existingPlace.id) }.execute(db)
+          }
+        }
+        let expectedChanges = change
+        try await waitUntil("observed change \(expectedChanges)") { await writer.observedChanges == expectedChanges }
+        if change < 3 { await clock.advance(by: .seconds(1)) }
       }
-      for _ in 0..<1_000 { await Task.yield() }
+
       await clock.advance(by: .seconds(4))
-      for _ in 0..<100 { await Task.yield() }
-      let beforeDebounceFileNumber = try FileManager.default.attributesOfItem(atPath: destination.path)[.systemFileNumber] as? NSNumber
-      #expect(beforeDebounceFileNumber == initialFileNumber)
-
+      #expect(await writer.writes == 1)
       await clock.advance(by: .seconds(1))
-      var updatedFileNumber = initialFileNumber
-      for _ in 0..<1_000 where updatedFileNumber == initialFileNumber {
-        await Task.yield()
-        updatedFileNumber = try FileManager.default.attributesOfItem(atPath: destination.path)[.systemFileNumber] as? NSNumber
-      }
-      #expect(updatedFileNumber != initialFileNumber)
-      var readConfiguration = Configuration()
-      readConfiguration.readonly = true
-      let snapshot = try DatabaseQueue(path: destination.path, configuration: readConfiguration)
-      let containsPlace = try await snapshot.read { db in try Place.fetchAll(db).contains { $0.name == place.name } }
-      #expect(containsPlace)
+      try await waitUntil("debounced write") { await writer.writes == 2 && self.lastWritten != nil }
+      let snapshot = try readPlaces(at: destination)
+      #expect(snapshot.count == 3)
+      #expect(snapshot.contains { $0.name == "Invented Updated Place" })
+      await writer.stop()
     }
   }
 
   @Test func failedWriteIsReportedAndNextSuccessClearsIt() async throws {
-    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let (directory, database, household) = try await makeStore()
     defer { try? FileManager.default.removeItem(at: directory) }
     let blockingFile = directory.appendingPathComponent("blocked")
     try Data("file".utf8).write(to: blockingFile)
     let destination = blockingFile.appendingPathComponent("chat-snapshot.sqlite")
-    let database = try DatabaseQueue(path: directory.appendingPathComponent("store.sqlite").path)
-    try BrightLightsDatabaseMigrations.makeMigrator().migrate(database)
     let clock = TestClock<Duration>()
     let writer = ChatSnapshotWriter()
-    let priorFailure = UserDefaults.standard.object(forKey: ChatSnapshotWriter.lastFailureKey)
-    let priorFailureDate = UserDefaults.standard.object(forKey: ChatSnapshotWriter.lastFailureDateKey)
-    defer {
-      if let priorFailure { UserDefaults.standard.set(priorFailure, forKey: ChatSnapshotWriter.lastFailureKey) }
-      else { UserDefaults.standard.removeObject(forKey: ChatSnapshotWriter.lastFailureKey) }
-      if let priorFailureDate { UserDefaults.standard.set(priorFailureDate, forKey: ChatSnapshotWriter.lastFailureDateKey) }
-      else { UserDefaults.standard.removeObject(forKey: ChatSnapshotWriter.lastFailureDateKey) }
-    }
 
     try await withDependencies {
       $0.continuousClock = clock
       $0.date = .constant(Date(timeIntervalSince1970: 1_800_000_000))
     } operation: {
       await writer.start(database: database, destination: destination)
-      for _ in 0..<10_000 where UserDefaults.standard.string(forKey: ChatSnapshotWriter.lastFailureKey) == nil {
-        await Task.yield()
+      try await waitUntil("initial failure") {
+        let errors = await writer.writeErrors
+        let completedWrites = await writer.writes
+        return errors > 0 || completedWrites > 0
       }
-      #expect(UserDefaults.standard.string(forKey: ChatSnapshotWriter.lastFailureKey) != nil)
+      let completedWrites = await writer.writes
+      #expect(completedWrites == 0)
+      #expect(self.failure != nil, "Unexpected successful write: \(completedWrites)")
+      #expect(self.failureDate != nil)
 
       try FileManager.default.removeItem(at: blockingFile)
       try FileManager.default.createDirectory(at: blockingFile, withIntermediateDirectories: true)
-      let household = Household(id: UUID(), name: "Invented Recovery")
-      try await database.write { db in
-        try Household.insert { Household.Draft(household) }.execute(db)
-      }
-      for _ in 0..<1_000 { await Task.yield() }
+      let place = Place(id: UUID(), householdID: household.id, name: "Invented Recovery", latitude: 40.7, longitude: -73.9)
+      try await database.write { db in try Place.insert { Place.Draft(place) }.execute(db) }
+      try await waitUntil("recovery change observed") { await writer.observedChanges == 1 }
       await clock.advance(by: .seconds(5))
-      for _ in 0..<10_000 where !FileManager.default.fileExists(atPath: destination.path) { await Task.yield() }
+      try await waitUntil("recovery write") { await writer.writes == 1 && self.failure == nil && self.lastWritten != nil }
       #expect(FileManager.default.fileExists(atPath: destination.path))
-      #expect(UserDefaults.standard.string(forKey: ChatSnapshotWriter.lastFailureKey) == nil)
       await writer.stop()
     }
   }
+
+  @Test func changeDuringWriteCausesExactlyOneFollowUpWrite() async throws {
+    let (directory, database, household) = try await makeStore()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let destination = directory.appendingPathComponent("chat-snapshot.sqlite")
+    let clock = TestClock<Duration>()
+    let injectedWrite = WriteThatChangesDatabase(database: database, householdID: household.id)
+    let writer = ChatSnapshotWriter(write: { reader, url in try await injectedWrite.call(reader, to: url) })
+
+    try await withDependencies {
+      $0.continuousClock = clock
+      $0.date = .constant(Date(timeIntervalSince1970: 1_800_000_000))
+    } operation: {
+      await writer.start(database: database, destination: destination)
+      try await waitUntil("injected writer launch") { await writer.writes == 1 && self.lastWritten != nil }
+
+      let first = Place(id: UUID(), householdID: household.id, name: "First update", latitude: 40.7, longitude: -73.9)
+      try await database.write { db in try Place.insert { Place.Draft(first) }.execute(db) }
+      try await waitUntil("injected first change observed") { await writer.observedChanges == 1 }
+      await clock.advance(by: .seconds(5))
+      try await waitUntil("write with mid-write change") {
+        let writeCount = await writer.writes
+        let injectedCount = await injectedWrite.count
+        return writeCount == 2 && injectedCount == 2
+      }
+      try await waitUntil("change during write observed") { await writer.observedChanges == 2 }
+
+      await clock.advance(by: .seconds(5))
+      try await waitUntil("follow-up write") {
+        let writeCount = await writer.writes
+        let injectedCount = await injectedWrite.count
+        return writeCount == 3 && injectedCount == 3
+      }
+      await clock.advance(by: .seconds(5))
+      try await ContinuousClock().sleep(for: .milliseconds(50))
+      #expect(await writer.writes == 3)
+      await writer.stop()
+    }
+  }
+
+  private func makeStore() async throws -> (URL, DatabaseQueue, Household) {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let database = try DatabaseQueue(path: directory.appendingPathComponent("store.sqlite").path)
+    try BrightLightsDatabaseMigrations.makeMigrator().migrate(database)
+    let household = Household(id: UUID(), name: "Invented Household")
+    try await database.write { db in try Household.insert { Household.Draft(household) }.execute(db) }
+    return (directory, database, household)
+  }
+
+  private func readPlaces(at url: URL) throws -> [Place] {
+    var configuration = Configuration()
+    configuration.readonly = true
+    let snapshot = try DatabaseQueue(path: url.path, configuration: configuration)
+    return try snapshot.read { try Place.fetchAll($0) }
+  }
+
+  private func waitUntil(
+    _ label: String,
+    timeout: Duration = .seconds(2),
+    _ predicate: @escaping @Sendable () async -> Bool
+  ) async throws {
+    let clock = ContinuousClock()
+    let deadline = clock.now.advanced(by: timeout)
+    while !(await predicate()) {
+      guard clock.now < deadline else { throw WaitError.timedOut(label) }
+      try await clock.sleep(for: .milliseconds(10))
+    }
+  }
+}
+
+private actor WriteThatChangesDatabase {
+  private let database: any DatabaseWriter
+  private let householdID: UUID
+  private(set) var count = 0
+
+  init(database: any DatabaseWriter, householdID: UUID) {
+    self.database = database
+    self.householdID = householdID
+  }
+
+  func call(_ reader: any DatabaseReader, to destination: URL) async throws {
+    count += 1
+    if count == 2 {
+      let place = Place(id: UUID(), householdID: householdID, name: "Changed during write", latitude: 40.7, longitude: -73.9)
+      try await database.write { db in try Place.insert { Place.Draft(place) }.execute(db) }
+    }
+    try BrightLightsChatSnapshot.write(from: reader, to: destination)
+  }
+}
+
+private enum WaitError: Error {
+  case timedOut(String)
 }

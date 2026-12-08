@@ -2,16 +2,27 @@ import Dependencies
 import Foundation
 import GRDB
 import OSLog
+import Sharing
 
 public actor ChatSnapshotWriter {
-  public static let lastWrittenKey = "BrightLightsChatSnapshotLastWritten"
-  public static let lastFailureKey = "BrightLightsChatSnapshotLastFailure"
-  public static let lastFailureDateKey = "BrightLightsChatSnapshotLastFailureDate"
+  typealias WriteOperation = @Sendable (any DatabaseReader, URL) async throws -> Void
 
   private var task: Task<Void, Never>?
   private let logger = Logger(subsystem: "com.jonphillips.BrightLights", category: "ChatSnapshot")
+  private let writeSnapshot: WriteOperation
+  var observedChanges = 0
+  var writes = 0
+  var writeErrors = 0
 
-  public init() {}
+  public init() {
+    writeSnapshot = { database, destination in
+      try BrightLightsChatSnapshot.write(from: database, to: destination)
+    }
+  }
+
+  init(write: @escaping WriteOperation) {
+    writeSnapshot = write
+  }
 
   public func start(database: any DatabaseWriter, destination: URL) {
     guard task == nil else { return }
@@ -42,17 +53,18 @@ public actor ChatSnapshotWriter {
         if isInitialValue {
           isInitialValue = false
           do {
-            try write(database: database, destination: destination, now: date())
+            try await write(database: database, destination: destination, now: date())
           } catch {
             record(error: error, at: date())
           }
           continue
         }
+        observedChanges += 1
         pendingWrite?.cancel()
         pendingWrite = Task {
           do {
             try await clock.sleep(for: .seconds(5))
-            try self.write(database: database, destination: destination, now: date())
+            try await self.write(database: database, destination: destination, now: date())
           } catch is CancellationError {
             return
           } catch {
@@ -69,18 +81,24 @@ public actor ChatSnapshotWriter {
     pendingWrite?.cancel()
   }
 
-  private func write(database: any DatabaseReader, destination: URL, now: Date) throws {
-    try BrightLightsChatSnapshot.write(from: database, to: destination)
-    let defaults = UserDefaults.standard
-    defaults.set(now, forKey: Self.lastWrittenKey)
-    defaults.removeObject(forKey: Self.lastFailureKey)
-    defaults.removeObject(forKey: Self.lastFailureDateKey)
+  private func write(database: any DatabaseReader, destination: URL, now: Date) async throws {
+    try await writeSnapshot(database, destination)
+    writes += 1
+    @Shared(.chatSnapshotLastWritten) var lastWritten
+    @Shared(.chatSnapshotFailure) var failure
+    @Shared(.chatSnapshotFailureDate) var failureDate
+    $lastWritten.withLock { $0 = now }
+    $failure.withLock { $0 = nil }
+    $failureDate.withLock { $0 = nil }
   }
 
   private func record(error: any Error, at date: Date) {
+    writeErrors += 1
     let message = error.localizedDescription
-    UserDefaults.standard.set(message, forKey: Self.lastFailureKey)
-    UserDefaults.standard.set(date, forKey: Self.lastFailureDateKey)
+    @Shared(.chatSnapshotFailure) var failure
+    @Shared(.chatSnapshotFailureDate) var failureDate
+    $failure.withLock { $0 = message }
+    $failureDate.withLock { $0 = date }
     logger.error("Snapshot write failed: \(message, privacy: .public)")
   }
 }

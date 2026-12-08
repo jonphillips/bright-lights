@@ -40,9 +40,9 @@ struct SettingsView: View {
   @Shared(.checkerEnabled) private var checkerEnabled
   @Shared(.checkerRegistrationError) private var checkerRegistrationError
   @Shared(.appStorage("BrightLightsCloudKitSyncEnabled")) private var syncEnabled = false
-  @Shared(.appStorage(ChatSnapshotWriter.lastWrittenKey)) private var snapshotLastWritten = Date.distantPast
-  @Shared(.appStorage(ChatSnapshotWriter.lastFailureKey)) private var snapshotFailure = ""
-  @Shared(.appStorage(ChatSnapshotWriter.lastFailureDateKey)) private var snapshotFailureDate = Date.distantPast
+  @Shared(.chatSnapshotLastWritten) private var snapshotLastWritten
+  @Shared(.chatSnapshotFailure) private var snapshotFailure
+  @Shared(.chatSnapshotFailureDate) private var snapshotFailureDate
 
   private var household: Household? {
     households.isEmpty ? nil : Household.survivor(in: households) {
@@ -158,10 +158,10 @@ struct SettingsView: View {
         }
       }
       Section("Chat access") {
-        if !snapshotFailure.isEmpty {
-          LabeledContent("Last snapshot failure", value: "\(snapshotFailure) · \(snapshotFailureDate.formatted())")
+        if let snapshotFailure {
+          LabeledContent("Last snapshot failure", value: "\(snapshotFailure) · \(snapshotFailureDate?.formatted() ?? "")")
             .foregroundStyle(.secondary)
-        } else if snapshotLastWritten > .distantPast {
+        } else if let snapshotLastWritten {
           TimelineView(.everyMinute) { _ in
             LabeledContent("Snapshot written", value: snapshotLastWritten.formatted(.relative(presentation: .named)))
           }
