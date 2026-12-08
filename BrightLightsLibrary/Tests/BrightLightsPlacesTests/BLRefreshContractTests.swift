@@ -1,0 +1,123 @@
+import BrightLightsPlaces
+import BrightLightsSchema
+import Foundation
+import Testing
+
+@Suite struct BLRefreshContractTests {
+  @Test func decodesEveryBookingRuleAndHeaderlessWarning() throws {
+    let rules = [
+      #"{"kind":"days_ahead","days":30,"time":"09:00"}"#,
+      #"{"kind":"same_day_months_ahead","months":1,"time":"10:00"}"#,
+      #"{"kind":"monthly","day_of_month":1,"months_ahead":1,"time":"12:00"}"#,
+      #"{"kind":"fixed","at":"2027-03-15T10:00"}"#,
+      #"{"kind":"any_time"}"#,
+      #"{"kind":"no_reservations"}"#
+    ]
+    for rule in rules {
+      let text = "{\"places\":[{\"ref\":\"a1b2c3d4\",\"name\":\"Cafe Invented\",\"booking\":{\"rule\":\(rule),\"source\":\"https://example.test/book\",\"quote\":\"Reservations open here.\"}}]}"
+      #expect(try BLRefreshContract.decode(text).places.count == 1)
+    }
+    let unmarked = try BLRefreshContract.decode(#"{"places":[{"ref":"a1b2c3d4","name":"Cafe Invented","nothing_found":true}]}"#)
+    #expect(unmarked.warnings == ["Missing BL-REFRESH v1 contract line."])
+  }
+
+  @Test func reportsFieldErrorsWithThePlaceRef() throws {
+    let invalid = [
+      #""price":{"value":5,"source":"https://example.test","quote":"$$"}"#,
+      #""hours":{"lines":["somewhere noonish"],"source":"https://example.test","quote":"Hours"}"#,
+      #""status":{"value":"closed","source":"http://example.test","quote":"Closed"}"#,
+      #""booking":{"rule":{"kind":"days_ahead","days":366},"source":"https://example.test","quote":"30 days"}"#,
+      #""nothing_found":true,"known_for":{"value":"Pasta","source":"https://example.test"}"#
+    ]
+    for finding in invalid {
+      let text = "{\"places\":[{\"ref\":\"a1b2c3d4\",\"name\":\"Cafe Invented\",\(finding)}]}"
+      #expect(throws: BLRefreshContract.ContractError.self) { try BLRefreshContract.decode(text) }
+      do { _ = try BLRefreshContract.decode(text) }
+      catch { #expect(error.localizedDescription.contains("a1b2c3d4"), "\(error.localizedDescription)") }
+    }
+  }
+
+  @Test func nameFoldContainmentAndMismatch() {
+    #expect(BLRefreshContract.validateName("Cafe Invented", matches: "Café Invented"))
+    #expect(BLRefreshContract.validateName("Invented", matches: "The Invented Café"))
+    #expect(!BLRefreshContract.validateName("Different Place", matches: "Invented Café"))
+  }
+
+  @Test func refIsStableAndCollisionNamesBothPlaces() throws {
+    let now = Date(timeIntervalSince1970: 1)
+    let household = UUID()
+    let first = Place(id: UUID(), householdID: household, name: "First Invented", latitude: 0, longitude: 0, createdAt: now, updatedAt: now)
+    let second = Place(id: UUID(), householdID: household, name: "Second Invented", latitude: 0, longitude: 0, createdAt: now, updatedAt: now)
+    let firstRef = PlaceRefreshQueue.ref(for: first.id)
+    #expect(firstRef == PlaceRefreshQueue.ref(for: first.id))
+    #expect(throws: BLRefreshContract.ContractError.self) {
+      try PlaceRefreshQueue.resolve("same-ref", in: [first, second], using: { _ in "same-ref" })
+    }
+    do { _ = try PlaceRefreshQueue.resolve("same-ref", in: [first, second], using: { _ in "same-ref" }) }
+    catch { #expect(error.localizedDescription.contains("First Invented")); #expect(error.localizedDescription.contains("Second Invented")) }
+  }
+
+  @Test func everyRuleFailsNamingThePlace() throws {
+    let long = String(repeating: "a", count: 301)
+    let ok = #""source":"https://example.test","quote":"Quoted""#
+    let invalid: [(finding: String, message: String)] = [
+      (#""status":{"value":"shut",\#(ok)}"#, "status must be"),
+      (#""status":{"value":"open","source":"https://example.test"}"#, "status quote"),
+      (#""hours":{"lines":["Tu-Th 17:30-22:00"],"source":"https://example.test","quote":"\#(long)"}"#, "hours quote"),
+      (#""hours":{"lines":[],\#(ok)}"#, "at least one line"),
+      (#""hours":{"lines":["Mo closed","Tues-Thurs 5:30-10"],\#(ok)}"#, "hours line 2, 'Tues-Thurs 5:30-10', doesn't parse"),
+      (#""hours":{"lines":["Tu-Th"],\#(ok)}"#, "hours line 1"),
+      (#""hours":{"lines":["Tu - Th 17:30-22:00"],\#(ok)}"#, "hours line 1"),
+      (#""website":{"value":"http://example.test","source":"https://example.test"}"#, "website must be"),
+      (#""price":{"value":0,\#(ok)}"#, "price must be 1–4"),
+      (#""price":{"value":2,"source":"https://example.test"}"#, "price quote"),
+      (#""known_for":{"value":"\#(long)","source":"https://example.test"}"#, "known_for must be"),
+      (#""known_for":{"value":"Noodles","dishes":["a","b","c","d","e","f"],"source":"https://example.test"}"#, "five dishes"),
+      (#""known_for":{"value":"Noodles","source":"ftp://example.test"}"#, "known_for source"),
+      ("\"ratings\":[" + Array(repeating: #"{"site":"Invented","value":4,"scale":5,"count":10,"url":"https://example.test"}"#, count: 7).joined(separator: ",") + "]", "six ratings"),
+      (#""ratings":[{"site":"Invented","value":6,"scale":5,"count":10,"url":"https://example.test"}]"#, "out of range"),
+      (#""ratings":[{"site":"Invented","value":4,"scale":5,"count":10,"url":"http://example.test"}]"#, "rating url"),
+      (#""menu":{"url":"example.test/menu"}"#, "menu url"),
+      (#""booking":{"rule":{"kind":"same_day_months_ahead","months":13},\#(ok)}"#, "months must be 1–12"),
+      (#""booking":{"rule":{"kind":"monthly","day_of_month":32,"months_ahead":1},\#(ok)}"#, "day_of_month"),
+      (#""booking":{"rule":{"kind":"monthly","day_of_month":1,"months_ahead":13},\#(ok)}"#, "months_ahead"),
+      (#""booking":{"rule":{"kind":"days_ahead","days":30,"time":"9am"},\#(ok)}"#, "booking.rule.time: Use HH:mm."),
+      (#""booking":{"rule":{"kind":"fixed","at":"2027-3-15T10:00"},\#(ok)}"#, "booking.rule.at: Use YYYY-MM-DDTHH:mm."),
+      (#""booking":{"rule":{"kind":"any_time"},"source":"https://example.test"}"#, "booking.quote is required"),
+      (#""booking":{"rule":{"kind":"any_time"},"source":"https://example.test","quote":""}"#, "booking quote"),
+      (#""booking":{"rule":{"kind":"any_time"},"url":"http://example.test",\#(ok)}"#, "booking url"),
+      ("\"name\":\"Cafe Invented\"", "include findings or nothing_found")
+    ]
+    for (finding, message) in invalid {
+      let text = "BL-REFRESH v1\n{\"places\":[{\"ref\":\"a1b2c3d4\",\"name\":\"Cafe Invented\",\(finding)}]}"
+      do {
+        _ = try BLRefreshContract.decode(text)
+        Issue.record("Expected an error for \(finding)")
+      } catch {
+        #expect(error.localizedDescription.contains("place a1b2c3d4"), "\(error.localizedDescription)")
+        #expect(error.localizedDescription.contains(message), "\(error.localizedDescription)")
+      }
+    }
+    let tooMany = (0..<26).map { #"{"ref":"r\#($0)","name":"Invented \#($0)","nothing_found":true}"# }.joined(separator: ",")
+    #expect(throws: BLRefreshContract.ContractError.self) { try BLRefreshContract.decode("{\"places\":[\(tooMany)]}") }
+    let twice = #"{"places":[{"ref":"a1b2c3d4","name":"Cafe Invented","nothing_found":true},{"ref":"a1b2c3d4","name":"Cafe Invented","nothing_found":true}]}"#
+    #expect(throws: BLRefreshContract.ContractError.message("place a1b2c3d4: appears more than once; send one entry per place.")) {
+      try BLRefreshContract.decode(twice)
+    }
+  }
+
+  @Test func acceptsTheHoursLinesTheInstructionsShow() throws {
+    let text = #"{"places":[{"ref":"a1b2c3d4","name":"Cafe Invented","hours":{"lines":["Tu-Th 17:30-22:00","Fr 12:00-15:00, 17:30-23:00","Sa,Su 11:00-23:30","Mo closed"],"source":"https://example.test","quote":"Hours"}}]}"#
+    #expect(try BLRefreshContract.decode(text).places.first?.hours?.lines.count == 4)
+  }
+
+  @Test func refIsPinnedForAKnownID() throws {
+    let id = try #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001"))
+    #expect(PlaceRefreshQueue.ref(for: id) == "pla3rvyb")
+  }
+
+  @Test func nameCheckRequiresSomethingToMatch() {
+    #expect(BLRefreshContract.validateName("Café Invented", matches: "Café Invented"))
+    #expect(!BLRefreshContract.validateName("—", matches: "Café Invented"))
+  }
+}

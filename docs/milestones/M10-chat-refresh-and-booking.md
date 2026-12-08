@@ -11,7 +11,7 @@ The repo is public, so every fixture uses invented places and pages.*
 ## Slice ledger
 
 - [x] **S1** — What we know about a place
-- [ ] **S2** — The refresh tools
+- [x] **S2** — The refresh tools
 - [ ] **S3** — The changes review
 - [ ] **S4** — When booking opens, on a calendar
 

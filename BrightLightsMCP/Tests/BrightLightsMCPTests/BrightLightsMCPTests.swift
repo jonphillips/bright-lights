@@ -85,6 +85,10 @@ import Testing
     let openTuesday = try await call("find_places", arguments: ["kind": "food", "meal": "dinner", "open_on": "tuesday"], on: server)
     #expect(openTuesday.contains("Invented Noodle House"))
 
+    let due = try await call("places_to_refresh", arguments: ["limit": 1], on: server)
+    #expect(due.contains("Invented Noodle House"))
+    #expect(due.contains("ref"))
+
     let (unknown, isError) = try await callResult("find_places", arguments: ["labels": [["facet": "Cuisine", "label": "Szechuan"]]], on: server)
     #expect(unknown.contains("Closest match: Sichuan"))
     #expect(isError)
@@ -101,12 +105,17 @@ import Testing
 
   @Test func serverDeclaresOnlyReadToolsAndInstructionsNameThem() {
     let server = BrightLightsMCPServer.make(databaseURL: URL(fileURLWithPath: "/unused"))
-    #expect(server.tools.map(\.name) == ["get_vocabulary", "find_places", "list_lists", "stage_places"])
+    #expect(server.tools.map(\.name) == ["get_vocabulary", "find_places", "list_lists", "stage_places", "places_to_refresh", "stage_place_updates"])
     #expect(MCPServer.instructionsHeadStandsAlone(server.instructions ?? ""))
     #expect(server.instructions?.contains("get_vocabulary") == true)
     #expect(server.instructions?.contains("find_places") == true)
     #expect(server.instructions?.contains("list_lists") == true)
     #expect(server.instructions?.contains("stage_places") == true)
+    #expect(server.instructions?.contains("places_to_refresh") == true)
+    #expect(server.instructions?.contains("stage_place_updates") == true)
+    let head = String((server.instructions ?? "").prefix(512))
+    for tool in server.tools { #expect(head.contains(tool.name), "\(tool.name) is past the first 512 characters") }
+    #expect(server.instructions?.contains("image_page") == true)
   }
 
   @Test func stagePlacesValidatesLabelsAndReplacesOnlyRecentSameTitle() async throws {
@@ -164,6 +173,49 @@ import Testing
     #expect(try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil).count == 2)
   }
 
+  @Test func stagePlaceUpdatesChecksNamesAndStagesTextUnchanged() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let databaseURL = directory.appendingPathComponent("bright-lights.sqlite")
+    let inboxURL = directory.appendingPathComponent("MCP/Inbox", isDirectory: true)
+    let queue = try DatabaseQueue(path: databaseURL.path)
+    try BrightLightsDatabaseMigrations.makeMigrator().migrate(queue)
+    let householdID = UUID(), placeID = UUID()
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    try await queue.write { db in
+      try Household.insert { Household.Draft(Household(id: householdID, name: "Invented Household", createdAt: now)) }.execute(db)
+      let place = Place(id: placeID, householdID: householdID, name: "Café Invented", latitude: 0, longitude: 0,
+        createdAt: now, updatedAt: now)
+      try Place.insert { Place.Draft(place) }.execute(db)
+    }
+    let ref = PlaceRefreshQueue.ref(for: placeID)
+    let text = """
+    BL-REFRESH v1
+    {"places":[{"ref":"\(ref)","name":"Cafe Invented","nothing_found":true}]}
+    """
+    let server = BrightLightsMCPServer.make(databaseURL: databaseURL, inboxURL: inboxURL, now: { now })
+    let (staged, isError) = try await callResult("stage_place_updates", arguments: ["text": text], on: server)
+    #expect(!isError)
+    #expect(staged.contains("1 places · 1 nothing found"))
+    #expect(staged.contains("Offer the next batch."))
+    let files = try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil)
+    #expect(files.count == 1)
+    #expect(files.first?.pathExtension == "blrefresh")
+    #expect(try String(contentsOf: #require(files.first), encoding: .utf8) == text)
+
+    let wrongName = "BL-REFRESH v1\n{\"places\":[{\"ref\":\"\(ref)\",\"name\":\"Different Restaurant\",\"nothing_found\":true}]}"
+    let (mismatch, mismatchIsError) = try await callResult("stage_place_updates", arguments: ["text": wrongName], on: server)
+    #expect(mismatchIsError)
+    #expect(mismatch.contains("Different Restaurant"))
+    #expect(mismatch.contains("Café Invented"))
+
+    let wrongHours = "BL-REFRESH v1\n{\"places\":[{\"ref\":\"\(ref)\",\"name\":\"Cafe Invented\",\"hours\":{\"lines\":[\"nonsense\"],\"source\":\"https://example.test/hours\",\"quote\":\"Hours\"}}]}"
+    let (_, invalidIsError) = try await callResult("stage_place_updates", arguments: ["text": wrongHours], on: server)
+    #expect(invalidIsError)
+    #expect(try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil).count == 1)
+  }
+
   @Test func schemaMismatchesStopEveryTool() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -183,7 +235,8 @@ import Testing
     for (url, expected) in [(extraURL, "newer than its chat helper"), (missingURL, "has not opened its database")] {
       let server = BrightLightsMCPServer.make(databaseURL: url)
       for tool in server.tools {
-        let arguments: [String: Any] = tool.name == "stage_places" ? ["text": contractText(label: "Sichuan", why: "Invented reason")] : [:]
+        let needsText = ["stage_places", "stage_place_updates"].contains(tool.name)
+        let arguments: [String: Any] = needsText ? ["text": contractText(label: "Sichuan", why: "Invented reason")] : [:]
         let (message, isError) = try await callResult(tool.name, arguments: arguments, on: server)
         #expect(isError)
         #expect(message.contains(expected))
@@ -284,7 +337,7 @@ import Testing
     }
     let inboxURL = directory.appendingPathComponent("MCP/Inbox", isDirectory: true)
     let server = BrightLightsMCPServer.make(databaseURL: url, inboxURL: inboxURL)
-    for tool in server.tools where tool.name != "stage_places" {
+    for tool in server.tools where !["stage_places", "stage_place_updates"].contains(tool.name) {
       let (message, isError) = try await callResult(tool.name, arguments: [:], on: server)
       #expect(isError)
       #expect(message.contains("still merging households"))
@@ -307,6 +360,10 @@ import Testing
     let example = try BLPlacesContract.decode(lines[marker...marker + 1].joined(separator: "\n"))
     #expect(example.warnings.isEmpty)
     #expect(!example.places.isEmpty)
+    let refreshMarker = try #require(lines.firstIndex(of: "BL-REFRESH v1"))
+    let refresh = try BLRefreshContract.decode(lines[refreshMarker...refreshMarker + 1].joined(separator: "\n"))
+    #expect(refresh.warnings.isEmpty)
+    #expect(refresh.places.first?.name == "Invented Pepper Bowl")
   }
 
   @Test func stagingWithAnUnreadableStoreSkipsTheLabelCheck() async throws {
