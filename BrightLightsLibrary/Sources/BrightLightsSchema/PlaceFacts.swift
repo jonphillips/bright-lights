@@ -1,0 +1,213 @@
+import BookingWindowKit
+import Foundation
+import SQLiteData
+
+public enum PlaceBusinessStatus: String, Codable, QueryBindable, CaseIterable, Sendable {
+  case open
+  case temporarilyClosed
+  case closed
+}
+
+public struct PlaceSource: Codable, Equatable, Sendable {
+  public var url: String
+  public var quote: String?
+  public var at: Date
+
+  public init(url: String, quote: String? = nil, at: Date) {
+    self.url = url
+    self.quote = quote
+    self.at = at
+  }
+}
+
+public struct PlaceSourcedText: Codable, Equatable, Identifiable, Sendable {
+  public var value: String
+  public var source: PlaceSource
+  public var id: String { "\(value):\(source.url):\(source.at.timeIntervalSince1970)" }
+
+  public init(value: String, source: PlaceSource) {
+    self.value = value
+    self.source = source
+  }
+}
+
+public struct PlaceRating: Codable, Equatable, Sendable, Identifiable {
+  public var site: String
+  public var value: Double
+  public var scale: Double
+  public var count: Int
+  public var url: String
+  public var seenAt: Date
+  public var id: String { site }
+
+  public init(site: String, value: Double, scale: Double, count: Int, url: String, seenAt: Date) {
+    self.site = site
+    self.value = value
+    self.scale = scale
+    self.count = count
+    self.url = url
+    self.seenAt = seenAt
+  }
+}
+
+public struct PlaceDossier: Codable, Equatable, Sendable {
+  public struct Sources: Codable, Equatable, Sendable {
+    public var businessStatus: PlaceSource?
+    public var priceLevel: PlaceSource?
+    public var websiteURL: PlaceSource?
+    public var bookingURL: PlaceSource?
+
+    public init(businessStatus: PlaceSource? = nil, priceLevel: PlaceSource? = nil,
+      websiteURL: PlaceSource? = nil, bookingURL: PlaceSource? = nil) {
+      self.businessStatus = businessStatus
+      self.priceLevel = priceLevel
+      self.websiteURL = websiteURL
+      self.bookingURL = bookingURL
+    }
+  }
+
+  public struct Declined: Codable, Equatable, Sendable, Identifiable {
+    public var field: String
+    public var valueKey: String
+    public var at: Date
+    public var id: String { "\(field):\(valueKey):\(at.timeIntervalSince1970)" }
+
+    public init(field: String, valueKey: String, at: Date) {
+      self.field = field
+      self.valueKey = valueKey
+      self.at = at
+    }
+  }
+
+  public let version: Int
+  public var knownFor: PlaceSourcedText?
+  public var dishes: [PlaceSourcedText]
+  public var ratings: [PlaceRating]
+  public var menuURL: PlaceSourcedText?
+  public var walkInOnly: Bool
+  public var sources: Sources
+  public var declined: [Declined]
+
+  private enum CodingKeys: String, CodingKey {
+    case version = "v", knownFor, dishes, ratings, menuURL, walkInOnly, sources, declined
+  }
+
+  public static let empty = PlaceDossier()
+
+  public init(knownFor: PlaceSourcedText? = nil, dishes: [PlaceSourcedText] = [],
+    ratings: [PlaceRating] = [], menuURL: PlaceSourcedText? = nil, walkInOnly: Bool = false,
+    sources: Sources = Sources(), declined: [Declined] = []) {
+    version = 1
+    self.knownFor = knownFor
+    self.dishes = Array(dishes.prefix(5))
+    self.ratings = ratings
+    self.menuURL = menuURL
+    self.walkInOnly = walkInOnly
+    self.sources = sources
+    self.declined = declined
+  }
+
+  public var isEmpty: Bool {
+    knownFor == nil && dishes.isEmpty && ratings.isEmpty && menuURL == nil && !walkInOnly
+      && sources == Sources() && declined.isEmpty
+  }
+
+  public static func decode(_ encoded: String?) -> Self {
+    guard let encoded, let data = encoded.data(using: .utf8),
+      let dossier = try? JSONDecoder().decode(Self.self, from: data), dossier.version == 1
+    else { return .empty }
+    return dossier
+  }
+
+  public func encoded() -> String? {
+    guard !isEmpty, let data = try? JSONEncoder().encode(self) else { return nil }
+    return String(data: data, encoding: .utf8)
+  }
+}
+
+public struct PlaceBookingWindow: Codable, Equatable, Sendable {
+  public enum Source: String, Codable, Sendable {
+    case chat
+    case hand
+  }
+
+  public var rule: BookingWindowRule
+  public var timeZoneID: String
+  public var source: Source
+  public var sourceURL: String?
+  public var quote: String?
+  public var foundAt: Date
+
+  public init(rule: BookingWindowRule, timeZoneID: String, source: Source,
+    sourceURL: String? = nil, quote: String? = nil, foundAt: Date) {
+    self.rule = rule
+    self.timeZoneID = timeZoneID
+    self.source = source
+    self.sourceURL = source == .chat ? sourceURL : nil
+    self.quote = source == .chat ? quote : nil
+    self.foundAt = foundAt
+  }
+
+  public static func decode(_ encoded: String?) -> Self? {
+    guard let encoded, let data = encoded.data(using: .utf8) else { return nil }
+    return try? JSONDecoder().decode(Self.self, from: data)
+  }
+
+  public func encoded() -> String? {
+    guard let data = try? JSONEncoder().encode(self) else { return nil }
+    return String(data: data, encoding: .utf8)
+  }
+}
+
+public struct PlaceFacts: Equatable, Sendable {
+  public var businessStatus: PlaceBusinessStatus?
+  public var priceLevel: Int?
+  public var bookingWindow: PlaceBookingWindow?
+  public var bookingURL: String?
+  public var dossier: PlaceDossier
+  public var refreshedAt: Date?
+
+  public init?(businessStatus: PlaceBusinessStatus? = nil, priceLevel: Int? = nil,
+    bookingWindow: PlaceBookingWindow? = nil, bookingURL: String? = nil,
+    dossier: PlaceDossier = .empty, refreshedAt: Date? = nil) {
+    guard businessStatus == nil || dossier.sources.businessStatus != nil,
+      priceLevel == nil || dossier.sources.priceLevel != nil,
+      bookingURL == nil || dossier.sources.bookingURL != nil,
+      priceLevel.map({ (1...4).contains($0) }) ?? true
+    else { return nil }
+    self.businessStatus = businessStatus
+    self.priceLevel = priceLevel
+    self.bookingWindow = bookingWindow
+    self.bookingURL = bookingURL
+    self.dossier = dossier
+    self.refreshedAt = refreshedAt
+  }
+
+  public static let empty = PlaceFacts()!
+}
+
+public enum PlaceFact: Equatable, Sendable {
+  case businessStatus
+  case priceLevel
+  case knownFor
+  case dishes
+  case rating(site: String)
+  case bookingWindow
+  case bookingURL
+  case menuURL
+  case walkInOnly
+
+  var field: String {
+    switch self {
+    case .businessStatus: "businessStatus"
+    case .priceLevel: "priceLevel"
+    case .knownFor: "knownFor"
+    case .dishes: "dishes"
+    case let .rating(site): "rating:\(site)"
+    case .bookingWindow: "bookingWindow"
+    case .bookingURL: "bookingURL"
+    case .menuURL: "menuURL"
+    case .walkInOnly: "walkInOnly"
+    }
+  }
+}

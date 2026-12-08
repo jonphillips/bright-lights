@@ -38,6 +38,7 @@ D15).
 - **list-ratings-text:** On TestFlight on the iPad, verify The Infatuation's Greenpoint ratings, source caption, address-assisted matching and import summary; verify the Times' 100 remains unrated. ([brief](efforts/archive/list-ratings-text.md))
 - **share-extension:** On TestFlight, share a new and an existing place from Maps, a venue page and an article from Safari, and a contact card; confirm the added place syncs to the other device after returning to Bright Lights while it is still running. ([brief](efforts/archive/share-extension.md))
 - **M7 S3:** On TestFlight, finish the S3 device pass on iPad, iPhone, and Wendy’s phone, including chat import, cross-device visibility, and BL-PLACES paste fallback. ([M7](milestones/M7-chat-staging.md))
+- **M10 S1:** Deploy six places columns and install the MCP helper; seed a sample dossier from Settings → Debug, verify the details and booking link, rating removal syncs while preserving the other rating, and find_places still answers. ([M10](milestones/M10-chat-refresh-and-booking.md))
 
 ## Progress
 

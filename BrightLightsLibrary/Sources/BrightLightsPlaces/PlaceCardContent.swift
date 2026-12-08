@@ -30,6 +30,7 @@ public struct PlaceCardContent: Equatable, Sendable {
   public var kind: PlaceKind
   public var standing: String
   public var season: String?
+  public var factsSummary: String?
   public var hoursSummary: String?
   public var contextEntry: ListEntry?
   public var otherEntries: [ListEntry]
@@ -39,7 +40,8 @@ public struct PlaceCardContent: Equatable, Sendable {
     kind = place.kind
     standing = PlaceCardWords.standing(place.standing)
     season = PlaceCardWords.season(PlaceSeason.resolve(place.when, today: today), today: today)
-    hoursSummary = PlaceHoursSummary.make(place.hours, today: today)
+    factsSummary = PlaceFactsSummary.make(place.facts)
+    hoursSummary = PlaceFactsSummary.hoursLine(place.facts, hours: place.hours, today: today)
 
     let current = entries.filter { $0.entry.leftOn == nil }.sorted {
       PlaceList.order($0.list, $1.list)

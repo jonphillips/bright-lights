@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-07 — M10 · S1 — What we know about a place (`m10/s1-what-we-know-about-a-place`)
+
+- **Result:** Adds sourced, removable place facts, booking windows, summaries, and the v16 synced schema migration. The app adopts merged BookingWindowKit #277; the TestFlight device pass remains owed to Jon.
+- **Verification:** Ran against 0bcaf1d (pushed to origin/m10/s1-what-we-know-about-a-place). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator build; swiftlint lint --strict; swift test --package-path BrightLightsLibrary. Failed: none. BrightLightsLibrary: 355 tests across five target suites passed; one suite reports a known issue. Strict SwiftLint: 0 violations. iOS Simulator build passed. The existing SwiftPM sqlite-data identity warning remains.
+- **Owed:** M10 S1's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-07 — M7 · S3 — From Chat, on the devices (`m7/s3-from-chat-on-the-devices`)
 
 - **Result:** Added iCloud Drive inbox observation, the From Chat and paste review flows, and one-transaction place, label, and picture import.

@@ -72,6 +72,20 @@ import Testing
     #expect(PlaceFilter.OpenDay(storedValue: "monday") == .weekday(.monday))
   }
 
+  @Test func openDayExcludesClosedForGoodButKeepsTemporarilyClosed() {
+    let now = Date(timeIntervalSince1970: 100)
+    let source = PlaceSource(url: "https://invented.example/status", at: now)
+    let facts: (PlaceBusinessStatus) -> PlaceFacts = { status in
+      PlaceFacts(businessStatus: status, dossier: .init(sources: .init(businessStatus: source)))!
+    }
+    let closed = makePlace(name: "Closed for good", facts: facts(.closed))
+    let temporarilyClosed = makePlace(name: "Temporarily closed", facts: facts(.temporarilyClosed))
+    let filter = PlaceFilter(today: now, open: .today)
+
+    #expect(!filter.includes(closed))
+    #expect(filter.includes(temporarilyClosed))
+  }
+
   @Test func openDayWithMealUsesServiceAndKeepsUnknownAnswers() {
     var days = Array(repeating: DayHours.unknown, count: 7)
     days[Weekday.monday.rawValue] = .open([ServicePeriod(meal: .lunch)])
@@ -343,11 +357,13 @@ import Testing
     kind: PlaceKind = .food,
     standing: PlaceStanding = .toTry(.normal),
     meals: Set<BrightLightsSchema.Meal> = [],
-    hours: PlaceHours? = nil
+    hours: PlaceHours? = nil,
+    facts: PlaceFacts = .empty
   ) -> Place {
     Place(
       id: UUID(), householdID: householdID, name: name,
-      latitude: 40.7, longitude: -73.9, kind: kind, meals: Meals(meals), standing: standing, hours: hours
+      latitude: 40.7, longitude: -73.9, kind: kind, meals: Meals(meals), standing: standing,
+      hours: hours, facts: facts
     )
   }
 

@@ -19,6 +19,7 @@ public enum BrightLightsDatabaseMigrations {
     registerPlaceLabelsV13(on: &migrator)
     registerPlaceListRatingV14(on: &migrator)
     registerPlaceHoursV15(on: &migrator)
+    registerPlaceDossierV16(on: &migrator)
     return migrator
   }
 
@@ -217,6 +218,19 @@ public enum BrightLightsDatabaseMigrations {
         ALTER TABLE "places" ADD COLUMN "hoursAsPrinted" TEXT;
         ALTER TABLE "places" ADD COLUMN "hoursReadAt" TEXT;
         ALTER TABLE "places" ADD COLUMN "hoursCheckedAt" TEXT;
+        """)
+    }
+  }
+
+  private static func registerPlaceDossierV16(on migrator: inout DatabaseMigrator) {
+    migrator.registerMigration("Add place dossier v16") { db in
+      try db.execute(sql: """
+        ALTER TABLE "places" ADD COLUMN "businessStatus" TEXT;
+        ALTER TABLE "places" ADD COLUMN "priceLevel" INTEGER;
+        ALTER TABLE "places" ADD COLUMN "bookingWindow" TEXT;
+        ALTER TABLE "places" ADD COLUMN "bookingURL" TEXT;
+        ALTER TABLE "places" ADD COLUMN "dossier" TEXT;
+        ALTER TABLE "places" ADD COLUMN "refreshedAt" TEXT;
         """)
     }
   }
