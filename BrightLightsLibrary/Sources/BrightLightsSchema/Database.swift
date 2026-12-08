@@ -43,11 +43,17 @@ public enum BrightLightsStorage {
     isDebug ? "group.com.jonphillips.BrightLights.dev" : "group.com.jonphillips.BrightLights"
   }
 
-  /// Where the unsandboxed Mac app keeps its store, for a reader outside the app (the chat helper).
+  /// The Mac app-group store path, retained for diagnostics and tests. The chat helper reads `chatSnapshotURL`.
   public static func macDatabaseURL(home: URL, isDebug: Bool) -> URL {
     let container = home.appendingPathComponent("Library/Group Containers", isDirectory: true)
       .appendingPathComponent(appGroupID(isDebug: isDebug), isDirectory: true)
     return databaseURL(in: container, fileName: databaseFileName(isDebug: isDebug))
+  }
+
+  /// The read-only copy the chat helper can open outside the app group.
+  public static func chatSnapshotURL(home: URL, isDebug: Bool) -> URL {
+    let container = home.appendingPathComponent("Library/Application Support/BrightLights", isDirectory: true)
+    return databaseURL(in: container, fileName: isDebug ? "chat-snapshot-development.sqlite" : "chat-snapshot.sqlite")
   }
 
   public static func databaseFileName(isDebug: Bool) -> String {

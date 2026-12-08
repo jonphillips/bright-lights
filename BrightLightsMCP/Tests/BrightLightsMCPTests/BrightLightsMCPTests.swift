@@ -54,8 +54,10 @@ import Testing
       try Place.insert { Place.Draft(notForUs) }.execute(db)
     }
 
-    let server = BrightLightsMCPServer.make(databaseURL: url)
-    let before = try FileManager.default.attributesOfItem(atPath: url.path)
+    let snapshotURL = directory.appendingPathComponent("chat-snapshot.sqlite")
+    try BrightLightsChatSnapshot.write(from: queue, to: snapshotURL)
+    let server = BrightLightsMCPServer.make(databaseURL: snapshotURL)
+    let before = try FileManager.default.attributesOfItem(atPath: snapshotURL.path)
     let vocabulary = try await call("get_vocabulary", arguments: [:], on: server)
     #expect(vocabulary.contains("Cuisine"))
     #expect(vocabulary.contains("Sichuan"))
@@ -98,7 +100,7 @@ import Testing
     #expect(lists.contains("\"been\":0"))
     #expect(lists.contains("\"of\":1"))
     #expect(!lists.contains(listID.uuidString))
-    let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+    let attributes = try FileManager.default.attributesOfItem(atPath: snapshotURL.path)
     #expect(attributes[.size] as? NSNumber == before[.size] as? NSNumber)
     #expect(attributes[.modificationDate] as? Date == before[.modificationDate] as? Date)
   }
@@ -135,9 +137,11 @@ import Testing
       try PlaceLabel.insert { PlaceLabel.Draft(PlaceLabel(id: labelID, householdID: householdID, facetID: facetID,
         name: "Sichuan", createdAt: baseDate, updatedAt: baseDate)) }.execute(db)
     }
+    let snapshotURL = directory.appendingPathComponent("chat-snapshot.sqlite")
+    try BrightLightsChatSnapshot.write(from: queue, to: snapshotURL)
 
     func server(at date: Date) -> MCPServer {
-      BrightLightsMCPServer.make(databaseURL: databaseURL, inboxURL: inboxURL, now: { date })
+      BrightLightsMCPServer.make(databaseURL: snapshotURL, inboxURL: inboxURL, now: { date })
     }
     let firstText = contractText(label: "Sichuan", why: "Invented first reason")
     let (first, firstIsError) = try await callResult("stage_places", arguments: ["text": firstText], on: server(at: baseDate))
@@ -232,7 +236,10 @@ import Testing
     let identifiers = migrator.migrations
     try migrator.migrate(missingQueue, upTo: identifiers[identifiers.count - 2])
 
-    for (url, expected) in [(extraURL, "newer than its chat helper"), (missingURL, "has not opened its database")] {
+    for (sourceURL, expected) in [(extraURL, "newer than its chat helper"),
+      (missingURL, "hasn't written a snapshot since an update")] {
+      let url = directory.appendingPathComponent("snapshot-\(sourceURL.lastPathComponent)")
+      try BrightLightsChatSnapshot.write(from: DatabaseQueue(path: sourceURL.path), to: url)
       let server = BrightLightsMCPServer.make(databaseURL: url)
       for tool in server.tools {
         let needsText = ["stage_places", "stage_place_updates"].contains(tool.name)
@@ -242,6 +249,23 @@ import Testing
         #expect(message.contains(expected))
       }
     }
+  }
+
+  @Test func missingSnapshotStopsReadsButDoesNotStopStaging() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let inbox = directory.appendingPathComponent("Inbox", isDirectory: true)
+    let server = BrightLightsMCPServer.make(databaseURL: directory.appendingPathComponent("missing.sqlite"), inboxURL: inbox)
+    for name in ["get_vocabulary", "find_places", "list_lists"] {
+      let (message, isError) = try await callResult(name, arguments: [:], on: server)
+      #expect(isError)
+      #expect(message.contains("hasn't written its chat snapshot yet"))
+    }
+    let (staged, isError) = try await callResult("stage_places",
+      arguments: ["text": contractText(label: "Sichuan", why: "Invented reason")], on: server)
+    #expect(!isError)
+    #expect(staged.contains("Labels weren't checked"))
   }
 
   @Test func filtersStandingsListsAndVocabularyMatchTheBrief() async throws {
@@ -281,7 +305,9 @@ import Testing
         listID: secondList, placeID: toTry, rank: 8, nameAsListed: "Invented Someday Bar",
         firstSeenOn: date, createdAt: date, updatedAt: date)) }.execute(db)
     }
-    let server = BrightLightsMCPServer.make(databaseURL: url)
+    let snapshotURL = directory.appendingPathComponent("chat-snapshot.sqlite")
+    try BrightLightsChatSnapshot.write(from: queue, to: snapshotURL)
+    let server = BrightLightsMCPServer.make(databaseURL: snapshotURL)
     var outputs: [String] = []
 
     let vocabulary = try await call("get_vocabulary", arguments: [:], on: server)
@@ -336,7 +362,9 @@ import Testing
       }
     }
     let inboxURL = directory.appendingPathComponent("MCP/Inbox", isDirectory: true)
-    let server = BrightLightsMCPServer.make(databaseURL: url, inboxURL: inboxURL)
+    let snapshotURL = directory.appendingPathComponent("chat-snapshot.sqlite")
+    try BrightLightsChatSnapshot.write(from: queue, to: snapshotURL)
+    let server = BrightLightsMCPServer.make(databaseURL: snapshotURL, inboxURL: inboxURL)
     for tool in server.tools where !["stage_places", "stage_place_updates"].contains(tool.name) {
       let (message, isError) = try await callResult(tool.name, arguments: [:], on: server)
       #expect(isError)

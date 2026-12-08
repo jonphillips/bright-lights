@@ -1,7 +1,8 @@
 # Bright Lights Chat Access setup
 
 Bright Lights Chat Access lets a chat read Jon and Wendy's places and lists, and later stage places for review.
-The helper runs on the always-on Mac mini and reads the same local database as the Mac app. Tunnel setup follows
+The helper runs on the always-on Mac mini and reads a read-only snapshot that the Mac app writes from its local
+database. Bright Lights must be running on the mini for the snapshot to stay current. Tunnel setup follows
 [jon-platform's MCP access guide](../../jon-platform/docs/ios/mcp-access.md).
 
 ## First-time setup
@@ -30,14 +31,15 @@ The helper runs on the always-on Mac mini and reads the same local database as t
    `list_lists`, and `stage_places`. On the first staging call, macOS asks you to grant the tunnel helper Files and
    Folders access to Bright Lights' iCloud Drive inbox. Approve that prompt so staged sets can be written.
 5. **Try a read.** Ask “What labels do we use in Bright Lights?” or “Which places in Williamsburg haven't we been
-   to?” The tools read the Production store. A Debug helper uses the Development store via `--development`.
+   to?” The tools read the Production snapshot. A Debug helper uses the Development snapshot via `--development`.
 
 After updating the checkout, run `install-mcp-helper` again. It rebuilds the helper and restarts any tunnel profile
 that runs it.
 
 ## Troubleshooting
 
-- If a tool says Bright Lights has not opened its database since an update, open the Mac app on the mini once.
+- If a tool says the snapshot is missing or wasn't written since an update, open Bright Lights on the mini. Check
+  Settings → Chat access for its last write or failure.
 - If a tool says the Mac app is newer than the helper, run `install-mcp-helper` from this checkout on the mini.
 - If no household is available, open Bright Lights on the mini and let CloudKit sync complete.
 - If `status` reports no health port, run the `mcp-tunnel init` command above.

@@ -40,6 +40,9 @@ struct SettingsView: View {
   @Shared(.checkerEnabled) private var checkerEnabled
   @Shared(.checkerRegistrationError) private var checkerRegistrationError
   @Shared(.appStorage("BrightLightsCloudKitSyncEnabled")) private var syncEnabled = false
+  @Shared(.appStorage(ChatSnapshotWriter.lastWrittenKey)) private var snapshotLastWritten = Date.distantPast
+  @Shared(.appStorage(ChatSnapshotWriter.lastFailureKey)) private var snapshotFailure = ""
+  @Shared(.appStorage(ChatSnapshotWriter.lastFailureDateKey)) private var snapshotFailureDate = Date.distantPast
 
   private var household: Household? {
     households.isEmpty ? nil : Household.survivor(in: households) {
@@ -152,6 +155,16 @@ struct SettingsView: View {
               lastPassDuration = Date.now.timeIntervalSince(startedAt)
             }
           }
+        }
+      }
+      Section("Chat access") {
+        if !snapshotFailure.isEmpty {
+          LabeledContent("Last snapshot failure", value: "\(snapshotFailure) · \(snapshotFailureDate.formatted())")
+            .foregroundStyle(.secondary)
+        } else if snapshotLastWritten > .distantPast {
+          LabeledContent("Snapshot written", value: snapshotLastWritten.formatted(.relative(presentation: .named)))
+        } else {
+          LabeledContent("Snapshot", value: "Not written yet")
         }
       }
       if !lastPassReports.isEmpty {

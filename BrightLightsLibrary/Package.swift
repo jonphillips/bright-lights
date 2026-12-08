@@ -73,6 +73,7 @@ let package = Package(
       name: "BrightLightsSchema",
       dependencies: [
         "BrightLightsExtraction",
+        .product(name: "GRDB", package: "GRDB.swift"),
         .product(name: "CloudSyncKit", package: "CloudSyncKit"),
         .product(name: "MapPlacesKit", package: "MapPlacesKit"),
         .product(name: "ImagingKit", package: "ImagingKit"),
