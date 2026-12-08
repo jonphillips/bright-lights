@@ -45,6 +45,18 @@ import Testing
     #expect(WeeklyHoursChange.sentences(old: nil, new: three) == ["Hours changed on 3 days"])
   }
 
+  @Test func dishesWithNoneKnownAreANewFact() throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let id = UUID()
+    let place = Place(id: id, householdID: UUID(), name: "Cafe Invented", latitude: 0, longitude: 0,
+      createdAt: now, updatedAt: now, facts: .empty)
+    let text = #"{"places":[{"ref":"\#(PlaceRefreshQueue.ref(for: id))","name":"Cafe Invented","known_for":{"value":"Invented noodles","source":"https://cafe.example","dishes":["Invented noodles"]}}]}"#
+    let lines = try #require(RefreshDiff.make(BLRefreshContract.decode(text), current: [place], now: now).places.first?.lines)
+    let dishes = try #require(lines.first { $0.field == .dishes })
+    #expect(dishes.oldValue == nil)
+    #expect(dishes.kind == .addition)
+  }
+
   @Test func declinesRepeatAsFoldedLine() throws {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let id = UUID()

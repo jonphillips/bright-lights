@@ -121,7 +121,7 @@ public struct RefreshDiff: Equatable, Sendable {
       if let line = makeLine(.knownFor, old: facts.dossier.knownFor?.value, new: known.value,
         url: known.source, quote: nil, facts: facts, declinedKey: known.value) { lines.append(line) }
       if !known.dishes.isEmpty,
-        let line = makeLine(.dishes, old: facts.dossier.dishes.map(\.value).joined(separator: ", "),
+        let line = makeLine(.dishes, old: facts.dossier.dishes.isEmpty ? nil : facts.dossier.dishes.map(\.value).joined(separator: ", "),
           new: known.dishes.joined(separator: ", "), url: known.source, quote: nil, facts: facts,
           declinedKey: known.dishes.joined(separator: ",")) { lines.append(line) }
     }

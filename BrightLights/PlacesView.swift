@@ -128,6 +128,14 @@ struct PlacesView: View {
     else { false }
   }
 
+  private var chatBannerTitle: String {
+    if chatInbox.entries.isEmpty { return "From Chat · Recent" }
+    if chatInbox.entries.count == 1, case let .refresh(contract, _, _) = chatInbox.entries[0] {
+      return "From Chat · Refresh · \(contract.places.count) places"
+    }
+    return "From Chat · \(chatInbox.entries.count) \(chatInbox.entries.count == 1 ? "set" : "sets")"
+  }
+
   var body: some View {
     VStack(spacing: 0) {
       if !chatInbox.entries.isEmpty || !chatInbox.recentRefreshes.isEmpty {
@@ -140,7 +148,7 @@ struct PlacesView: View {
             }
           } else { showingChatInbox = true }
         } label: {
-          Label(chatInbox.entries.isEmpty ? "From Chat · Recent" : "From Chat · \(chatInbox.entries.count) \(chatInbox.entries.count == 1 ? "set" : "sets")",
+          Label(chatBannerTitle,
             systemImage: "bubble.left.and.text.bubble.right")
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal)
