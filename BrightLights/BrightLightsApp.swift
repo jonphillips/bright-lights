@@ -26,7 +26,6 @@ struct BrightLightsApp: App {
 
   init() {
     @Dependency(\.brightLightsChatAccessContainer) var chatAccessContainer
-    @Dependency(\.context) var context
     @Shared(.checkerDeviceID) var checkerDeviceID
     if UUID(uuidString: checkerDeviceID) == nil {
       $checkerDeviceID.withLock { $0 = UUID().uuidString }
@@ -71,6 +70,7 @@ struct BrightLightsApp: App {
     }
     Task { await startSyncIfEnabled() }
 #if os(macOS)
+    @Dependency(\.context) var context
     TerminationSignalHandler.installIfNeeded(context: context)
     @Dependency(\.defaultDatabase) var database
     if context == .live {

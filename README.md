@@ -17,6 +17,7 @@ The app is a multiplatform SwiftUI shell with its SQLiteData schema and the seed
 
 Run `scripts/install-bright-lights` from a clean `main` checkout on the Mac that will check sources. The script builds
 and verifies the app, then installs it in `/Applications`. After installation, open Bright Lights and turn on
-**Check sources on this Mac** once in Settings.
+**Check sources on this Mac** once in Settings. If Bright Lights is running, the script asks in the terminal before
+quitting it; over SSH, add `--yes` to skip the question.
 
 Product and settled decisions are in [`docs/PRODUCT.md`](docs/PRODUCT.md); the current dispatch is in [`docs/NEXT_UP.md`](docs/NEXT_UP.md).

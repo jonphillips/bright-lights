@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
-  echo "error: run from a Bright Lights checkout" >&2
-  exit 1
-}
+# Resolve the checkout from this script's path, so it runs from any directory (an SSH session starts in ~).
+repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo_root"
 exec "$repo_root/../jon-platform/scripts/install-mac-app" "$@"
