@@ -183,9 +183,7 @@ struct PlacesView: View {
         switch request.content {
         case let .places(contract): ListImportReviewView(chatContract: contract, fileURL: request.fileURL, onChatClaim: claimChatFile)
         case let .refresh(contract): RefreshReviewView(contract: contract, fileURL: request.fileURL,
-          onClaim: claimChatFile, sourceText: request.sourceText, onSavePasteReceipt: { text, snapshot in
-            try await chatInbox.savePastedRefresh(text, snapshot: snapshot)
-          })
+          onClaim: claimChatFile, sourceText: request.sourceText, onAccepted: { await chatInbox.refreshRecent() })
         }
       }
     }

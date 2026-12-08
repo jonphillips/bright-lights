@@ -100,7 +100,7 @@ public struct BLPlacesContract: Decodable, Equatable, Sendable {
   }
 
   /// Text as a chat prints it: trimmed, and out of a Markdown code fence when the whole text is one.
-  static func unfenced(_ text: String) -> String {
+  public static func unfenced(_ text: String) -> String {
     var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard trimmed.hasPrefix("```"), trimmed.hasSuffix("```"), trimmed.count > 6 else { return trimmed }
     trimmed = String(trimmed.dropLast(3))

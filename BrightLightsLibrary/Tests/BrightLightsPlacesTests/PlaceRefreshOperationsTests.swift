@@ -3,6 +3,7 @@ import BrightLightsSchema
 import Dependencies
 import DependenciesTestSupport
 import Foundation
+import OpeningHoursKit
 import SQLiteData
 import Testing
 
@@ -37,6 +38,97 @@ struct PlaceRefreshOperationsTests {
     #expect(saved?.facts.dossier.declined.contains(where: { $0.field == "businessStatus" && $0.valueKey == "closed" }) == true,
       "\(String(describing: saved?.facts.dossier.declined))")
     #expect(snapshot.before.count == 1)
+    #expect(snapshot.before.first?.placeID == place.id)
+    #expect(snapshot.before.first?.businessStatus == .open)
+    #expect(snapshot.before.first?.priceLevel == nil)
+  }
+
+  @Test func identicalLinesStayScopedToTheirPlaceAndNothingFoundStillRefreshes() async throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let household = Household(id: UUID())
+    let first = Place(id: UUID(), householdID: household.id, name: "Cafe First", latitude: 0, longitude: 0,
+      createdAt: now, updatedAt: now)
+    let second = Place(id: UUID(), householdID: household.id, name: "Cafe Second", latitude: 0, longitude: 0,
+      createdAt: now, updatedAt: now)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try Place.insert { Place.Draft(first) }.execute(db)
+      try Place.insert { Place.Draft(second) }.execute(db)
+    }
+    let contract = try BLRefreshContract.decode("""
+    {"places":[
+      {"ref":"\(PlaceRefreshQueue.ref(for: first.id))","name":"Cafe First","price":{"value":2,"source":"https://first.example","quote":"$$"}},
+      {"ref":"\(PlaceRefreshQueue.ref(for: second.id))","name":"Cafe Second","price":{"value":2,"source":"https://second.example","quote":"$$"}}
+    ]}
+    """)
+    let diff = RefreshDiff.make(contract, current: [first, second], now: now)
+    let lines = diff.places.flatMap(\.lines)
+    #expect(lines.count == 2)
+    #expect(lines[0].id != lines[1].id)
+    let snapshot = try await database.write { db in
+      try PlaceRefreshOperations.apply(contract, enabled: [lines[0].id], now: now, in: db)
+    }
+    let savedFirst = try await database.read { db in try Place.find(first.id).fetchOne(db) }
+    let savedSecond = try await database.read { db in try Place.find(second.id).fetchOne(db) }
+    #expect(savedFirst?.facts.priceLevel == 2)
+    #expect(savedSecond?.facts.priceLevel == nil)
+    #expect(savedSecond?.facts.dossier.declined.contains { $0.field == "priceLevel" && $0.valueKey == "2" } == true)
+    #expect(snapshot.before.map(\.placeID) == [first.id, second.id])
+
+    let nothingFound = try BLRefreshContract.decode("""
+    {"places":[{"ref":"\(PlaceRefreshQueue.ref(for: first.id))","name":"Cafe First","nothing_found":true}]}
+    """)
+    _ = try await database.write { db in try PlaceRefreshOperations.apply(nothingFound, enabled: [], now: now, in: db) }
+    let refreshed = try await database.read { db in try Place.find(first.id).fetchOne(db) }
+    #expect(refreshed?.facts.refreshedAt == now)
+  }
+
+  @Test func undoDoesNotCountAHandEditToAnUntouchedBookingRule() async throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let household = Household(id: UUID())
+    let place = Place(id: UUID(), householdID: household.id, name: "Cafe Invented", latitude: 0, longitude: 0,
+      createdAt: now, updatedAt: now, facts: try #require(PlaceFacts(bookingWindow: PlaceBookingWindow(
+        rule: .anyTime, timeZoneID: "America/New_York", source: .hand, foundAt: now))))
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try Place.insert { Place.Draft(place) }.execute(db)
+    }
+    let contract = try contractFor(place, finding: #""price":{"value":2,"source":"https://cafe.example","quote":"$$"}"#)
+    let line = try #require(RefreshDiff.make(contract, current: [place], now: now).places.first?.lines.first)
+    let snapshot = try await database.write { db in
+      try PlaceRefreshOperations.apply(contract, enabled: [line.id], now: now, in: db)
+    }
+    let later = now.addingTimeInterval(60)
+    try await database.write { db in
+      let updated = try #require(try Place.find(place.id).fetchOne(db))
+      var facts = updated.facts
+      facts.bookingWindow = PlaceBookingWindow(rule: .daysAhead(14, releaseTime: nil), timeZoneID: "America/New_York", source: .hand, foundAt: later)
+      facts.refreshedAt = later
+      try PlaceOperations.setFacts(facts, for: place.id, now: later, in: db)
+    }
+    let result = try await database.write { db in try PlaceRefreshOperations.undo(snapshot, now: later, in: db) }
+    let restored = try await database.read { db in try Place.find(place.id).fetchOne(db) }
+    #expect(result.skipped == 0)
+    #expect(restored?.facts.refreshedAt == later)
+  }
+
+  @Test func acceptingFlaggedHoursReplacesHandHoursWithWebsiteProvenance() async throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let household = Household(id: UUID())
+    let old = try #require(WeeklyHoursParser.parse(["Tu 18:00-22:00"]))
+    let place = Place(id: UUID(), householdID: household.id, name: "Cafe Invented", latitude: 0, longitude: 0,
+      createdAt: now, updatedAt: now, hours: PlaceHours(hours: old, source: .hand, readAt: now))
+    let contract = try contractFor(place, finding: #""hours":{"lines":["Tu 17:00-21:00"],"source":"https://cafe.example/hours","quote":"Tuesday 17:00–21:00"}"#)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try Place.insert { Place.Draft(place) }.execute(db)
+    }
+    let line = try #require(RefreshDiff.make(contract, current: [place], now: now).places.first?.lines.first)
+    #expect(line.kind == .flag(.handHours))
+    _ = try await database.write { db in try PlaceRefreshOperations.apply(contract, enabled: [line.id], now: now, in: db) }
+    let updated = try await database.read { db in try Place.find(place.id).fetchOne(db) }
+    #expect(updated?.hours?.source == .website)
+    #expect(updated?.hours?.hours != old)
   }
 
   @Test func undoRestoresUntouchedFieldsAndKeepsFieldsEditedAfterAcceptance() async throws {

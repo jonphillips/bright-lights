@@ -23,7 +23,8 @@ public struct RefreshDiff: Equatable, Sendable {
   }
 
   public struct Line: Identifiable, Equatable, Sendable {
-    public var id: String { "\(field.storageKey):\(valueKey)" }
+    public var id: String { "\(placeID?.uuidString ?? "unbound"):\(field.storageKey):\(valueKey)" }
+    public var placeID: UUID?
     public var field: Field
     public var oldValue: String?
     public var newValue: String
@@ -35,9 +36,9 @@ public struct RefreshDiff: Equatable, Sendable {
     public var startsOn: Bool { kind == .change || kind == .addition }
     public var valueKey: String
 
-    public init(field: Field, oldValue: String?, newValue: String, sourceHost: String, quote: String?,
+    public init(placeID: UUID? = nil, field: Field, oldValue: String?, newValue: String, sourceHost: String, quote: String?,
       sourceURL: String, kind: Kind, valueKey: String, details: [String] = []) {
-      self.field = field; self.oldValue = oldValue; self.newValue = newValue; self.sourceHost = sourceHost
+      self.placeID = placeID; self.field = field; self.oldValue = oldValue; self.newValue = newValue; self.sourceHost = sourceHost
       self.quote = quote; self.sourceURL = sourceURL; self.kind = kind; self.valueKey = valueKey; self.details = details
     }
   }
@@ -66,9 +67,11 @@ public struct RefreshDiff: Equatable, Sendable {
 
   private static func lines(for incoming: BLRefreshContract.Place, place: BrightLightsSchema.Place, now: Date) -> [Line] {
     let facts = place.facts
-    return statusLines(incoming, facts: facts) + hoursLines(incoming, place: place, now: now)
+    var lines = statusLines(incoming, facts: facts) + hoursLines(incoming, place: place, now: now)
       + websiteAndPriceLines(incoming, place: place, facts: facts) + dossierLines(incoming, facts: facts)
       + bookingLines(incoming, place: place, facts: facts)
+    for index in lines.indices { lines[index].placeID = place.id }
+    return lines
   }
 
   private static func statusLines(_ incoming: BLRefreshContract.Place, facts: PlaceFacts) -> [Line] {
@@ -86,15 +89,16 @@ public struct RefreshDiff: Equatable, Sendable {
     let merged = WeeklyHoursChange.merge(old: old, incoming: parsed)
     guard old != merged else { return [] }
     let recentWebsiteRead = place.hours.map {
-      $0.source == .website && $0.sourceURL.map(host) == place.websiteURL.map(host)
+      $0.source == .website && place.websiteURL.map(host) != nil && $0.sourceURL.map(host) == place.websiteURL.map(host)
         && now.timeIntervalSince($0.readAt) <= recentWebsiteWindow
     } ?? false
     let reason: FlagReason? = place.hours?.source == .hand ? .handHours
       : (old.map { WeeklyHoursChange.closesAnOpenDay(old: $0, new: merged) } == true ? .closesDay
         : (recentWebsiteRead ? .recentWebsiteHours : nil))
     let newValue = WeeklyHoursChange.sentences(old: old, new: merged).joined(separator: " · ")
-    return makeLine(.hours, old: old.map { WeeklyHoursChange.sentences(old: nil, new: $0).joined(separator: " · ") },
+    return makeLine(.hours, old: nil,
       new: newValue.isEmpty ? "Hours updated" : newValue, url: hours.source, quote: hours.quote, facts: place.facts,
+      existingOldValue: old != nil,
       reason: reason, details: WeeklyHoursChange.daySentences(old: old, new: merged)).map { [$0] } ?? []
   }
 
@@ -163,11 +167,11 @@ public struct RefreshDiff: Equatable, Sendable {
   }
 
   private static func makeLine(_ field: Field, old: String?, new: String, url: String, quote: String?, facts: PlaceFacts,
-    reason: FlagReason? = nil, declinedKey: String? = nil, details: [String] = []) -> Line? {
+    existingOldValue: Bool? = nil, reason: FlagReason? = nil, declinedKey: String? = nil, details: [String] = []) -> Line? {
     guard old != new else { return nil }
     let key = declinedKey ?? new
     let declined = facts.dossier.declined.contains { $0.field == field.storageKey && $0.valueKey == key }
-    let kind: Kind = declined ? .declinedBefore : reason.map(Kind.flag) ?? (old == nil ? .addition : .change)
+    let kind: Kind = declined ? .declinedBefore : reason.map(Kind.flag) ?? ((existingOldValue ?? (old != nil)) ? .change : .addition)
     return Line(field: field, oldValue: old, newValue: new, sourceHost: host(url), quote: quote,
       sourceURL: url, kind: kind, valueKey: key, details: details)
   }
@@ -187,23 +191,43 @@ public enum WeeklyHoursChange {
 
   public static func sentences(old: WeeklyHours?, new: WeeklyHours) -> [String] {
     let details = daySentences(old: old, new: new)
-    return details.count >= 3 ? ["Hours changed on \(details.count) days"] : details
+    let changedDays = Weekday.allCases.filter { (old ?? .unknown)[$0] != new[$0] }.count
+    return changedDays >= 3 ? ["Hours changed on \(changedDays) days"] : details
   }
 
   public static func daySentences(old: WeeklyHours?, new: WeeklyHours) -> [String] {
     let baseline = old ?? .unknown
     let changed = Weekday.allCases.filter { baseline[$0] != new[$0] }
     guard !changed.isEmpty else { return [] }
-    return changed.map { day in
+    let newlyKnown = changed.filter { isUnknown(baseline[$0]) && !isUnknown(new[$0]) }
+    let groupedNewlyKnown = newlyKnown.isEmpty ? [] : ["Hours for " + newlyKnown.map(\.shortLabel).joined(separator: ", ")]
+    return changed.filter { !newlyKnown.contains($0) }.map { day in
       switch new[day] {
       case .unknown: return "Hours for \(day.shortLabel)"
       case .closed: return isOpen(baseline[day]) ? "Now closed \(day.shortLabel)" : "Closed \(day.shortLabel)"
       case let .open(periods):
         let hours = periods.map(\.display).joined(separator: ", ")
-        if isUnknown(baseline[day]) { return "\(day.shortLabel) now open\(hours.isEmpty ? "" : ", \(hours)")" }
-        return "\(day.shortLabel) hours changed\(hours.isEmpty ? "" : " to \(hours)")"
+        if baseline[day].isClosed { return "\(day.shortLabel) now open\(hours.isEmpty ? "" : ", \(hours)")" }
+        if case let .open(oldPeriods) = baseline[day], openingTimeChangedOnly(old: oldPeriods, new: periods),
+          let oldOpen = oldPeriods.first?.interval?.open, let newOpen = periods.first?.interval?.open {
+          return "\(day.shortLabel) opens \(clock(newOpen)) (was \(clock(oldOpen)))"
+        }
+        return "\(day.shortLabel) hours changed to \(hours) (was \(baseline[day].display))"
       }
-    }
+    } + groupedNewlyKnown
+  }
+
+  private static func openingTimeChangedOnly(old: [ServicePeriod], new: [ServicePeriod]) -> Bool {
+    guard old.count == new.count, let oldFirst = old.first?.interval, let newFirst = new.first?.interval,
+      oldFirst.open != newFirst.open else { return false }
+    var restored = new
+    restored[0].interval?.open = oldFirst.open
+    return restored == old
+  }
+
+  private static func clock(_ minute: Int) -> String {
+    let normalized = ((minute % (24 * 60)) + 24 * 60) % (24 * 60)
+    return String(format: "%02d:%02d", normalized / 60, normalized % 60)
   }
 
   private static func isOpen(_ hours: DayHours) -> Bool {

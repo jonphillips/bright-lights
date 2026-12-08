@@ -46,6 +46,10 @@ public struct PlaceRefreshOperations {
     public var before: [BeforePlace]
     public var after: [BeforePlace]
     public var acceptedAt: Date
+
+    public init(before: [BeforePlace], after: [BeforePlace], acceptedAt: Date) {
+      self.before = before; self.after = after; self.acceptedAt = acceptedAt
+    }
   }
 
   public struct UndoResult: Equatable, Sendable {
@@ -57,8 +61,9 @@ public struct PlaceRefreshOperations {
   public static func apply(_ contract: BLRefreshContract, enabled: Set<String>, now: Date,
     timeZoneIDs: [UUID: String] = [:], in db: Database) throws -> UndoSnapshot {
     var before: [BeforePlace] = []
+    let places = try Place.fetchAll(db)
+    let diff = RefreshDiff.make(contract, current: places, now: now)
     for incoming in contract.places {
-      let places = try Place.fetchAll(db)
       let place = try PlaceRefreshQueue.resolve(incoming.ref, in: places)
       guard BLRefreshContract.validateName(incoming.name, matches: place.name) else {
         throw BLRefreshContract.ContractError("place \(incoming.ref): sent name ‘\(incoming.name)’ does not match ‘\(place.name)’. Check the ref.")
@@ -66,11 +71,13 @@ public struct PlaceRefreshOperations {
       var facts = place.facts
       let declinedStart = facts.dossier.declined.count
       before.append(BeforePlace(place: place))
-      for line in RefreshDiff.make(BLRefreshContract(places: [incoming], warnings: []), current: [place], now: now).places.flatMap(\.lines)
+      guard let placeDiff = diff.places.first(where: { $0.place.id == place.id }) else {
+        throw BLRefreshContract.ContractError("place \(incoming.ref): no unique matching place was found.")
+      }
+      for line in placeDiff.lines
       where !enabled.contains(line.id) && !facts.dossier.declined.contains(where: { $0.field == line.field.storageKey && $0.valueKey == line.valueKey }) {
         facts.dossier.declined.append(.init(field: line.field.storageKey, valueKey: line.valueKey, at: now))
       }
-      let placeDiff = RefreshDiff.make(BLRefreshContract(places: [incoming], warnings: []), current: [place], now: now).places[0]
       try applyFindings(incoming, enabled: enabled, diff: placeDiff, place: place, facts: &facts,
         timeZoneID: timeZoneIDs[place.id] ?? "America/New_York", now: now, in: db)
       facts.refreshedAt = now
@@ -108,22 +115,25 @@ public struct PlaceRefreshOperations {
       for site in Set(before.facts.dossier.ratings.map(\.site) + after.facts.dossier.ratings.map(\.site)) {
         let beforeRating = before.facts.dossier.ratings.first { $0.site == site }
         let writtenRating = after.facts.dossier.ratings.first { $0.site == site }
+        guard beforeRating != writtenRating else { continue }
         let currentRating = currentFacts.dossier.ratings.first { $0.site == site }
         guard currentRating == writtenRating else { skipped += 1; continue }
         currentFacts.dossier.ratings.removeAll { $0.site == site }
         if let beforeRating { currentFacts.dossier.ratings.append(beforeRating) }
         restored += 1
       }
-      if current.hours == after.hours {
-        if current.hours != before.hours { try restoreHours(before.hours, current: current, now: now, in: db); restored += 1 }
-      } else { skipped += 1 }
-      if current.websiteURL == after.websiteURL {
-        if current.websiteURL != before.websiteURL {
+      if before.hours != after.hours {
+        if current.hours == after.hours { try restoreHours(before.hours, current: current, now: now, in: db); restored += 1 }
+        else { skipped += 1 }
+      }
+      if before.websiteURL != after.websiteURL {
+        if current.websiteURL == after.websiteURL {
           try Place.find(current.id).update { $0.websiteURL = #bind(before.websiteURL) }.execute(db); restored += 1
-        }
-      } else { skipped += 1 }
-      if currentFacts.refreshedAt == snapshot.acceptedAt { currentFacts.refreshedAt = before.facts.refreshedAt }
-      else { skipped += 1 }
+        } else { skipped += 1 }
+      }
+      if before.facts.refreshedAt != after.facts.refreshedAt && currentFacts.refreshedAt == after.facts.refreshedAt {
+        currentFacts.refreshedAt = before.facts.refreshedAt
+      }
       currentFacts.dossier.declined.removeAll { entry in before.declinedAdded.contains(entry) }
       try PlaceOperations.setFacts(currentFacts, for: current.id, now: now, in: db)
     }
@@ -216,41 +226,45 @@ public struct PlaceRefreshOperations {
 
   private static func restore(_ fact: PlaceFact, current: PlaceFacts, written: PlaceFacts,
     before: PlaceFacts, into result: inout PlaceFacts) -> Int {
+    let changedByRefresh: Bool = switch fact {
+    case .businessStatus: before.businessStatus != written.businessStatus || before.dossier.sources.businessStatus != written.dossier.sources.businessStatus
+    case .priceLevel: before.priceLevel != written.priceLevel || before.dossier.sources.priceLevel != written.dossier.sources.priceLevel
+    case .knownFor: before.dossier.knownFor != written.dossier.knownFor
+    case .dishes: before.dossier.dishes != written.dossier.dishes
+    case .rating: false
+    case .bookingWindow: before.bookingWindow != written.bookingWindow
+    case .bookingURL: before.bookingURL != written.bookingURL || before.dossier.sources.bookingURL != written.dossier.sources.bookingURL
+    case .menuURL: before.dossier.menuURL != written.dossier.menuURL
+    case .walkInOnly: before.dossier.walkInOnly != written.dossier.walkInOnly
+    }
+    guard changedByRefresh else { return 0 }
     switch fact {
     case .businessStatus:
       guard current.businessStatus == written.businessStatus,
         current.dossier.sources.businessStatus == written.dossier.sources.businessStatus else { return -1 }
-      guard before.businessStatus != written.businessStatus || before.dossier.sources.businessStatus != written.dossier.sources.businessStatus else { return 0 }
       result.businessStatus = before.businessStatus; result.dossier.sources.businessStatus = before.dossier.sources.businessStatus
     case .priceLevel:
       guard current.priceLevel == written.priceLevel, current.dossier.sources.priceLevel == written.dossier.sources.priceLevel else { return -1 }
-      guard before.priceLevel != written.priceLevel || before.dossier.sources.priceLevel != written.dossier.sources.priceLevel else { return 0 }
       result.priceLevel = before.priceLevel; result.dossier.sources.priceLevel = before.dossier.sources.priceLevel
     case .knownFor:
       guard current.dossier.knownFor == written.dossier.knownFor else { return -1 }
-      guard before.dossier.knownFor != written.dossier.knownFor else { return 0 }
       result.dossier.knownFor = before.dossier.knownFor
     case .dishes:
       guard current.dossier.dishes == written.dossier.dishes else { return -1 }
-      guard before.dossier.dishes != written.dossier.dishes else { return 0 }
       result.dossier.dishes = before.dossier.dishes
     case .rating: return 0
     case .bookingWindow:
       guard current.bookingWindow == written.bookingWindow else { return -1 }
-      guard before.bookingWindow != written.bookingWindow else { return 0 }
       result.bookingWindow = before.bookingWindow
     case .bookingURL:
       guard current.bookingURL == written.bookingURL,
         current.dossier.sources.bookingURL == written.dossier.sources.bookingURL else { return -1 }
-      guard before.bookingURL != written.bookingURL || before.dossier.sources.bookingURL != written.dossier.sources.bookingURL else { return 0 }
       result.bookingURL = before.bookingURL; result.dossier.sources.bookingURL = before.dossier.sources.bookingURL
     case .menuURL:
       guard current.dossier.menuURL == written.dossier.menuURL else { return -1 }
-      guard before.dossier.menuURL != written.dossier.menuURL else { return 0 }
       result.dossier.menuURL = before.dossier.menuURL
     case .walkInOnly:
       guard current.dossier.walkInOnly == written.dossier.walkInOnly else { return -1 }
-      guard before.dossier.walkInOnly != written.dossier.walkInOnly else { return 0 }
       result.dossier.walkInOnly = before.dossier.walkInOnly
     }
     return 1

@@ -23,20 +23,12 @@ struct ChatReviewRequest: Identifiable {
   }
 
   static func decodePaste(_ raw: String) throws -> Self {
-    let rawLines = raw.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-    let lines = rawLines.first?.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("```") == true
-      ? Array(rawLines.dropFirst().dropLast()) : rawLines
-    let firstLine = lines.first?.trimmingCharacters(in: .whitespacesAndNewlines)
-    let jsonLines = firstLine?.hasPrefix("BL-") == true ? Array(lines.dropFirst()) : lines
-    let json = jsonLines.joined(separator: "\n")
-    let object = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
-    let firstPlace = (object?["places"] as? [[String: Any]])?.first
-    let refreshShape = firstPlace?["ref"] != nil && firstPlace?["name"] != nil
-    if firstLine == "BL-REFRESH v1" || (firstLine?.hasPrefix("BL-") != true && refreshShape) {
-      let normalized = firstLine.map { $0.hasPrefix("BL-") ? "\($0)\n\(json)" : json } ?? json
-      return ChatReviewRequest(refresh: try BLRefreshContract.decode(raw), fileURL: nil, sourceText: normalized)
+    switch try ChatPaste.decode(raw) {
+    case let .refresh(contract):
+      return ChatReviewRequest(refresh: contract, fileURL: nil, sourceText: BLPlacesContract.unfenced(raw))
+    case let .places(contract):
+      return ChatReviewRequest(places: contract, fileURL: nil)
     }
-    return ChatReviewRequest(places: try BLPlacesContract.decodePaste(raw), fileURL: nil)
   }
 }
 
@@ -92,7 +84,7 @@ struct ChatInboxListView: View {
         Section("Recent") {
           ForEach(model.recentRefreshes) { item in
             let contract = try? BLRefreshContract.decode(item.text)
-            let receipt = RefreshReceiptFile.receipt(in: item.text)
+            let receipt = item.receipt
             HStack {
               VStack(alignment: .leading, spacing: 4) {
                 Text("Refresh · \(contract?.places.count ?? 0) places").font(.headline)
@@ -120,9 +112,7 @@ struct ChatInboxListView: View {
         switch request.content {
         case let .places(contract): ListImportReviewView(chatContract: contract, fileURL: request.fileURL, onChatClaim: claim)
         case let .refresh(contract): RefreshReviewView(contract: contract, fileURL: request.fileURL,
-          onClaim: claim, sourceText: request.sourceText, onSavePasteReceipt: { text, snapshot in
-            try await model.savePastedRefresh(text, snapshot: snapshot)
-          })
+          onClaim: claim, sourceText: request.sourceText, onAccepted: { await model.refreshRecent() })
         }
       }
     }
@@ -138,19 +128,16 @@ struct ChatInboxListView: View {
     }
   }
 
-  private func undo(_ item: ChatInboxRecentRefresh, receipt: RefreshReceiptFile.Receipt) {
+  private func undo(_ item: ChatInboxRecentRefresh, receipt: RefreshReceipt) {
     Task {
-      guard await refreshModel.undo(receipt.snapshot) else {
+      guard await refreshModel.undo(receipt, at: item.fileURL) else {
         errorMessage = refreshModel.errorMessage
         return
       }
-      do {
-        try RefreshReceiptFile.markUndone(at: item.fileURL)
-        await model.refreshRecent()
-        if let result = refreshModel.undoResult, result.skipped > 0 {
-          errorMessage = "\(result.skipped) changed since, kept."
-        }
-      } catch { errorMessage = error.localizedDescription }
+      await model.refreshRecent()
+      if let result = refreshModel.undoResult, result.skipped > 0 {
+        errorMessage = "\(result.skipped) changed since, kept."
+      }
     }
   }
 

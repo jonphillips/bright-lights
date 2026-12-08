@@ -30,6 +30,7 @@ struct ChatInboxModelTests {
     let model = ChatInboxModel()
     try await withDependencies {
       $0.date.now = now
+      $0.uuid = .incrementing
       $0.brightLightsPlacesChatAccessContainer = ChatAccessContainerClient(
         resolveFolder: { folder }, resolveAndCreateInbox: { folder })
       $0.chatInboxFiles = ChatInboxFileClient(read: { url in
@@ -62,6 +63,41 @@ struct ChatInboxModelTests {
       #expect(Set(model.entries.map(\.fileURL)) == [older, refresh])
     }
     #expect(await claims.urls == [unreadable])
+  }
+
+  @Test func recentUsesTheFourteenDayWindowAndPastedReceiptsRoundTrip() async throws {
+    let now = Date().addingTimeInterval(60)
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    let folder = ChatAccessFolder(containerURL: root, isDevelopment: false)
+    try FileManager.default.createDirectory(at: folder.processedURL, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let body = #"{"places":[{"ref":"a1b2c3d4","name":"Cafe Invented","nothing_found":true}]}"#
+    let dismissed = folder.processedURL.appending(path: "dismissed.blrefresh")
+    let expired = folder.processedURL.appending(path: "expired.blrefresh")
+    try Data(("BL-REFRESH v1\n" + body).utf8).write(to: dismissed)
+    try Data(("BL-REFRESH v1\n" + body).utf8).write(to: expired)
+    try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-1)], ofItemAtPath: dismissed.path)
+    try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-15 * 86_400)], ofItemAtPath: expired.path)
+    let (stream, _) = AsyncStream<[ChatInboxSnapshot]>.makeStream()
+    let model = ChatInboxModel()
+    try await withDependencies {
+      $0.date.now = now
+      $0.uuid = .incrementing
+      $0.brightLightsPlacesChatAccessContainer = ChatAccessContainerClient(
+        resolveFolder: { folder }, resolveAndCreateInbox: { folder })
+      $0.chatInboxFiles = ChatInboxFileClient(read: { try String(contentsOf: $0, encoding: .utf8) },
+        claim: { _, _, _ in }, maintain: { _, _, _ in })
+      $0.chatInboxWatcher = { _ in ChatInboxObservation(snapshots: stream, stop: {}) }
+    } operation: {
+      await model.prepare()
+      #expect(model.recentRefreshes.map { $0.fileURL.lastPathComponent } == [dismissed.lastPathComponent])
+      #expect(model.recentRefreshes.first?.receipt == nil)
+      let snapshot = PlaceRefreshOperations.UndoSnapshot(before: [], after: [], acceptedAt: now)
+      try await model.savePastedRefresh("BL-REFRESH v1\n\(body)", snapshot: snapshot)
+      let pasted = try #require(model.recentRefreshes.first(where: { $0.fileURL.lastPathComponent.hasPrefix("paste-") }))
+      #expect(pasted.receipt?.snapshot == snapshot)
+      #expect(pasted.receipt?.isUndone == false)
+    }
   }
 }
 
