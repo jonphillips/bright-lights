@@ -47,14 +47,12 @@ public final class BookingRuleEditorModel {
   private let calendar: Calendar
 
   public init(place: Place, calendar: Calendar = .current) {
+    @Dependency(\.date.now) var now
     self.place = place
     self.calendar = calendar
-    opensOn = .now
-    opensAt = .now
-    bookingURL = place.facts.bookingURL ?? ""
-    let now = dateNow
     opensOn = now
     opensAt = now
+    bookingURL = place.facts.bookingURL ?? ""
     load(from: place, now: now)
   }
 

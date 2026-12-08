@@ -46,6 +46,8 @@ struct BookingRuleEditorModelTests {
       let saved = try #require(result)
       #expect(saved.facts.bookingWindow?.rule == rule)
       #expect(saved.facts.bookingWindow?.source == .hand)
+      #expect(saved.facts.bookingWindow?.quote == nil)
+      #expect(saved.facts.bookingWindow?.sourceURL == nil)
       #expect(saved.facts.bookingURL == "https://book.example/reservations")
       #expect(saved.facts.dossier.sources.bookingURL?.url == "https://book.example/reservations")
     }
@@ -61,6 +63,15 @@ struct BookingRuleEditorModelTests {
     #expect(saved.facts.bookingWindow == nil)
     #expect(saved.facts.dossier.walkInOnly)
     #expect(saved.facts.bookingURL == "https://booking.example/place")
+  }
+
+  @Test func loadsWalkInOnlyFromTheDossier() async throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let facts = try #require(PlaceFacts(dossier: PlaceDossier(walkInOnly: true)))
+    let place = Place(id: UUID(), householdID: UUID(), name: "Cafe Invented", latitude: 40.7, longitude: -73.9,
+      createdAt: now, updatedAt: now, facts: facts)
+    let model = BookingRuleEditorModel(place: place)
+    #expect(model.kind == .walkInOnly)
   }
 
   @Test func unchangedRuleKeepsItsTimeZoneWithoutResolvingAgain() async throws {
@@ -142,7 +153,8 @@ struct BookingRuleEditorModelTests {
     let bookingURL = "https://booking.example/place"
     let dossier = PlaceDossier(sources: .init(bookingURL: PlaceSource(url: bookingURL, at: now)))
     let facts = try #require(PlaceFacts(
-      bookingWindow: PlaceBookingWindow(rule: rule, timeZoneID: zone, source: .hand, foundAt: now),
+      bookingWindow: PlaceBookingWindow(rule: rule, timeZoneID: zone, source: .chat,
+        sourceURL: "https://invented.example/booking", quote: "Reservations open 30 days ahead.", foundAt: now),
       bookingURL: bookingURL, dossier: dossier
     ))
     let place = Place(id: UUID(), householdID: household.id, name: "Cafe Invented", latitude: 40.7, longitude: -73.9,
