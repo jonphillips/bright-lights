@@ -50,7 +50,6 @@ public final class PlaceFactsModel {
         quote: bookingSource.quote, foundAt: now
       ),
       bookingURL: "https://reservations.sample-diner.example/sample-diner",
-      websiteURL: "https://sample-diner.example",
       dossier: dossier,
       refreshedAt: now
     )
@@ -72,12 +71,11 @@ private func requireSampleFacts(
   priceLevel: Int,
   bookingWindow: PlaceBookingWindow,
   bookingURL: String,
-  websiteURL: String,
   dossier: PlaceDossier,
   refreshedAt: Date
 ) throws -> PlaceFacts {
   guard let facts = PlaceFacts(businessStatus: businessStatus, priceLevel: priceLevel,
-    bookingWindow: bookingWindow, bookingURL: bookingURL, websiteURL: websiteURL,
+    bookingWindow: bookingWindow, bookingURL: bookingURL,
     dossier: dossier, refreshedAt: refreshedAt) else {
     throw PlaceFactsError.invalidSample
   }

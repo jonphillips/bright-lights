@@ -4,7 +4,6 @@ import SQLiteData
 extension PlaceOperations {
   public static func setFacts(_ facts: PlaceFacts, for placeID: UUID, now: Date, in db: Database) throws {
     try Place.update { row in
-      row.websiteURL = #bind(facts.websiteURL)
       row.businessStatus = #bind(facts.businessStatus)
       row.priceLevel = #bind(facts.priceLevel)
       row.bookingWindowEncoded = #bind(facts.bookingWindow?.encoded())
@@ -28,7 +27,8 @@ extension PlaceOperations {
   }
 
   public static func removeFact(_ fact: PlaceFact, for placeID: UUID, now: Date, in db: Database) throws {
-    guard var place = try Place.find(placeID).fetchOne(db), var facts = place.facts else { return }
+    guard var place = try Place.find(placeID).fetchOne(db) else { return }
+    var facts = place.facts
     let valueKey: String?
     switch fact {
     case .businessStatus:

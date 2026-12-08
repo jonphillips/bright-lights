@@ -9,8 +9,8 @@ struct PlaceBusinessStatusBanner: View {
   let removeFact: (PlaceFact) -> Void
 
   var body: some View {
-    if let facts = place.facts, let status = facts.businessStatus, status != .open,
-      let source = facts.dossier.sources.businessStatus {
+    if let status = place.facts.businessStatus, status != .open,
+      let source = place.facts.dossier.sources.businessStatus {
       VStack(alignment: .leading, spacing: 4) {
         Text(status == .closed ? "Closed for good" : "Temporarily closed")
           .font(.headline)
@@ -84,68 +84,66 @@ struct PlaceFactsDetailSections: View {
   let removeFact: (PlaceFact) -> Void
 
   var body: some View {
-    if let facts = place.facts {
-      if hasAbout(facts) {
-        Section("About") {
-          if let price = facts.priceLevel, let source = facts.dossier.sources.priceLevel {
-            PlaceFactRow(value: "Price: \(String(repeating: "$", count: price))", source: source,
-              websiteURL: place.websiteURL) { removeFact(.priceLevel) }
+    let facts = place.facts
+    if hasAbout(facts) {
+      Section("About") {
+        if let price = facts.priceLevel, let source = facts.dossier.sources.priceLevel {
+          PlaceFactRow(value: "Price: \(String(repeating: "$", count: price))", source: source,
+            websiteURL: place.websiteURL) { removeFact(.priceLevel) }
+        }
+        if let knownFor = facts.dossier.knownFor {
+          PlaceFactRow(value: "Known for: \(knownFor.value)", source: knownFor.source,
+            websiteURL: place.websiteURL) { removeFact(.knownFor) }
+        }
+        if let firstDish = facts.dossier.dishes.first {
+          PlaceFactRow(value: "Dishes: \(facts.dossier.dishes.map(\.value).formatted(.list(type: .and)))",
+            source: firstDish.source, websiteURL: place.websiteURL) { removeFact(.dishes) }
+        }
+        ForEach(facts.dossier.ratings) { rating in
+          PlaceFactRow(value: "\(rating.site) \(rating.value.formatted(.number.precision(.fractionLength(0...1)))) of \(rating.scale.formatted(.number.precision(.fractionLength(0...1)))) · \(rating.count.formatted()) reviews",
+            source: PlaceSource(url: rating.url, at: rating.seenAt), websiteURL: place.websiteURL) {
+            removeFact(.rating(site: rating.site))
           }
-          if let knownFor = facts.dossier.knownFor {
-            PlaceFactRow(value: "Known for: \(knownFor.value)", source: knownFor.source,
-              websiteURL: place.websiteURL) { removeFact(.knownFor) }
+        }
+        if let menu = facts.dossier.menuURL, let url = URL(string: menu.value) {
+          VStack(alignment: .leading, spacing: 4) {
+            Link("Menu", destination: url)
+            PlaceSourceLine(source: menu.source, websiteURL: place.websiteURL)
           }
-          ForEach(facts.dossier.dishes) { dish in
-            PlaceFactRow(value: "\(dish.value)", source: dish.source, websiteURL: place.websiteURL) {
-              removeFact(.dishes)
-            }
-          }
-          ForEach(facts.dossier.ratings) { rating in
-            PlaceFactRow(value: "\(rating.site) \(rating.value.formatted(.number.precision(.fractionLength(0...1)))) of \(rating.scale.formatted(.number.precision(.fractionLength(0...1)))) · \(rating.count.formatted()) reviews",
-              source: PlaceSource(url: rating.url, at: rating.seenAt), websiteURL: place.websiteURL) {
-              removeFact(.rating(site: rating.site))
-            }
-          }
-          if let menu = facts.dossier.menuURL, let url = URL(string: menu.value) {
-            VStack(alignment: .leading, spacing: 4) {
-              Link("Menu", destination: url)
-              PlaceSourceLine(source: menu.source, websiteURL: place.websiteURL)
-            }
-            .contextMenu {
-              Button("Remove", systemImage: "trash", role: .destructive) { removeFact(.menuURL) }
-            }
+          .contextMenu {
+            Button("Remove", systemImage: "trash", role: .destructive) { removeFact(.menuURL) }
           }
         }
       }
-      if hasBooking(facts) {
-        Section("Booking") {
-          if let window = facts.bookingWindow {
-            VStack(alignment: .leading, spacing: 4) {
-              Text(window.rule.summary)
-              if window.source == .hand {
-                Text(PlaceSourceCaption.makeHand(at: window.foundAt)).font(.caption).foregroundStyle(.secondary)
-              } else if let sourceURL = window.sourceURL {
-                PlaceSourceLine(source: PlaceSource(url: sourceURL, quote: window.quote, at: window.foundAt),
-                  websiteURL: place.websiteURL)
-              }
+    }
+    if hasBooking(facts) {
+      Section("Booking") {
+        if let window = facts.bookingWindow {
+          VStack(alignment: .leading, spacing: 4) {
+            Text(window.rule.summary)
+            if window.source == .hand {
+              Text(PlaceSourceCaption.makeHand(at: window.foundAt)).font(.caption).foregroundStyle(.secondary)
+            } else if let sourceURL = window.sourceURL {
+              PlaceSourceLine(source: PlaceSource(url: sourceURL, quote: window.quote, at: window.foundAt),
+                websiteURL: place.websiteURL)
             }
-            .contextMenu {
-              Button("Remove", systemImage: "trash", role: .destructive) { removeFact(.bookingWindow) }
-            }
-          } else if facts.dossier.walkInOnly {
-            PlaceFactRow(value: "Walk-in only", source: facts.dossier.sources.bookingURL,
-              websiteURL: place.websiteURL) { removeFact(.walkInOnly) }
           }
-          if let bookingURL = facts.bookingURL, let url = URL(string: bookingURL) {
-            VStack(alignment: .leading, spacing: 4) {
-              Link("Book", destination: url)
-              if let source = facts.dossier.sources.bookingURL {
-                PlaceSourceLine(source: source, websiteURL: place.websiteURL)
-              }
+          .contextMenu {
+            Button("Remove", systemImage: "trash", role: .destructive) { removeFact(.bookingWindow) }
+          }
+        } else if facts.dossier.walkInOnly {
+          PlaceFactRow(value: "Walk-in only", source: facts.dossier.sources.bookingURL,
+            websiteURL: place.websiteURL) { removeFact(.walkInOnly) }
+        }
+        if let bookingURL = facts.bookingURL, let url = URL(string: bookingURL) {
+          VStack(alignment: .leading, spacing: 4) {
+            Link("Book", destination: url)
+            if let source = facts.dossier.sources.bookingURL {
+              PlaceSourceLine(source: source, websiteURL: place.websiteURL)
             }
-            .contextMenu {
-              Button("Remove", systemImage: "trash", role: .destructive) { removeFact(.bookingURL) }
-            }
+          }
+          .contextMenu {
+            Button("Remove", systemImage: "trash", role: .destructive) { removeFact(.bookingURL) }
           }
         }
       }

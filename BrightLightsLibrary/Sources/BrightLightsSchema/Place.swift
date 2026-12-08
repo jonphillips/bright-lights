@@ -243,20 +243,26 @@ public struct Place: Identifiable, Equatable, Sendable {
     }
   }
 
-  public var facts: PlaceFacts? {
+  /// The row's facts. A synced value whose source is missing (or a price out of range) reads as unknown on its own,
+  /// so one bad column never hides the rest.
+  public var facts: PlaceFacts {
     get {
-      PlaceFacts(businessStatus: businessStatus, priceLevel: priceLevel,
-        bookingWindow: PlaceBookingWindow.decode(bookingWindowEncoded), bookingURL: bookingURL,
-        websiteURL: websiteURL, dossier: PlaceDossier.decode(dossierEncoded), refreshedAt: refreshedAt)
+      let dossier = PlaceDossier.decode(dossierEncoded)
+      return PlaceFacts(
+        businessStatus: dossier.sources.businessStatus == nil ? nil : businessStatus,
+        priceLevel: dossier.sources.priceLevel == nil ? nil : priceLevel.flatMap { (1...4).contains($0) ? $0 : nil },
+        bookingWindow: PlaceBookingWindow.decode(bookingWindowEncoded),
+        bookingURL: dossier.sources.bookingURL == nil ? nil : bookingURL,
+        dossier: dossier, refreshedAt: refreshedAt
+      ) ?? .empty
     }
     set {
-      websiteURL = newValue?.websiteURL
-      businessStatus = newValue?.businessStatus
-      priceLevel = newValue?.priceLevel
-      bookingWindowEncoded = newValue?.bookingWindow?.encoded()
-      bookingURL = newValue?.bookingURL
-      dossierEncoded = newValue?.dossier.encoded()
-      refreshedAt = newValue?.refreshedAt
+      businessStatus = newValue.businessStatus
+      priceLevel = newValue.priceLevel
+      bookingWindowEncoded = newValue.bookingWindow?.encoded()
+      bookingURL = newValue.bookingURL
+      dossierEncoded = newValue.dossier.encoded()
+      refreshedAt = newValue.refreshedAt
     }
   }
 
@@ -266,7 +272,7 @@ public struct Place: Identifiable, Equatable, Sendable {
     kind: PlaceKind = .other, meals: Meals = Meals(), standing: PlaceStanding = .toTry(.normal),
     authorID: UUID? = nil, note: String? = nil, when: PlaceWhen = .always,
     createdAt: Date = .now, updatedAt: Date = .now, hours: PlaceHours? = nil,
-    hoursCheckedAt: Date? = nil, facts: PlaceFacts? = nil
+    hoursCheckedAt: Date? = nil, facts: PlaceFacts = .empty
   ) {
     self.id = id; self.householdID = householdID; self.name = name
     self.latitude = latitude; self.longitude = longitude; self.address = address
@@ -280,7 +286,7 @@ public struct Place: Identifiable, Equatable, Sendable {
     self.hoursReadAt = nil; self.hoursCheckedAt = hoursCheckedAt
     self.when = when
     self.hours = hours
-    if let facts { self.facts = facts }
+    self.facts = facts
   }
 
   public var when: PlaceWhen {

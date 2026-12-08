@@ -369,7 +369,7 @@ private struct PlaceListRow: View {
             if let details = row.entry.detailsAsListed { Text(details).font(.caption).foregroundStyle(.secondary) }
             if let verdict = verdictText(row.place.standing) { Text(verdict).font(.caption).foregroundStyle(.secondary) }
             if let facts = PlaceFactsSummary.make(row.place.facts) { Text(facts).font(.caption).foregroundStyle(.secondary) }
-            if row.place.facts?.businessStatus == .closed {
+            if row.place.facts.businessStatus == .closed {
               Text("Closed for good").font(.caption).foregroundStyle(.secondary)
             } else if PlaceFilter(today: today, open: openDay).hasUnknownHours(for: row.place) {
               Text("Hours unknown").font(.caption).foregroundStyle(.secondary)

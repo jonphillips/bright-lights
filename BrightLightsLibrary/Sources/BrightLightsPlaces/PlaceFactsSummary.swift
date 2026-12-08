@@ -2,8 +2,7 @@ import BrightLightsSchema
 import Foundation
 
 public enum PlaceFactsSummary {
-  public static func make(_ facts: PlaceFacts?) -> String? {
-    guard let facts else { return nil }
+  public static func make(_ facts: PlaceFacts) -> String? {
     var parts: [String] = []
     if let priceLevel = facts.priceLevel { parts.append(String(repeating: "$", count: priceLevel)) }
     if let rating = facts.dossier.ratings.sorted(by: ratingOrder).first {
@@ -12,8 +11,8 @@ public enum PlaceFactsSummary {
     return parts.isEmpty ? nil : parts.joined(separator: " · ")
   }
 
-  public static func hoursLine(_ facts: PlaceFacts?, hours: PlaceHours?, today: Date) -> String? {
-    if facts?.businessStatus == .closed { return "Closed for good" }
+  public static func hoursLine(_ facts: PlaceFacts, hours: PlaceHours?, today: Date) -> String? {
+    if facts.businessStatus == .closed { return "Closed for good" }
     return PlaceHoursSummary.make(hours, today: today)
   }
 
@@ -37,5 +36,8 @@ public enum PlaceSourceCaption {
 }
 
 private extension String {
-  var removingWWW: String { hasPrefix("www.") ? String(dropFirst(4)) : self }
+  var removingWWW: String {
+    let host = lowercased()
+    return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+  }
 }

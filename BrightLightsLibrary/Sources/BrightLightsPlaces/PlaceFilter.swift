@@ -188,7 +188,7 @@ public struct PlaceFilter: Equatable, Sendable {
   /// not-for-us included, and narrows only by the day.
   public func passesOpenDay(_ place: Place) -> Bool {
     guard let open else { return true }
-    if place.facts?.businessStatus == .closed { return false }
+    if place.facts.businessStatus == .closed { return false }
     guard let weekday = open.resolvedWeekday(today: today), let hours = place.hours?.hours else { return true }
     switch hours[weekday] {
     case .closed:

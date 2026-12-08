@@ -8,15 +8,15 @@ import Testing
     let source = PlaceSource(url: "https://invented.example", at: Date(timeIntervalSince1970: 10))
     let rating = PlaceRating(site: "Tripadvisor", value: 4.5, scale: 5, count: 1203,
       url: "https://invented.example/rating", seenAt: source.at)
-    #expect(PlaceFactsSummary.make(nil) == nil)
+    #expect(PlaceFactsSummary.make(.empty) == nil)
     let priceSource = PlaceDossier(sources: .init(priceLevel: source))
-    #expect(PlaceFactsSummary.make(.init(priceLevel: 2, dossier: priceSource)) == "$$")
-    #expect(PlaceFactsSummary.make(.init(dossier: .init(ratings: [rating]))) == "Tripadvisor 4.5")
-    #expect(PlaceFactsSummary.make(.init(priceLevel: 2, dossier: .init(ratings: [rating], sources: .init(priceLevel: source))))
+    #expect(PlaceFactsSummary.make(PlaceFacts(priceLevel: 2, dossier: priceSource)!) == "$$")
+    #expect(PlaceFactsSummary.make(PlaceFacts(dossier: .init(ratings: [rating]))!) == "Tripadvisor 4.5")
+    #expect(PlaceFactsSummary.make(PlaceFacts(priceLevel: 2, dossier: .init(ratings: [rating], sources: .init(priceLevel: source)))!)
       == "$$ · Tripadvisor 4.5")
   }
 
-  @Test func mostReviewedRatingWinsAndClosedForGoodReplacesHoursLine() {
+  @Test func mostReviewedRatingWinsAndClosedForGoodReplacesHoursLine() throws {
     let now = Date(timeIntervalSince1970: 10)
     let source = PlaceSource(url: "https://invented.example", at: now)
     let ratings = [
@@ -24,9 +24,9 @@ import Testing
       PlaceRating(site: "Tripadvisor", value: 4.5, scale: 5, count: 1203, url: "https://tripadvisor.example", seenAt: now),
     ]
     let openFacts = PlaceFacts(priceLevel: 2, dossier: .init(ratings: ratings, sources: .init(priceLevel: source)))
-    let closedFacts = PlaceFacts(businessStatus: .closed,
-      dossier: .init(ratings: ratings, sources: .init(businessStatus: source)))
-    #expect(PlaceFactsSummary.make(openFacts) == "$$ · Tripadvisor 4.5")
+    let closedFacts = try #require(PlaceFacts(businessStatus: .closed,
+      dossier: .init(ratings: ratings, sources: .init(businessStatus: source))))
+    #expect(PlaceFactsSummary.make(try #require(openFacts)) == "$$ · Tripadvisor 4.5")
     #expect(PlaceFactsSummary.hoursLine(closedFacts, hours: nil, today: now) == "Closed for good")
   }
 
@@ -38,5 +38,7 @@ import Testing
       websiteURL: "https://www.restaurant.example") == "From their site, Dec 6")
     #expect(PlaceSourceCaption.make(sourceURL: "https://www.tripadvisor.com/place", at: date,
       websiteURL: "https://restaurant.example") == "From tripadvisor.com, Dec 6")
+    #expect(PlaceSourceCaption.make(sourceURL: "https://Restaurant.Example/hours", at: date,
+      websiteURL: "https://WWW.restaurant.example") == "From their site, Dec 6")
   }
 }

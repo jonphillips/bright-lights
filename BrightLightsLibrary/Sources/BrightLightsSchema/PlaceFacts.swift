@@ -164,13 +164,12 @@ public struct PlaceFacts: Equatable, Sendable {
   public var priceLevel: Int?
   public var bookingWindow: PlaceBookingWindow?
   public var bookingURL: String?
-  public var websiteURL: String?
   public var dossier: PlaceDossier
   public var refreshedAt: Date?
 
   public init?(businessStatus: PlaceBusinessStatus? = nil, priceLevel: Int? = nil,
     bookingWindow: PlaceBookingWindow? = nil, bookingURL: String? = nil,
-    websiteURL: String? = nil, dossier: PlaceDossier = .empty, refreshedAt: Date? = nil) {
+    dossier: PlaceDossier = .empty, refreshedAt: Date? = nil) {
     guard businessStatus == nil || dossier.sources.businessStatus != nil,
       priceLevel == nil || dossier.sources.priceLevel != nil,
       bookingURL == nil || dossier.sources.bookingURL != nil,
@@ -180,7 +179,6 @@ public struct PlaceFacts: Equatable, Sendable {
     self.priceLevel = priceLevel
     self.bookingWindow = bookingWindow
     self.bookingURL = bookingURL
-    self.websiteURL = websiteURL
     self.dossier = dossier
     self.refreshedAt = refreshedAt
   }

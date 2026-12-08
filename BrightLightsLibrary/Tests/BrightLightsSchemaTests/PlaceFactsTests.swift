@@ -56,7 +56,7 @@ struct PlaceFactsTests {
     let facts = try #require(PlaceFacts(businessStatus: .open, priceLevel: 2,
       bookingWindow: PlaceBookingWindow(rule: .daysAhead(30, releaseTime: LocalTime(hour: 9, minute: 0)),
         timeZoneID: "America/New_York", source: .chat, sourceURL: source.url, quote: "30 days ahead", foundAt: now),
-      bookingURL: "https://invented.example/book", websiteURL: "https://invented.example",
+      bookingURL: "https://invented.example/book",
       dossier: dossier, refreshedAt: now))
     let place = Place(id: UUID(), householdID: household.id, name: "Invented Restaurant", latitude: 40.7,
       longitude: -73.9, websiteURL: "https://invented.example", facts: facts)
@@ -66,6 +66,7 @@ struct PlaceFactsTests {
       try Place.insert { Place.Draft(place) }.execute(db)
       let saved = try #require(try Place.find(place.id).fetchOne(db))
       #expect(saved.facts == facts)
+      #expect(saved.websiteURL == "https://invented.example")
       #expect(saved.businessStatus == .open)
       #expect(saved.priceLevel == 2)
       #expect(saved.bookingWindowEncoded != nil)
@@ -102,14 +103,14 @@ struct PlaceFactsTests {
         let removedAt = now.addingTimeInterval(Double(index + 1))
         try PlaceOperations.removeFact(removal, for: place.id, now: removedAt, in: db)
         let saved = try #require(try Place.find(place.id).fetchOne(db))
-        let savedFacts = try #require(saved.facts)
+        let savedFacts = saved.facts
         #expect(savedFacts.dossier.declined.count == index + 1)
         #expect(saved.updatedAt == removedAt)
         if removal == .rating(site: "Yelp") {
           #expect(savedFacts.dossier.ratings.map(\.site) == ["Tripadvisor"])
         }
       }
-      let saved = try #require(try Place.find(place.id).fetchOne(db)?.facts)
+      let saved = try #require(try Place.find(place.id).fetchOne(db)).facts
       #expect(saved.businessStatus == nil)
       #expect(saved.priceLevel == nil)
       #expect(saved.dossier.knownFor == nil)
@@ -119,6 +120,26 @@ struct PlaceFactsTests {
       #expect(saved.bookingURL == nil)
       #expect(saved.dossier.menuURL == nil)
       #expect(!saved.dossier.walkInOnly)
+    }
+  }
+
+  @Test func aSyncedValueWithoutItsSourceReadsAsUnknownAndKeepsTheRest() async throws {
+    let household = Household(id: UUID())
+    let now = Date(timeIntervalSince1970: 300)
+    let source = PlaceSource(url: "https://invented.example/about", at: now)
+    let facts = try #require(PlaceFacts(priceLevel: 2, dossier: .init(sources: .init(priceLevel: source))))
+    let place = Place(id: UUID(), householdID: household.id, name: "Invented Restaurant", latitude: 40.7,
+      longitude: -73.9, facts: facts)
+
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try Place.insert { Place.Draft(place) }.execute(db)
+      try db.execute(sql: #"UPDATE "places" SET "businessStatus" = 'closed' WHERE "id" = ?"#,
+        arguments: [place.id.uuidString.lowercased()])
+      let saved = try #require(try Place.find(place.id).fetchOne(db))
+      #expect(saved.businessStatus == .closed)
+      #expect(saved.facts.businessStatus == nil)
+      #expect(saved.facts.priceLevel == 2)
     }
   }
 }

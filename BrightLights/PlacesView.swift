@@ -800,7 +800,7 @@ private struct PlaceCheckSheetRowView: View {
     }
     if let season = PlaceCardWords.season(row.season, today: row.today) { parts.append(season) }
     if let facts = PlaceFactsSummary.make(row.place.facts) { parts.append(facts) }
-    if row.place.facts?.businessStatus == .closed {
+    if row.place.facts.businessStatus == .closed {
       parts.append("Closed for good")
     } else if row.hasUnknownHours {
       parts.append("Hours unknown")
