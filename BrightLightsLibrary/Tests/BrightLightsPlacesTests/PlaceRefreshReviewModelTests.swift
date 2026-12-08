@@ -77,6 +77,7 @@ struct PlaceRefreshReviewModelTests {
       $0.date.now = now
       $0.chatInboxFiles = ChatInboxFileClient(read: { try String(contentsOf: $0, encoding: .utf8) },
         claim: { _, _, _ in }, maintain: { _, _, _ in })
+      $0.chatInboxRefreshFiles = .live
     } operation: {
       try await ChatInboxRefreshFileClient.live.saveReceipt(snapshot, url)
       let receipt = try #require(RefreshReceipt.decode(String(contentsOf: url, encoding: .utf8)))
@@ -85,6 +86,45 @@ struct PlaceRefreshReviewModelTests {
       #expect(updatedReceipt.isUndone)
       #expect(!(await model.undo(receipt, at: url)))
       #expect(model.errorMessage == "This refresh has already been undone or has no undo receipt.")
+    }
+  }
+
+  @Test func acceptedPasteReceiptAppearsInRecentThroughTheReviewModel() async throws {
+    let now = Date().addingTimeInterval(60)
+    let household = Household(id: UUID())
+    let place = Place(id: UUID(), householdID: household.id, name: "Cafe Pasted", latitude: 0, longitude: 0,
+      createdAt: now, updatedAt: now)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try Place.insert { Place.Draft(place) }.execute(db)
+    }
+    let rawText = "BL-REFRESH v1\n{\"places\":[{\"ref\":\"\(PlaceRefreshQueue.ref(for: place.id))\",\"name\":\"Cafe Pasted\",\"nothing_found\":true}]}"
+    let contract = try BLRefreshContract.decode(rawText)
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    let folder = ChatAccessFolder(containerURL: root, isDevelopment: false)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let (stream, continuation) = AsyncStream<[ChatInboxSnapshot]>.makeStream()
+    let review = PlaceRefreshReviewModel()
+    let inbox = ChatInboxModel()
+
+    try await withDependencies {
+      $0.date.now = now
+      $0.uuid = .incrementing
+      $0.brightLightsPlacesChatAccessContainer = ChatAccessContainerClient(
+        resolveFolder: { folder }, resolveAndCreateInbox: { folder })
+      $0.chatInboxFiles = ChatInboxFileClient(read: { try String(contentsOf: $0, encoding: .utf8) },
+        claim: { _, _, _ in }, maintain: { _, _, _ in })
+      $0.chatInboxRefreshFiles = .live
+      $0.chatInboxWatcher = { _ in ChatInboxObservation(snapshots: stream, stop: { continuation.finish() }) }
+    } operation: {
+      await review.prepare(contract, sourceText: rawText)
+      #expect(await review.accept())
+      let snapshot = try #require(review.undoSnapshot)
+      await inbox.prepare()
+      await inbox.refreshRecent()
+      let recent = try #require(inbox.recentRefreshes.first(where: { $0.fileURL.lastPathComponent.hasPrefix("paste-") }))
+      #expect(recent.receipt?.snapshot == snapshot)
+      #expect(recent.receipt?.isUndone == false)
     }
   }
 }

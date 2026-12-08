@@ -49,7 +49,6 @@ public final class ChatInboxModel {
   @ObservationIgnored @Dependency(\.chatInboxRefreshFiles) private var refreshFiles
   @ObservationIgnored @Dependency(\.chatInboxWatcher) private var makeWatcher
   @ObservationIgnored @Dependency(\.date.now) private var now
-  @ObservationIgnored @Dependency(\.uuid) private var uuid
   @ObservationIgnored private var watcher: ChatInboxObservation?
   @ObservationIgnored private var watcherTask: Task<Void, Never>?
   @ObservationIgnored private var folder: ChatAccessFolder?
@@ -112,12 +111,6 @@ public final class ChatInboxModel {
     recentRefreshes = await Self.loadRecentRefreshes(from: folder, using: files, refreshFiles: refreshFiles, now: now)
   }
 
-  public func savePastedRefresh(_ rawText: String, snapshot: PlaceRefreshOperations.UndoSnapshot) async throws {
-    let folder = try await container.resolveAndCreateInbox()
-    _ = try await refreshFiles.savePaste(rawText, snapshot, folder, uuid())
-    recentRefreshes = await Self.loadRecentRefreshes(from: folder, using: files, refreshFiles: refreshFiles, now: now)
-  }
-
   private func receive(_ values: [ChatInboxSnapshot]) {
     let urls = Set(values.map(\.url))
     claimed.formIntersection(urls)
@@ -168,7 +161,6 @@ private enum ChatInboxFilesKey: DependencyKey {
 
 private enum ChatInboxRefreshFilesKey: DependencyKey {
   static let liveValue: ChatInboxRefreshFileClient = .live
-  static let testValue: ChatInboxRefreshFileClient = .live
 }
 
 private enum BrightLightsPlacesContainerKey: DependencyKey {

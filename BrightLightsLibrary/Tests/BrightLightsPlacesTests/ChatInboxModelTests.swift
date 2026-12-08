@@ -38,6 +38,7 @@ struct ChatInboxModelTests {
         if url.pathExtension == "blrefresh" { return refreshText }
         return valid
       }, claim: { _, url, _ in await claims.record(url) }, maintain: { _, _, _ in })
+      $0.chatInboxRefreshFiles = .live
       $0.chatInboxWatcher = { _ in ChatInboxObservation(snapshots: stream, stop: { continuation.finish() }) }
     } operation: {
       await model.prepare()
@@ -65,7 +66,7 @@ struct ChatInboxModelTests {
     #expect(await claims.urls == [unreadable])
   }
 
-  @Test func recentUsesTheFourteenDayWindowAndPastedReceiptsRoundTrip() async throws {
+  @Test func recentUsesTheFourteenDayWindowAndDismissedRefreshHasNoReceipt() async throws {
     let now = Date().addingTimeInterval(60)
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
     let folder = ChatAccessFolder(containerURL: root, isDevelopment: false)
@@ -80,23 +81,19 @@ struct ChatInboxModelTests {
     try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-15 * 86_400)], ofItemAtPath: expired.path)
     let (stream, _) = AsyncStream<[ChatInboxSnapshot]>.makeStream()
     let model = ChatInboxModel()
-    try await withDependencies {
+    await withDependencies {
       $0.date.now = now
       $0.uuid = .incrementing
       $0.brightLightsPlacesChatAccessContainer = ChatAccessContainerClient(
         resolveFolder: { folder }, resolveAndCreateInbox: { folder })
       $0.chatInboxFiles = ChatInboxFileClient(read: { try String(contentsOf: $0, encoding: .utf8) },
         claim: { _, _, _ in }, maintain: { _, _, _ in })
+      $0.chatInboxRefreshFiles = .live
       $0.chatInboxWatcher = { _ in ChatInboxObservation(snapshots: stream, stop: {}) }
     } operation: {
       await model.prepare()
       #expect(model.recentRefreshes.map { $0.fileURL.lastPathComponent } == [dismissed.lastPathComponent])
       #expect(model.recentRefreshes.first?.receipt == nil)
-      let snapshot = PlaceRefreshOperations.UndoSnapshot(before: [], after: [], acceptedAt: now)
-      try await model.savePastedRefresh("BL-REFRESH v1\n\(body)", snapshot: snapshot)
-      let pasted = try #require(model.recentRefreshes.first(where: { $0.fileURL.lastPathComponent.hasPrefix("paste-") }))
-      #expect(pasted.receipt?.snapshot == snapshot)
-      #expect(pasted.receipt?.isUndone == false)
     }
   }
 }
