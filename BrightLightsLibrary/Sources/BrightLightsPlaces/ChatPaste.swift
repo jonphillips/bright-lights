@@ -9,7 +9,6 @@ public enum ChatPaste: Equatable, Sendable {
     let firstLine = text.split(separator: "\n", omittingEmptySubsequences: false).first?
       .trimmingCharacters(in: .whitespacesAndNewlines)
     if firstLine?.hasPrefix("BL-REFRESH ") == true { return .refresh(try BLRefreshContract.decode(text)) }
-    if firstLine == "BL-REFRESH v1" { return .refresh(try BLRefreshContract.decode(text)) }
     if firstLine?.hasPrefix("BL-PLACES ") == true { return .places(try BLPlacesContract.decodePaste(text)) }
 
     let lines = text.split(separator: "\n", omittingEmptySubsequences: false)

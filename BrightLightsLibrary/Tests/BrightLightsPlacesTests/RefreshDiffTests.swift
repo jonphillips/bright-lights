@@ -169,4 +169,25 @@ import Testing
     let line = try #require(RefreshDiff.make(BLRefreshContract.decode(text), current: [place], now: now).places.first?.lines.first)
     #expect(line.kind == .change)
   }
+
+  @Test func hoursSayWhenADayClosesAndWhenMoreThanTheOpeningMoved() throws {
+    let old = try #require(WeeklyHoursParser.parse(["Mo 17:00-22:00", "Tu 18:00-22:00"]))
+    let new = try #require(WeeklyHoursParser.parse(["Mo closed", "Tu 17:00-21:00"]))
+    #expect(WeeklyHoursChange.sentences(old: old, new: new) == [
+      "Now closed Mon", "Tue hours changed to 17:00–21:00 (was 18:00–22:00)"
+    ])
+  }
+
+  @Test func aPlaceWhoseFindingsMatchWhatWeKnowIsConfirmedWithNoLines() throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let id = UUID()
+    let source = PlaceSource(url: "https://cafe-invented.example", at: now)
+    let facts = try #require(PlaceFacts(priceLevel: 2, dossier: .init(sources: .init(priceLevel: source))))
+    let place = Place(id: id, householdID: UUID(), name: "Cafe Invented", latitude: 0, longitude: 0,
+      createdAt: now, updatedAt: now, facts: facts)
+    let text = #"{"places":[{"ref":"\#(PlaceRefreshQueue.ref(for: id))","name":"Cafe Invented","price":{"value":2,"source":"https://cafe-invented.example","quote":"$$"}}]}"#
+    let placeDiff = try #require(RefreshDiff.make(BLRefreshContract.decode(text), current: [place], now: now).places.first)
+    #expect(placeDiff.lines.isEmpty)
+    #expect(placeDiff.confirmed)
+  }
 }
