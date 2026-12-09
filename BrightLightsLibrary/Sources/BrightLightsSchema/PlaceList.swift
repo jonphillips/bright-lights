@@ -120,6 +120,7 @@ public enum PlaceListOperations {
     neighborhoodName: @Sendable (Double, Double) -> String? = { _, _ in nil }, authorID: UUID? = nil,
     now: Date, ids: () -> UUID, in db: Database
   ) throws -> PlaceListImportResult {
+    try converge(householdID: householdID, now: now, in: db)
     let canonicalURL = PlaceListPageIdentity.canonical(pageURL)
     let allLists = try PlaceList.where { $0.householdID.eq(householdID) }.fetchAll(db)
     let matchingLists = allLists.filter { PlaceListPageIdentity.canonical($0.pageURL) == canonicalURL }
@@ -139,6 +140,71 @@ public enum PlaceListOperations {
     }
     return PlaceListImportResult(list: updated, photos: reconciliation.photos, addedCount: reconciliation.addedCount,
       updatedCount: reconciliation.updatedCount, leftCount: reconciliation.leftCount, ratedCount: reconciliation.ratedCount)
+  }
+
+  /// Merges lists that represent the same canonical page. Call from a database write so the
+  /// reference updates and loser deletes commit together.
+  public static func converge(householdID: UUID, now: Date, in db: Database) throws {
+    let lists = try PlaceList.where { $0.householdID.eq(householdID) }.fetchAll(db)
+    let survivorIDs = PlaceListSurvivors.survivorIDs(in: lists)
+    let grouped = Dictionary(grouping: lists) { survivorIDs[$0.id] ?? $0.id }
+
+    for group in grouped.values where group.count > 1 {
+      let ordered = group.sorted(by: PlaceList.order)
+      guard let survivor = ordered.first else { continue }
+      let losers = Array(ordered.dropFirst())
+      var latestImportedAt = survivor.importedAt
+      var shortName = survivor.shortName
+      for loser in losers {
+        latestImportedAt = max(latestImportedAt, loser.importedAt)
+        if shortName == nil { shortName = loser.shortName }
+      }
+      if latestImportedAt != survivor.importedAt || shortName != survivor.shortName {
+        try PlaceList.find(survivor.id).update {
+          $0.importedAt = #bind(latestImportedAt)
+          $0.shortName = #bind(shortName)
+        }.execute(db)
+      }
+
+      let survivorEntries = try PlaceListEntry.where { $0.listID.eq(survivor.id) }.fetchAll(db)
+      var entryByPlace: [UUID: PlaceListEntry] = [:]
+      for entry in survivorEntries.sorted(by: { $0.id.uuidString < $1.id.uuidString }) where entryByPlace[entry.placeID] == nil {
+        entryByPlace[entry.placeID] = entry
+      }
+
+      for loser in losers {
+        let loserEntries = try PlaceListEntry.where { $0.listID.eq(loser.id) }.fetchAll(db)
+        for entry in loserEntries {
+          if let current = entryByPlace[entry.placeID] {
+            let merged = PlaceListEntry(id: current.id, listID: survivor.id, placeID: current.placeID,
+              rank: current.rank ?? entry.rank, nameAsListed: current.nameAsListed,
+              ratingAsListed: current.ratingAsListed ?? entry.ratingAsListed,
+              detailsAsListed: current.detailsAsListed ?? entry.detailsAsListed,
+              addressAsListed: current.addressAsListed ?? entry.addressAsListed,
+              blurb: current.blurb ?? entry.blurb,
+              firstSeenOn: min(current.firstSeenOn, entry.firstSeenOn),
+              leftOn: current.leftOn == nil || entry.leftOn == nil ? nil : min(current.leftOn!, entry.leftOn!),
+              createdAt: current.createdAt, updatedAt: now)
+            try PlaceListEntry.upsert { PlaceListEntry.Draft(merged) }.execute(db)
+            entryByPlace[entry.placeID] = merged
+          } else {
+            let moved = PlaceListEntry(id: PlaceListEntry.id(listID: survivor.id, placeID: entry.placeID),
+              listID: survivor.id, placeID: entry.placeID,
+              rank: entry.rank, nameAsListed: entry.nameAsListed, ratingAsListed: entry.ratingAsListed,
+              detailsAsListed: entry.detailsAsListed, addressAsListed: entry.addressAsListed, blurb: entry.blurb,
+              firstSeenOn: entry.firstSeenOn, leftOn: entry.leftOn, createdAt: entry.createdAt, updatedAt: now)
+            try PlaceListEntry.upsert { PlaceListEntry.Draft(moved) }.execute(db)
+            try PlaceListEntry.find(entry.id).delete().execute(db)
+            entryByPlace[entry.placeID] = moved
+          }
+        }
+      }
+
+      for loser in losers {
+        // Entry references have been moved or coalesced above; ON DELETE CASCADE removes any leftovers.
+        try PlaceList.find(loser.id).delete().execute(db)
+      }
+    }
   }
 
   private struct ReconciliationResult {
@@ -251,6 +317,62 @@ public enum PlaceListOperations {
     case (nil, _?): return false
     default: return lhs.nameAsListed.localizedStandardCompare(rhs.nameAsListed) == .orderedAscending
     }
+  }
+}
+
+/// The shared, read-only identity rule for duplicate list rows received through sync.
+public enum PlaceListSurvivors {
+  public static func survivorIDs(in lists: [PlaceList]) -> [UUID: UUID] {
+    let groups = Dictionary(grouping: lists) { list in
+      "\(list.householdID.uuidString.lowercased())|\(PlaceListPageIdentity.canonical(list.pageURL))"
+    }
+    var result: [UUID: UUID] = [:]
+    for group in groups.values {
+      guard let survivor = group.min(by: PlaceList.order) else { continue }
+      for list in group { result[list.id] = survivor.id }
+    }
+    return result
+  }
+
+  public static func uniqueLists(_ lists: [PlaceList]) -> [PlaceList] {
+    let ids = survivorIDs(in: lists)
+    return lists.filter { ids[$0.id] == $0.id }.sorted(by: PlaceList.order)
+  }
+
+  /// Projects all entries onto survivor IDs and keeps one merged row per survivor and place.
+  public static func entriesBySurvivor(lists: [PlaceList], entries: [PlaceListEntry]) -> [UUID: [PlaceListEntry]] {
+    let ids = survivorIDs(in: lists)
+    let listByID = Dictionary(uniqueKeysWithValues: lists.map { ($0.id, $0) })
+    let orderedEntries = entries.sorted { lhs, rhs in
+      let leftSurvivor = ids[lhs.listID] == lhs.listID
+      let rightSurvivor = ids[rhs.listID] == rhs.listID
+      if leftSurvivor != rightSurvivor { return leftSurvivor }
+      let leftList = listByID[lhs.listID]
+      let rightList = listByID[rhs.listID]
+      if let leftList, let rightList, leftList.id != rightList.id { return PlaceList.order(leftList, rightList) }
+      return lhs.id.uuidString < rhs.id.uuidString
+    }
+    var result: [UUID: [UUID: PlaceListEntry]] = [:]
+    for entry in orderedEntries {
+      guard let survivorID = ids[entry.listID] else { continue }
+      if let current = result[survivorID]?[entry.placeID] {
+        result[survivorID]?[entry.placeID] = PlaceListEntry(id: current.id, listID: survivorID, placeID: current.placeID,
+          rank: current.rank ?? entry.rank, nameAsListed: current.nameAsListed,
+          ratingAsListed: current.ratingAsListed ?? entry.ratingAsListed,
+          detailsAsListed: current.detailsAsListed ?? entry.detailsAsListed,
+          addressAsListed: current.addressAsListed ?? entry.addressAsListed,
+          blurb: current.blurb ?? entry.blurb, firstSeenOn: min(current.firstSeenOn, entry.firstSeenOn),
+          leftOn: current.leftOn == nil || entry.leftOn == nil ? nil : min(current.leftOn!, entry.leftOn!),
+          createdAt: current.createdAt, updatedAt: current.updatedAt)
+      } else {
+        result[survivorID, default: [:]][entry.placeID] = PlaceListEntry(id: entry.id, listID: survivorID,
+          placeID: entry.placeID, rank: entry.rank, nameAsListed: entry.nameAsListed,
+          ratingAsListed: entry.ratingAsListed, detailsAsListed: entry.detailsAsListed,
+          addressAsListed: entry.addressAsListed, blurb: entry.blurb, firstSeenOn: entry.firstSeenOn,
+          leftOn: entry.leftOn, createdAt: entry.createdAt, updatedAt: entry.updatedAt)
+      }
+    }
+    return result.mapValues { $0.values.sorted { $0.placeID.uuidString < $1.placeID.uuidString } }
   }
 }
 

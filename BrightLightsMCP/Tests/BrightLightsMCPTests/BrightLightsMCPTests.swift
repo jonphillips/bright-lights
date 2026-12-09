@@ -22,6 +22,7 @@ import Testing
     let facetID = UUID()
     let labelID = UUID()
     let listID = UUID()
+    let duplicateListID = UUID()
     let date = Date(timeIntervalSince1970: 1_700_000_000)
     try await queue.write { db in
       try Household.insert { Household.Draft(Household(id: householdID, name: "Invented Household", createdAt: date)) }.execute(db)
@@ -40,10 +41,15 @@ import Testing
       )) }.execute(db)
       try PlaceList.insert { PlaceList.Draft(PlaceList(id: listID, householdID: householdID,
         title: "Invented Neighborhood Guide", publisher: "Example Press", pageURL: "https://example.test/guide",
-        importedAt: date, createdAt: date, updatedAt: date)) }.execute(db)
+        importedAt: date, createdAt: date, updatedAt: date))
+        PlaceList.Draft(PlaceList(id: duplicateListID, householdID: householdID,
+          title: "Duplicate Guide", publisher: "Example Press", pageURL: "https://EXAMPLE.test/guide/?utm_source=test",
+          importedAt: date.addingTimeInterval(10), createdAt: date.addingTimeInterval(10), updatedAt: date)) }.execute(db)
       try PlaceListEntry.insert { PlaceListEntry.Draft(PlaceListEntry(id: PlaceListEntry.id(listID: listID, placeID: placeID),
         listID: listID, placeID: placeID, rank: 2, nameAsListed: "Invented Noodle House",
-        firstSeenOn: date, createdAt: date, updatedAt: date)) }.execute(db)
+        firstSeenOn: date, createdAt: date, updatedAt: date))
+        PlaceListEntry.Draft(PlaceListEntry(id: UUID(), listID: duplicateListID, placeID: placeID, rank: 2,
+          nameAsListed: "Invented Noodle House", firstSeenOn: date, createdAt: date, updatedAt: date)) }.execute(db)
       for index in 1...40 {
         let other = Place(id: UUID(), householdID: householdID, name: "Invented Place \(index)",
           latitude: 40.7, longitude: -73.9, kind: .other, standing: .toTry(.normal), createdAt: date, updatedAt: date)
@@ -99,7 +105,10 @@ import Testing
     #expect(lists.contains("Invented Neighborhood Guide"))
     #expect(lists.contains("\"been\":0"))
     #expect(lists.contains("\"of\":1"))
+    #expect(lists.components(separatedBy: "\"title\":").count - 1 == 1)
     #expect(!lists.contains(listID.uuidString))
+    let listMembership = try await call("find_places", arguments: ["list": "Invented Neighborhood Guide"], on: server)
+    #expect(listMembership.components(separatedBy: "\"list\":\"Invented Neighborhood Guide\"").count - 1 == 1)
     let attributes = try FileManager.default.attributesOfItem(atPath: snapshotURL.path)
     #expect(attributes[.size] as? NSNumber == before[.size] as? NSNumber)
     #expect(attributes[.modificationDate] as? Date == before[.modificationDate] as? Date)

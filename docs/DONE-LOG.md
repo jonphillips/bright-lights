@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-08 — A list is one list on every device (`effort/list-convergence`)
+
+- **Result:** Duplicate lists for the same household and canonical page now converge to the oldest list, with entries and missing metadata preserved. Lists, scores, place memberships, filters, and map badges collapse synced duplicates before cleanup runs.
+- **Verification:** Ran against 188f4d8 (pushed to origin/effort/list-convergence). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. Test runs passed: BrightLightsLibrary 133 tests (10 suites), BrightLightsMCP 10 tests, and app targets 184 + 41 + 48 tests. SwiftLint, macOS/iOS builds, test bundle, and check-drift passed.
+- **Owed:** list-convergence's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-08 — Bright Lights adopts the shared Mac installer (`effort/effort-install-mac-app-dispatch`)
 
 - **Result:** Bright Lights now uses the shared config-driven installer through scripts/install-bright-lights. The shared implementation merged from jon-platform branch `effort/effort-install-mac-app-dispatch` in [PR #286](https://github.com/jonphillips/jon-platform/pull/286); this branch carries Bright Lights’ config, live-only AppKit SIGTERM handler, SSH setup note, and regression test.
@@ -16,7 +22,7 @@ History, newest first. The PR that completes a dispatch adds its entry naming it
 - **Device gate:** passed on Jon's device report of 2026-12-08, built from `daa5343`. Settings → Chat access showed a
   fresh snapshot. In ChatGPT on the iPad, the labels, Williamsburg and NYT list reads matched the app. A place marked
   tried left the Williamsburg answer within a minute. So S4 goes ahead as planned. ChatGPT also flagged a duplicated
-  Infatuation Greenpoint list ([list-convergence](efforts/list-convergence.md)) and Greenpoint places with no
+  Infatuation Greenpoint list ([list-convergence](efforts/archive/list-convergence.md)) and Greenpoint places with no
   Neighborhood label (lists imported on 2026-12-02, before ADR-0013 Amendment 2; Lists → Label places… fixes them).
 
 ## 2026-12-08 — M10 · S4: When booking opens, on a calendar (`m10/s4-when-booking-opens-on-a-calendar`)

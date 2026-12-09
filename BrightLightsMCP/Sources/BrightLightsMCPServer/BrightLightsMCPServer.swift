@@ -181,11 +181,13 @@ public enum BrightLightsMCPServer {
       tool("list_lists", "List followed place lists with their current score.", schema: schema([:], required: [])) { _ in
         try read { db in
           let household = try Self.household(in: db)
-          let lists = try PlaceList.where { $0.householdID.eq(household.id) }.fetchAll(db).sorted(by: PlaceList.order)
+          let allLists = try PlaceList.where { $0.householdID.eq(household.id) }.fetchAll(db)
+          let lists = PlaceListSurvivors.uniqueLists(allLists)
           let entries = try PlaceListEntry.fetchAll(db)
+          let entriesByList = PlaceListSurvivors.entriesBySurvivor(lists: allLists, entries: entries)
           let places = try Place.fetchAll(db)
           let projection = lists.map { list in
-            let rows = entries.filter { $0.listID == list.id }
+            let rows = entriesByList[list.id, default: []]
             let score = PlaceListProjection(entries: rows, places: places).score
             return ListOutput(title: list.title, short_name: PlaceListShortName.value(for: list), publisher: list.publisher,
               entries: score.total, been: score.been, of: score.total)
@@ -328,6 +330,7 @@ public enum BrightLightsMCPServer {
     let assignments = try PlaceLabelAssignment.fetchAll(db)
     let vocabulary = try PlaceVocabulary.read(householdID: household.id, in: db)
     let allLists = try PlaceList.where { $0.householdID.eq(household.id) }.fetchAll(db)
+    let uniqueLists = PlaceListSurvivors.uniqueLists(allLists)
     let entries = try PlaceListEntry.fetchAll(db)
     let memberships = PlaceListMembershipProjection.make(lists: allLists, entries: entries)
     var labelIDs: [UUID: Set<UUID>] = [:]
@@ -377,7 +380,7 @@ public enum BrightLightsMCPServer {
       openDay = parsed
     } else { openDay = nil }
     let list = input.list.flatMap { query in
-      allLists.first { PlaceLabel.normalized($0.title) == PlaceLabel.normalized(query)
+      uniqueLists.first { PlaceLabel.normalized($0.title) == PlaceLabel.normalized(query)
         || PlaceLabel.normalized(PlaceListShortName.value(for: $0)) == PlaceLabel.normalized(query) }
     }
     if input.list != nil, list == nil { throw ReadError("Unknown list \(input.list!). Call list_lists to see followed lists.") }
@@ -400,7 +403,8 @@ public enum BrightLightsMCPServer {
     let lastVisits = try PlaceVisit.fetchAll(db).reduce(into: [UUID: Date]()) { latest, visit in
       latest[visit.placeID] = max(latest[visit.placeID] ?? visit.day, visit.day)
     }
-    let countByList = Dictionary(grouping: entries.filter { $0.leftOn == nil }, by: \.listID).mapValues(\.count)
+    let entriesByList = PlaceListSurvivors.entriesBySurvivor(lists: allLists, entries: entries)
+    let countByList = entriesByList.mapValues { $0.filter { $0.leftOn == nil }.count }
     let neighborhoodFacet = vocabulary.facets.first(where: { $0.seedKey == .neighborhood })?.name
     let outputs = filtered.prefix(40).map { place -> PlaceOutput in
       let assigned = Set(labelIDs[place.id, default: []].compactMap { vocabulary.survivorIDs[$0] })
@@ -457,6 +461,7 @@ public enum BrightLightsMCPServer {
       stayByID[item.stayID].map { PlaceRefreshQueue.Plan(item: item, stay: $0) }
     }
     let allLists = try PlaceList.where { $0.householdID.eq(household.id) }.fetchAll(db)
+    let uniqueLists = PlaceListSurvivors.uniqueLists(allLists)
     let entries = try PlaceListEntry.fetchAll(db).filter { $0.leftOn == nil }
     let memberships = PlaceListMembershipProjection.make(lists: allLists, entries: entries)
     let assignments = try PlaceLabelAssignment.fetchAll(db)
@@ -467,7 +472,7 @@ public enum BrightLightsMCPServer {
     let placeNeighborhoods = Dictionary(grouping: assignments.filter { neighborhoodIDs.contains($0.labelID) }, by: \.placeID)
     let list: PlaceList?
     if let requested = input.list {
-      guard let found = allLists.first(where: {
+      guard let found = uniqueLists.first(where: {
         PlaceLabel.normalized($0.title) == PlaceLabel.normalized(requested)
           || PlaceLabel.normalized(PlaceListShortName.value(for: $0)) == PlaceLabel.normalized(requested)
       }) else { throw ReadError("Unknown list \(requested). Call list_lists to see followed lists.") }

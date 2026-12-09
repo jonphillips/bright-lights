@@ -199,6 +199,28 @@ import Testing
     #expect(unlistedRow.listBadge == nil)
   }
 
+  @Test func duplicatePageMembershipsCollapseOntoTheOldestListAndPlace() {
+    let place = makePlace(name: "Listed")
+    let older = PlaceList(id: UUID(), householdID: householdID, title: "Original", publisher: "Example",
+      pageURL: "https://example.com/guide", importedAt: .now, createdAt: Date(timeIntervalSince1970: 1), updatedAt: .now)
+    let newer = PlaceList(id: UUID(), householdID: householdID, title: "Copy", publisher: "Example",
+      pageURL: "https://EXAMPLE.com/guide/?utm_source=test", importedAt: .now,
+      createdAt: Date(timeIntervalSince1970: 2), updatedAt: .now)
+    let entries = [
+      PlaceListEntry(id: UUID(), listID: older.id, placeID: place.id, rank: nil,
+        nameAsListed: place.name, firstSeenOn: .now, createdAt: .now, updatedAt: .now),
+      PlaceListEntry(id: UUID(), listID: newer.id, placeID: place.id, rank: 4,
+        nameAsListed: place.name, ratingAsListed: "4 stars", firstSeenOn: .now, createdAt: .now, updatedAt: .now)
+    ]
+
+    let memberships = PlaceListMembershipProjection.make(lists: [newer, older], entries: entries)
+
+    #expect(PlaceListSurvivors.uniqueLists([newer, older]).map(\.id) == [older.id])
+    #expect(memberships[place.id]?.count == 1)
+    #expect(memberships[place.id]?.first?.list.id == older.id)
+    #expect(memberships[place.id]?.first?.badgeText == "Example · #4 · 4 stars")
+  }
+
   @Test func membershipBadgeAndListRowTextCombineNameRankAndRating() {
     let list = PlaceList(id: UUID(), householdID: householdID, title: "NYT 100", pageURL: "https://example.com/list",
       importedAt: .now, createdAt: .now, updatedAt: .now)
