@@ -220,8 +220,10 @@ public enum BrightLightsMCPServer {
         "standing": .object(["type": .string("string"), "enum": .array([.string("to_try"), .string("tried"), .string("not_for_us")])]),
         "list": .object(["type": .string("string")]), "not_yet": .object(["type": .string("boolean")]),
         "open_on": .object(["type": .string("string"), "enum": .array([.string("today")] + Weekday.allCases.map { .string($0.label.lowercased()) })]),
-        "near": .object(["type": .string("string")]),
-        "within": .object(["type": .string("integer"), "minimum": .integer(1), "maximum": .integer(30)])
+        "near": .object(["type": .string("string"), "description": .string(
+          "A place we have, a neighborhood, a venue (a booked listing's venue from get_stay), or a New York address. Adds walk_minutes and sorts by them.")]),
+        "within": .object(["type": .string("integer"), "minimum": .integer(1), "maximum": .integer(30),
+          "description": .string("Walking minutes from near; 15 by default.")])
       ], required: [])) { input in
         let payload = try Self.decode(FindPlacesInput.self, from: input)
         let result = try read { db in try Self.findPlaces(payload, in: db, now: now()) }
@@ -229,14 +231,16 @@ public enum BrightLightsMCPServer {
         return await Self.addWalkingTimes(to: result, near: near, within: payload.within ?? 15,
           path: path, placeSearch: placeSearch, walkingTimes: walkingTimes)
       },
-      tool("get_stay", "Get the current or next stay, its booked shows and pinned places. Call first for stay or day questions.",
-        schema: schema(["stay": .object(["type": .string("string")])], required: [])) { input in
+      tool("get_stay", "Get the current or next stay, its booked shows and pinned places. Call first for stay or day questions. Pass a booked listing's venue to find_places's near.",
+        schema: schema(["stay": .object(["type": .string("string"),
+          "description": .string("current, next, or a date (yyyy-MM-dd) within a stay. Default: the current stay, else the next.")])], required: [])) { input in
         let payload = try Self.decode(StayInput.self, from: input)
         return try read { db in try Self.getStay(payload, in: db, now: now()) }
       },
-      tool("find_listings", "Find kept listings in a date window. Use get_stay first when the question concerns a stay.", schema: schema([
-        "from": .object(["type": .string("string")]), "to": .object(["type": .string("string")]),
-        "everything": .object(["type": .string("boolean")])
+      tool("find_listings", "Find listings we've reacted to (kept, interested, booked, went) in a date window; everything adds the rest of What's on. Default window: the current stay, else the next, else two weeks from today.", schema: schema([
+        "from": .object(["type": .string("string"), "description": .string("First day, yyyy-MM-dd.")]),
+        "to": .object(["type": .string("string"), "description": .string("Last day, yyyy-MM-dd, inclusive. At most 62 days.")]),
+        "everything": .object(["type": .string("boolean"), "description": .string("Include listings with no reaction.")])
       ], required: [])) { input in
         let payload = try Self.decode(ListingsInput.self, from: input)
         return try read { db in try Self.findListings(payload, in: db, now: now()) }
@@ -581,10 +585,13 @@ public enum BrightLightsMCPServer {
     let sources = try Source.where { $0.householdID.eq(household.id) }.fetchAll(db)
     let sourceByID = Dictionary(sources.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
     let reactions = try Reaction.fetchAll(db)
-    var latest: [UUID: Reaction] = [:]
-    for reaction in reactions where latest[reaction.listingID].map({ $0.updatedAt < reaction.updatedAt }) ?? true { latest[reaction.listingID] = reaction }
+    // What's on's own rule for a listing's reaction: the latest, ties broken by ID.
+    let latest = Dictionary(grouping: reactions, by: \.listingID).compactMapValues(WhatsOnProjection.latestReaction(in:))
     let listings = try Listing.canonical.fetchAll(db).filter { listing in
-      calendar.startOfDay(for: listing.startsAt) >= from && calendar.startOfDay(for: listing.startsAt) <= to
+      let starts = calendar.startOfDay(for: listing.startsAt)
+      // A run that opened before the window and is still on inside it crosses, as it does in What's on.
+      let overlaps = starts <= to && (starts >= from || listing.closesAt.map { calendar.startOfDay(for: $0) >= from } ?? false)
+      return overlaps
         && (listing.status == .listed || listing.status == .soldOut)
         && WhatsOnProjection.isVisibleInWhatsOn(listing, reaction: latest[listing.id], now: now, calendar: calendar)
         && (input.everything == true || latest[listing.id]?.kind.isPicked == true)
@@ -595,7 +602,7 @@ public enum BrightLightsMCPServer {
       return ListingOutput(title: listing.title, venue: source?.name ?? "Unknown venue", area: source?.area ?? "",
         room: listing.room, date: dateOnly(listing.startsAt), time: timeOnly(listing.startsAt),
         runs_through: listing.closesAt.map(dateOnly), reaction: latest[listing.id]?.kind.rawValue,
-        sold_out: listing.status == .soldOut, on_sale: listing.onSaleAt.map(dateOnly), ticket_url: listing.ticketURL)
+        sold_out: listing.status == .soldOut, on_sale: listing.onSaleAt.flatMap { $0 > now ? dateOnly($0) : nil }, ticket_url: listing.ticketURL)
     }
     return .json(ListingsResult(listings: result, total: allCount,
       note: allCount > result.count ? "Showing 60 of \(allCount). Narrow the date window." : nil))
@@ -617,7 +624,7 @@ public enum BrightLightsMCPServer {
       } else if contains.count > 1 {
         return .error("Several places match \(query): \(contains.prefix(5).map(\.name).joined(separator: ", ")). Choose one.")
       } else if let center = NYCNeighborhoods.center(named: query) {
-        origin = (center.latitude, center.longitude, NearOutput(kind: "neighborhood", name: query, address: nil))
+        origin = (center.latitude, center.longitude, NearOutput(kind: "neighborhood", name: center.name, address: nil))
       } else if let source = context.sources.first(where: {
         ["venue", "presenter", "festival"].contains($0.type.lowercased())
           && PlaceLabel.normalized($0.name) == normalized
@@ -822,16 +829,17 @@ public enum BrightLightsMCPServer {
   }
   private static func dateOnly(_ date: Date) -> String {
     let formatter = DateFormatter(); formatter.calendar = Calendar(identifier: .gregorian)
-    formatter.timeZone = TimeZone(identifier: "America/New_York"); formatter.dateFormat = "yyyy-MM-dd"
+    formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.timeZone = TimeZone(identifier: "America/New_York"); formatter.dateFormat = "yyyy-MM-dd"
     return formatter.string(from: date)
   }
   private static func timeOnly(_ date: Date) -> String {
     let formatter = DateFormatter(); formatter.calendar = Calendar(identifier: .gregorian)
-    formatter.timeZone = TimeZone(identifier: "America/New_York"); formatter.dateFormat = "HH:mm"
+    formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.timeZone = TimeZone(identifier: "America/New_York"); formatter.dateFormat = "HH:mm"
     return formatter.string(from: date)
   }
   private static func weekday(_ date: Date, calendar: Calendar) -> String {
     let formatter = DateFormatter(); formatter.calendar = calendar; formatter.timeZone = calendar.timeZone
+    formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.dateFormat = "EEEE"; return formatter.string(from: date)
   }
   /// BL-REFRESH's spelling, so what a chat reads is what it sends back.
@@ -844,7 +852,7 @@ public enum BrightLightsMCPServer {
   }
   private static func parseDate(_ value: String) -> Date? {
     let formatter = DateFormatter(); formatter.calendar = Calendar(identifier: .gregorian)
-    formatter.timeZone = TimeZone(identifier: "America/New_York"); formatter.dateFormat = "yyyy-MM-dd"; formatter.isLenient = false
+    formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.timeZone = TimeZone(identifier: "America/New_York"); formatter.dateFormat = "yyyy-MM-dd"; formatter.isLenient = false
     return formatter.date(from: value)
   }
   private static func newYorkCalendar() -> Calendar {

@@ -31,12 +31,21 @@ import Testing
   }
 
   @Test func neighborhoodCenterUsesTheBundledNeighborhoodPolygon() {
-    let center = NYCNeighborhoods.center(named: "Williamsburg")
-    #expect(center != nil)
+    let center = NYCNeighborhoods.center(named: "williamsburg")
+    #expect(center?.name == "Williamsburg")
     #expect((center?.latitude ?? 0) > 40.5)
     #expect((center?.latitude ?? 90) < 41)
     #expect((center?.longitude ?? 0) < -73.8)
     #expect(NYCNeighborhoods.center(named: "Invented Nowhere") == nil)
+  }
+
+  @Test func neighborhoodCenterIsTheOuterRingMeanOfTheLargestPolygon() {
+    let square: [[[Double]]] = [[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]], [[0.5, 0.5], [1, 0.5], [1, 1], [0.5, 0.5]]]
+    let islet: [[[Double]]] = [[[10, 10], [10.1, 10], [10.1, 10.1], [10, 10]]]
+    let center = NYCNeighborhoods.center(of: [islet, square])
+    #expect(center?.latitude == 1)
+    #expect(center?.longitude == 1)
+    #expect(NYCNeighborhoods.center(of: []) == nil)
   }
 
   @Test func resolvedAppleMapDuplicateAppearsOnlyUnderOurPlaces() {

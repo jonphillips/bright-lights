@@ -23,13 +23,20 @@ public enum NYCNeighborhoods {
     return nil
   }
 
-  /// The centre of the largest polygon for a neighborhood, using the mean of its outer ring.
-  public static func center(named name: String) -> (latitude: Double, longitude: Double)? {
+  /// A neighborhood's own name and the centre of its largest polygon, using the mean of its outer ring.
+  public static func center(named name: String) -> (name: String, latitude: Double, longitude: Double)? {
     guard let area = areas.first(where: { PlaceLabel.normalized($0.name) == PlaceLabel.normalized(name) }),
-      let polygon = area.polygons.max(by: { polygonArea($0) < polygonArea($1) }),
-      let ring = polygon.first, !ring.isEmpty
+      let center = center(of: area.polygons)
     else { return nil }
-    let points = ring.filter { $0.count >= 2 }
+    return (area.name, center.latitude, center.longitude)
+  }
+
+  /// The mean of the outer ring of the largest GeoJSON polygon (`[polygon][ring][point][lon, lat]`). A closed
+  /// ring repeats its first point last; that repeat is counted once.
+  public static func center(of polygons: [[[[Double]]]]) -> (latitude: Double, longitude: Double)? {
+    guard let polygon = polygons.max(by: { polygonArea($0) < polygonArea($1) }), let ring = polygon.first else { return nil }
+    var points = ring.filter { $0.count >= 2 }
+    if points.count > 1, points.first == points.last { points.removeLast() }
     guard !points.isEmpty else { return nil }
     let longitude = points.reduce(0) { $0 + $1[0] } / Double(points.count)
     let latitude = points.reduce(0) { $0 + $1[1] } / Double(points.count)
