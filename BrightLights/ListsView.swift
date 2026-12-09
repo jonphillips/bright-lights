@@ -35,7 +35,7 @@ struct ListsView: View {
     let visibleLists = PlaceListSurvivors.uniqueLists(lists)
       .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     let entriesByList = PlaceListSurvivors.entriesBySurvivor(lists: lists, entries: entries)
-    let visibleLenses = lenses.sorted { $0.position == $1.position ? $0.createdAt < $1.createdAt : $0.position < $1.position }
+    let visibleLenses = PlaceLensOperations.ordered(lenses)
     let context = placeQueryContext
     let covers = PlaceImageCoverProjection.make(imageRows)
     return List {

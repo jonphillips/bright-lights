@@ -77,14 +77,42 @@ public struct PlaceLensEvaluation: Equatable, Sendable {
   }
 
   public static func queryTitle(_ query: PlaceQuery, context: PlaceQueryContext) -> String {
+    // IDs resolve through survivors, as matching does. A label or list that's gone has no name left to show
+    // (the query holds IDs only), so it reads "Missing label" or "Missing list" in its place.
     let availableLabels = context.vocabulary.facets.flatMap(\.labels) + context.vocabulary.looseLabels
-    let names = availableLabels.filter { query.labelIDs.contains($0.id) }.map(\.name)
-    let parts = names + query.kinds.sorted { $0.rawValue < $1.rawValue }.map { $0.rawValue.capitalized }
+    let availableLabelIDs = Set(availableLabels.map(\.id))
+    let labelIDs = Set(query.labelIDs.map { context.vocabulary.survivorIDs[$0] ?? $0 })
+    let names = availableLabels.filter { labelIDs.contains($0.id) }.map(\.name)
+    let missingLabels = labelIDs.filter { !availableLabelIDs.contains($0) }.map { _ in "Missing label" }
+    let listSurvivors = PlaceListSurvivors.survivorIDs(in: context.lists)
+    let listIDs = Set(query.listIDs.map { listSurvivors[$0] ?? $0 })
+    let lists = context.lists.filter { listIDs.contains($0.id) }.map(PlaceListShortName.value(for:))
+      .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    let missingLists = listIDs.filter { id in !context.lists.contains(where: { $0.id == id }) }.map { _ in "Missing list" }
+    let parts = names + missingLabels + query.kinds.sorted { $0.rawValue < $1.rawValue }.map { $0.rawValue.capitalized }
       + query.meals.sorted { $0.rawValue < $1.rawValue }.map(\.title)
-      + query.standings.sorted { $0.rawValue < $1.rawValue }.map { $0.rawValue == "notForUs" ? "Not for us" : $0.rawValue.capitalized }
-      + query.listIDs.compactMap { id in context.lists.first(where: { $0.id == id }) }.map(PlaceListShortName.value(for:))
+      + PlaceQueryStanding.allCases.filter { query.standings.contains($0) }.map(standingTitle)
+      + lists + missingLists
       + (query.text.map { ["\"\($0)\""] } ?? [])
     return parts.isEmpty ? "All places" : parts.joined(separator: " · ")
+  }
+
+  /// A problem's name in a banner or a Fix chip. A gone label or list can't be named: the query holds IDs only.
+  public static func problemTitle(_ problem: PlaceLensQueryProblem) -> String {
+    switch problem {
+    case .missingLabel: "Missing label"
+    case .missingList: "Missing list"
+    case .unreadable: "Couldn’t be read"
+    case .newer: "Made by a newer Bright Lights"
+    }
+  }
+
+  private static func standingTitle(_ standing: PlaceQueryStanding) -> String {
+    switch standing {
+    case .toTry: "To try"
+    case .tried: "Tried"
+    case .notForUs: "Not for us"
+    }
   }
 
   private static func decodeProblem(_ raw: String) -> PlaceLensQueryProblem {

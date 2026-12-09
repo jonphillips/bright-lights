@@ -275,14 +275,7 @@ struct PlaceLensDetailView: View {
     }.buttonStyle(.plain)
   }
 
-  private func problemName(_ problem: PlaceLensQueryProblem) -> String {
-    switch problem {
-    case let .missingLabel(id): context.vocabulary.facets.flatMap(\.labels).first(where: { $0.id == id })?.name ?? "Missing label"
-    case let .missingList(id): context.lists.first(where: { $0.id == id }).map(PlaceListShortName.value(for:)) ?? "Missing list"
-    case .unreadable: "This lens couldn’t be read"
-    case .newer: "Made by a newer Bright Lights"
-    }
-  }
+  private func problemName(_ problem: PlaceLensQueryProblem) -> String { PlaceLensEvaluation.problemTitle(problem) }
 
   private func count(_ state: PlaceLensPlaces) -> String { if case let .places(rows) = state { "\(rows.count)" } else if case .empty = state { "0" } else { "Needs repair" } }
   private func renameLens() async { do { try await model.rename(id: lensID, name: nameDraft) } catch { model.show(.error(error.localizedDescription)) } }

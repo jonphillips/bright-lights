@@ -113,6 +113,15 @@ public enum PlaceLensOperations {
 
   public static func ordered(_ shelves: [PlaceLensShelf]) -> [PlaceLensShelf] { shelves.sorted(by: order) }
 
+  /// The gallery's order: `position`, then `createdAt`, then `id`, as shelves are ordered.
+  public static func ordered(_ lenses: [PlaceLens]) -> [PlaceLens] {
+    lenses.sorted { lhs, rhs in
+      if lhs.position != rhs.position { return lhs.position < rhs.position }
+      if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }
+      return lhs.id.uuidString < rhs.id.uuidString
+    }
+  }
+
   public static func order(_ lhs: PlaceLensShelf, _ rhs: PlaceLensShelf) -> Bool {
     if lhs.position != rhs.position { return lhs.position < rhs.position }
     if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }

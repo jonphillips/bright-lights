@@ -218,9 +218,11 @@ shelves.
    - **See all** pushes the shelf (or Everything else) in the list detail's layout: list and map side by side on
      regular width, the picker on compact, with Been on a swipe. Generalize `PlaceListDetailView`'s panes over a set
      of places with an optional rank, rather than copying them.
-   - A **broken base** replaces the shelves with "This lens's base names a label or list that's gone" and the
-     problems by name. A **broken shelf** shows its title, "Its label is gone" (or "This shelf was made by a newer
-     Bright Lights"), and Remove. S3 adds Fix to both.
+   - A **broken base** replaces the shelves with "This lens's base names a label or list that's gone" and each
+     problem as `PlaceLensEvaluation.problemTitle` words it: "Missing label" or "Missing list". The query holds IDs
+     only, so a deleted label's name is gone with it, and a derived title says "Missing label" in its place
+     (architect, #135). A **broken shelf** shows its title, "Its label is gone" ("Its list is gone", "This shelf
+     couldn't be read", or "This shelf was made by a newer Bright Lights"), and Remove. S3 adds Fix to both.
 11. **Edit mode** (Edit in the toolbar; Done leaves it; every change saves as it's made):
     - the name is a text field at the top, saved on submit;
     - **Suggested shelves** is a tray above the shelves, grouped as item 3 orders them, each offer a chip with its
@@ -293,7 +295,7 @@ and D5's **Fix** for a broken base or shelf.
      the query's derived title, open in edit mode.
    Saving writes one row: `PlaceLensOperations` gains set base query and set shelf query.
 3. **Fix.** A broken shelf, in the lens or in edit mode, shows **Fix**, and a broken base shows it on its banner.
-   Fix opens the sheet on that query with each missing label or list as a red chip, "Missing label", that a tap
+   Fix opens the sheet on that query with each missing label or list as a red chip, "Missing label" or "Missing list", that a tap
    removes. Save is enabled once no missing chip is left. A query that couldn't be read (`.unreadable`) opens the
    sheet empty, with the note "This shelf couldn't be read. Choose its places again." A `.newer` query shows no Fix:
    "Made by a newer Bright Lights. Update to edit it."

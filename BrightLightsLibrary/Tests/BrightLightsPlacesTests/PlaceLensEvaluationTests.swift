@@ -70,6 +70,46 @@ import Testing
     #expect(PlaceMosaic.coverIDs(places: places, coverIDsByPlaceID: covers) == [firstCover, secondCover, thirdCover, fourthCover])
   }
 
+  @Test func derivedTitleNamesLabelsStandingsAndWhatsGone() {
+    let now = Date(timeIntervalSince1970: 40)
+    let householdID = UUID()
+    let facet = PlaceFacet(id: UUID(), householdID: householdID, name: "Cuisine", position: 0, createdAt: now, updatedAt: now)
+    let sichuan = PlaceLabel(id: UUID(), householdID: householdID, facetID: facet.id, name: "Sichuan", createdAt: now, updatedAt: now)
+    let noodles = PlaceLabel(id: UUID(), householdID: householdID, name: "Noodles", createdAt: now, updatedAt: now)
+    func context(_ labels: [PlaceLabel]) -> PlaceQueryContext {
+      PlaceQueryContext(vocabulary: PlaceVocabulary.make(householdID: householdID, facets: [facet], labels: labels, assignments: []),
+        labelIDs: [:], memberships: [:])
+    }
+    let both = PlaceQuery(labelIDs: [sichuan.id, noodles.id])
+
+    #expect(PlaceLensEvaluation.queryTitle(both, context: context([sichuan, noodles])) == "Sichuan · Noodles")
+    var renamed = sichuan
+    renamed.name = "Szechuan"
+    #expect(PlaceLensEvaluation.queryTitle(both, context: context([renamed, noodles])) == "Szechuan · Noodles")
+    #expect(PlaceLensEvaluation.queryTitle(both, context: context([noodles])) == "Noodles · Missing label")
+    #expect(PlaceLensEvaluation.queryTitle(PlaceQuery(standings: [.notForUs, .toTry]), context: context([])) == "To try · Not for us")
+    #expect(PlaceLensEvaluation.queryTitle(PlaceQuery(listIDs: [UUID()]), context: context([])) == "Missing list")
+    #expect(PlaceLensEvaluation.problemTitle(.missingLabel(UUID())) == "Missing label")
+  }
+
+  @Test func lensesAndShelvesWithTheSamePositionOrderByCreatedAtThenID() {
+    let householdID = UUID()
+    let early = Date(timeIntervalSince1970: 1)
+    let late = Date(timeIntervalSince1970: 2)
+    let lowID = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
+    let highID = UUID(uuidString: "00000000-0000-4000-8000-000000000002")!
+    let lateLens = PlaceLens(id: lowID, householdID: householdID, name: "Late", baseQuery: "{}", position: 0, createdAt: late, updatedAt: late)
+    let highLens = PlaceLens(id: highID, householdID: householdID, name: "High", baseQuery: "{}", position: 0, createdAt: early, updatedAt: early)
+    let lowLens = PlaceLens(id: lowID, householdID: householdID, name: "Low", baseQuery: "{}", position: 0, createdAt: early, updatedAt: early)
+    #expect(PlaceLensOperations.ordered([lateLens, highLens, lowLens]).map(\.name) == ["Low", "High", "Late"])
+
+    let lensID = UUID()
+    let lateShelf = PlaceLensShelf(id: lowID, lensID: lensID, title: "Late", query: "{}", position: 0, createdAt: late, updatedAt: late)
+    let highShelf = PlaceLensShelf(id: highID, lensID: lensID, title: "High", query: "{}", position: 0, createdAt: early, updatedAt: early)
+    let lowShelf = PlaceLensShelf(id: lowID, lensID: lensID, title: "Low", query: "{}", position: 0, createdAt: early, updatedAt: early)
+    #expect(PlaceLensOperations.ordered([lateShelf, highShelf, lowShelf]).map(\.title) == ["Low", "High", "Late"])
+  }
+
   private func place(_ householdID: UUID, _ name: String) -> Place {
     Place(id: UUID(), householdID: householdID, name: name, latitude: 40.7, longitude: -73.9, kind: .food)
   }
