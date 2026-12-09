@@ -57,6 +57,43 @@ import Testing
     #expect(result.remainder == [place])
   }
 
+  @Test func malformedShelfIsBrokenAndBrokenBaseLeavesShelvesUnevaluated() throws {
+    let now = Date(timeIntervalSince1970: 25)
+    let householdID = UUID()
+    let place = place(householdID, "Cafe")
+    let shelf = PlaceLensShelf(id: UUID(), lensID: UUID(), query: "{", position: 0, createdAt: now, updatedAt: now)
+    let resolvedLens = PlaceLens(id: shelf.lensID, householdID: householdID, name: "Food",
+      baseQuery: try PlaceQuery().encode(), position: 0, createdAt: now, updatedAt: now)
+    let context = PlaceQueryContext(vocabulary: .empty, labelIDs: [:], memberships: [:])
+
+    let malformedShelfResult = PlaceLensEvaluation(lens: resolvedLens, shelves: [shelf], places: [place], context: context)
+    #expect(malformedShelfResult.shelves.first?.state == .broken([.unreadable]))
+    #expect(malformedShelfResult.remainder == [place])
+
+    var brokenBase = resolvedLens
+    brokenBase.baseQuery = "{"
+    let brokenBaseResult = PlaceLensEvaluation(lens: brokenBase, shelves: [shelf], places: [place], context: context)
+    #expect(brokenBaseResult.base == .broken([.unreadable]))
+    #expect(brokenBaseResult.shelves.isEmpty)
+    #expect(brokenBaseResult.remainder.isEmpty)
+  }
+
+  @Test func everythingElseWithoutShelvesIsTheWholeBase() throws {
+    let now = Date(timeIntervalSince1970: 26)
+    let householdID = UUID()
+    let food = place(householdID, "Cafe")
+    var bookstore = place(householdID, "Bookstore")
+    bookstore.kind = .shop
+    let lens = PlaceLens(id: UUID(), householdID: householdID, name: "All", baseQuery: try PlaceQuery().encode(),
+      position: 0, createdAt: now, updatedAt: now)
+    let context = PlaceQueryContext(vocabulary: .empty, labelIDs: [:], memberships: [:])
+
+    let result = PlaceLensEvaluation(lens: lens, shelves: [], places: [bookstore, food], context: context)
+
+    #expect(result.shelves.isEmpty)
+    #expect(result.remainder == [bookstore, food])
+  }
+
   @Test func mosaicSkipsMissingAndDuplicateCoversAndStopsAfterFour() {
     let householdID = UUID()
     let places = (0..<6).map { place(householdID, "Place \($0)") }
@@ -118,24 +155,41 @@ import Testing
     let everyPlace = PlaceLabel(id: UUID(), householdID: householdID, facetID: cuisine.id, name: "Everywhere", createdAt: now, updatedAt: now)
     let noodles = PlaceLabel(id: UUID(), householdID: householdID, name: "Noodles", createdAt: now, updatedAt: now)
     let nowhere = PlaceLabel(id: UUID(), householdID: householdID, name: "Nowhere", createdAt: now, updatedAt: now)
-    let first = place(householdID, "First")
-    let second = place(householdID, "Second")
-    let third = place(householdID, "Third")
+    var first = place(householdID, "First")
+    var second = place(householdID, "Second")
+    var third = place(householdID, "Third")
+    var fourth = place(householdID, "Fourth")
+    first.meals = Meals([.dinner])
+    second.meals = Meals([.dinner])
+    third.meals = Meals([.lunch])
+    fourth.meals = Meals([.breakfast])
+    third.kind = .coffee
+    fourth.kind = .coffee
+    let dumplings = PlaceLabel(id: UUID(), householdID: householdID, name: "Dumplings", createdAt: now, updatedAt: now)
+    let list = PlaceList(id: UUID(), householdID: householdID, title: "Favorites", pageURL: "https://example.test/favorites",
+      importedAt: now, createdAt: now, updatedAt: now)
     let assignments = [assignment(first, spicy, now), assignment(second, spicy, now),
       assignment(first, everyPlace, now), assignment(second, everyPlace, now), assignment(third, everyPlace, now),
-      assignment(first, noodles, now)]
+      assignment(fourth, everyPlace, now), assignment(first, noodles, now), assignment(second, dumplings, now),
+      assignment(third, dumplings, now)]
     let vocabulary = PlaceVocabulary.make(householdID: householdID, facets: [cuisine],
-      labels: [spicy, everyPlace, noodles, nowhere], assignments: assignments)
+      labels: [spicy, everyPlace, noodles, nowhere, dumplings], assignments: assignments)
     let labelIDs = Dictionary(grouping: assignments, by: \.placeID).mapValues { Set($0.map(\.labelID)) }
-    let context = PlaceQueryContext(vocabulary: vocabulary, labelIDs: labelIDs, memberships: [:])
+    let context = PlaceQueryContext(vocabulary: vocabulary, labelIDs: labelIDs,
+      memberships: [first.id: [PlaceListMembership(list: list, rank: nil)]], lists: [list])
     let existing = PlaceLensShelf(id: UUID(), lensID: UUID(), query: try PlaceQuery(labelIDs: [noodles.id]).encode(), position: 0, createdAt: now, updatedAt: now)
 
-    let suggestions = PlaceLensSuggestions.make(basePlaces: [first, second, third], existingShelves: [existing], context: context)
+    let suggestions = PlaceLensSuggestions.make(basePlaces: [first, second, third, fourth], existingShelves: [existing], context: context)
 
-    #expect(suggestions.map(\.group) == [.facet(cuisine.id, "Cuisine")])
-    #expect(suggestions.map(\.name) == ["Spicy"])
-    #expect(suggestions.map(\.count) == [2])
-    #expect(!suggestions.contains { $0.name == "Everywhere" || $0.name == "Noodles" || $0.name == "Nowhere" })
+    let groups = suggestions.reduce(into: [PlaceLensSuggestionGroup]()) { groups, suggestion in
+      if !groups.contains(suggestion.group) { groups.append(suggestion.group) }
+    }
+    #expect(groups == [.facet(cuisine.id, "Cuisine"), .loose, .lists, .kinds, .meals])
+    #expect(suggestions.filter { $0.group == .facet(cuisine.id, "Cuisine") }.map(\.name) == ["Spicy"])
+    #expect(suggestions.filter { $0.group == .loose }.map(\.name) == ["Dumplings"])
+    #expect(suggestions.filter { $0.group == .kinds }.map(\.name) == ["Coffee", "Food"])
+    #expect(suggestions.filter { $0.group == .meals }.map(\.name) == ["Dinner", "Breakfast", "Lunch"])
+    #expect(!suggestions.contains { ["Everywhere", "Noodles", "Nowhere"].contains($0.name) })
   }
 
   private func place(_ householdID: UUID, _ name: String) -> Place {
