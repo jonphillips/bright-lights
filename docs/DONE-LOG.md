@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-09 — Device-pass round 3 (`effort/device-pass-round-3`)
+
+- **Result:** Saved Places pins now open and reopen their cards. Listings keep a separate event page URL and expose the event page, ticket, or venue calendar link; the review screen is titled Events to Review.
+- **Verification:** Ran against c8a4a0e (NOT pushed: origin/effort/device-pass-round-3 is at 71a4127). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=108EE3FD-06DD-405D-889D-4E2F03C2B359 test; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. The BrightLightsLibrary package suite passed (all 433 tests across package suites); the full BrightLights iPad simulator suite passed (2 UI tests); strict SwiftLint passed.
+- **Owed:** device-pass-round-3's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-08 — M8 · S1: One place query (`m8/s1-one-place-query`)
 
 - **Result:** Added the versioned PlaceQuery, resolution and counts; moved Places and find_places filtering onto it.

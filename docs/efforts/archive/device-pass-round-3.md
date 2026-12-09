@@ -5,8 +5,8 @@ Places map open their card again, with a UI test this time so it stays fixed. Ev
 Coming up and in New, not only those with a ticket link: a nullable `eventURL` on `listings`, so this effort has a
 schema change. New is renamed **Events to Review**.
 
-**Implements:** M4's map ([M4](../milestones/archive/M4-places.md)), Device-pass round 2's pin card (I), which
-search on the map broke, and [ADR-0004](../decisions/0004-one-extraction-engine.md) (what extraction keeps).
+**Implements:** M4's map ([M4](../../milestones/archive/M4-places.md)), Device-pass round 2's pin card (I), which
+search on the map broke, and [ADR-0004](../../decisions/0004-one-extraction-engine.md) (what extraction keeps).
 jon-platform `ui-and-platforms.md` § Controls for the new buttons. Branch `effort/device-pass-round-3`.
 
 **Merges.** B adds a column to a synced table, so the architect escalates the PR with its schema analysis, imports
