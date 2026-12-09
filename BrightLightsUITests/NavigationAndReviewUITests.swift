@@ -15,7 +15,7 @@ final class NavigationAndReviewUITests: XCTestCase {
     let app = launchSeededApp()
 
     for _ in 0..<10 {
-      selectSidebar("New", in: app)
+      selectSidebar("Events to Review", in: app)
       let source = app.staticTexts[sourceTitle]
       XCTAssertTrue(source.waitForExistence(timeout: 10))
       source.tap()
@@ -82,6 +82,6 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(title.waitForExistence(timeout: 10))
     app.terminate()
     app.launch()
-    XCTAssertTrue(app.staticTexts["New"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts["Events to Review"].waitForExistence(timeout: 10))
   }
 }

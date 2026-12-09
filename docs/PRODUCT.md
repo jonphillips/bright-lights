@@ -22,7 +22,7 @@ It doesn't plan stays like an itinerary. It gives a short menu with deadlines, a
 2. **Listings.** The always-on Mac checks the automated sources ([ADR-0003](decisions/0003-the-mac-checks-the-sources.md)).
    Jon covers the rest through **Rounds**, a checklist of sources due for a look that opens each one in the in-app
    browser, which captures listings while he reads ([ADR-0005](decisions/0005-rounds-and-browser-capture.md)).
-3. **Screening.** New listings wait in **New**, or appear right after a capture. A screen lists them with none
+3. **Screening.** New listings wait in **Events to Review**, or appear right after a capture. A screen lists them with none
    selected. Jon taps the ones worth keeping, and the rest are cleared and never shown again. What's on shows what
    was kept ([ADR-0006](decisions/0006-screening-and-the-taste-record.md)).
 4. **Reactions.** Kept listings can become interested, booked, pass, or went, each with an optional note. Reactions

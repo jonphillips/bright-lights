@@ -1,7 +1,7 @@
 # ADR-0006: Screening — new listings are kept or cleared, and a taste record outlives them
 
 *Status: accepted — 2026-11-20 (merged with the screening plan). Point 3's order is amended by
-[ADR-0010](0010-taste-suggests-jon-decides.md) D2. Summary: Every new listing waits in **New** until Jon screens it. A screen shows
+[ADR-0010](0010-taste-suggests-jon-decides.md) D2. Summary: Every new listing waits in **Events to Review** until Jon screens it. A screen shows
 a source's new listings with none selected. Jon taps the ones worth keeping, and **Done** clears the rest, so they
 never come back. What's on shows what was kept. Each decision is also written to a **taste record** that outlives
 its listing, so the later taste work has every keep, clear, pass and booking to learn from. Amends ADR-0002's
@@ -48,7 +48,7 @@ Jon settled these on 2026-11-20:
 4. **Screening happens in two places:**
    - **After a capture in the Capture tab,** where Jon has just been looking at the source. The chip offers the
      review, and in a round **Next** goes through it.
-   - **In New,** a new screen with a badge that counts every unscreened future listing, grouped by source. This is
+   - **In Events to Review,** a new screen with a badge that counts every unscreened future listing, grouped by source. This is
      where the Mac's listings get screened, along with any capture that wasn't reviewed.
 5. **What's on shows picked listings by default.** An **Everything** filter adds unscreened ones. Hidden listings
    never show in What's on. A cleared listing can be restored to kept from its source's cleared list.
@@ -96,9 +96,9 @@ hundreds of decisions a month, so counts mean something here, as they do in Viny
 
 ## Consequences
 
-- The day screening ships, New holds everything already captured (about 1,500 listings). Screening one source at a
+- The day screening ships, Events to Review holds everything already captured (about 1,500 listings). Screening one source at a
   time keeps that manageable. Listings that already have reactions count as screened.
-- What's on becomes only as good as Jon's screening. The New badge is what keeps it current.
+- What's on becomes only as good as Jon's screening. The Events to Review badge is what keeps it current.
 - The new reaction kinds are new strings in an existing column, so CloudKit needs no schema change. `TasteRecord`
   is a new record type, added to the Development schema. An older build can't read the new kinds, so every device,
   including the checking Mac, gets the new build before anything is screened.
