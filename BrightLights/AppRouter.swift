@@ -5,7 +5,7 @@ import SwiftUI
 
 enum ListsRoute: Hashable {
   case list(UUID)
-  case lens(UUID)
+  case lens(UUID, startsInEditMode: Bool)
   case lensShelf(UUID, LensShelfRoute)
 }
 
@@ -80,7 +80,7 @@ final class AppRouter {
     listsPath = [.list(id)]
   }
 
-  func openLens(_ id: UUID) { selection = .lists; listsPath = [.lens(id)] }
+  func openLens(_ id: UUID) { selection = .lists; listsPath = [.lens(id, startsInEditMode: false)] }
 
   func pageDidNavigate(from oldURL: URL?, to newURL: URL?) {
     guard oldURL == nil, newURL != nil else { return }

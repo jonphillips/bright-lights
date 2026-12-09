@@ -15,32 +15,11 @@ struct PlaceLensGalleryCard: View {
   let delete: () -> Void
   var body: some View {
     let mosaicPlaces = orderedPlaces
-    let coverIDs = PlaceMosaic.coverIDs(places: mosaicPlaces, coverIDsByPlaceID: covers.mapValues(\.id))
-    NavigationLink(value: ListsRoute.lens(lens.id)) {
+    NavigationLink(value: ListsRoute.lens(lens.id, startsInEditMode: false)) {
       VStack(alignment: .leading, spacing: 8) {
-        if coverIDs.count == 1, let coverID = coverIDs.first,
-          let place = mosaicPlaces.first(where: { covers[$0.id]?.id == coverID }) {
-          PlaceImageThumbnail(cover: covers[place.id], symbol: place.kind.symbol)
-            .frame(maxWidth: .infinity).frame(height: 132)
-        } else if !coverIDs.isEmpty {
-          LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 3) {
-          ForEach(coverIDs, id: \.self) { coverID in
-              if let place = mosaicPlaces.first(where: { covers[$0.id]?.id == coverID }) {
-                PlaceImageThumbnail(cover: covers[place.id], symbol: place.kind.symbol).frame(height: 68)
-              }
-          }
-          }
-        } else {
-          Image(systemName: mosaicPlaces.first?.kind.symbol ?? "line.3.horizontal.decrease.circle")
-            .frame(maxWidth: .infinity).frame(height: 132)
-        }
+        GalleryMosaic(places: mosaicPlaces, covers: covers, height: 132, fallbackSymbol: "line.3.horizontal.decrease.circle")
         HStack(spacing: 10) {
-          ZStack {
-            Circle().stroke(.quaternary, lineWidth: 5)
-            Circle().trim(from: 0, to: evaluation.score.total == 0 ? 0 : min(1, Double(evaluation.score.been) / Double(evaluation.score.total)))
-              .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90))
-            Text("\(evaluation.score.been)").font(.caption.weight(.semibold))
-          }.frame(width: 38, height: 38)
+          PlaceScoreRing(score: evaluation.score, diameter: 38)
           VStack(alignment: .leading, spacing: 3) {
             Text(lens.name).font(.headline)
             Text("\(evaluation.score.been) of \(evaluation.score.total)").font(.caption.weight(.medium))
@@ -72,7 +51,6 @@ struct PlaceLensGalleryCard: View {
 
 struct PlaceLensDetailView: View {
   @Environment(AppRouter.self) private var router
-  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @FetchAll private var lenses: [PlaceLens]
   @FetchAll private var shelves: [PlaceLensShelf]
   @FetchAll private var places: [Place]
@@ -82,8 +60,7 @@ struct PlaceLensDetailView: View {
   @FetchAll private var lists: [PlaceList]
   @FetchAll private var entries: [PlaceListEntry]
   @FetchAll(PlaceImageCoverProjection.query) private var imageRows: [PlaceImageCoverRow]
-  @Bindable var model: LensModel
-  @State private var mapSelection: MapSelection<Place.ID>?
+  @State private var model: LensModel
   @State private var nameDraft = ""
   @State private var shelfTitles: [UUID: String] = [:]
   @FocusState private var focusedShelfID: UUID?
@@ -97,6 +74,12 @@ struct PlaceLensDetailView: View {
   let lensID: UUID
   let selectShelf: (LensShelfRoute) -> Void
 
+  init(lensID: UUID, startsInEditMode: Bool = false, selectShelf: @escaping (LensShelfRoute) -> Void) {
+    self.lensID = lensID
+    self.selectShelf = selectShelf
+    _model = State(initialValue: LensModel(isEditing: startsInEditMode))
+  }
+
   private var lens: PlaceLens? { lenses.first(where: { $0.id == lensID }) }
   private var context: PlaceQueryContext {
     let vocabulary = lens.map { PlaceVocabulary.make(householdID: $0.householdID, facets: facets, labels: labels, assignments: assignments) } ?? .empty
@@ -109,6 +92,9 @@ struct PlaceLensDetailView: View {
   }
   private var covers: [UUID: PlaceImageCover] { PlaceImageCoverProjection.make(imageRows) }
   private var openDay: PlaceFilter.OpenDay? { openFilterRaw.isEmpty ? nil : PlaceFilter.OpenDay(storedValue: openFilterRaw) }
+  private var selectedPinID: UUID? {
+    if case let .card(id, .pin) = model.destination { id } else { nil }
+  }
   private var errorMessage: String? { if case let .error(message) = model.destination { message } else { nil } }
   private var errorPresented: Binding<Bool> {
     Binding(get: { self.errorMessage != nil }, set: { value in if !value { self.model.show(nil) } })
@@ -140,10 +126,7 @@ struct PlaceLensDetailView: View {
       ToolbarItem(placement: .primaryAction) {
         Button(model.isEditing ? "Done" : "Edit", systemImage: model.isEditing ? "checkmark" : "pencil") {
           if model.isEditing {
-            // The fields leave with edit mode, so save what's still being typed.
-            if let focusedShelfID { Task { await saveShelfTitle(focusedShelfID) } }
-            if nameDraft != lens?.name { Task { await renameLens() } }
-            model.doneButtonTapped()
+            Task { await finishEditing() }
           } else {
             model.editButtonTapped()
           }
@@ -180,80 +163,85 @@ struct PlaceLensDetailView: View {
   private func browseContent(_ lens: PlaceLens, _ evaluation: PlaceLensEvaluation) -> some View {
     let basePlaces: [Place] = if case let .places(rows) = evaluation.base { rows } else { [] }
     let visible = filtered(basePlaces)
-    return ScrollView {
-      VStack(alignment: .leading, spacing: 14) {
-        Text(baseTitle(lens)).font(.headline)
-        Text("\(evaluation.score.been) of \(evaluation.score.total) · \(evaluation.score.ourPlaces) our places · \(evaluation.score.notForUs) not for us")
-          .font(.subheadline.weight(.medium))
-        HStack {
-          Picker("Show", selection: $selectedFilter) { ForEach(ListPlaceFilter.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
-          Menu(openFilterRaw.isEmpty ? "Open" : "Open · \(openDay?.title ?? "")") {
-            Button("Any") { $openFilterRaw.withLock { $0 = "" } }
-            Button("Today") { $openFilterRaw.withLock { $0 = "today" } }
-            ForEach(PlaceFilter.OpenDay.weekdays, id: \.storedValue) { day in Button(day.title) { $openFilterRaw.withLock { $0 = day.storedValue } } }
-          }.fixedSize()
-        }
-        Picker("Lens view", selection: $model.browseMode) {
-          ForEach(PlaceLensBrowseMode.allCases) { mode in Text(mode.title).tag(mode) }
-        }.pickerStyle(.segmented)
-        if case let .broken(problems) = evaluation.base {
-          ContentUnavailableView("This lens’s base names a label or list that’s gone", systemImage: "exclamationmark.triangle", description: Text(problems.map(problemName).joined(separator: ", ")))
-        } else if model.browseMode == .map {
-          lensMap(visible)
-        } else if evaluation.shelves.isEmpty {
-          ForEach(visible) { placeRow($0) }
-        } else {
-          ForEach(evaluation.shelves) { shelf in
-            if case let .places(rows) = shelf.state {
-              let filteredRows = filtered(rows)
-              if !filteredRows.isEmpty {
-                VStack(alignment: .leading) {
-                  HStack { Text(shelf.title).font(.headline); Text("\(filteredRows.count)").foregroundStyle(.secondary); Spacer(); Button("See all") { selectShelf(.shelf(shelf.id)) } }
-                  if horizontalSizeClass == .compact { ForEach(filteredRows.prefix(5)) { placeRow($0) }; if filteredRows.count > 5 { Button("See all") { selectShelf(.shelf(shelf.id)) } } }
-                  else { ScrollView(.horizontal) { HStack(alignment: .top) { ForEach(filteredRows) { tile($0) } }.padding(.vertical, 4) } }
-                }.padding(.vertical, 4)
-              }
-            } else if case let .broken(problems) = shelf.state {
-              HStack {
-                VStack(alignment: .leading) {
-                  Text(shelf.title).font(.headline)
-                  Text(problems.map(brokenShelfMessage).formatted()).font(.caption).foregroundStyle(.secondary)
+    return Group {
+      if case let .broken(problems) = evaluation.base {
+        ContentUnavailableView("This lens’s base names a label or list that’s gone", systemImage: "exclamationmark.triangle", description: Text(problems.map(problemName).joined(separator: ", ")))
+      } else if model.browseMode == .map {
+        lensMap(visible, evaluation: evaluation)
+      } else {
+        List {
+          Section {
+            Text("\(evaluation.score.been) of \(evaluation.score.total) · \(evaluation.score.ourPlaces) our places · \(evaluation.score.notForUs) not for us")
+              .font(.subheadline.weight(.medium))
+            HStack {
+              Picker("Show", selection: $selectedFilter) { ForEach(ListPlaceFilter.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
+              Menu(openFilterRaw.isEmpty ? "Open" : "Open · \(openDay?.title ?? "")") {
+                Button("Any") { $openFilterRaw.withLock { $0 = "" } }
+                Button("Today") { $openFilterRaw.withLock { $0 = "today" } }
+                ForEach(PlaceFilter.OpenDay.weekdays, id: \.storedValue) { day in Button(day.title) { $openFilterRaw.withLock { $0 = day.storedValue } }
                 }
-                Spacer()
-                Button("Remove", systemImage: "trash", role: .destructive) { Task { await removeShelf(shelf.shelf.id) } }
+              }.fixedSize()
+            }
+            Picker("Lens view", selection: $model.browseMode) {
+              ForEach(PlaceLensBrowseMode.allCases) { mode in Text(mode.title).tag(mode) }
+            }.pickerStyle(.segmented)
+          } header: { Text(baseTitle(lens)) }
+          if evaluation.shelves.isEmpty {
+            Section("Places") { ForEach(visible) { placeRow($0) } }
+          } else {
+            ForEach(evaluation.shelves) { shelf in
+              if case let .places(rows) = shelf.state {
+                let filteredRows = filtered(rows)
+                if !filteredRows.isEmpty {
+                  Section {
+                    ForEach(filteredRows) { placeRow($0) }
+                    Button("See all", systemImage: "arrow.up.right") { selectShelf(.shelf(shelf.id)) }
+                  } header: { Text("\(shelf.title) · \(filteredRows.count)") }
+                }
+              } else if case let .broken(problems) = shelf.state {
+                Section {
+                  Text(problems.map(brokenShelfMessage).formatted()).font(.caption).foregroundStyle(.secondary)
+                  Button("Remove shelf", systemImage: "trash", role: .destructive) { Task { await removeShelf(shelf.shelf.id) } }
+                } header: { Text(shelf.title) }
+              }
+            }
+            if lens.showsRemainder {
+              let remainder = filtered(evaluation.remainder)
+              if !remainder.isEmpty {
+                Section {
+                  ForEach(remainder) { placeRow($0) }
+                  Button("See all", systemImage: "arrow.up.right") { selectShelf(.remainder) }
+                } header: { Text("Everything else · \(remainder.count)") }
               }
             }
           }
-          if lens.showsRemainder && !filtered(evaluation.remainder).isEmpty {
-            let rows = filtered(evaluation.remainder)
-            VStack(alignment: .leading) {
-              HStack { Text("Everything else").font(.headline); Text("\(rows.count)").foregroundStyle(.secondary); Spacer(); Button("See all") { selectShelf(.remainder) } }
-              if horizontalSizeClass == .compact { ForEach(rows.prefix(5)) { placeRow($0) } }
-              else { ScrollView(.horizontal) { HStack { ForEach(rows) { tile($0) } } } }
-            }
-          }
         }
-      }.padding()
+      }
     }
   }
 
-  private func lensMap(_ visiblePlaces: [Place]) -> some View {
-    Map(position: $mapCamera, selection: $mapSelection) {
-      ForEach(visiblePlaces) { place in
-        let coordinate = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
-        Annotation(place.name, coordinate: coordinate, anchor: .bottom) {
-          Button { model.show(.card(place.id, .pin)) } label: {
-            Image(systemName: place.kind.symbol).foregroundStyle(.white)
-              .frame(width: 34, height: 34).background(PlacePinTint.color(for: place, today: dateNow), in: Circle())
-          }
-          .buttonStyle(.plain)
-          .popover(item: cardDestination(for: place.id, anchor: .pin)) { destination in placeCard(destination) }
-        }
-        .annotationTitles(.hidden)
+  private func lensMap(_ visiblePlaces: [Place], evaluation: PlaceLensEvaluation) -> some View {
+    let rows = visiblePlaces.map { PlaceDetailRow(id: $0.id, entry: nil, place: $0) }
+    return VStack(spacing: 8) {
+      Text("\(evaluation.score.been) of \(evaluation.score.total) · \(evaluation.score.ourPlaces) our places · \(evaluation.score.notForUs) not for us")
+        .font(.subheadline.weight(.medium))
+      HStack {
+        Picker("Show", selection: $selectedFilter) { ForEach(ListPlaceFilter.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
+        Menu(openFilterRaw.isEmpty ? "Open" : "Open · \(openDay?.title ?? "")") {
+          Button("Any") { $openFilterRaw.withLock { $0 = "" } }
+          Button("Today") { $openFilterRaw.withLock { $0 = "today" } }
+          ForEach(PlaceFilter.OpenDay.weekdays, id: \.storedValue) { day in Button(day.title) { $openFilterRaw.withLock { $0 = day.storedValue } } }
+        }.fixedSize()
       }
+      Picker("Lens view", selection: $model.browseMode) {
+        ForEach(PlaceLensBrowseMode.allCases) { mode in Text(mode.title).tag(mode) }
+      }.pickerStyle(.segmented).padding(.horizontal)
+      PlaceListMapPane(visibleRows: rows, today: dateNow, selectedPlaceID: selectedPinID,
+        camera: $mapCamera, onSelect: { model.show(.card($0, .pin)) }, onDismiss: { model.show(nil) }) { row in
+          placeCard(for: row.place)
+        }
+        .frame(minHeight: 420)
     }
-    .frame(minHeight: 420)
-    .overlay { if visiblePlaces.isEmpty { ContentUnavailableView("No places to map", systemImage: "map") } }
   }
 
   private func baseTitle(_ lens: PlaceLens) -> String {
@@ -363,25 +351,15 @@ struct PlaceLensDetailView: View {
   }
 
   private func placeRow(_ place: Place) -> some View {
-    Button { model.show(.card(place.id, .row)) } label: { HStack { PlaceImageThumbnail(cover: covers[place.id], symbol: place.kind.symbol); Text(place.name).font(.headline); Spacer(); Text(place.standing == .notForUs ? "Not for us" : "").font(.caption).foregroundStyle(.secondary) } }
-      .buttonStyle(.plain)
+    let row = PlaceDetailRow(id: place.id, entry: nil, place: place)
+    return PlaceListRow(row: row, cover: covers[place.id], openDay: openDay, today: dateNow,
+      onOpen: { model.show(.card(place.id, .row)) }, onBeen: { Task { await beginBeen(place) } })
       .popover(item: cardDestination(for: place.id, anchor: .row)) { destination in placeCard(destination) }
       .swipeActions(edge: .trailing) {
         if case .toTry = place.standing {
           Button("Been", systemImage: "checkmark") { Task { await beginBeen(place) } }.tint(.green)
         }
       }
-  }
-
-  private func tile(_ place: Place) -> some View {
-    Button { model.show(.card(place.id, .row)) } label: {
-      VStack(alignment: .leading, spacing: 5) {
-        PlaceImageThumbnail(cover: covers[place.id], symbol: place.kind.symbol).frame(width: 150, height: 100)
-        Text(place.name).font(.caption).lineLimit(2)
-        Circle().fill(PlacePinTint.color(for: place, today: dateNow)).frame(width: 8, height: 8)
-      }
-    }.buttonStyle(.plain)
-      .popover(item: cardDestination(for: place.id, anchor: .row)) { destination in placeCard(destination) }
   }
 
   private func cardDestination(for placeID: UUID, anchor: PlaceCardAnchor) -> Binding<LensModel.Destination?> {
@@ -399,6 +377,15 @@ struct PlaceLensDetailView: View {
       PlaceCard(place: place, content: PlaceCardContent(place: place, entries: linked, listContext: nil, today: dateNow), cover: covers[id]) {
         model.show(.openPlace(place))
       }
+    }
+  }
+
+  private func placeCard(for place: Place) -> some View {
+    let linked = entries.filter { $0.placeID == place.id }.compactMap { entry in
+      lists.first(where: { $0.id == entry.listID }).map { PlaceCardListEntry(entry: entry, list: $0) }
+    }
+    return PlaceCard(place: place, content: PlaceCardContent(place: place, entries: linked, listContext: nil, today: dateNow), cover: covers[place.id]) {
+      model.show(.openPlace(place))
     }
   }
 
@@ -423,7 +410,7 @@ struct PlaceLensDetailView: View {
     switch state {
     case let .places(rows): "\(rows.count)"
     case .empty: "0"
-    case let .broken(problems): problems.map(PlaceLensEvaluation.problemTitle).formatted()
+    case .broken: ""
     }
   }
   private func derivedTitle(for shelf: PlaceLensShelf) -> String {
@@ -436,9 +423,19 @@ struct PlaceLensDetailView: View {
   }
   private func renameLens() async {
     let name = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !name.isEmpty else { nameDraft = lens?.name ?? ""; return }
-    do { try await model.rename(id: lensID, name: name) }
+    let effectiveName = name.isEmpty ? (lens?.name ?? "") : name
+    guard !effectiveName.isEmpty else { return }
+    nameDraft = effectiveName
+    guard effectiveName != lens?.name else { return }
+    do { try await model.rename(id: lensID, name: effectiveName) }
     catch { model.show(.error(error.localizedDescription)) }
+  }
+  private func finishEditing() async {
+    for id in shelfTitles.keys {
+      await saveShelfTitle(id)
+    }
+    await renameLens()
+    model.doneButtonTapped()
   }
   private func deleteLens() async { do { try await model.delete(id: lensID); router.listsPath.removeAll() } catch { model.show(.error(error.localizedDescription)) } }
   private func setRemainder(_ value: Bool) async { do { try await model.setShowsRemainder(id: lensID, value: value) } catch { model.show(.error(error.localizedDescription)) } }
@@ -521,7 +518,6 @@ struct NewLensSheet: View {
       }
       .filter { !$0.offers.isEmpty }
   }
-  private var errorMessage: String? { if case let .error(message) = model.destination { message } else { nil } }
   var body: some View {
     NavigationStack {
       List {
@@ -537,11 +533,6 @@ struct NewLensSheet: View {
       .navigationTitle("New lens")
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
     }
-    .alert("Couldn't create lens", isPresented: Binding(
-      get: { errorMessage != nil }, set: { if !$0 { model.show(nil) } }
-    )) {
-      Button("OK", role: .cancel) { model.show(nil) }
-    } message: { if let errorMessage { Text(errorMessage) } }
   }
   private func create(_ name: String, _ query: PlaceQuery) async {
     guard let householdID else { return }

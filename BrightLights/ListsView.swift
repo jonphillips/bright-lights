@@ -66,7 +66,7 @@ struct ListsView: View {
     .alert("Couldn't update list", isPresented: Binding(get: { if case .error = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } })) {
       Button("OK", role: .cancel) { model.show(nil) }
     } message: { if case let .error(message) = model.destination { Text(message) } }
-    .alert("Couldn't update lens", isPresented: Binding(get: { if case .error = lensModel.destination { true } else { false } }, set: { if !$0 { lensModel.show(nil) } })) {
+    .alert("Couldn't create or update lens", isPresented: Binding(get: { if case .error = lensModel.destination { true } else { false } }, set: { if !$0 { lensModel.show(nil) } })) {
       Button("OK", role: .cancel) { lensModel.show(nil) }
     } message: { if case let .error(message) = lensModel.destination { Text(message) } }
   }
@@ -84,7 +84,8 @@ struct ListsView: View {
   @ViewBuilder private func listsDestination(_ route: ListsRoute) -> some View {
     switch route {
     case let .list(id): listDestination(id: id)
-    case let .lens(id): PlaceLensDetailView(model: lensModel, lensID: id) { target in path.append(.lensShelf(id, target)) }
+    case let .lens(id, startsInEditMode):
+      PlaceLensDetailView(lensID: id, startsInEditMode: startsInEditMode) { target in path.append(.lensShelf(id, target)) }
     case let .lensShelf(id, target): lensShelfDestination(id: id, target: target)
     }
   }
@@ -98,7 +99,7 @@ struct ListsView: View {
     if let lens = visibleLenses.first(where: { $0.id == id }) {
       let evaluation = PlaceLensEvaluation(lens: lens, shelves: shelves.filter { $0.lensID == id }, places: places, context: placeQueryContext)
       let selectedPlaces = shelfPlaces(target, evaluation: evaluation)
-      PlaceListDetailView(list: nil, scopedPlaces: selectedPlaces, scopedTitle: shelfTitle(target, evaluation: evaluation), scopedScore: PlaceListScore(places: selectedPlaces), lensModel: lensModel)
+      PlaceListDetailView(list: nil, scopedPlaces: selectedPlaces, scopedTitle: shelfTitle(target, evaluation: evaluation), scopedScore: PlaceListScore(places: selectedPlaces))
     } else { ContentUnavailableView("Shelf unavailable", systemImage: "rectangle.stack") }
   }
 
@@ -136,35 +137,18 @@ struct ListsView: View {
   }
 
   private func newLensSheetContent(_ destination: LensModel.Destination) -> some View {
-    NewLensSheet(model: lensModel) { lens in path = [.lens(lens.id)] }
+    NewLensSheet(model: lensModel) { lens in path = [.lens(lens.id, startsInEditMode: true)] }
   }
 
   private func listGalleryCard(_ list: PlaceList, entries: [PlaceListEntry], covers: [UUID: PlaceImageCover]) -> some View {
     let projection = PlaceListProjection(entries: entries, places: places)
-    let progress: Double = projection.score.total == 0 ? 0 : Double(projection.score.been) / Double(projection.score.total)
     let publisher = list.publisher?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     let summary = publisher.isEmpty ? "\(projection.score.been) of \(projection.score.total)" : "\(projection.score.been) of \(projection.score.total) · \(publisher)"
-    let coverIDsByPlaceID = covers.mapValues(\.id)
-    let coverIDs = PlaceMosaic.coverIDs(places: projection.rows.map(\.place), coverIDsByPlaceID: coverIDsByPlaceID)
     return NavigationLink(value: ListsRoute.list(list.id)) {
       VStack(alignment: .leading, spacing: 8) {
-        HStack(spacing: 3) {
-          ForEach(coverIDs, id: \.self) { coverID in
-            PlaceImageThumbnail(cover: covers.values.first(where: { $0.id == coverID }), symbol: "fork.knife")
-              .frame(maxWidth: .infinity).frame(height: 76)
-          }
-          if coverIDs.isEmpty {
-            Image(systemName: projection.rows.first?.place.kind.symbol ?? "list.number")
-              .frame(maxWidth: .infinity).frame(height: 76)
-          }
-        }
+        GalleryMosaic(places: projection.rows.map(\.place), covers: covers, height: 132, fallbackSymbol: "list.number")
         HStack(spacing: 10) {
-          ZStack {
-            Circle().stroke(.quaternary, lineWidth: 5)
-            Circle().trim(from: 0, to: progress)
-              .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90))
-            Text("\(projection.score.been)").font(.caption.weight(.semibold))
-          }.frame(width: 36, height: 36)
+          PlaceScoreRing(score: projection.score, diameter: 38)
           VStack(alignment: .leading) {
             Text(list.title).font(.headline)
             Text(summary).font(.caption).foregroundStyle(.secondary)
@@ -263,6 +247,54 @@ struct ListsView: View {
   }
 }
 
+struct GalleryMosaic: View {
+  let places: [Place]
+  let covers: [UUID: PlaceImageCover]
+  let height: CGFloat
+  let fallbackSymbol: String
+
+  private var coverIDs: [UUID] {
+    PlaceMosaic.coverIDs(places: places, coverIDsByPlaceID: covers.mapValues(\.id))
+  }
+
+  var body: some View {
+    Group {
+      if coverIDs.count == 1, let coverID = coverIDs.first, let place = places.first(where: { covers[$0.id]?.id == coverID }) {
+        PlaceImageThumbnail(cover: covers[place.id], symbol: place.kind.symbol)
+      } else if !coverIDs.isEmpty {
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 3) {
+          ForEach(coverIDs, id: \.self) { coverID in
+            if let place = places.first(where: { covers[$0.id]?.id == coverID }) {
+              PlaceImageThumbnail(cover: covers[place.id], symbol: place.kind.symbol)
+                .frame(maxWidth: .infinity).frame(height: height / 2)
+            }
+          }
+        }
+      } else {
+        Image(systemName: places.first?.kind.symbol ?? fallbackSymbol)
+          .frame(maxWidth: .infinity).frame(height: height)
+      }
+    }
+    .frame(maxWidth: .infinity).frame(height: height)
+    .clipped()
+  }
+}
+
+struct PlaceScoreRing: View {
+  let score: PlaceListScore
+  let diameter: CGFloat
+  private var progress: Double { score.total == 0 ? 0 : min(1, Double(score.been) / Double(score.total)) }
+
+  var body: some View {
+    ZStack {
+      Circle().stroke(.quaternary, lineWidth: 5)
+      Circle().trim(from: 0, to: progress)
+        .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90))
+      Text("\(score.been)").font(.caption.weight(.semibold))
+    }.frame(width: diameter, height: diameter)
+  }
+}
+
 private struct PlaceListDetailView: View {
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @FetchAll private var allEntries: [PlaceListEntry]
@@ -270,12 +302,10 @@ private struct PlaceListDetailView: View {
   @FetchAll private var places: [Place]
   @FetchAll(PlaceImageCoverProjection.query) private var placeImageRows: [PlaceImageCoverRow]
   @State private var model = ListsModel()
-  @State private var localLensModel = LensModel()
   @Shared(.currentPersonID) private var currentPersonIDString
   @Dependency(\.date.now) private var dateNow
   @State private var selectedFilter = ListPlaceFilter.all
   @Shared(.appStorage("brightLightsPlaceOpenFilter")) private var openFilterRaw = ""
-  @State private var mapSelection: MapSelection<Place.ID>?
   @Shared(.appStorage("brightLightsListMapMode")) private var compactMode = ListDetailMode.list
   @State private var mapCamera: MapCameraPosition = .region(MKCoordinateRegion(
     center: CLLocationCoordinate2D(latitude: 40.72, longitude: -73.96),
@@ -285,9 +315,7 @@ private struct PlaceListDetailView: View {
   var scopedPlaces: [Place]? = nil
   var scopedTitle: String? = nil
   var scopedScore: PlaceListScore? = nil
-  var lensModel: LensModel? = nil
-
-  private var cardModel: LensModel { lensModel ?? localLensModel }
+  private var cardModel: ListsModel { model }
 
   private var openDay: PlaceFilter.OpenDay? {
     openFilterRaw.isEmpty ? nil : PlaceFilter.OpenDay(storedValue: openFilterRaw)
@@ -350,13 +378,6 @@ private struct PlaceListDetailView: View {
     .alert("Couldn't update place", isPresented: Binding(get: { if case .error = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } })) {
       Button("OK", role: .cancel) { model.show(nil) }
     } message: { if case let .error(message) = model.destination { Text(message) } }
-    .onChange(of: mapSelection) { _, selection in
-      guard let selection else { return }
-      if let id = selection.value, visibleRows.contains(where: { $0.place.id == id }) {
-        cardModel.show(.card(id, .pin))
-      }
-      mapSelection = nil
-    }
   }
 
   private func listPane(score: PlaceListScore, formerRows: [PlaceListEntry], visibleRows: [PlaceDetailRow]) -> some View {
@@ -414,39 +435,17 @@ private struct PlaceListDetailView: View {
   }
 
   private func mapPane(visibleRows: [PlaceDetailRow]) -> some View {
-    Map(position: $mapCamera, selection: $mapSelection) {
-      ForEach(visibleRows) { row in
-        let coordinate = CLLocationCoordinate2D(latitude: row.place.latitude, longitude: row.place.longitude)
-        if case let .card(selectedID, _) = cardModel.destination, selectedID == row.place.id {
-          Annotation(row.place.name, coordinate: coordinate, anchor: .bottom) {
-            Button { cardModel.show(.card(row.place.id, .pin)) } label: {
-              pin(row).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .popover(item: cardDestination(for: row.place.id, anchor: .pin)) { destination in
-              card(for: destination, visibleRows: visibleRows)
-            }
-          }
-          .annotationTitles(.hidden)
-          .tint(PlacePinTint.color(for: row.place, today: dateNow))
-        } else {
-          Group {
-            switch row.pinGlyph {
-            case let .rank(rank): Marker(row.place.name, monogram: Text(String(rank)), coordinate: coordinate)
-            case let .symbol(symbol): Marker(row.place.name, systemImage: symbol, coordinate: coordinate)
-            }
-          }
-          .tint(PlacePinTint.color(for: row.place, today: dateNow))
-          .tag(MapSelection(row.place.id))
-        }
+    PlaceListMapPane(visibleRows: visibleRows, today: dateNow, selectedPlaceID: selectedPinID,
+      camera: $mapCamera, onSelect: { cardModel.show(.card($0, .pin)) }, onDismiss: { cardModel.show(nil) }) { row in
+        placeCard(row.place)
       }
-    }
-    .overlay {
-      if visibleRows.isEmpty { ContentUnavailableView("No places to map", systemImage: "map") }
-    }
   }
 
-  private func cardDestination(for placeID: UUID, anchor: PlaceCardAnchor) -> Binding<LensModel.Destination?> {
+  private var selectedPinID: UUID? {
+    if case let .card(id, .pin) = cardModel.destination { id } else { nil }
+  }
+
+  private func cardDestination(for placeID: UUID, anchor: PlaceCardAnchor) -> Binding<ListsModel.Destination?> {
     Binding(get: {
       if case let .card(id, currentAnchor) = cardModel.destination, id == placeID, currentAnchor == anchor {
         cardModel.destination
@@ -455,7 +454,7 @@ private struct PlaceListDetailView: View {
   }
 
   @ViewBuilder
-  private func card(for destination: LensModel.Destination, visibleRows: [PlaceDetailRow]) -> some View {
+  private func card(for destination: ListsModel.Destination, visibleRows: [PlaceDetailRow]) -> some View {
     if case let .card(id, _) = destination, let row = visibleRows.first(where: { $0.place.id == id }) {
       let linked = allEntries.filter { $0.placeID == id }.compactMap { entry in
         allLists.first(where: { $0.id == entry.listID }).map { PlaceCardListEntry(entry: entry, list: $0) }
@@ -465,18 +464,12 @@ private struct PlaceListDetailView: View {
     }
   }
 
-  private func pin(_ row: PlaceDetailRow) -> some View {
-    VStack(spacing: -5) {
-      Group {
-        switch row.pinGlyph {
-        case let .rank(rank): Text(String(rank)).font(.caption.weight(.bold))
-        case let .symbol(symbol): Image(systemName: symbol).font(.system(size: 16, weight: .semibold))
-        }
-      }
-      .foregroundStyle(.white).frame(width: 34, height: 34).background(PlacePinTint.color(for: row.place, today: dateNow), in: Circle())
-      Image(systemName: "triangle.fill").font(.system(size: 10)).rotationEffect(.degrees(180)).foregroundStyle(PlacePinTint.color(for: row.place, today: dateNow))
+  private func placeCard(_ place: Place) -> some View {
+    let linked = allEntries.filter { $0.placeID == place.id }.compactMap { entry in
+      allLists.first(where: { $0.id == entry.listID }).map { PlaceCardListEntry(entry: entry, list: $0) }
     }
-    .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
+    return PlaceCard(place: place, content: PlaceCardContent(place: place, entries: linked, listContext: list?.id, today: dateNow),
+      cover: placeImageCovers[place.id]) { cardModel.show(.openPlace(place)) }
   }
 
   private func beginBeen(_ place: Place) {
@@ -500,7 +493,7 @@ private struct PlaceListDetailView: View {
   }
 }
 
-private struct PlaceDetailRow: Identifiable {
+struct PlaceDetailRow: Identifiable {
   let id: UUID
   let entry: PlaceListEntry?
   let place: Place
@@ -519,7 +512,69 @@ enum PlacePinTint {
   }
 }
 
-private struct PlaceListRow: View {
+struct PlaceListMapPane<Card: View>: View {
+  let visibleRows: [PlaceDetailRow]
+  let today: Date
+  let selectedPlaceID: UUID?
+  @Binding var camera: MapCameraPosition
+  let onSelect: (UUID) -> Void
+  let onDismiss: () -> Void
+  @ViewBuilder let card: (PlaceDetailRow) -> Card
+  @State private var selection: MapSelection<Place.ID>?
+
+  var body: some View {
+    Map(position: $camera, selection: $selection) {
+      ForEach(visibleRows) { row in
+        let coordinate = CLLocationCoordinate2D(latitude: row.place.latitude, longitude: row.place.longitude)
+        if selectedPlaceID == row.place.id {
+          Annotation(row.place.name, coordinate: coordinate, anchor: .bottom) {
+            Button { onSelect(row.place.id) } label: { pin(row) }
+              .buttonStyle(.plain)
+              .popover(isPresented: Binding(
+                get: { selectedPlaceID == row.place.id },
+                set: { if !$0 { onDismiss() } }
+              )) { card(row) }
+          }
+          .annotationTitles(.hidden)
+          .tint(PlacePinTint.color(for: row.place, today: today))
+        } else {
+          Group {
+            switch row.pinGlyph {
+            case let .rank(rank): Marker(row.place.name, monogram: Text(String(rank)), coordinate: coordinate)
+            case let .symbol(symbol): Marker(row.place.name, systemImage: symbol, coordinate: coordinate)
+            }
+          }
+          .tint(PlacePinTint.color(for: row.place, today: today))
+          .tag(MapSelection(row.place.id))
+        }
+      }
+    }
+    .onChange(of: selection) { _, selection in
+      guard let id = selection?.value else { return }
+      if visibleRows.contains(where: { $0.place.id == id }) { onSelect(id) }
+      self.selection = nil
+    }
+    .overlay {
+      if visibleRows.isEmpty { ContentUnavailableView("No places to map", systemImage: "map") }
+    }
+  }
+
+  private func pin(_ row: PlaceDetailRow) -> some View {
+    VStack(spacing: -5) {
+      Group {
+        switch row.pinGlyph {
+        case let .rank(rank): Text(String(rank)).font(.caption.weight(.bold))
+        case let .symbol(symbol): Image(systemName: symbol).font(.system(size: 16, weight: .semibold))
+        }
+      }
+      .foregroundStyle(.white).frame(width: 34, height: 34).background(PlacePinTint.color(for: row.place, today: today), in: Circle())
+      Image(systemName: "triangle.fill").font(.system(size: 10)).rotationEffect(.degrees(180)).foregroundStyle(PlacePinTint.color(for: row.place, today: today))
+    }
+    .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
+  }
+}
+
+struct PlaceListRow: View {
   let row: PlaceDetailRow
   let cover: PlaceImageCover?
   let openDay: PlaceFilter.OpenDay?
@@ -530,7 +585,7 @@ private struct PlaceListRow: View {
     HStack(spacing: 10) {
       Button(action: onOpen) {
         HStack(spacing: 10) {
-          Text(row.entry?.rank.map(String.init) ?? "—").font(.caption.monospacedDigit()).frame(width: 34, alignment: .trailing)
+          Text(row.entry?.rank.map(String.init) ?? "").font(.caption.monospacedDigit()).frame(width: 34, alignment: .trailing)
           PlaceImageThumbnail(cover: cover, symbol: row.place.kind.symbol)
           VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {

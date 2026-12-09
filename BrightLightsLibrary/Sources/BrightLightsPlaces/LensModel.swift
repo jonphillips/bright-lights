@@ -40,7 +40,7 @@ public final class LensModel {
   public var isEditing = false
   public var browseMode = PlaceLensBrowseMode.shelves
 
-  public init() {}
+  public init(isEditing: Bool = false) { self.isEditing = isEditing }
   public func show(_ destination: Destination?) { self.destination = destination }
 
   public func editButtonTapped() { isEditing = true }
@@ -52,7 +52,6 @@ public final class LensModel {
     let lens = try await database.write { db in
       try PlaceLensOperations.create(id: id, householdID: householdID, name: name, baseQuery: encoded, now: now, in: db)
     }
-    isEditing = true
     destination = nil
     return lens
   }
@@ -68,23 +67,15 @@ public final class LensModel {
 
   public func markBeen(placeID: UUID, authorID: UUID?) async throws {
     let now = dateNow
-    try await database.write { db in
-      guard let place = try Place.find(placeID).fetchOne(db) else { return }
-      guard case .toTry = place.standing else { return }
-      try PlaceOperations.setStanding(.tried(nil), authorID: authorID, now: now, for: placeID, in: db)
-    }
+    try await database.write { db in try PlaceOperations.markBeen(placeID: placeID, authorID: authorID, now: now, in: db) }
   }
 
   public func recordBeen(placeID: UUID, verdict: Verdict?, visitDay: Date? = nil, meal: Meal? = nil,
     authorID: UUID?) async throws {
     let now = dateNow, visitID = uuid()
     try await database.write { db in
-      if let visitDay {
-        try PlaceOperations.logVisit(PlaceVisit(id: visitID, placeID: placeID, day: visitDay,
-          meal: meal, authorID: authorID, createdAt: now), in: db)
-      }
-      guard let verdict, let place = try Place.find(placeID).fetchOne(db), place.standing == .tried(nil) else { return }
-      try PlaceOperations.setStanding(.tried(verdict), authorID: authorID, now: now, for: placeID, in: db)
+      let visit = visitDay.map { PlaceVisit(id: visitID, placeID: placeID, day: $0, meal: meal, authorID: authorID, createdAt: now) }
+      try PlaceOperations.recordBeen(placeID: placeID, verdict: verdict, visit: visit, authorID: authorID, now: now, in: db)
     }
   }
 

@@ -15,16 +15,19 @@ import Testing
 struct LensModelTests {
   @Dependency(\.defaultDatabase) private var database
 
-  @Test func newLensCreatesInEditModeAndDoneLeavesIt() async throws {
+  @Test func lensModelsStartInTheirRouteMode() async throws {
     let household = Household(id: UUID())
     try await database.write { db in try Household.insert { Household.Draft(household) }.execute(db) }
-    let model = LensModel()
+    let browseModel = LensModel()
+    #expect(!browseModel.isEditing)
+
+    let model = LensModel(isEditing: true)
+    #expect(model.isEditing)
     model.newLensButtonTapped()
     #expect(model.destination == .newLens)
 
     let lens = try await model.create(householdID: household.id, name: "Dinner", query: PlaceQuery(kinds: [.food]))
 
-    #expect(model.isEditing)
     #expect(model.destination == nil)
     #expect(try await database.read { db in try PlaceLens.find(lens.id).fetchOne(db)?.name } == "Dinner")
     model.doneButtonTapped()
