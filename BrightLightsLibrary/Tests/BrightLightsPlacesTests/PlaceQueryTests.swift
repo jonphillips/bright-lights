@@ -44,6 +44,62 @@ import Testing
     #expect(loose.labels[takeout.id] == 1)
   }
 
+  @Test func matchingCombinesMembersAndAppliesFacetOrLooseAndRules() {
+    let householdID = UUID()
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    let cuisine = PlaceFacet(id: UUID(), householdID: householdID, name: "Cuisine", position: 0,
+      createdAt: now, updatedAt: now)
+    let chinese = PlaceLabel(id: UUID(), householdID: householdID, facetID: cuisine.id, name: "Chinese",
+      createdAt: now, updatedAt: now)
+    let thai = PlaceLabel(id: UUID(), householdID: householdID, facetID: cuisine.id, name: "Thai",
+      createdAt: now, updatedAt: now)
+    let williamsburg = PlaceLabel(id: UUID(), householdID: householdID, name: "Williamsburg",
+      createdAt: now, updatedAt: now)
+    let takeout = PlaceLabel(id: UUID(), householdID: householdID, name: "takeout", createdAt: now, updatedAt: now)
+    let chineseFood = makePlace(householdID: householdID, name: "Chinese Place", kind: .food,
+      meals: [.dinner], standing: .toTry(.normal))
+    let thaiFood = makePlace(householdID: householdID, name: "Thai Place", kind: .food,
+      meals: [.lunch], standing: .tried(.ourPlace))
+    let thaiDrink = makePlace(householdID: householdID, name: "Thai Drink", kind: .drink,
+      meals: [], standing: .notForUs)
+    let assignments = [
+      assignment(chineseFood, chinese, now), assignment(chineseFood, williamsburg, now),
+      assignment(thaiFood, thai, now), assignment(thaiFood, williamsburg, now), assignment(thaiFood, takeout, now),
+      assignment(thaiDrink, thai, now), assignment(thaiDrink, takeout, now)
+    ]
+    let vocabulary = PlaceVocabulary.make(householdID: householdID, facets: [cuisine],
+      labels: [chinese, thai, williamsburg, takeout], assignments: assignments)
+    let labelIDs = Dictionary(grouping: assignments, by: \.placeID).mapValues { Set($0.map(\.labelID)) }
+    let list = PlaceList(id: UUID(), householdID: householdID, title: "Guide", pageURL: "https://example.com/guide",
+      importedAt: now, createdAt: now, updatedAt: now)
+    let entries = [
+      PlaceListEntry(id: UUID(), listID: list.id, placeID: chineseFood.id, rank: 1, nameAsListed: chineseFood.name,
+        firstSeenOn: now, createdAt: now, updatedAt: now),
+      PlaceListEntry(id: UUID(), listID: list.id, placeID: thaiFood.id, rank: 2, nameAsListed: thaiFood.name,
+        firstSeenOn: now, leftOn: now, createdAt: now, updatedAt: now)
+    ]
+    let memberships = PlaceListMembershipProjection.make(lists: [list], entries: entries)
+    let context = PlaceQueryContext(vocabulary: vocabulary, labelIDs: labelIDs, memberships: memberships, lists: [list])
+    func matches(_ query: PlaceQuery, _ place: Place) -> Bool {
+      guard case let .resolved(resolved) = query.resolve(in: context) else { return false }
+      return resolved.includes(place, context: context)
+    }
+
+    #expect(matches(PlaceQuery(), thaiDrink))
+    #expect(matches(PlaceQuery(kinds: [.food]), chineseFood))
+    #expect(!matches(PlaceQuery(kinds: [.food]), thaiDrink))
+    #expect(matches(PlaceQuery(meals: [.lunch]), thaiFood))
+    #expect(matches(PlaceQuery(standings: [.tried]), thaiFood))
+    #expect(matches(PlaceQuery(listIDs: [list.id]), chineseFood))
+    #expect(!matches(PlaceQuery(listIDs: [list.id]), thaiFood))
+    #expect(matches(PlaceQuery(text: "CHINESE"), chineseFood))
+    #expect(matches(PlaceQuery(labelIDs: [chinese.id, thai.id]), chineseFood))
+    #expect(matches(PlaceQuery(labelIDs: [chinese.id, thai.id]), thaiFood))
+    #expect(matches(PlaceQuery(labelIDs: [williamsburg.id, takeout.id]), thaiFood))
+    #expect(!matches(PlaceQuery(labelIDs: [williamsburg.id, takeout.id]), chineseFood))
+    #expect(matches(PlaceQuery(kinds: [.food], meals: [.lunch]), thaiFood))
+  }
+
   @Test func encodingIsStableAndRejectsUnreadableOrNewerValues() throws {
     let first = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
     let second = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
@@ -55,8 +111,10 @@ import Testing
     #expect(try left.encode() == right.encode())
     #expect(try PlaceQuery.decode(left.encode()) == left)
     #expect(throws: PlaceQueryError.unreadable) { try PlaceQuery.decode("{") }
-    #expect(throws: PlaceQueryError.newer) { try PlaceQuery.decode("{\"v\":2}") }
+    #expect(throws: PlaceQueryError.newer) { try PlaceQuery.decode("{\"v\":2,\"labels\":[\"\(first.uuidString)\"]}") }
     #expect(throws: PlaceQueryError.newer) { try PlaceQuery.decode("{\"v\":1,\"kinds\":[\"unknown\"]}") }
+    #expect(throws: PlaceQueryError.newer) { try PlaceQuery.decode("{\"v\":1,\"meals\":[\"supper\"]}") }
+    #expect(throws: PlaceQueryError.newer) { try PlaceQuery.decode("{\"v\":1,\"standings\":[\"never\"]}") }
   }
 
   @Test func resolutionMapsSurvivorsAndReportsDeletedValues() {
@@ -70,9 +128,12 @@ import Testing
       createdAt: now.addingTimeInterval(1), updatedAt: now)
     let list = PlaceList(id: UUID(), householdID: householdID, title: "Guide", pageURL: "https://example.com/guide",
       importedAt: now, createdAt: now, updatedAt: now)
+    let duplicateList = PlaceList(id: UUID(), householdID: householdID, title: "Duplicate Guide",
+      pageURL: "https://EXAMPLE.com/guide/?utm_source=test", importedAt: now.addingTimeInterval(1),
+      createdAt: now.addingTimeInterval(1), updatedAt: now.addingTimeInterval(1))
     let vocabulary = PlaceVocabulary.make(householdID: householdID, facets: [facet], labels: [label, duplicate], assignments: [])
-    let context = PlaceQueryContext(vocabulary: vocabulary, labelIDs: [:], memberships: [:], lists: [list])
-    let query = PlaceQuery(labelIDs: [duplicate.id], listIDs: [list.id])
+    let context = PlaceQueryContext(vocabulary: vocabulary, labelIDs: [:], memberships: [:], lists: [list, duplicateList])
+    let query = PlaceQuery(labelIDs: [duplicate.id], listIDs: [duplicateList.id])
 
     guard case let .resolved(resolved) = query.resolve(in: context) else {
       Issue.record("Expected surviving label and list IDs to resolve")
@@ -80,19 +141,27 @@ import Testing
     }
     #expect(resolved.query.labelIDs == [label.id])
     #expect(resolved.query.listIDs == [list.id])
-    guard case let .broken(problems) = PlaceQuery(labelIDs: [UUID()], listIDs: [UUID()]).resolve(in: context) else {
-      Issue.record("Expected missing values to break the query")
+    let missingLabelID = UUID()
+    guard case let .broken(missingLabelProblems) = PlaceQuery(labelIDs: [missingLabelID]).resolve(in: context) else {
+      Issue.record("Expected a missing label to break the query")
       return
     }
-    #expect(problems.count == 2)
+    #expect(missingLabelProblems == [.missingLabel(missingLabelID)])
+    let missingListID = UUID()
+    guard case let .broken(missingListProblems) = PlaceQuery(listIDs: [missingListID]).resolve(in: context) else {
+      Issue.record("Expected a missing list to break the query")
+      return
+    }
+    #expect(missingListProblems == [.missingList(missingListID)])
   }
 
   private func assignment(_ place: Place, _ label: PlaceLabel, _ now: Date) -> PlaceLabelAssignment {
     PlaceLabelAssignment(id: UUID(), placeID: place.id, labelID: label.id, createdAt: now)
   }
 
-  private func makePlace(householdID: UUID, name: String, kind: PlaceKind) -> Place {
+  private func makePlace(householdID: UUID, name: String, kind: PlaceKind, meals: Set<Meal> = [],
+    standing: PlaceStanding = .toTry(.normal)) -> Place {
     Place(id: UUID(), householdID: householdID, name: name, latitude: 40.7, longitude: -73.9,
-      kind: kind, meals: Meals(), standing: .toTry(.normal))
+      kind: kind, meals: Meals(meals), standing: standing)
   }
 }

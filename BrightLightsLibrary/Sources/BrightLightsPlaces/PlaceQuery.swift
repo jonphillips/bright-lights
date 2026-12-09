@@ -15,7 +15,7 @@ public struct PlaceQueryContext: Equatable, Sendable {
 
 public struct ResolvedPlaceQuery: Equatable, Sendable {
   public var query: PlaceQuery
-  public init(_ query: PlaceQuery) { self.query = query }
+  init(_ query: PlaceQuery) { self.query = query }
 
   public func includes(_ place: Place, context: PlaceQueryContext) -> Bool {
     let query = self.query
@@ -31,15 +31,14 @@ public struct ResolvedPlaceQuery: Equatable, Sendable {
   }
 
   static func labelsMatch(_ selectedIDs: Set<UUID>, placeLabels: Set<UUID>, vocabulary: PlaceVocabulary) -> Bool {
-    let selected = Set(selectedIDs.compactMap { vocabulary.survivorIDs[$0] })
     let assigned = Set(placeLabels.compactMap { vocabulary.survivorIDs[$0] })
     for facet in vocabulary.facets {
       let facetLabels = Set(facet.labels.map(\.id))
-      let alternatives = selected.intersection(facetLabels)
+      let alternatives = selectedIDs.intersection(facetLabels)
       if !alternatives.isEmpty && alternatives.isDisjoint(with: assigned) { return false }
     }
     let facetedIDs = Set(vocabulary.facets.flatMap { $0.labels.map(\.id) })
-    return selected.subtracting(facetedIDs).isSubset(of: assigned)
+    return selectedIDs.subtracting(facetedIDs).isSubset(of: assigned)
   }
 }
 

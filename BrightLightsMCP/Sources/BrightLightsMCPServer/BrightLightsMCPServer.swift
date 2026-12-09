@@ -480,12 +480,13 @@ public enum BrightLightsMCPServer {
         || PlaceLabel.normalized(PlaceListShortName.value(for: $0)) == PlaceLabel.normalized(query) }
     }
     if input.list != nil, list == nil { throw ReadError("Unknown list \(input.list!). Call list_lists to see followed lists.") }
-    var queryStandings: Set<PlaceQueryStanding> = []
+    let queryStandings: Set<PlaceQueryStanding>
+    let screenStanding: PlaceFilter.Standing
     switch input.standing {
-    case "to_try": queryStandings = [.toTry]
-    case "tried": queryStandings = [.tried]
-    case "not_for_us": queryStandings = [.notForUs]
-    case nil: break
+    case "to_try": queryStandings = [.toTry]; screenStanding = .toTry
+    case "tried": queryStandings = [.tried]; screenStanding = .tried
+    case "not_for_us": queryStandings = [.notForUs]; screenStanding = .everything
+    case nil: queryStandings = [.toTry, .tried]; screenStanding = .everything
     default: throw ReadError("Unknown standing. Use to_try, tried, or not_for_us.")
     }
     let query = PlaceQuery(labelIDs: selectedIDs, kinds: kind.placeKind.map { [$0] } ?? [],
@@ -498,9 +499,10 @@ public enum BrightLightsMCPServer {
       throw ReadError("A selected label or list no longer exists.")
     }
     resolvedQuery = resolved
-    let filter = PlaceFilter(includesNotForUs: true, memberships: memberships, today: now, open: openDay)
+    let filter = PlaceFilter(kind: kind, meal: meal, standing: screenStanding,
+      memberships: memberships, lists: uniqueLists, today: now, open: openDay)
     let filtered = places.filter { place in
-      guard filter.passesOpenDay(place), resolvedQuery.includes(place, context: queryContext) else { return false }
+      guard filter.passesScreenChoices(place), resolvedQuery.includes(place, context: queryContext) else { return false }
       if input.not_yet == true { guard case .toTry = place.standing else { return false } }
       if let facet = selectedFacet {
         let facetIDs = Set(facet.labels.map(\.id))

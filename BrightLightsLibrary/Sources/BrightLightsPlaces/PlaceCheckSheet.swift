@@ -24,15 +24,15 @@ public struct PlaceCheckSheet: Equatable, Sendable {
   public var missingMealsCount: Int
 
   public init(places: [Place], visits: [PlaceVisit], filter: PlaceFilter = PlaceFilter(), today: Date = .now) {
-    let filteredPlaces = places.filter(filter.includes)
+    let filteredPlaces = filter.filtered(places)
     self.filteredPlaces = filteredPlaces
     let mealIndependentFilter = PlaceFilter(
       kind: filter.kind, meal: .any, standing: filter.standing, includesNotForUs: filter.includesNotForUs,
       hidesOutOfSeason: filter.hidesOutOfSeason, listChoice: filter.listChoice,
-      memberships: filter.memberships, today: filter.today, selectedLabelIDs: filter.selectedLabelIDs,
+      memberships: filter.memberships, lists: filter.lists, today: filter.today, selectedLabelIDs: filter.selectedLabelIDs,
       labelIDs: filter.labelIDs, vocabulary: filter.vocabulary, open: filter.open
     )
-    let placesMissingMeals = places.filter(mealIndependentFilter.includes)
+    let placesMissingMeals = mealIndependentFilter.filtered(places)
       .filter { $0.kind == .food && $0.meals.values.isEmpty }
     self.placesMissingMeals = placesMissingMeals
     missingMealsCount = filter.kind == .food && filter.meal != .any ? placesMissingMeals.count : 0

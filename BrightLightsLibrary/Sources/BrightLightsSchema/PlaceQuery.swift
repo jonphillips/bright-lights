@@ -32,6 +32,7 @@ public struct PlaceQuery: Equatable, Sendable {
     guard let data = value.data(using: .utf8), let object = try? JSONSerialization.jsonObject(with: data),
       let json = object as? [String: Any], let version = json["v"] as? Int else { throw PlaceQueryError.unreadable }
     guard version <= 1 else { throw PlaceQueryError.newer }
+    guard version == 1 else { throw PlaceQueryError.unreadable }
     func strings(_ key: String) throws -> [String] {
       guard let raw = json[key] else { return [] }
       guard let values = raw as? [String] else { throw PlaceQueryError.unreadable }

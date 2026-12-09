@@ -170,6 +170,8 @@ import Testing
       .groups.flatMap(\.rows).first?.listBadge == "NYT 100 · #14")
     #expect(PlaceCheckSheet(places: [listed, unlisted], visits: [],
       filter: PlaceFilter(listChoice: .anyPlace, memberships: memberships)).filteredPlaces.count == 2)
+    #expect(PlaceCheckSheet(places: [listed, unlisted], visits: [],
+      filter: PlaceFilter(listChoice: .list(UUID()), memberships: memberships)).filteredPlaces.count == 2)
   }
 
   @Test func membershipKeepsCurrentEntriesInListOrderWithBadgeText() throws {
@@ -270,8 +272,7 @@ import Testing
       labels: [sichuan, noodles, williamsburg, takeout], assignments: assignments)
     let ids = Dictionary(grouping: assignments, by: \.placeID).mapValues { Set($0.map(\.labelID)) }
     func matches(_ selected: Set<UUID>, _ place: Place) -> Bool {
-      ResolvedPlaceQuery(PlaceQuery(labelIDs: selected)).includes(place,
-        context: PlaceQueryContext(vocabulary: vocabulary, labelIDs: ids, memberships: [:]))
+      PlaceFilter(selectedLabelIDs: selected, labelIDs: ids, vocabulary: vocabulary).includes(place)
     }
 
     #expect(matches([], placeA))
