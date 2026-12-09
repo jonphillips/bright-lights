@@ -89,15 +89,19 @@ import Testing
     #expect(matches(PlaceQuery(kinds: [.food]), chineseFood))
     #expect(!matches(PlaceQuery(kinds: [.food]), thaiDrink))
     #expect(matches(PlaceQuery(meals: [.lunch]), thaiFood))
+    #expect(!matches(PlaceQuery(meals: [.lunch]), chineseFood))
     #expect(matches(PlaceQuery(standings: [.tried]), thaiFood))
+    #expect(!matches(PlaceQuery(standings: [.tried]), chineseFood))
     #expect(matches(PlaceQuery(listIDs: [list.id]), chineseFood))
     #expect(!matches(PlaceQuery(listIDs: [list.id]), thaiFood))
     #expect(matches(PlaceQuery(text: "CHINESE"), chineseFood))
+    #expect(!matches(PlaceQuery(text: "CHINESE"), thaiFood))
     #expect(matches(PlaceQuery(labelIDs: [chinese.id, thai.id]), chineseFood))
     #expect(matches(PlaceQuery(labelIDs: [chinese.id, thai.id]), thaiFood))
     #expect(matches(PlaceQuery(labelIDs: [williamsburg.id, takeout.id]), thaiFood))
     #expect(!matches(PlaceQuery(labelIDs: [williamsburg.id, takeout.id]), chineseFood))
     #expect(matches(PlaceQuery(kinds: [.food], meals: [.lunch]), thaiFood))
+    #expect(!matches(PlaceQuery(kinds: [.food], meals: [.lunch]), chineseFood), "Members combine with AND.")
   }
 
   @Test func encodingIsStableAndRejectsUnreadableOrNewerValues() throws {

@@ -98,6 +98,9 @@ private actor S4CallLog {
     #expect(places.contains("to try · someday"))
     #expect(!places.contains(placeID.uuidString))
 
+    let byName = try await call("find_places", arguments: ["name": "NOODLE"], on: server)
+    #expect(byName.contains("Invented Noodle House"))
+    #expect(!byName.contains("Invented Ended Event"))
     let byStanding = try await call("find_places", arguments: ["standing": "to_try", "not_yet": true], on: server)
     #expect(byStanding.contains("Invented Noodle House"))
     #expect(byStanding.contains("\"total\":41"))
