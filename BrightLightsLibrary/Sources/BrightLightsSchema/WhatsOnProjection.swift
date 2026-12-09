@@ -104,7 +104,7 @@ public struct WhatsOnProjection: Sendable {
       $0.listing.startsAt < windowEnd && ($0.listing.startsAt >= today || ($0.listing.closesAt.map { $0 >= today } ?? false))
     }
     showEverythingByWeek = Self.weekGroups(allWindowItems, today: today, calendar: calendar, note: nil)
-    let deadlineItems = allItems.filter { Self.isListable($0) && $0.reaction?.kind.isHidden != true }
+    let deadlineItems = allItems.filter { Self.isListable($0.listing, reaction: $0.reaction) && $0.reaction?.kind.isHidden != true }
     deadlines = Self.makeDeadlines(deadlineItems, places: places, stays: sortedStays, now: now, today: today, windowEnd: windowEnd, calendar: calendar)
   }
 
@@ -148,15 +148,18 @@ public struct WhatsOnProjection: Sendable {
   }
 
   private static func visibleItems(_ items: [WhatsOnItem], now: Date, calendar: Calendar) -> [WhatsOnItem] {
-    items.filter { item in
-      guard isListable(item) else { return false }
-      guard item.reaction?.kind.isHidden != true else { return false }
-      return isOn(item.listing, at: now, calendar: calendar)
-    }.sorted(by: itemOrder)
+    items.filter { isVisibleInWhatsOn($0.listing, reaction: $0.reaction, now: now, calendar: calendar) }
+      .sorted(by: itemOrder)
   }
 
-  private static func isListable(_ item: WhatsOnItem) -> Bool {
-    item.listing.status == .listed || item.listing.status == .soldOut || item.reaction != nil
+  /// Whether a listing crosses What's On's visibility boundary at this moment.
+  public static func isVisibleInWhatsOn(_ listing: Listing, reaction: Reaction?, now: Date, calendar: Calendar) -> Bool {
+    guard isListable(listing, reaction: reaction), reaction?.kind.isHidden != true else { return false }
+    return isOn(listing, at: now, calendar: calendar)
+  }
+
+  private static func isListable(_ listing: Listing, reaction: Reaction?) -> Bool {
+    listing.status == .listed || listing.status == .soldOut || reaction != nil
   }
 
   private static func whileHereGroup(_ items: [WhatsOnItem], stay: Stay?, now: Date, today: Date, calendar: Calendar) -> WhatsOnStayGroup? {

@@ -18,7 +18,7 @@ The order after it (Jon, 2026-12-02, and 2026-12-06): **M9** opening hours
 - [x] **S2** — Staging places
 - [x] **S3** — From Chat, on the devices
 - [x] **S1b** — The helper reads a snapshot
-- [ ] **S4** — The chat plans
+- [x] **S4** — The chat plans
 
 **Between S2 and S3** (Jon, 2026-12-05): the effort [device-pass-round-2](../efforts/archive/device-pass-round-2.md) runs
 first, because it fixes a crash and a Capture review that can't be saved. Then map search, the app-group store and the

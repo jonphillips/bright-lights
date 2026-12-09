@@ -30,6 +30,15 @@ import Testing
     #expect(Set(result.map(\.id)) == Set(places.prefix(5).map(\.id)))
   }
 
+  @Test func neighborhoodCenterUsesTheBundledNeighborhoodPolygon() {
+    let center = NYCNeighborhoods.center(named: "Williamsburg")
+    #expect(center != nil)
+    #expect((center?.latitude ?? 0) > 40.5)
+    #expect((center?.latitude ?? 90) < 41)
+    #expect((center?.longitude ?? 0) < -73.8)
+    #expect(NYCNeighborhoods.center(named: "Invented Nowhere") == nil)
+  }
+
   @Test func resolvedAppleMapDuplicateAppearsOnlyUnderOurPlaces() {
     let ours = makePlace("My name for it", mapItemIdentifier: "maps-id")
     let duplicate = MapPlace(

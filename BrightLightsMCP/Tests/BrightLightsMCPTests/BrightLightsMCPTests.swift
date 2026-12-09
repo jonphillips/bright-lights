@@ -3,6 +3,7 @@ import BrightLightsPlaces
 import BrightLightsSchema
 import Foundation
 import MCPServerKit
+import MapPlacesKit
 import OpeningHoursKit
 import SQLiteData
 import Testing
@@ -63,6 +64,12 @@ import Testing
     let snapshotURL = directory.appendingPathComponent("chat-snapshot.sqlite")
     try BrightLightsChatSnapshot.write(from: queue, to: snapshotURL)
     let server = BrightLightsMCPServer.make(databaseURL: snapshotURL)
+    let placeSearch = MapPlaceSearchClient(search: { _, _ in [] }, complete: { _, _ in [] }, resolve: { _ in nil })
+    let walkingServer = BrightLightsMCPServer.make(databaseURL: snapshotURL, now: { date }, placeSearch: placeSearch,
+      walkingTimes: WalkingTimeClient { _, _, _, _ in 4 })
+    let walking = try await call("find_places", arguments: ["name": "noodle", "near": "Invented Noodle House"], on: walkingServer)
+    #expect(walking.contains("\"walk_minutes\":4"))
+    #expect(walking.contains("\"as\":\"place\""))
     let before = try FileManager.default.attributesOfItem(atPath: snapshotURL.path)
     let vocabulary = try await call("get_vocabulary", arguments: [:], on: server)
     #expect(vocabulary.contains("Cuisine"))
@@ -109,6 +116,10 @@ import Testing
     #expect(!lists.contains(listID.uuidString))
     let listMembership = try await call("find_places", arguments: ["list": "Invented Neighborhood Guide"], on: server)
     #expect(listMembership.components(separatedBy: "\"list\":\"Invented Neighborhood Guide\"").count - 1 == 1)
+    let noStay = try await call("get_stay", arguments: [:], on: server)
+    #expect(noStay.contains("\"stay\":null"))
+    let noListings = try await call("find_listings", arguments: [:], on: server)
+    #expect(noListings.contains("\"total\":0"))
     let attributes = try FileManager.default.attributesOfItem(atPath: snapshotURL.path)
     #expect(attributes[.size] as? NSNumber == before[.size] as? NSNumber)
     #expect(attributes[.modificationDate] as? Date == before[.modificationDate] as? Date)
@@ -116,7 +127,7 @@ import Testing
 
   @Test func serverDeclaresOnlyReadToolsAndInstructionsNameThem() {
     let server = BrightLightsMCPServer.make(databaseURL: URL(fileURLWithPath: "/unused"))
-    #expect(server.tools.map(\.name) == ["get_vocabulary", "find_places", "list_lists", "stage_places", "places_to_refresh", "stage_place_updates"])
+    #expect(Set(server.tools.map(\.name)) == Set(["get_vocabulary", "find_places", "list_lists", "stage_places", "places_to_refresh", "stage_place_updates", "get_stay", "find_listings"]))
     #expect(MCPServer.instructionsHeadStandsAlone(server.instructions ?? ""))
     #expect(server.instructions?.contains("get_vocabulary") == true)
     #expect(server.instructions?.contains("find_places") == true)
@@ -124,6 +135,8 @@ import Testing
     #expect(server.instructions?.contains("stage_places") == true)
     #expect(server.instructions?.contains("places_to_refresh") == true)
     #expect(server.instructions?.contains("stage_place_updates") == true)
+    #expect(server.instructions?.contains("get_stay") == true)
+    #expect(server.instructions?.contains("find_listings") == true)
     let head = String((server.instructions ?? "").prefix(512))
     for tool in server.tools { #expect(head.contains(tool.name), "\(tool.name) is past the first 512 characters") }
     #expect(server.instructions?.contains("image_page") == true)

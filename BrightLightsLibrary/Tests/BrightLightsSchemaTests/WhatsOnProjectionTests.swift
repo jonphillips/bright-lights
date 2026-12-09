@@ -253,6 +253,20 @@ struct WhatsOnProjectionTests {
     #expect(!all.contains { $0.id == cleared.id })
   }
 
+  @Test func sharedVisibilityRuleMatchesWhatsOnPickedAndHiddenCases() {
+    let now = date(2027, 3, 10, 12)
+    let picked = listing("Picked", start: date(2027, 3, 11))
+    let untouched = listing("Untouched", start: date(2027, 3, 11))
+    let cancelled = listing("Cancelled", start: date(2027, 3, 11), status: .cancelled)
+    let passed = Reaction(id: UUID(), listingID: picked.id, kind: .pass)
+    let cleared = Reaction(id: UUID(), listingID: untouched.id, kind: .cleared)
+    let booked = Reaction(id: UUID(), listingID: cancelled.id, kind: .booked)
+    #expect(WhatsOnProjection.isVisibleInWhatsOn(picked, reaction: nil, now: now, calendar: ny))
+    #expect(!WhatsOnProjection.isVisibleInWhatsOn(picked, reaction: passed, now: now, calendar: ny))
+    #expect(!WhatsOnProjection.isVisibleInWhatsOn(untouched, reaction: cleared, now: now, calendar: ny))
+    #expect(WhatsOnProjection.isVisibleInWhatsOn(cancelled, reaction: booked, now: now, calendar: ny))
+  }
+
   @Test func stayValidationRejectsEarlierDepartureAndNamesOverlap() throws {
     let arrival = date(2027, 3, 10)
     let other = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 3, 12), departure: .booked(date(2027, 3, 14)))
