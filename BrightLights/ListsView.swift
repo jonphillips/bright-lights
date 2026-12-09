@@ -25,109 +25,22 @@ struct ListsView: View {
   @State private var renamePublisher = ""
   @State private var renameShortName = ""
   @State private var lensModel = LensModel()
-  @State private var newLensPresented = false
   @State private var renameLensName = ""
   @Binding var path: [ListsRoute]
 
   init(path: Binding<[ListsRoute]>) { _path = path }
 
   var body: some View {
-    let visibleLists = PlaceListSurvivors.uniqueLists(lists)
-      .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-    let entriesByList = PlaceListSurvivors.entriesBySurvivor(lists: lists, entries: entries)
-    let visibleLenses = PlaceLensOperations.ordered(lenses)
-    let context = placeQueryContext
-    let covers = PlaceImageCoverProjection.make(imageRows)
-    return List {
-      Section("Lists") {
-      if visibleLists.isEmpty { ContentUnavailableView("No lists yet", systemImage: "list.number", description: Text("Open a page in Capture and choose Import as list.")) }
-      LazyVGrid(columns: galleryColumns, alignment: .leading, spacing: 12) {
-      ForEach(visibleLists) { list in
-        NavigationLink(value: ListsRoute.list(list.id)) {
-          let rows = entriesByList[list.id, default: []]
-          let projection = PlaceListProjection(entries: rows, places: places)
-          VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 3) {
-              let coverIDs = PlaceMosaic.coverIDs(places: projection.rows.map(\.place), coverIDsByPlaceID: covers.mapValues(\.id))
-              ForEach(coverIDs, id: \.self) { coverID in
-                PlaceImageThumbnail(cover: covers.values.first(where: { $0.id == coverID }), symbol: "fork.knife")
-                  .frame(maxWidth: .infinity).frame(height: 76)
-              }
-              if coverIDs.isEmpty { Image(systemName: projection.rows.first?.place.kind.symbol ?? "list.number").frame(maxWidth: .infinity).frame(height: 76) }
-            }
-            HStack(spacing: 10) {
-              ZStack {
-                Circle().stroke(.quaternary, lineWidth: 5)
-                Circle().trim(from: 0, to: projection.score.total == 0 ? 0 : min(1, Double(projection.score.been) / Double(projection.score.total)))
-                  .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90))
-                Text("\(projection.score.been)").font(.caption.weight(.semibold))
-              }.frame(width: 36, height: 36)
-              VStack(alignment: .leading) {
-                Text(list.title).font(.headline)
-                let publisher = list.publisher?.trimmingCharacters(in: .whitespacesAndNewlines)
-                Text("\(projection.score.been) of \(projection.score.total)" + (publisher.map { $0.isEmpty ? "" : " · \($0)" } ?? ""))
-                  .font(.caption).foregroundStyle(.secondary)
-              }
-            }
-          }
-          .frame(maxWidth: .infinity, alignment: .leading).padding(10)
-          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-          .contentShape(Rectangle())
-        }
-        .contextMenu {
-          Button("Rename") {
-            renameTitle = list.title; renamePublisher = list.publisher ?? ""
-            renameShortName = PlaceListShortName.value(for: list); model.show(.rename(list))
-          }
-          Button("Open page", systemImage: "safari") {
-            if let url = URL(string: list.pageURL) { router.capture(url) }
-          }
-          Button("Add list photos", systemImage: "photo") { router.captureListPhotos(list) }
-            .disabled(browserModel.isFetchingListPhotos)
-          Button("Label places…", systemImage: "tag") { model.show(.labelPlaces(list)) }
-          Button("Delete list", systemImage: "trash", role: .destructive) { model.show(.delete(list)) }
-        }
-      }
-      }
-      }
-      Section("Lenses") {
-        if visibleLenses.isEmpty {
-          HStack { Image(systemName: "line.3.horizontal.decrease.circle"); VStack(alignment: .leading) { Text("Make a lens").font(.headline); Text("A saved way of browsing, like Chinese takeout").font(.caption).foregroundStyle(.secondary) }; Spacer(); Button("New lens") { newLensPresented = true } }
-        }
-        LazyVGrid(columns: galleryColumns, alignment: .leading, spacing: 12) {
-        ForEach(visibleLenses) { lens in
-          let evaluation = PlaceLensEvaluation(lens: lens, shelves: shelves.filter { $0.lensID == lens.id }, places: places, context: context)
-          PlaceLensGalleryCard(lens: lens, evaluation: evaluation, covers: covers, context: context,
-            rename: { renameLensName = lens.name; lensModel.show(.rename(lens)) },
-            delete: { lensModel.show(.delete(lens)) })
-          .listRowSeparator(.hidden)
-        }
-        }
-      }
-    }
+    galleryContent
     .navigationTitle("Lists")
-    .toolbar { ToolbarItem(placement: .primaryAction) { Button("New lens", systemImage: "plus") { newLensPresented = true } } }
-    .sheet(isPresented: $newLensPresented) {
-      NewLensSheet { lens in newLensPresented = false; path = [.editLens(lens.id)] }
-    }
+    .toolbar { newLensToolbar }
+    .sheet(item: newLensSheetBinding, content: newLensSheetContent)
     .sheet(item: Binding(get: {
       if case let .labelPlaces(list) = model.destination { list } else { nil }
     }, set: { if $0 == nil { model.show(nil) } })) { list in
       NavigationStack { ListLabelingSheet(list: list, authorID: UUID(uuidString: currentPersonIDString)) }
     }
-    .navigationDestination(for: ListsRoute.self) { route in
-      switch route {
-      case let .list(listID):
-        if let list = visibleLists.first(where: { $0.id == listID }) { PlaceListDetailView(list: list) }
-        else { ContentUnavailableView("List unavailable", systemImage: "list.number") }
-      case let .lens(lensID):
-        PlaceLensDetailView(lensID: lensID) { target in path.append(.lensShelf(lensID, target)) }
-      case let .editLens(lensID):
-        PlaceLensDetailView(lensID: lensID, startsEditing: true) { target in path.append(.lensShelf(lensID, target)) }
-      case let .lensShelf(lensID, target):
-        LensShelfPlacesView(lensID: lensID, target: target)
-      }
-    }
+    .navigationDestination(for: ListsRoute.self, destination: listsDestination)
     .alert("Rename list", isPresented: Binding(get: { if case .rename = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } })) {
       TextField("Title", text: $renameTitle)
       TextField("Publisher", text: $renamePublisher)
@@ -143,16 +56,149 @@ struct ListsView: View {
     }
     .alert("Rename lens", isPresented: Binding(get: { if case .rename = lensModel.destination { true } else { false } }, set: { if !$0 { lensModel.show(nil) } })) {
       TextField("Name", text: $renameLensName)
-      Button("Save") { if case let .rename(lens) = lensModel.destination { Task { try? await lensModel.rename(id: lens.id, name: renameLensName); lensModel.show(nil) } } }
+      Button("Save") { if case let .rename(lens) = lensModel.destination { Task { await renameLens(lens, name: renameLensName) } } }
       Button("Cancel", role: .cancel) { lensModel.show(nil) }
     }
     .confirmationDialog("Delete this lens?", isPresented: Binding(get: { if case .delete = lensModel.destination { true } else { false } }, set: { if !$0 { lensModel.show(nil) } }), titleVisibility: .visible) {
-      Button("Delete lens", role: .destructive) { if case let .delete(lens) = lensModel.destination { Task { try? await lensModel.delete(id: lens.id); lensModel.show(nil) } } }
+      Button("Delete lens", role: .destructive) { if case let .delete(lens) = lensModel.destination { Task { await deleteLens(lens) } } }
       Button("Cancel", role: .cancel) { lensModel.show(nil) }
     }
     .alert("Couldn't update list", isPresented: Binding(get: { if case .error = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } })) {
       Button("OK", role: .cancel) { model.show(nil) }
     } message: { if case let .error(message) = model.destination { Text(message) } }
+    .alert("Couldn't update lens", isPresented: Binding(get: { if case .error = lensModel.destination { true } else { false } }, set: { if !$0 { lensModel.show(nil) } })) {
+      Button("OK", role: .cancel) { lensModel.show(nil) }
+    } message: { if case let .error(message) = lensModel.destination { Text(message) } }
+  }
+
+  private var visibleLists: [PlaceList] {
+    PlaceListSurvivors.uniqueLists(lists).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+  }
+
+  private var entriesByList: [UUID: [PlaceListEntry]] {
+    PlaceListSurvivors.entriesBySurvivor(lists: lists, entries: entries)
+  }
+
+  private var visibleLenses: [PlaceLens] { PlaceLensOperations.ordered(lenses) }
+
+  @ViewBuilder private func listsDestination(_ route: ListsRoute) -> some View {
+    switch route {
+    case let .list(id): listDestination(id: id)
+    case let .lens(id): PlaceLensDetailView(model: lensModel, lensID: id) { target in path.append(.lensShelf(id, target)) }
+    case let .lensShelf(id, target): lensShelfDestination(id: id, target: target)
+    }
+  }
+
+  @ViewBuilder private func listDestination(id: UUID) -> some View {
+    if let list = visibleLists.first(where: { $0.id == id }) { PlaceListDetailView(list: list) }
+    else { ContentUnavailableView("List unavailable", systemImage: "list.number") }
+  }
+
+  @ViewBuilder private func lensShelfDestination(id: UUID, target: LensShelfRoute) -> some View {
+    if let lens = visibleLenses.first(where: { $0.id == id }) {
+      let evaluation = PlaceLensEvaluation(lens: lens, shelves: shelves.filter { $0.lensID == id }, places: places, context: placeQueryContext)
+      let selectedPlaces = shelfPlaces(target, evaluation: evaluation)
+      PlaceListDetailView(list: nil, scopedPlaces: selectedPlaces, scopedTitle: shelfTitle(target, evaluation: evaluation), scopedScore: evaluation.score, lensModel: lensModel)
+    } else { ContentUnavailableView("Shelf unavailable", systemImage: "rectangle.stack") }
+  }
+
+  private var galleryContent: some View {
+    let covers = PlaceImageCoverProjection.make(imageRows)
+    return List {
+      Section("Lists") {
+      if visibleLists.isEmpty { ContentUnavailableView("No lists yet", systemImage: "list.number", description: Text("Open a page in Capture and choose Import as list.")) }
+      LazyVGrid(columns: galleryColumns, alignment: .leading, spacing: 12) {
+      ForEach(visibleLists) { list in listGalleryCard(list, entries: entriesByList[list.id, default: []], covers: covers) }
+      }
+      }
+      Section("Lenses") {
+        if visibleLenses.isEmpty {
+          HStack { Image(systemName: "line.3.horizontal.decrease.circle"); VStack(alignment: .leading) { Text("Make a lens").font(.headline); Text("A saved way of browsing, like Chinese takeout").font(.caption).foregroundStyle(.secondary) }; Spacer(); Button("New lens") { lensModel.newLensButtonTapped() } }
+        }
+        LazyVGrid(columns: galleryColumns, alignment: .leading, spacing: 12) {
+        ForEach(visibleLenses) { lens in lensGalleryCard(lens) }
+        }
+      }
+    }
+  }
+
+  @ToolbarContentBuilder private var newLensToolbar: some ToolbarContent {
+    ToolbarItem(placement: .primaryAction) {
+      Button("New lens", systemImage: "plus", action: lensModel.newLensButtonTapped)
+    }
+  }
+
+  private var newLensSheetBinding: Binding<LensModel.Destination?> {
+    Binding<LensModel.Destination?>(
+      get: { if case .newLens = lensModel.destination { .newLens } else { nil } },
+      set: { value in if value == nil { lensModel.show(nil) } }
+    )
+  }
+
+  private func newLensSheetContent(_ destination: LensModel.Destination) -> some View {
+    NewLensSheet(model: lensModel) { lens in path = [.lens(lens.id)] }
+  }
+
+  private func listGalleryCard(_ list: PlaceList, entries: [PlaceListEntry], covers: [UUID: PlaceImageCover]) -> some View {
+    let projection = PlaceListProjection(entries: entries, places: places)
+    let progress: Double = projection.score.total == 0 ? 0 : Double(projection.score.been) / Double(projection.score.total)
+    let publisher = list.publisher?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let summary = publisher.isEmpty ? "\(projection.score.been) of \(projection.score.total)" : "\(projection.score.been) of \(projection.score.total) · \(publisher)"
+    let coverIDsByPlaceID = covers.mapValues(\.id)
+    let coverIDs = PlaceMosaic.coverIDs(places: projection.rows.map(\.place), coverIDsByPlaceID: coverIDsByPlaceID)
+    return NavigationLink(value: ListsRoute.list(list.id)) {
+      VStack(alignment: .leading, spacing: 8) {
+        HStack(spacing: 3) {
+          ForEach(coverIDs, id: \.self) { coverID in
+            PlaceImageThumbnail(cover: covers.values.first(where: { $0.id == coverID }), symbol: "fork.knife")
+              .frame(maxWidth: .infinity).frame(height: 76)
+          }
+          if coverIDs.isEmpty {
+            Image(systemName: projection.rows.first?.place.kind.symbol ?? "list.number")
+              .frame(maxWidth: .infinity).frame(height: 76)
+          }
+        }
+        HStack(spacing: 10) {
+          ZStack {
+            Circle().stroke(.quaternary, lineWidth: 5)
+            Circle().trim(from: 0, to: progress)
+              .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90))
+            Text("\(projection.score.been)").font(.caption.weight(.semibold))
+          }.frame(width: 36, height: 36)
+          VStack(alignment: .leading) {
+            Text(list.title).font(.headline)
+            Text(summary).font(.caption).foregroundStyle(.secondary)
+          }
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+      .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+      .contentShape(Rectangle())
+    }
+    .contextMenu {
+      Button("Rename") {
+        renameTitle = list.title; renamePublisher = list.publisher ?? ""
+        renameShortName = PlaceListShortName.value(for: list); model.show(.rename(list))
+      }
+      Button("Open page", systemImage: "safari") {
+        if let url = URL(string: list.pageURL) { router.capture(url) }
+      }
+      Button("Add list photos", systemImage: "photo") { router.captureListPhotos(list) }
+        .disabled(browserModel.isFetchingListPhotos)
+      Button("Label places…", systemImage: "tag") { model.show(.labelPlaces(list)) }
+      Button("Delete list", systemImage: "trash", role: .destructive) { model.show(.delete(list)) }
+    }
+  }
+
+  private func lensGalleryCard(_ lens: PlaceLens) -> some View {
+    let context = placeQueryContext
+    let covers = PlaceImageCoverProjection.make(imageRows)
+    let lensShelves = shelves.filter { $0.lensID == lens.id }
+    let evaluation = PlaceLensEvaluation(lens: lens, shelves: lensShelves, places: places, context: context)
+    return PlaceLensGalleryCard(lens: lens, evaluation: evaluation, covers: covers, context: context,
+      rename: { renameLensName = lens.name; lensModel.show(.rename(lens)) },
+      delete: { lensModel.show(.delete(lens)) })
+      .listRowSeparator(.hidden)
   }
 
   private var placeQueryContext: PlaceQueryContext {
@@ -165,6 +211,32 @@ struct ListsView: View {
 
   private var galleryColumns: [GridItem] {
     horizontalSizeClass == .compact ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 280), alignment: .top)]
+  }
+
+  private func shelfPlaces(_ target: LensShelfRoute, evaluation: PlaceLensEvaluation) -> [Place] {
+    switch target {
+    case let .shelf(id):
+      guard let state = evaluation.shelves.first(where: { $0.id == id })?.state, case let .places(rows) = state else { return [] }
+      return rows
+    case .remainder: return evaluation.remainder
+    }
+  }
+
+  private func shelfTitle(_ target: LensShelfRoute, evaluation: PlaceLensEvaluation) -> String {
+    switch target {
+    case let .shelf(id): evaluation.shelves.first(where: { $0.id == id })?.title ?? "Shelf"
+    case .remainder: "Everything else"
+    }
+  }
+
+  private func renameLens(_ lens: PlaceLens, name: String) async {
+    do { try await lensModel.rename(id: lens.id, name: name); lensModel.show(nil) }
+    catch { lensModel.show(.error(error.localizedDescription)) }
+  }
+
+  private func deleteLens(_ lens: PlaceLens) async {
+    do { try await lensModel.delete(id: lens.id); lensModel.show(nil) }
+    catch { lensModel.show(.error(error.localizedDescription)) }
   }
 
   private func saveRename() {
@@ -198,6 +270,7 @@ private struct PlaceListDetailView: View {
   @FetchAll private var places: [Place]
   @FetchAll(PlaceImageCoverProjection.query) private var placeImageRows: [PlaceImageCoverRow]
   @State private var model = ListsModel()
+  @State private var localLensModel = LensModel()
   @Shared(.currentPersonID) private var currentPersonIDString
   @Dependency(\.date.now) private var dateNow
   @State private var selectedFilter = ListPlaceFilter.all
@@ -208,7 +281,13 @@ private struct PlaceListDetailView: View {
     center: CLLocationCoordinate2D(latitude: 40.72, longitude: -73.96),
     span: MKCoordinateSpan(latitudeDelta: 0.22, longitudeDelta: 0.22)
   ))
-  let list: PlaceList
+  let list: PlaceList?
+  var scopedPlaces: [Place]? = nil
+  var scopedTitle: String? = nil
+  var scopedScore: PlaceListScore? = nil
+  var lensModel: LensModel? = nil
+
+  private var cardModel: LensModel { lensModel ?? localLensModel }
 
   private var openDay: PlaceFilter.OpenDay? {
     openFilterRaw.isEmpty ? nil : PlaceFilter.OpenDay(storedValue: openFilterRaw)
@@ -220,8 +299,13 @@ private struct PlaceListDetailView: View {
 
   var body: some View {
     let entries = PlaceListSurvivors.entriesBySurvivor(lists: allLists, entries: allEntries)
-    let projection = PlaceListProjection(entries: entries[list.id, default: []], places: places)
-    let filteredRows = selectedFilter == .all ? projection.rows : projection.notYetRows
+    let projection = PlaceListProjection(entries: list.map { entries[$0.id, default: []] } ?? [], places: places)
+    let rows: [PlaceDetailRow] = if let scopedPlaces {
+      scopedPlaces.map { PlaceDetailRow(id: $0.id, entry: nil, place: $0) }
+    } else {
+      projection.rows.map { PlaceDetailRow(id: $0.id, entry: $0.entry, place: $0.place) }
+    }
+    let filteredRows = selectedFilter == .all ? rows : rows.filter { if case .toTry = $0.place.standing { true } else { false } }
     let filter = PlaceFilter(today: dateNow, open: openDay)
     let visibleRows = filteredRows.filter { filter.passesOpenDay($0.place) }
     return VStack(spacing: 0) {
@@ -230,21 +314,23 @@ private struct PlaceListDetailView: View {
           ForEach(ListDetailMode.allCases, id: \.self) { mode in Text(mode.title).tag(mode) }
         }.pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 8)
         if compactMode == .map { mapPane(visibleRows: visibleRows) }
-        else { listPane(projection: projection, visibleRows: visibleRows) }
+        else { listPane(score: scopedScore ?? projection.score, formerRows: projection.formerRows, visibleRows: visibleRows) }
       } else {
         HStack(spacing: 0) {
-          listPane(projection: projection, visibleRows: visibleRows).frame(minWidth: 320, idealWidth: 390, maxWidth: 480)
+          listPane(score: scopedScore ?? projection.score, formerRows: projection.formerRows, visibleRows: visibleRows).frame(minWidth: 320, idealWidth: 390, maxWidth: 480)
           Divider()
           mapPane(visibleRows: visibleRows)
         }
       }
     }
-    .navigationTitle(list.title)
+    .navigationTitle(list?.title ?? scopedTitle ?? "Places")
     .toolbar {
+      if let list {
       ToolbarItem(placement: .primaryAction) {
         Menu {
           Button("Label places…", systemImage: "tag") { model.show(.labelPlaces(list)) }
         } label: { Label("List", systemImage: "ellipsis.circle") }
+      }
       }
     }
     .sheet(item: Binding(get: {
@@ -252,28 +338,31 @@ private struct PlaceListDetailView: View {
     }, set: { if $0 == nil { model.show(nil) } })) { list in
       NavigationStack { ListLabelingSheet(list: list, authorID: UUID(uuidString: currentPersonIDString)) }
     }
-    .sheet(item: Binding(get: { if case let .openPlace(place) = model.destination { place } else { nil } },
-      set: { if $0 == nil { model.show(nil) } })) { place in NavigationStack { PlaceDetailView(place: place) } }
-    .sheet(item: Binding(get: { if case let .been(place) = model.destination { place } else { nil } },
-      set: { if $0 == nil { model.show(nil) } })) { place in
+    .sheet(item: Binding(get: { if case let .openPlace(place) = cardModel.destination { place } else { nil } },
+      set: { if $0 == nil { cardModel.show(nil) } })) { place in NavigationStack { PlaceDetailView(place: place) } }
+    .sheet(item: Binding(get: { if case let .been(place) = cardModel.destination { place } else { nil } },
+      set: { if $0 == nil { cardModel.show(nil) } })) { place in
       BeenSheet(place: place) { verdict, day, meal in recordBeen(place, verdict: verdict, visitDay: day, meal: meal) }
     }
+    .alert("Couldn't update place", isPresented: Binding(get: { if case .error = cardModel.destination { true } else { false } }, set: { if !$0 { cardModel.show(nil) } })) {
+      Button("OK", role: .cancel) { cardModel.show(nil) }
+    } message: { if case let .error(message) = cardModel.destination { Text(message) } }
     .alert("Couldn't update place", isPresented: Binding(get: { if case .error = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } })) {
       Button("OK", role: .cancel) { model.show(nil) }
     } message: { if case let .error(message) = model.destination { Text(message) } }
     .onChange(of: mapSelection) { _, selection in
       guard let selection else { return }
       if let id = selection.value, visibleRows.contains(where: { $0.place.id == id }) {
-        model.show(.card(id, .pin))
+        cardModel.show(.card(id, .pin))
       }
       mapSelection = nil
     }
   }
 
-  private func listPane(projection: PlaceListProjection, visibleRows: [PlaceListProjection.Row]) -> some View {
+  private func listPane(score: PlaceListScore, formerRows: [PlaceListEntry], visibleRows: [PlaceDetailRow]) -> some View {
     List {
       Section {
-        Text("\(projection.score.been) of \(projection.score.total) · \(projection.score.ourPlaces) our places · \(projection.score.notForUs) not for us")
+        Text("\(score.been) of \(score.total) · \(score.ourPlaces) our places · \(score.notForUs) not for us")
           .font(.subheadline.weight(.medium))
         HStack {
           Picker("Show", selection: $selectedFilter) {
@@ -294,14 +383,14 @@ private struct PlaceListDetailView: View {
         let covers = placeImageCovers
         ForEach(visibleRows) { row in
           PlaceListRow(row: row, cover: covers[row.place.id], openDay: openDay, today: dateNow,
-            onOpen: { model.show(.card(row.place.id, .row)) }, onBeen: { beginBeen(row.place) })
+            onOpen: { cardModel.show(.card(row.place.id, .row)) }, onBeen: { beginBeen(row.place) })
             .popover(item: cardDestination(for: row.place.id, anchor: .row)) { destination in
               card(for: destination, visibleRows: visibleRows)
             }
             .contentShape(Rectangle())
             .contextMenu {
-              Button("Open place") { model.show(.openPlace(row.place)) }
-              Button("Log visit") { model.show(.been(row.place)) }
+              Button("Open place") { cardModel.show(.openPlace(row.place)) }
+              Button("Log visit") { cardModel.show(.been(row.place)) }
             }
             .swipeActions(edge: .trailing) {
               if case .toTry = row.place.standing {
@@ -310,9 +399,9 @@ private struct PlaceListDetailView: View {
             }
         }
       }
-      if !projection.formerRows.isEmpty {
+      if !formerRows.isEmpty {
         Section("Formerly on the list") {
-          ForEach(projection.formerRows) { entry in
+          ForEach(formerRows) { entry in
             VStack(alignment: .leading) {
               Text("\(entry.rank.map { "\($0). " } ?? "")\(entry.nameAsListed)")
               Text("Left \((entry.leftOn ?? .now).formatted(date: .abbreviated, time: .omitted))")
@@ -324,13 +413,13 @@ private struct PlaceListDetailView: View {
     }
   }
 
-  private func mapPane(visibleRows: [PlaceListProjection.Row]) -> some View {
+  private func mapPane(visibleRows: [PlaceDetailRow]) -> some View {
     Map(position: $mapCamera, selection: $mapSelection) {
       ForEach(visibleRows) { row in
         let coordinate = CLLocationCoordinate2D(latitude: row.place.latitude, longitude: row.place.longitude)
-        if case let .card(selectedID, _) = model.destination, selectedID == row.place.id {
+        if case let .card(selectedID, _) = cardModel.destination, selectedID == row.place.id {
           Annotation(row.place.name, coordinate: coordinate, anchor: .bottom) {
-            Button { model.show(.card(row.place.id, .pin)) } label: {
+            Button { cardModel.show(.card(row.place.id, .pin)) } label: {
               pin(row).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -339,7 +428,7 @@ private struct PlaceListDetailView: View {
             }
           }
           .annotationTitles(.hidden)
-          .tint(pinTint(row))
+          .tint(PlacePinTint.color(for: row.place, today: dateNow))
         } else {
           Group {
             switch row.pinGlyph {
@@ -347,7 +436,7 @@ private struct PlaceListDetailView: View {
             case let .symbol(symbol): Marker(row.place.name, systemImage: symbol, coordinate: coordinate)
             }
           }
-          .tint(pinTint(row))
+          .tint(PlacePinTint.color(for: row.place, today: dateNow))
           .tag(MapSelection(row.place.id))
         }
       }
@@ -357,26 +446,26 @@ private struct PlaceListDetailView: View {
     }
   }
 
-  private func cardDestination(for placeID: UUID, anchor: PlaceCardAnchor) -> Binding<ListsModel.Destination?> {
+  private func cardDestination(for placeID: UUID, anchor: PlaceCardAnchor) -> Binding<LensModel.Destination?> {
     Binding(get: {
-      if case let .card(id, currentAnchor) = model.destination, id == placeID, currentAnchor == anchor {
-        model.destination
+      if case let .card(id, currentAnchor) = cardModel.destination, id == placeID, currentAnchor == anchor {
+        cardModel.destination
       } else { nil }
-    }, set: { if $0 == nil { model.show(nil) } })
+    }, set: { if $0 == nil { cardModel.show(nil) } })
   }
 
   @ViewBuilder
-  private func card(for destination: ListsModel.Destination, visibleRows: [PlaceListProjection.Row]) -> some View {
+  private func card(for destination: LensModel.Destination, visibleRows: [PlaceDetailRow]) -> some View {
     if case let .card(id, _) = destination, let row = visibleRows.first(where: { $0.place.id == id }) {
       let linked = allEntries.filter { $0.placeID == id }.compactMap { entry in
         allLists.first(where: { $0.id == entry.listID }).map { PlaceCardListEntry(entry: entry, list: $0) }
       }
-      PlaceCard(place: row.place, content: PlaceCardContent(place: row.place, entries: linked, listContext: list.id, today: dateNow),
-        cover: placeImageCovers[id]) { model.show(.openPlace(row.place)) }
+      PlaceCard(place: row.place, content: PlaceCardContent(place: row.place, entries: linked, listContext: list?.id, today: dateNow),
+        cover: placeImageCovers[id]) { cardModel.show(.openPlace(row.place)) }
     }
   }
 
-  private func pin(_ row: PlaceListProjection.Row) -> some View {
+  private func pin(_ row: PlaceDetailRow) -> some View {
     VStack(spacing: -5) {
       Group {
         switch row.pinGlyph {
@@ -384,27 +473,19 @@ private struct PlaceListDetailView: View {
         case let .symbol(symbol): Image(systemName: symbol).font(.system(size: 16, weight: .semibold))
         }
       }
-      .foregroundStyle(.white).frame(width: 34, height: 34).background(pinTint(row), in: Circle())
-      Image(systemName: "triangle.fill").font(.system(size: 10)).rotationEffect(.degrees(180)).foregroundStyle(pinTint(row))
+      .foregroundStyle(.white).frame(width: 34, height: 34).background(PlacePinTint.color(for: row.place, today: dateNow), in: Circle())
+      Image(systemName: "triangle.fill").font(.system(size: 10)).rotationEffect(.degrees(180)).foregroundStyle(PlacePinTint.color(for: row.place, today: dateNow))
     }
     .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
-  }
-
-  private func pinTint(_ row: PlaceListProjection.Row) -> Color {
-    let base: Color = switch row.pinStyle { case .been: .green; case .notYet: .accentColor; case .notForUs: .gray }
-    switch PlaceSeason.resolve(row.place.when, today: dateNow) {
-    case .outOfSeason, .ended: return base.opacity(0.5)
-    case .always, .inSeason: return base
-    }
   }
 
   private func beginBeen(_ place: Place) {
     let authorID = UUID(uuidString: currentPersonIDString)
     Task {
       do {
-        try await model.markBeen(placeID: place.id, authorID: authorID)
-        model.show(.been(place))
-      } catch { model.show(.error(error.localizedDescription)) }
+        try await cardModel.markBeen(placeID: place.id, authorID: authorID)
+        cardModel.show(.been(place))
+      } catch { cardModel.show(.error(error.localizedDescription)) }
     }
   }
 
@@ -412,15 +493,34 @@ private struct PlaceListDetailView: View {
     let authorID = UUID(uuidString: currentPersonIDString)
     Task {
       do {
-        try await model.recordBeen(placeID: place.id, verdict: verdict, visitDay: visitDay, meal: meal, authorID: authorID)
-        model.show(nil)
-      } catch { model.show(.error(error.localizedDescription)) }
+        try await cardModel.recordBeen(placeID: place.id, verdict: verdict, visitDay: visitDay, meal: meal, authorID: authorID)
+        cardModel.show(nil)
+      } catch { cardModel.show(.error(error.localizedDescription)) }
+    }
+  }
+}
+
+private struct PlaceDetailRow: Identifiable {
+  let id: UUID
+  let entry: PlaceListEntry?
+  let place: Place
+  var pinGlyph: PlaceListProjection.PinGlyph {
+    if let rank = entry?.rank { .rank(rank) } else { .symbol(place.kind.symbol) }
+  }
+}
+
+enum PlacePinTint {
+  static func color(for place: Place, today: Date) -> Color {
+    let base: Color = switch place.standing { case .tried: .green; case .toTry: .accentColor; case .notForUs: .gray }
+    return switch PlaceSeason.resolve(place.when, today: today) {
+    case .outOfSeason, .ended: base.opacity(0.5)
+    case .always, .inSeason: base
     }
   }
 }
 
 private struct PlaceListRow: View {
-  let row: PlaceListProjection.Row
+  let row: PlaceDetailRow
   let cover: PlaceImageCover?
   let openDay: PlaceFilter.OpenDay?
   let today: Date
@@ -430,17 +530,17 @@ private struct PlaceListRow: View {
     HStack(spacing: 10) {
       Button(action: onOpen) {
         HStack(spacing: 10) {
-          Text(row.entry.rank.map(String.init) ?? "—").font(.caption.monospacedDigit()).frame(width: 34, alignment: .trailing)
+          Text(row.entry?.rank.map(String.init) ?? "—").font(.caption.monospacedDigit()).frame(width: 34, alignment: .trailing)
           PlaceImageThumbnail(cover: cover, symbol: row.place.kind.symbol)
           VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
-              Text(row.entry.nameAsListed).font(.headline)
-              if let rating = row.entry.ratingAsListed {
+              Text(row.entry?.nameAsListed ?? row.place.name).font(.headline)
+              if let rating = row.entry?.ratingAsListed {
                 Text("· \(rating)").font(.subheadline).foregroundStyle(.secondary)
               }
             }
-            .accessibilityLabel(PlaceListRowText.nameAndRating(name: row.entry.nameAsListed, rating: row.entry.ratingAsListed))
-            if let details = row.entry.detailsAsListed { Text(details).font(.caption).foregroundStyle(.secondary) }
+            .accessibilityLabel(PlaceListRowText.nameAndRating(name: row.entry?.nameAsListed ?? row.place.name, rating: row.entry?.ratingAsListed))
+            if let details = row.entry?.detailsAsListed { Text(details).font(.caption).foregroundStyle(.secondary) }
             if let verdict = verdictText(row.place.standing) { Text(verdict).font(.caption).foregroundStyle(.secondary) }
             if let facts = PlaceFactsSummary.make(row.place.facts) { Text(facts).font(.caption).foregroundStyle(.secondary) }
             if row.place.facts.businessStatus == .closed {
@@ -477,7 +577,7 @@ private enum ListDetailMode: String, CaseIterable {
   var title: String { rawValue.capitalized }
 }
 
-private struct BeenSheet: View {
+struct BeenSheet: View {
   @Environment(\.dismiss) private var dismiss
   @State private var verdict: Verdict?
   @State private var logsVisit = false

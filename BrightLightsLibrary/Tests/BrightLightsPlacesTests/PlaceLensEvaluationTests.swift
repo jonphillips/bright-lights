@@ -110,6 +110,34 @@ import Testing
     #expect(PlaceLensOperations.ordered([lateShelf, highShelf, lowShelf]).map(\.title) == ["Low", "High", "Late"])
   }
 
+  @Test func suggestionsFollowVocabularyOrderAndOmitAllZeroAndExistingShelves() throws {
+    let now = Date(timeIntervalSince1970: 50)
+    let householdID = UUID()
+    let cuisine = PlaceFacet(id: UUID(), householdID: householdID, name: "Cuisine", position: 0, createdAt: now, updatedAt: now)
+    let spicy = PlaceLabel(id: UUID(), householdID: householdID, facetID: cuisine.id, name: "Spicy", createdAt: now, updatedAt: now)
+    let everyPlace = PlaceLabel(id: UUID(), householdID: householdID, facetID: cuisine.id, name: "Everywhere", createdAt: now, updatedAt: now)
+    let noodles = PlaceLabel(id: UUID(), householdID: householdID, name: "Noodles", createdAt: now, updatedAt: now)
+    let nowhere = PlaceLabel(id: UUID(), householdID: householdID, name: "Nowhere", createdAt: now, updatedAt: now)
+    let first = place(householdID, "First")
+    let second = place(householdID, "Second")
+    let third = place(householdID, "Third")
+    let assignments = [assignment(first, spicy, now), assignment(second, spicy, now),
+      assignment(first, everyPlace, now), assignment(second, everyPlace, now), assignment(third, everyPlace, now),
+      assignment(first, noodles, now)]
+    let vocabulary = PlaceVocabulary.make(householdID: householdID, facets: [cuisine],
+      labels: [spicy, everyPlace, noodles, nowhere], assignments: assignments)
+    let labelIDs = Dictionary(grouping: assignments, by: \.placeID).mapValues { Set($0.map(\.labelID)) }
+    let context = PlaceQueryContext(vocabulary: vocabulary, labelIDs: labelIDs, memberships: [:])
+    let existing = PlaceLensShelf(id: UUID(), lensID: UUID(), query: try PlaceQuery(labelIDs: [noodles.id]).encode(), position: 0, createdAt: now, updatedAt: now)
+
+    let suggestions = PlaceLensSuggestions.make(basePlaces: [first, second, third], existingShelves: [existing], context: context)
+
+    #expect(suggestions.map(\.group) == [.facet(cuisine.id, "Cuisine")])
+    #expect(suggestions.map(\.name) == ["Spicy"])
+    #expect(suggestions.map(\.count) == [2])
+    #expect(!suggestions.contains { $0.name == "Everywhere" || $0.name == "Noodles" || $0.name == "Nowhere" })
+  }
+
   private func place(_ householdID: UUID, _ name: String) -> Place {
     Place(id: UUID(), householdID: householdID, name: name, latitude: 40.7, longitude: -73.9, kind: .food)
   }

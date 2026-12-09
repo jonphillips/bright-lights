@@ -129,7 +129,7 @@ public struct PlaceLensEvaluation: Equatable, Sendable {
   }
 }
 
-public enum PlaceLensSuggestionGroup: Equatable, Sendable, Identifiable {
+public enum PlaceLensSuggestionGroup: Hashable, Sendable, Identifiable {
   case facet(UUID, String)
   case loose
   case lists
