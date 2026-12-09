@@ -37,9 +37,13 @@ public struct PlaceQuery: Equatable, Sendable {
       guard let values = raw as? [String] else { throw PlaceQueryError.unreadable }
       return values
     }
-    let labels = try strings("labels").compactMap(UUID.init(uuidString:))
-    let rawLabels = try strings("labels")
-    guard labels.count == rawLabels.count else { throw PlaceQueryError.unreadable }
+    func uuids(_ key: String) throws -> [UUID] {
+      let raw = try strings(key)
+      let ids = raw.compactMap(UUID.init(uuidString:))
+      guard ids.count == raw.count else { throw PlaceQueryError.unreadable }
+      return ids
+    }
+    let labels = try uuids("labels")
     let rawKinds = try strings("kinds")
     let kinds = rawKinds.compactMap(PlaceKind.init(rawValue:))
     let rawMeals = try strings("meals")
@@ -49,20 +53,18 @@ public struct PlaceQuery: Equatable, Sendable {
     guard kinds.count == rawKinds.count, meals.count == rawMeals.count, standings.count == rawStandings.count else {
       throw PlaceQueryError.newer
     }
-    let rawLists = try strings("lists").compactMap(UUID.init(uuidString:))
-    let listStrings = try strings("lists")
-    guard rawLists.count == listStrings.count else { throw PlaceQueryError.unreadable }
+    let lists = try uuids("lists")
     let text: String?
     if let raw = json["text"] {
       guard let string = raw as? String else { throw PlaceQueryError.unreadable }
       text = string
     } else { text = nil }
     return Self(labelIDs: Set(labels), kinds: Set(kinds), meals: Set(meals), standings: Set(standings),
-      listIDs: Set(rawLists), text: text)
+      listIDs: Set(lists), text: text)
   }
 }
 
-public enum PlaceQueryStanding: String, Equatable, Hashable, Sendable {
+public enum PlaceQueryStanding: String, CaseIterable, Equatable, Hashable, Sendable {
   case toTry
   case tried
   case notForUs

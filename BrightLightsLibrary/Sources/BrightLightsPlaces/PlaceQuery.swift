@@ -130,15 +130,8 @@ public struct PlaceQueryCounts: Equatable, Sendable {
 
     func countWith(_ source: PlaceQuery, _ configure: (inout PlaceQuery) -> Void) -> Int {
       var candidate = source
-      candidate.kinds = source.kinds; candidate.meals = source.meals; candidate.standings = source.standings
-      candidate.listIDs = source.listIDs
       configure(&candidate)
       return count(candidate)
     }
   }
 }
-
-private extension PlaceQueryStanding {
-  static var allCases: [Self] { [.toTry, .tried, .notForUs] }
-}
-
