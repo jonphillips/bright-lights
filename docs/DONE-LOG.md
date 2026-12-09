@@ -3,6 +3,17 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-08 — Device passes as a run sheet (`plan/device-pass-run-sheet`)
+
+- **Result:** `device-passes.md` gains a run sheet: the 37 gates as six sittings (the builds, the iPad alone, the
+  iPad with ChatGPT, the iPhone, Wendy, later), each step naming the gates it serves. Three lines left the gates.
+  M5 S1 passed on Jon's iPad run of 2026-12-05, and it had no other part. The rating a list prints said it finishes
+  with list-ratings-text's gate, Times' 100 check included. M5 S2d's simulator timing of the Times' import is
+  superseded by M5 S3 and list-ratings-text, which run the same import on the iPad and report its time. M4 S3 and
+  device-pass-fixes keep only their unpassed parts: Device-pass round 2 replaced the Add place design both described.
+- **Verification:** the Production and Development schemas, exported with `cktool` on 2026-12-08, match field for
+  field, so the gates' "deploy to Production" steps are done. `jon-todo`'s count reads 37.
+
 ## 2026-12-08 — Chat planning reads (`m7/s4-the-chat-plans`)
 
 - **Result:** Added stay, listing and walking-time reads to Bright Lights chat, sharing the app visibility rule and resolving map searches through injected clients.
