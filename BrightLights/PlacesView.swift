@@ -119,6 +119,13 @@ struct PlacesView: View {
   private var isFoodSelected: Bool { kindFilter == .food }
   private var householdPlaces: [Place] { places.filter { $0.householdID == household?.id } }
   private var filteredPlaces: [Place] { projection.filteredPlaces }
+  private var openMapCardPlace: Place? {
+    guard case let .card(id, .pin) = destination else { return nil }
+    return householdPlaces.first { $0.id == id }
+  }
+  private var mapPlaces: [Place] {
+    PlaceMapPins.visiblePlaces(filteredPlaces: filteredPlaces, cardPlace: openMapCardPlace)
+  }
   private var isMapItemDestination: Bool {
     if case .mapItem = destination { true }
     else if case .searchMapItem = destination { true }
@@ -227,11 +234,11 @@ struct PlacesView: View {
       mapSelection = nil
     }
     .onChange(of: mapSelection) { _, selection in
-      dismissSearchMapPlace()
       guard let selection else { return }
+      dismissSearchMapPlace()
       if let id = selection.value {
         selectedPlaceID = id
-        if filteredPlaces.contains(where: { $0.id == id }) { destination = .card(id, .pin) }
+        destination = .card(id, .pin)
         mapSelection = nil
       } else if let feature = selection.feature, feature.kind == .pointOfInterest {
         if let place = PlaceMapAction.ownedPlace(at: feature.coordinate, savedPlaces: householdPlaces) {
@@ -451,22 +458,28 @@ struct PlacesView: View {
       }
       MapReader { proxy in
         Map(position: $mapCamera, selection: $mapSelection) {
-          ForEach(filteredPlaces) { place in
+          ForEach(mapPlaces) { place in
             let coordinate = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
-            Annotation(place.name, coordinate: coordinate, anchor: .bottom) {
-              Button {
-                selectedPlaceID = place.id
-                destination = .card(place.id, .pin)
-              } label: {
-                selectedPin(place).contentShape(Rectangle())
+            if case let .card(selectedID, .pin) = destination, selectedID == place.id {
+              Annotation(place.name, coordinate: coordinate, anchor: .bottom) {
+                Button {
+                  selectedPlaceID = place.id
+                  destination = .card(place.id, .pin)
+                } label: {
+                  selectedPin(place).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .popover(item: cardDestination(for: place.id, anchor: .pin)) { selection in card(for: selection) }
               }
-              .buttonStyle(.plain)
-              .accessibilityLabel(place.name)
-              .accessibilityIdentifier("places-map-pin-\(place.id.uuidString)")
-              .popover(item: cardDestination(for: place.id, anchor: .pin)) { selection in card(for: selection) }
+              .annotationTitles(.hidden)
+              .tint(markerTint(for: place))
+            } else {
+              Group {
+                Marker(place.name, systemImage: place.kind.symbol, coordinate: coordinate)
+              }
+              .tint(markerTint(for: place))
+              .tag(place.id)
             }
-            .annotationTitles(.hidden)
-            .tint(markerTint(for: place))
           }
           if let candidate = pendingMapPlace {
             let action = PlaceMapAction.resolve(candidate: candidate, savedPlaces: householdPlaces)
@@ -527,7 +540,7 @@ struct PlacesView: View {
       }
     }
     .overlay {
-      if filteredPlaces.isEmpty && household != nil {
+      if mapPlaces.isEmpty && household != nil {
         ContentUnavailableView("No places on the map", systemImage: "map",
           description: Text("Adjust the filters or tap an Apple Maps place to add one."))
           .allowsHitTesting(false)

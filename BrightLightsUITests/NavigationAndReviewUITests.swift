@@ -43,7 +43,9 @@ final class NavigationAndReviewUITests: XCTestCase {
 
     let map = app.maps.firstMatch
     XCTAssertTrue(map.waitForExistence(timeout: 10), app.debugDescription)
-    let pin = app.buttons["places-map-pin-00000000-0000-4000-8000-000000000097"]
+    let pin = map.otherElements.matching(
+      NSPredicate(format: "identifier == 'VKPointFeature' AND label CONTAINS %@", mapPlaceTitle)
+    ).firstMatch
     XCTAssertTrue(pin.waitForExistence(timeout: 10), app.debugDescription)
     pin.tap()
 
