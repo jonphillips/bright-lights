@@ -1,6 +1,5 @@
-# Next Up — A list is one list on every device
+# Next Up — nothing dispatched
 
-**Slices:** effort `list-convergence`
-**Briefs:** [docs/efforts/list-convergence.md](efforts/list-convergence.md)
-**Done when:** per the brief
+Nothing dispatched.
+
 **Owed:** see [device-passes.md](device-passes.md)
