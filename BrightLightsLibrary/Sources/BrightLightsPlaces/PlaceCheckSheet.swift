@@ -29,7 +29,8 @@ public struct PlaceCheckSheet: Equatable, Sendable {
     let mealIndependentFilter = PlaceFilter(
       kind: filter.kind, meal: .any, standing: filter.standing, includesNotForUs: filter.includesNotForUs,
       hidesOutOfSeason: filter.hidesOutOfSeason, listChoice: filter.listChoice,
-      memberships: filter.memberships, today: filter.today, open: filter.open
+      memberships: filter.memberships, today: filter.today, selectedLabelIDs: filter.selectedLabelIDs,
+      labelIDs: filter.labelIDs, vocabulary: filter.vocabulary, open: filter.open
     )
     let placesMissingMeals = places.filter(mealIndependentFilter.includes)
       .filter { $0.kind == .food && $0.meals.values.isEmpty }

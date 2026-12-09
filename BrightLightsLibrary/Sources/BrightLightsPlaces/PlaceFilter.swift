@@ -110,7 +110,8 @@ public struct PlaceFilter: Equatable, Sendable {
   public var listChoice: ListChoice
   public var memberships: [UUID: [PlaceListMembership]]
   public var today: Date
-  public var labels: PlaceLabelFilter
+  public var selectedLabelIDs: Set<UUID>
+  public var query: PlaceQuery
   public var labelIDs: [UUID: Set<UUID>]
   public var vocabulary: PlaceVocabulary
   public var open: OpenDay?
@@ -124,7 +125,8 @@ public struct PlaceFilter: Equatable, Sendable {
     listChoice: ListChoice = .anyPlace,
     memberships: [UUID: [PlaceListMembership]] = [:],
     today: Date = .now,
-    labels: PlaceLabelFilter = PlaceLabelFilter(),
+    selectedLabelIDs: Set<UUID> = [],
+    query: PlaceQuery? = nil,
     labelIDs: [UUID: Set<UUID>] = [:],
     vocabulary: PlaceVocabulary = .empty,
     open: OpenDay? = nil
@@ -137,7 +139,14 @@ public struct PlaceFilter: Equatable, Sendable {
     self.listChoice = listChoice
     self.memberships = memberships
     self.today = today
-    self.labels = labels
+    self.selectedLabelIDs = selectedLabelIDs
+    self.query = query ?? PlaceQuery(
+      labelIDs: selectedLabelIDs,
+      kinds: kind.placeKind.map { [$0] } ?? [],
+      meals: kind == .food ? (meal.meal.map { [$0] } ?? []) : [],
+      standings: standing == .toTry ? [.toTry] : standing == .tried ? [.tried] : [],
+      listIDs: { if case let .list(id) = listChoice { [id] } else { [] } }()
+    )
     self.labelIDs = labelIDs
     self.vocabulary = vocabulary
     self.open = open
@@ -146,7 +155,11 @@ public struct PlaceFilter: Equatable, Sendable {
   public func includes(_ place: Place) -> Bool {
     guard passesOpenDay(place) else { return false }
     let placeMemberships = memberships[place.id, default: []]
-    guard labels.includes(labelIDs[place.id, default: []], vocabulary: vocabulary) else { return false }
+    var query = self.query
+    if place.standing == .notForUs { query.standings = [] }
+    let context = PlaceQueryContext(vocabulary: vocabulary, labelIDs: labelIDs, memberships: memberships,
+      lists: PlaceListSurvivors.uniqueLists(memberships.values.flatMap { $0.map(\.list) }))
+    guard ResolvedPlaceQuery(query).includes(place, context: context) else { return false }
     switch listChoice {
     case .anyPlace: break
     case .onAnyList: guard !placeMemberships.isEmpty else { return false }
@@ -156,7 +169,6 @@ public struct PlaceFilter: Equatable, Sendable {
     if hidesOutOfSeason, case .outOfSeason = season { return false }
     if hidesOutOfSeason, case .ended = season { return false }
     if standing == .toTry, case .ended = season, case .once = place.when { return false }
-    guard kind.placeKind == nil || place.kind == kind.placeKind else { return false }
     if place.standing == .notForUs {
       return includesNotForUs
     }
@@ -168,8 +180,7 @@ public struct PlaceFilter: Equatable, Sendable {
     case .everything:
       break
     }
-    guard kind == .food, let meal = meal.meal else { return true }
-    return place.kind == .food && place.meals.values.contains(meal)
+    return true
   }
 
   /// True when the selected day passes because hours are missing or do not assert
@@ -200,31 +211,4 @@ public struct PlaceFilter: Equatable, Sendable {
       return hours.serves(openingHoursMeal, on: weekday) != false
     }
   }
-}
-
-public struct PlaceLabelFilter: Equatable, Sendable {
-  public var selectedIDs: Set<UUID>
-
-  public init(selectedIDs: Set<UUID> = []) { self.selectedIDs = selectedIDs }
-
-  public func includes(_ placeLabelIDs: Set<UUID>, vocabulary: PlaceVocabulary) -> Bool {
-    let labels = Dictionary(uniqueKeysWithValues: vocabulary.facets.flatMap(\.labels).map { ($0.id, $0) } + vocabulary.looseLabels.map { ($0.id, $0) })
-    let selected = selectedIDs.compactMap { id -> (UUID, PlaceVocabulary.Label)? in
-      guard let survivor = vocabulary.survivorIDs[id], let label = labels[survivor] else { return nil }
-      return (survivor, label)
-    }
-    guard !selected.isEmpty else { return true }
-    let placeSurvivors = Set(placeLabelIDs.compactMap { vocabulary.survivorIDs[$0] })
-    for facet in vocabulary.facets {
-      let alternatives = Set(selected.compactMap { pair in
-        facet.labels.contains(where: { $0.id == pair.0 }) ? pair.0 : nil
-      })
-      guard alternatives.isEmpty || !placeSurvivors.isDisjoint(with: alternatives) else { return false }
-    }
-    for (id, _) in selected where !vocabulary.facets.contains(where: { $0.labels.contains(where: { $0.id == id }) }) {
-      guard placeSurvivors.contains(id) else { return false }
-    }
-    return true
-  }
-
 }

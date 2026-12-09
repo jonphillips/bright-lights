@@ -270,7 +270,8 @@ import Testing
       labels: [sichuan, noodles, williamsburg, takeout], assignments: assignments)
     let ids = Dictionary(grouping: assignments, by: \.placeID).mapValues { Set($0.map(\.labelID)) }
     func matches(_ selected: Set<UUID>, _ place: Place) -> Bool {
-      PlaceLabelFilter(selectedIDs: selected).includes(ids[place.id, default: []], vocabulary: vocabulary)
+      ResolvedPlaceQuery(PlaceQuery(labelIDs: selected)).includes(place,
+        context: PlaceQueryContext(vocabulary: vocabulary, labelIDs: ids, memberships: [:]))
     }
 
     #expect(matches([], placeA))
@@ -281,11 +282,11 @@ import Testing
     #expect(matches([UUID()], placeB))
 
     let combined = PlaceCheckSheet(places: [placeA, placeB], visits: [], filter: PlaceFilter(
-      kind: .food, standing: .toTry, labels: PlaceLabelFilter(selectedIDs: [sichuan.id]),
+      kind: .food, standing: .toTry, selectedLabelIDs: [sichuan.id],
       labelIDs: ids, vocabulary: vocabulary))
     #expect(combined.filteredPlaces.map(\.id) == [placeA.id])
     let wrongStanding = PlaceCheckSheet(places: [placeA, placeB], visits: [], filter: PlaceFilter(
-      kind: .food, standing: .tried, labels: PlaceLabelFilter(selectedIDs: [sichuan.id]),
+      kind: .food, standing: .tried, selectedLabelIDs: [sichuan.id],
       labelIDs: ids, vocabulary: vocabulary))
     #expect(wrongStanding.filteredPlaces.isEmpty)
   }

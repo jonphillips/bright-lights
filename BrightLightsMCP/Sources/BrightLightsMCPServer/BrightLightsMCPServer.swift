@@ -458,14 +458,6 @@ public enum BrightLightsMCPServer {
       }
       selectedFacet = match
     } else { selectedFacet = nil }
-    let choice: PlaceFilter.Standing
-    switch input.standing {
-    case "to_try": choice = .toTry
-    case "tried": choice = .tried
-    case "not_for_us": choice = .everything
-    case nil: choice = .everything
-    default: throw ReadError("Unknown standing. Use to_try, tried, or not_for_us.")
-    }
     let kind: PlaceFilter.Kind
     if let raw = input.kind {
       guard let parsed = PlaceFilter.Kind(rawValue: raw) else { throw ReadError("Unknown kind \(raw).") }
@@ -488,15 +480,28 @@ public enum BrightLightsMCPServer {
         || PlaceLabel.normalized(PlaceListShortName.value(for: $0)) == PlaceLabel.normalized(query) }
     }
     if input.list != nil, list == nil { throw ReadError("Unknown list \(input.list!). Call list_lists to see followed lists.") }
-    let filter = PlaceFilter(kind: kind, meal: meal, standing: choice,
-      includesNotForUs: input.standing == "not_for_us", listChoice: list.map { .list($0.id) } ?? .anyPlace,
-      memberships: memberships, today: now, labels: PlaceLabelFilter(selectedIDs: selectedIDs),
-      labelIDs: labelIDs, vocabulary: vocabulary, open: openDay)
+    var queryStandings: Set<PlaceQueryStanding> = []
+    switch input.standing {
+    case "to_try": queryStandings = [.toTry]
+    case "tried": queryStandings = [.tried]
+    case "not_for_us": queryStandings = [.notForUs]
+    case nil: break
+    default: throw ReadError("Unknown standing. Use to_try, tried, or not_for_us.")
+    }
+    let query = PlaceQuery(labelIDs: selectedIDs, kinds: kind.placeKind.map { [$0] } ?? [],
+      meals: kind == .food ? (meal.meal.map { [$0] } ?? []) : [], standings: queryStandings,
+      listIDs: list.map { [$0.id] } ?? [], text: input.name)
+    let queryContext = PlaceQueryContext(vocabulary: vocabulary, labelIDs: labelIDs, memberships: memberships,
+      lists: uniqueLists)
+    let resolvedQuery: ResolvedPlaceQuery
+    guard case let .resolved(resolved) = query.resolve(in: queryContext) else {
+      throw ReadError("A selected label or list no longer exists.")
+    }
+    resolvedQuery = resolved
+    let filter = PlaceFilter(includesNotForUs: true, memberships: memberships, today: now, open: openDay)
     let filtered = places.filter { place in
-      guard filter.includes(place) else { return false }
-      if input.standing == "not_for_us", place.standing != .notForUs { return false }
+      guard filter.passesOpenDay(place), resolvedQuery.includes(place, context: queryContext) else { return false }
       if input.not_yet == true { guard case .toTry = place.standing else { return false } }
-      if let name = input.name, !PlaceLabel.normalized(place.name).contains(PlaceLabel.normalized(name)) { return false }
       if let facet = selectedFacet {
         let facetIDs = Set(facet.labels.map(\.id))
         let assigned = Set(labelIDs[place.id, default: []].compactMap { vocabulary.survivorIDs[$0] })
