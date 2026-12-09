@@ -46,6 +46,9 @@
     list within a walk, open before then?" The stay plan (ADR-0008) already knows the booked show.
   - **In-app or in a chat?** M7 is in a chat (ChatGPT, Claude) through the mini. An in-app assistant would follow
     jon-platform `actionable-chat.md`. Start with M7 and decide after using it.
+- **Lenses in a chat** (M8 plan, 2026-12-08). `find_places` runs on M8 S1's `PlaceQuery`, so a `lens` argument
+  ("what's on our Chinese takeout lens near the Bell House?") and lenses in `list_lists` would be small. Decide after
+  using S2's lenses in the app for a stay.
 - **Lists due for a re-import.** The Times updates its list monthly. Should a list show in Capture's Due panel when
   its last import is over a month old, the way a manual source does? Decide after a few months of M5.
 - **After M3: may the model pre-select or clear?** ADR-0010 D1 keeps every decision a person's tap. Once S3's
