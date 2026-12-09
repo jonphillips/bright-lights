@@ -130,7 +130,7 @@ nothing about stays, booked shows or distance.
 
 **Since M9 and the S4 plan (2026-12-08):** D5 is spent, because M9 put hours, `open_on` and the booking links in
 `find_places`. Bright Lights stores no venue addresses, so D3's booked listings carry the venue's name and area, and
-`near` places a venue by name through Apple Maps ([M7 § S4](../milestones/M7-chat-staging.md#s4--the-chat-plans)).
+`near` places a venue by name through Apple Maps ([M7 § S4](../milestones/archive/M7-chat-staging.md#s4--the-chat-plans)).
 
 **Considered and rejected:** an in-app planner calling `ModelClient`, because each question would cost an API call
 and it would duplicate the chat. An in-app assistant (jon-platform `actionable-chat.md`) stays possible later, and
@@ -141,7 +141,7 @@ and its live pass asks the "where tonight" question against a real stay.
 
 ## Amendment 2 — the helper is its own package (2026-12-05)
 
-Written with [M7](../milestones/M7-chat-staging.md). D1 said the helper is embedded in the Mac app's bundle, and
+Written with [M7](../milestones/archive/M7-chat-staging.md). D1 said the helper is embedded in the Mac app's bundle, and
 D2 left open whether a helper launched by `tunnel-client` can read the app's database.
 
 1. **The helper is `BrightLightsMCP`, a top-level package with one executable, installed by `install-mcp-helper`,**
@@ -162,7 +162,7 @@ would update with it, but the migration check gives the same safety with one ins
 
 ## Amendment 3 — the helper reads a snapshot the Mac app writes (2026-12-08)
 
-Written with [M7 S1b](../milestones/M7-chat-staging.md#s1b--the-helper-reads-a-snapshot). Amendment 2-D3 made the
+Written with [M7 S1b](../milestones/archive/M7-chat-staging.md#s1b--the-helper-reads-a-snapshot). Amendment 2-D3 made the
 direct read the plan, to be proven by M7 S1's device pass. It failed. Every read returned "SQLite error 23:
 authorization denied" (2026-12-08).
 

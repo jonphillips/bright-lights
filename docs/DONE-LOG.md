@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-08 — Chat planning reads (`m7/s4-the-chat-plans`)
+
+- **Result:** Added stay, listing and walking-time reads to Bright Lights chat, sharing the app visibility rule and resolving map searches through injected clients.
+- **Verification:** Ran against 2d05a06 (NOT pushed: no upstream branch). Passed: ./scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. scripts/check-drift.sh passed, including SwiftLint, library and MCP tests, app tests, and macOS and iOS builds. The existing library suite reported one known issue.
+- **Owed:** M7 S4's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-08 — A list is one list on every device (`effort/list-convergence`)
 
 - **Result:** Duplicate lists for the same household and canonical page now converge to the oldest list, with entries and missing metadata preserved. Lists, scores, place memberships, filters, and map badges collapse synced duplicates before cleanup runs.

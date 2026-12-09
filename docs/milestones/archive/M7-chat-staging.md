@@ -2,14 +2,14 @@
 
 *Architect, 2026-12-05. Arc: from places that come in only from a list or a tap on the map, to a chat in ChatGPT,
 Claude or Codex that reads what Bright Lights knows, stages places labeled in our own vocabulary, and answers
-"where tonight?" from our stays and lists. Decision: [ADR-0014](../decisions/0014-chat-stages-places.md), with its
+"where tonight?" from our stays and lists. Decision: [ADR-0014](../../decisions/0014-chat-stages-places.md), with its
 Amendments 1 to 3, under jon-platform ADR-0007 and its Amendment 2. It starts after M6. The repo is public, so
 every fixture uses invented places.*
 
 The order after it (Jon, 2026-12-02, and 2026-12-06): **M9** opening hours
-([ADR-0017](../decisions/0017-opening-hours.md)) runs before S3, then **M8** lenses
-([ADR-0015](../decisions/0015-place-lenses.md)). **M10**, chat refresh and booking
-([ADR-0018](../decisions/0018-chat-refreshes-places.md)), is proposed to follow S3, ahead of S4 and M8
+([ADR-0017](../../decisions/0017-opening-hours.md)) runs before S3, then **M8** lenses
+([ADR-0015](../../decisions/0015-place-lenses.md)). **M10**, chat refresh and booking
+([ADR-0018](../../decisions/0018-chat-refreshes-places.md)), is proposed to follow S3, ahead of S4 and M8
 (2026-12-07).
 
 ## Slice ledger
@@ -20,9 +20,9 @@ The order after it (Jon, 2026-12-02, and 2026-12-06): **M9** opening hours
 - [x] **S1b** — The helper reads a snapshot
 - [x] **S4** — The chat plans
 
-**Between S2 and S3** (Jon, 2026-12-05): the effort [device-pass-round-2](../efforts/archive/device-pass-round-2.md) runs
+**Between S2 and S3** (Jon, 2026-12-05): the effort [device-pass-round-2](../../efforts/archive/device-pass-round-2.md) runs
 first, because it fixes a crash and a Capture review that can't be saved. Then map search, the app-group store and the
-share extension run ([ADR-0016](../decisions/0016-map-search-and-the-share-sheet.md)), and S3 follows them. All four
+share extension run ([ADR-0016](../../decisions/0016-map-search-and-the-share-sheet.md)), and S3 follows them. All four
 have merged (the share extension last, #114, 2026-12-07), so S3 is next.
 
 Each slice is one dispatch, in this order. Every slice is expanded below. S4 was expanded on 2026-12-08, after S1b's
@@ -36,14 +36,14 @@ waiting. S4 waits for it: if the direct read fails, the architect plans ADR-0014
 
 **S1's device pass failed** (Jon, 2026-12-08): every read returned SQLite error 23, because the store now lives in
 the app group, which a helper under `tunnel-client` can't open. S1b, below, is that export
-([ADR-0014 Amendment 3](../decisions/0014-chat-stages-places.md#amendment-3--the-helper-reads-a-snapshot-the-mac-app-writes-2026-12-08)).
+([ADR-0014 Amendment 3](../../decisions/0014-chat-stages-places.md#amendment-3--the-helper-reads-a-snapshot-the-mac-app-writes-2026-12-08)).
 S4 now waits for S1b's device pass, which reruns S1's. It passed on 2026-12-08, so S4 is next.
 
 ## What's settled for all of M7
 
 - **The helper is `BrightLightsMCP`**, a top-level package with one executable product, `brightlights-mcp`, as
   Galavant's `GalavantMCP` is. `install-mcp-helper` builds it and installs it to `~/.local/bin` on the mini
-  ([ADR-0014 Amendment 2](../decisions/0014-chat-stages-places.md#amendment-2--the-helper-is-its-own-package-2026-12-05)).
+  ([ADR-0014 Amendment 2](../../decisions/0014-chat-stages-places.md#amendment-2--the-helper-is-its-own-package-2026-12-05)).
   It depends on `BrightLightsLibrary` and on jon-platform's `MCPServerKit`, `ChatAccessKit` and `LLMHandoffKit` by
   path. Logic lives in a `BrightLightsMCPServer` library target, so tests reach it, and `main.swift` only starts
   the server.
@@ -449,7 +449,7 @@ Jon, on the mini, after merge:
 
 **Goal:** in a chat, "where should we eat before the Bell House on Friday?" or "what's unvisited near our
 apartment?" gets an answer from our stays, our booked shows, our lists and real walking times, with no model call
-paid by the app ([ADR-0014 Amendment 1](../decisions/0014-chat-stages-places.md#amendment-1--the-chat-also-plans-proposed-2026-12-02)).
+paid by the app ([ADR-0014 Amendment 1](../../decisions/0014-chat-stages-places.md#amendment-1--the-chat-also-plans-proposed-2026-12-02)).
 Branch `m7/s4-the-chat-plans`.
 
 **What's there already.** `BrightLightsMCPServer.make` holds every tool, and injects `now` as a parameter, so tests
