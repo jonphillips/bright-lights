@@ -53,6 +53,12 @@ note. Steps are written as paragraphs, not a list, so `jon-todo` counts only the
 schema matched Development record for record, including `placeLists.shortName`, `placeImages`, the label tables,
 hours, and the booking and dossier columns.
 
+**2026-12-09, the first try ran on build 113.** The iPad and iPhone both had 113 (d18f1bd), so 1.1 is still owed,
+and the share extension (2.8) wasn't in the build. `testflight.conf` now names the extension, without which a new
+build fails its export check. Run 1.1, then redo sitting 2 from 2.5, since Places changed after 113. In 2.8, if Bright
+Lights isn't in the share sheet's row of apps, scroll to **More** and turn it on. The pin taps in 2.6, 2.12, 2.13 and
+4.4 wait for Device-pass round 3's build, which fixes them.
+
 ### 1 · The builds (Mac and mini, about 20 minutes)
 
 **1.1** On your Mac, from clean `main`, run `testflight` → a build at 23d88ac or later processes (the last one, 113,

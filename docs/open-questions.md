@@ -3,6 +3,11 @@
 *Candidates, not commitments. The executor never reads this file.*
 
 - **Theater runs as a listing type (device-pass-fixes, 2026-12-05).** Playwrights Horizons' homepage names a production and its run end date, but not individual performance times. This source is weekly manual until Bright Lights decides whether to model a production run as one listing or add a showtime schedule.
+- **Interested in a listing we'll be away for** (Jon, 2026-12-09). For now: keep it in New if we'd go were we in
+  town. It's a real taste signal, and it feeds "When should we come next?". Coming up shows only what falls inside a
+  stay once the next stay is entered, so it drops out without a reaction. Pass is wrong for it, since pass records
+  a no. If these still linger, the candidate is a "Would go, but away" reaction that hides like pass and counts
+  like a keep. Decide after a month of real stays.
 - **Editorial signal.** How does a critic's pick attach to a listing? For places, ADR-0011's lists answer it: a
   list Jon reads under his own subscription is imported from the in-app browser. Listings are still open.
 - **Booking windows, and menu and booking links** moved into M10, chat refresh and booking (ADR-0018, 2026-12-07):

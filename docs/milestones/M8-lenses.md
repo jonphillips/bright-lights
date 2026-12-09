@@ -71,7 +71,7 @@ the first test written in S1.
 
 ## The schema, all of it, pinned now
 
-**Migration "Add place lenses v17"** (v16 is M10's dossier), two synced tables:
+**Migration "Add place lenses v18"** (v16 is M10's dossier, v17 is Device-pass round 3's `listings.eventURL`), two synced tables:
 
 | `placeLenses` | Type | Notes |
 | --- | --- | --- |
