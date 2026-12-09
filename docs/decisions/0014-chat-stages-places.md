@@ -128,6 +128,10 @@ nothing about stays, booked shows or distance.
 6. **Answers are text. Nothing is pinned from the chat.** Jon pins a place to a day in the app, which is one tap.
    A `stage_plan` tool would need its own review, and that waits until using the chat shows it's wanted.
 
+**Since M9 and the S4 plan (2026-12-08):** D5 is spent, because M9 put hours, `open_on` and the booking links in
+`find_places`. Bright Lights stores no venue addresses, so D3's booked listings carry the venue's name and area, and
+`near` places a venue by name through Apple Maps ([M7 § S4](../milestones/M7-chat-staging.md#s4--the-chat-plans)).
+
 **Considered and rejected:** an in-app planner calling `ModelClient`, because each question would cost an API call
 and it would duplicate the chat. An in-app assistant (jon-platform `actionable-chat.md`) stays possible later, and
 it would use these same reads.
