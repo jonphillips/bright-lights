@@ -47,7 +47,7 @@ public enum PlaceStanding: Equatable, Hashable, Sendable, RawRepresentable, Quer
   }
 }
 
-public enum Meal: String, QueryBindable, CaseIterable, Sendable {
+public enum Meal: String, QueryBindable, CaseIterable, Hashable, Sendable {
   case breakfast
   case lunch
   case dinner

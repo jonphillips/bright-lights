@@ -42,10 +42,10 @@ private actor S4CallLog {
         facetID: facetID, name: "Sichuan", createdAt: date, updatedAt: date)) }.execute(db)
       try Place.insert { Place.Draft(Place(id: placeID, householdID: householdID, name: "Invented Noodle House",
         latitude: 40.7, longitude: -73.9, address: "123 Example Street", kind: .food,
-        meals: Meals([.dinner]), standing: .toTry(.someday), createdAt: date, updatedAt: date,
+        meals: Meals([.lunch, .dinner]), standing: .toTry(.someday), createdAt: date, updatedAt: date,
         hours: PlaceHours(hours: WeeklyHours(days: [
-          .closed, .open([ServicePeriod(meal: .dinner)]), .unknown, .unknown, .unknown, .unknown, .unknown
-        ]), source: .website, sourceURL: "https://example.test/hours", asPrinted: "Tue dinner", readAt: date))) }.execute(db)
+          .closed, .open([ServicePeriod(meal: .lunch)]), .unknown, .unknown, .unknown, .unknown, .unknown
+        ]), source: .website, sourceURL: "https://example.test/hours", asPrinted: "Tue lunch", readAt: date))) }.execute(db)
       try PlaceLabelAssignment.insert { PlaceLabelAssignment.Draft(PlaceLabelAssignment(
         id: PlaceLabelAssignment.id(placeID: placeID, labelID: labelID), placeID: placeID, labelID: labelID, createdAt: date
       )) }.execute(db)
@@ -65,6 +65,13 @@ private actor S4CallLog {
           latitude: 40.7, longitude: -73.9, kind: .other, standing: .toTry(.normal), createdAt: date, updatedAt: date)
         try Place.insert { Place.Draft(other) }.execute(db)
       }
+      var endedFacts = PlaceFacts.empty
+      endedFacts.refreshedAt = .distantFuture
+      let ended = Place(id: UUID(), householdID: householdID, name: "Invented Ended Event",
+        latitude: 40.7, longitude: -73.9, kind: .activity, standing: .toTry(.normal),
+        when: .once(from: date.addingTimeInterval(-3 * 24 * 60 * 60), to: date.addingTimeInterval(-24 * 60 * 60)),
+        createdAt: date, updatedAt: date, facts: endedFacts)
+      try Place.insert { Place.Draft(ended) }.execute(db)
       let notForUs = Place(id: UUID(), householdID: householdID, name: "Invented Not For Us",
         latitude: 40.7, longitude: -73.9, kind: .other, standing: .notForUs, createdAt: date, updatedAt: date)
       try Place.insert { Place.Draft(notForUs) }.execute(db)
@@ -91,11 +98,17 @@ private actor S4CallLog {
     #expect(places.contains("to try · someday"))
     #expect(!places.contains(placeID.uuidString))
 
+    let byName = try await call("find_places", arguments: ["name": "NOODLE"], on: server)
+    #expect(byName.contains("Invented Noodle House"))
+    #expect(!byName.contains("Invented Ended Event"))
     let byStanding = try await call("find_places", arguments: ["standing": "to_try", "not_yet": true], on: server)
     #expect(byStanding.contains("Invented Noodle House"))
     #expect(byStanding.contains("\"total\":41"))
     #expect(byStanding.contains("first 40 of 41"))
+    #expect(!byStanding.contains("Invented Ended Event"))
     #expect(!byStanding.contains("Invented Not For Us"))
+    let defaultStanding = try await call("find_places", arguments: [:], on: server)
+    #expect(!defaultStanding.contains("Invented Not For Us"))
     let notForUs = try await call("find_places", arguments: ["standing": "not_for_us"], on: server)
     #expect(notForUs.contains("Invented Not For Us"))
     let byKindAndMeal = try await call("find_places", arguments: ["kind": "food", "meal": "dinner"], on: server)
@@ -107,7 +120,9 @@ private actor S4CallLog {
     let closedMonday = try await call("find_places", arguments: ["kind": "food", "meal": "dinner", "open_on": "monday"], on: server)
     #expect(!closedMonday.contains("Invented Noodle House"))
     let openTuesday = try await call("find_places", arguments: ["kind": "food", "meal": "dinner", "open_on": "tuesday"], on: server)
-    #expect(openTuesday.contains("Invented Noodle House"))
+    #expect(!openTuesday.contains("Invented Noodle House"))
+    let lunchTuesday = try await call("find_places", arguments: ["kind": "food", "meal": "lunch", "open_on": "tuesday"], on: server)
+    #expect(lunchTuesday.contains("Invented Noodle House"))
 
     let due = try await call("places_to_refresh", arguments: ["limit": 1], on: server)
     #expect(due.contains("Invented Noodle House"))

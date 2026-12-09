@@ -79,8 +79,8 @@ struct PlacesView: View {
     PlaceFilter(
       kind: kindFilter, meal: mealFilter, standing: standingFilter,
       includesNotForUs: includesNotForUs, hidesOutOfSeason: hidesOutOfSeason,
-      listChoice: listChoice, memberships: listMemberships, today: dateNow,
-      labels: PlaceLabelFilter(selectedIDs: selectedLabelIDs),
+      listChoice: listChoice, memberships: listMemberships, lists: placeLists, today: dateNow,
+      selectedLabelIDs: selectedLabelIDs,
       labelIDs: Dictionary(grouping: placeLabelAssignments, by: \.placeID).mapValues { Set($0.map(\.labelID)) },
       vocabulary: vocabulary, open: openDay
     )

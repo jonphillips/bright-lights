@@ -1,6 +1,6 @@
 import SQLiteData
 
-public enum PlaceKind: String, QueryBindable, CaseIterable, Sendable {
+public enum PlaceKind: String, QueryBindable, CaseIterable, Hashable, Sendable {
   case food
   case drink
   case coffee

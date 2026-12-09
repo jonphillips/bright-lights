@@ -109,11 +109,29 @@ public struct PlaceFilter: Equatable, Sendable {
   public var hidesOutOfSeason: Bool
   public var listChoice: ListChoice
   public var memberships: [UUID: [PlaceListMembership]]
+  public var lists: [PlaceList]
   public var today: Date
-  public var labels: PlaceLabelFilter
+  public var selectedLabelIDs: Set<UUID>
   public var labelIDs: [UUID: Set<UUID>]
   public var vocabulary: PlaceVocabulary
   public var open: OpenDay?
+
+  public var query: PlaceQuery {
+    var standings: Set<PlaceQueryStanding>
+    switch standing {
+    case .toTry: standings = [.toTry]
+    case .tried: standings = [.tried]
+    case .everything: standings = [.toTry, .tried]
+    }
+    if includesNotForUs { standings.insert(.notForUs) }
+    return PlaceQuery(
+      labelIDs: selectedLabelIDs,
+      kinds: kind.placeKind.map { [$0] } ?? [],
+      meals: kind == .food ? (meal.meal.map { [$0] } ?? []) : [],
+      standings: standings,
+      listIDs: { if case let .list(id) = listChoice { [id] } else { [] } }()
+    )
+  }
 
   public init(
     kind: Kind = .all,
@@ -123,8 +141,9 @@ public struct PlaceFilter: Equatable, Sendable {
     hidesOutOfSeason: Bool = false,
     listChoice: ListChoice = .anyPlace,
     memberships: [UUID: [PlaceListMembership]] = [:],
+    lists: [PlaceList] = [],
     today: Date = .now,
-    labels: PlaceLabelFilter = PlaceLabelFilter(),
+    selectedLabelIDs: Set<UUID> = [],
     labelIDs: [UUID: Set<UUID>] = [:],
     vocabulary: PlaceVocabulary = .empty,
     open: OpenDay? = nil
@@ -136,40 +155,56 @@ public struct PlaceFilter: Equatable, Sendable {
     self.hidesOutOfSeason = hidesOutOfSeason
     self.listChoice = listChoice
     self.memberships = memberships
+    self.lists = lists.isEmpty ? PlaceListSurvivors.uniqueLists(memberships.values.flatMap { $0.map(\.list) }) : lists
     self.today = today
-    self.labels = labels
+    self.selectedLabelIDs = selectedLabelIDs
     self.labelIDs = labelIDs
     self.vocabulary = vocabulary
     self.open = open
   }
 
   public func includes(_ place: Place) -> Bool {
-    guard passesOpenDay(place) else { return false }
-    let placeMemberships = memberships[place.id, default: []]
-    guard labels.includes(labelIDs[place.id, default: []], vocabulary: vocabulary) else { return false }
-    switch listChoice {
-    case .anyPlace: break
-    case .onAnyList: guard !placeMemberships.isEmpty else { return false }
-    case let .list(id): guard placeMemberships.contains(where: { $0.list.id == id }) else { return false }
+    filtered([place]).contains { $0.id == place.id }
+  }
+
+  /// Resolves the query once, then applies screen-only rules to the collection.
+  public func filtered(_ places: [Place]) -> [Place] {
+    let context = PlaceQueryContext(vocabulary: vocabulary, labelIDs: labelIDs, memberships: memberships, lists: lists)
+    let resolved = resolvedQuery(in: context)
+    return places.filter { place in
+      guard passesScreenChoices(place) else { return false }
+      if case .onAnyList = listChoice, memberships[place.id, default: []].isEmpty { return false }
+      return resolved.includes(place, context: context)
     }
+  }
+
+  /// Device-local filters treat a deleted label or list as unselected.
+  private func resolvedQuery(in context: PlaceQueryContext) -> ResolvedPlaceQuery {
+    var query = self.query
+    switch query.resolve(in: context) {
+    case let .resolved(resolved): return resolved
+    case let .broken(problems):
+      for problem in problems {
+        switch problem {
+        case let .missingLabel(id): query.labelIDs.remove(id)
+        case let .missingList(id): query.listIDs.remove(id)
+        }
+      }
+    }
+    guard case let .resolved(resolved) = query.resolve(in: context) else {
+      preconditionFailure("Removing unresolved IDs must produce a resolved place query")
+    }
+    return resolved
+  }
+
+  /// Rules that shape the Places screen but are not part of a saved query.
+  public func passesScreenChoices(_ place: Place) -> Bool {
+    guard passesOpenDay(place) else { return false }
     let season = PlaceSeason.resolve(place.when, today: today)
     if hidesOutOfSeason, case .outOfSeason = season { return false }
     if hidesOutOfSeason, case .ended = season { return false }
     if standing == .toTry, case .ended = season, case .once = place.when { return false }
-    guard kind.placeKind == nil || place.kind == kind.placeKind else { return false }
-    if place.standing == .notForUs {
-      return includesNotForUs
-    }
-    switch standing {
-    case .toTry:
-      guard case .toTry = place.standing else { return false }
-    case .tried:
-      guard case .tried = place.standing else { return false }
-    case .everything:
-      break
-    }
-    guard kind == .food, let meal = meal.meal else { return true }
-    return place.kind == .food && place.meals.values.contains(meal)
+    return true
   }
 
   /// True when the selected day passes because hours are missing or do not assert
@@ -200,31 +235,4 @@ public struct PlaceFilter: Equatable, Sendable {
       return hours.serves(openingHoursMeal, on: weekday) != false
     }
   }
-}
-
-public struct PlaceLabelFilter: Equatable, Sendable {
-  public var selectedIDs: Set<UUID>
-
-  public init(selectedIDs: Set<UUID> = []) { self.selectedIDs = selectedIDs }
-
-  public func includes(_ placeLabelIDs: Set<UUID>, vocabulary: PlaceVocabulary) -> Bool {
-    let labels = Dictionary(uniqueKeysWithValues: vocabulary.facets.flatMap(\.labels).map { ($0.id, $0) } + vocabulary.looseLabels.map { ($0.id, $0) })
-    let selected = selectedIDs.compactMap { id -> (UUID, PlaceVocabulary.Label)? in
-      guard let survivor = vocabulary.survivorIDs[id], let label = labels[survivor] else { return nil }
-      return (survivor, label)
-    }
-    guard !selected.isEmpty else { return true }
-    let placeSurvivors = Set(placeLabelIDs.compactMap { vocabulary.survivorIDs[$0] })
-    for facet in vocabulary.facets {
-      let alternatives = Set(selected.compactMap { pair in
-        facet.labels.contains(where: { $0.id == pair.0 }) ? pair.0 : nil
-      })
-      guard alternatives.isEmpty || !placeSurvivors.isDisjoint(with: alternatives) else { return false }
-    }
-    for (id, _) in selected where !vocabulary.facets.contains(where: { $0.labels.contains(where: { $0.id == id }) }) {
-      guard placeSurvivors.contains(id) else { return false }
-    }
-    return true
-  }
-
 }
