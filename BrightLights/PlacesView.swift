@@ -118,10 +118,6 @@ struct PlacesView: View {
   }
   private var isFoodSelected: Bool { kindFilter == .food }
   private var householdPlaces: [Place] { places.filter { $0.householdID == household?.id } }
-  private var selectedMapCoordinate: CLLocationCoordinate2D? {
-    guard let selectedPlaceID, let place = places.first(where: { $0.id == selectedPlaceID }) else { return nil }
-    return CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
-  }
   private var filteredPlaces: [Place] { projection.filteredPlaces }
   private var isMapItemDestination: Bool {
     if case .mapItem = destination { true }
@@ -230,7 +226,23 @@ struct PlacesView: View {
       guard oldValue, !newValue, mapSelection?.feature != nil else { return }
       mapSelection = nil
     }
-    .task(id: mapSelection) { await handleMapSelection() }
+    .onChange(of: mapSelection) { _, selection in
+      dismissSearchMapPlace()
+      guard let selection else { return }
+      if let id = selection.value {
+        selectedPlaceID = id
+        if filteredPlaces.contains(where: { $0.id == id }) { destination = .card(id, .pin) }
+        mapSelection = nil
+      } else if let feature = selection.feature, feature.kind == .pointOfInterest {
+        if let place = PlaceMapAction.ownedPlace(at: feature.coordinate, savedPlaces: householdPlaces) {
+          mapSelection = nil
+          selectedPlaceID = place.id
+          destination = .card(place.id, .pin)
+        } else {
+          Task { await handleMapFeature(feature) }
+        }
+      }
+    }
     .task { await chatInbox.prepare() }
   }
 
@@ -441,20 +453,20 @@ struct PlacesView: View {
         Map(position: $mapCamera, selection: $mapSelection) {
           ForEach(filteredPlaces) { place in
             let coordinate = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
-            if selectedPlaceID == place.id {
-              Annotation(place.name, coordinate: coordinate, anchor: .bottom) {
-                Button { destination = .card(place.id, .pin) } label: {
-                  selectedPin(place).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+            Annotation(place.name, coordinate: coordinate, anchor: .bottom) {
+              Button {
+                selectedPlaceID = place.id
+                destination = .card(place.id, .pin)
+              } label: {
+                selectedPin(place).contentShape(Rectangle())
               }
-              .annotationTitles(.hidden)
-              .tint(markerTint(for: place))
-            } else {
-              Marker(place.name, systemImage: place.kind.symbol, coordinate: coordinate)
-                .tint(markerTint(for: place))
-                .tag(place.id)
+              .buttonStyle(.plain)
+              .accessibilityLabel(place.name)
+              .accessibilityIdentifier("places-map-pin-\(place.id.uuidString)")
+              .popover(item: cardDestination(for: place.id, anchor: .pin)) { selection in card(for: selection) }
             }
+            .annotationTitles(.hidden)
+            .tint(markerTint(for: place))
           }
           if let candidate = pendingMapPlace {
             let action = PlaceMapAction.resolve(candidate: candidate, savedPlaces: householdPlaces)
@@ -471,22 +483,11 @@ struct PlacesView: View {
           }
         }
         .modifier(MapPOIDetailModifier())
-        .simultaneousGesture(
-          SpatialTapGesture().onEnded { _ in
-            if case .searchMapItem = destination { destination = nil }
-          }
-        )
         .onMapCameraChange(frequency: .onEnd) { context in
           visibleMapRegion = context.region
           mapSearch.visibleRegionChanged(MapPlaceViewport(region: context.region))
+          if mapCamera.positionedByUser { dismissSearchMapPlace() }
         }
-        .popover(
-          item: mapCardDestination,
-          attachmentAnchor: .rect(.rect(CGRect(
-            origin: selectedMapCoordinate.flatMap { proxy.convert($0, to: .local) } ?? .zero,
-            size: .zero
-          )))
-        ) { selection in card(for: selection) }
         .coordinateSpace(name: "places-map")
         .simultaneousGesture(
           DragGesture(minimumDistance: 0, coordinateSpace: .named("places-map"))
@@ -568,29 +569,9 @@ struct PlacesView: View {
   }
 
   @MainActor
-  private func handleMapSelection() async {
-    guard let mapSelection else {
-      if case .mapItem = destination { destination = nil }
-      return
-    }
-    if let id = mapSelection.value {
-      selectedPlaceID = id
-      if filteredPlaces.contains(where: { $0.id == id }) {
-        destination = .card(id, .pin)
-      }
-    } else if let feature = mapSelection.feature, feature.kind == .pointOfInterest {
-      if let place = PlaceMapAction.ownedPlace(at: feature.coordinate, savedPlaces: householdPlaces) {
-        self.mapSelection = nil
-        selectedPlaceID = place.id
-        destination = .card(place.id, .pin)
-        return
-      }
-      if let item = await MapPlaceResolver.mapItem(for: feature) { destination = .mapItem(item) }
-      return
-    } else if case .mapItem = destination {
-      destination = nil
-    }
-    self.mapSelection = nil
+  private func handleMapFeature(_ feature: MapFeature) async {
+    if let item = await MapPlaceResolver.mapItem(for: feature) { destination = .mapItem(item) }
+    mapSelection = nil
   }
 
   /// Dismisses Apple's callout and the pill before adding, so the detail that `add` opens
@@ -677,11 +658,6 @@ struct PlacesView: View {
   private var searchDestination: Binding<PlaceDestination?> {
     Binding(get: { if case .search = destination { destination } else { nil } },
       set: { if $0 == nil, case .search = destination { destination = nil } })
-  }
-
-  private var mapCardDestination: Binding<PlaceDestination?> {
-    Binding(get: { if case let .card(id, .pin) = destination { .card(id, .pin) } else { nil } },
-      set: { if $0 == nil, case .card(_, .pin) = destination { destination = nil } })
   }
 
   private var labelFilterDestination: Binding<PlaceDestination?> {
