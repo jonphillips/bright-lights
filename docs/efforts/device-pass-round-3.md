@@ -3,7 +3,7 @@
 **Status:** Ready · **Summary:** Two fixes from Jon's 2026-12-09 iPad run of sittings 1–2. Our own pins on the
 Places map open their card again, with a UI test this time so it stays fixed. Every listing links to its page, in
 Coming up and in New, not only those with a ticket link: a nullable `eventURL` on `listings`, so this effort has a
-schema change.
+schema change. New is renamed **Events to Review**.
 
 **Implements:** M4's map ([M4](../milestones/archive/M4-places.md)), Device-pass round 2's pin card (I), which
 search on the map broke, and [ADR-0004](../decisions/0004-one-extraction-engine.md) (what extraction keeps).
@@ -12,7 +12,7 @@ jon-platform `ui-and-platforms.md` § Controls for the new buttons. Branch `effo
 **Merges.** B adds a column to a synced table, so the architect escalates the PR with its schema analysis, imports
 the field to Development at review, and Jon merges it and deploys it to Production.
 
-**Order of work:** A, then B. One PR, with a commit for each, so a review can follow them.
+**Order of work:** A, then B, then C. One PR, with a commit for each, so a review can follow them.
 
 ## The work
 
@@ -69,6 +69,14 @@ decide.
   keep.
 - **The chat helper doesn't change.** `find_listings` may start returning `eventURL` in a later slice, not here.
 
+### C — New becomes "Events to Review" (Jon, 2026-12-09)
+
+**Decisions pinned:**
+- The sidebar item and the screen's title read **Events to Review**: `AppSection.new`'s title and `NewScreen`'s
+  `navigationTitle`. The icon, the case name and the screen's behavior don't change.
+- `NavigationAndReviewUITests` selects it by its new name.
+- The docs say "Events to Review" where they mean this screen from now on. Don't rewrite the archive.
+
 ## Tests
 
 - A's UI test, failing before the fix and passing after it.
@@ -85,7 +93,7 @@ The completing PR adds this gate to `device-passes.md`:
 then runs install-mcp-helper on the mini. Places → Map → tap one of our pins → its card opens; dismiss it and tap
 again → it opens again; tap a saved place that sits on an Apple POI → our card, not Apple's. Search a place, then
 tap empty map → the pill clears. What's on → Coming up → open a listing with no tickets → Event page or Venue's
-calendar opens it. New → a source → a row's link opens the event, and back in the app the rows you'd selected are
+calendar opens it. The sidebar reads Events to Review → a source → a row's link opens the event, and back in the app the rows you'd selected are
 still selected. Repeat the pin taps on the iPhone.`
 
 ## Not in this effort
