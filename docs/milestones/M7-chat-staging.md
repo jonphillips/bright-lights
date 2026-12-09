@@ -25,9 +25,8 @@ first, because it fixes a crash and a Capture review that can't be saved. Then m
 share extension run ([ADR-0016](../decisions/0016-map-search-and-the-share-sheet.md)), and S3 follows them. All four
 have merged (the share extension last, #114, 2026-12-07), so S3 is next.
 
-Each slice is one dispatch, in this order. S1 to S3 and S1b are expanded below. S4's goal and pinned decisions are part of
-this plan; the architect expands it before dispatching, once S1b's device pass has shown the reads work through the
-tunnel.
+Each slice is one dispatch, in this order. Every slice is expanded below. S4 was expanded on 2026-12-08, after S1b's
+device pass showed the reads work through the tunnel.
 
 **Merges:** no slice adds synced schema, so the architect merges each on approve.
 
@@ -38,7 +37,7 @@ waiting. S4 waits for it: if the direct read fails, the architect plans ADR-0014
 **S1's device pass failed** (Jon, 2026-12-08): every read returned SQLite error 23, because the store now lives in
 the app group, which a helper under `tunnel-client` can't open. S1b, below, is that export
 ([ADR-0014 Amendment 3](../decisions/0014-chat-stages-places.md#amendment-3--the-helper-reads-a-snapshot-the-mac-app-writes-2026-12-08)).
-S4 now waits for S1b's device pass, which reruns S1's.
+S4 now waits for S1b's device pass, which reruns S1's. It passed on 2026-12-08, so S4 is next.
 
 ## What's settled for all of M7
 
@@ -448,29 +447,136 @@ Jon, on the mini, after merge:
 
 ## S4 — The chat plans
 
-**Goal:** in a chat, "where should we eat before the Bell House on Friday?" or "what's unvisited in Greenpoint?"
-gets an answer from our stays, our booked shows, our lists and real walking distances, with no model call paid by
-the app ([ADR-0014 Amendment 1](../decisions/0014-chat-stages-places.md#amendment-1--the-chat-also-plans-proposed-2026-12-02)).
-Branch `m7/s4-the-chat-plans`. Expanded before dispatch, after S1b's device pass.
+**Goal:** in a chat, "where should we eat before the Bell House on Friday?" or "what's unvisited near our
+apartment?" gets an answer from our stays, our booked shows, our lists and real walking times, with no model call
+paid by the app ([ADR-0014 Amendment 1](../decisions/0014-chat-stages-places.md#amendment-1--the-chat-also-plans-proposed-2026-12-02)).
+Branch `m7/s4-the-chat-plans`.
+
+**What's there already.** `BrightLightsMCPServer.make` holds every tool, and injects `now` as a parameter, so tests
+drive it. `find_places` already returns hours, `open_on`, list ranks with list sizes, and M10's facts.
+`places_to_refresh` already resolves `stay` as `next` or a date. `StayPlanProjection` builds a stay's days, booked
+listings, pinned places and undated pins, and `WhatsOnProjection` holds What's on's visibility rules, privately.
+Every place has a latitude and longitude. `NYCNeighborhoods` holds the polygons the Neighborhood labels come from.
+`MapPlaceSearchClient` (MapPlacesKit) searches Apple Maps, and `PlaceSearchRegions.newYork` is the app's region.
+Nothing in the code asks MapKit for a walking time yet. A source has a name, a type and an area, but no address.
 
 ### Decisions pinned in this plan
 
-1. **`find_places` gains `near` and `within`.** `near` is an address, a place we have (by name), a Neighborhood
-   label, or a booked listing's venue. `within` is walking minutes, 15 by default and at most 30. The helper
-   geocodes `near` with MapKit, keeps the places within a straight-line radius that walking time can't beat, then
-   asks MapKit for walking times to at most 25 of them, nearest first. Each place returns `walk_minutes`, and the
-   results sort by it. A `near` it can't place is an error that says why.
-2. **`get_stay`**, read-only: the current stay, or the next one, or one named by its arrival date. Its dates and
-   whether departure is tentative or open, then each day's booked listings (title, venue, venue address, time) and
-   the places pinned to that day, plus the stay's undated pins. No errands (ADR-0008: the Mac doesn't read
-   Reminders).
-3. **`find_listings`**, read-only: kept listings in a date window (default: the current stay), with title, venue,
-   time and our reaction. Cleared and missing listings never cross. At most 60.
-4. **The instructions** gain the planning rules: distances come from `find_places`, never from the model's own
-   guess; no opening hours until M9 S3, so say "check it's open" rather than claim it; answers are text, and nothing
-   is pinned from a chat (Amendment 1-D6).
-5. **Its device pass** asks the "where tonight" question against a real stay with a booked show, and Jon judges
-   whether the walking times and list commentary are right.
+Settled since the goal was written (2026-12-08): M9 shipped hours, so the "no hours" rule is gone, and Bright
+Lights stores no venue addresses, so a venue is placed by name through Apple Maps (ADR-0014's Amendment 1 notes
+both).
 
-**Not in S4:** a `stage_plan` tool, hours, and the grand tally (`open-questions.md`; `find_places` returns list
-ranks and sizes, so the tally can join later without a new read).
+1. **`find_places` gains `near` and `within`.** `within` is walking minutes, 15 by default, from 1 to 30. `near`
+   is resolved in this order, and the first match wins:
+   - **a place we have**, by normalized name: an exact match, or a sole `contains` match. Several contain matches
+     are an error that names up to five, so the chat can pick one;
+   - **a Neighborhood label**, at the centre of its area in `NYCNeighborhoods`: the mean of the outer ring of its
+     largest polygon. That's a new `NYCNeighborhoods.center(named:)`, with a test;
+   - **a venue**: a household source whose type is `venue`, `presenter` or `festival`, by normalized name. Apple
+     Maps finds it with `searchPointsOfInterest("<name> <area>", .regions([PlaceSearchRegions.newYork]))`, and
+     the first result is it;
+   - **anything else** is an address or a landmark: `search` in the same region, first result.
+
+   No result is an error: "Couldn't place '<near>' in New York. Give a street address or a place we have." A
+   MapKit failure says so in words. The result echoes what `near` became: `"near": {"as": "place" | "neighborhood"
+   | "venue" | "address", "name": …, "address": …}`, so the chat can say what it measured from.
+2. **Walking times.**
+   - **The radius.** After the other filters, the helper keeps places whose straight-line distance is at most
+     `within` × 90 metres, since no walk beats the straight line at that pace.
+   - **The times.** It asks MapKit for walking ETAs to the 25 nearest of those, at most four requests at once,
+     through a `WalkingTimeClient` in `BrightLightsMCPServer`. The live value uses `MKDirections.calculateETA`
+     with `.walking`, and a failed request is `nil` for that place, never an error for the call.
+   - **What it returns.** Each place gains `walk_minutes`, rounded up. Places over `within` are dropped, and the
+     rest sort by `walk_minutes`, then name. A place whose request failed gets an estimate, straight-line metres ×
+     1.3 ÷ 80, rounded up, with `walk_estimated: true`. If any were estimated, `note` says "Some walking times are
+     estimates: Apple Maps didn't answer."
+   - **The cap.** If more than 25 places were in the radius, `note` says "Timed the 25 nearest of N. Narrow the
+     filter to see others." The 40-place cap and `total` are unchanged. Without `near`, `find_places` is exactly
+     what it is today.
+   - **Injection.** `make` takes `placeSearch: MapPlaceSearchClient` and `walkingTimes: WalkingTimeClient`,
+     defaulting to their live values, as it takes `now`. The helper's package gains `MapPlacesKit` by path.
+3. **`get_stay`**, read-only. Input `stay`: `current`, `next`, or a date (`yyyy-MM-dd`) within a stay. With
+   none, the current stay, else the next one. With no stay to return, the result says so: it isn't an error. It
+   is built from `StayPlanProjection`, the app's own, and returns:
+   - `today`: the New York date and weekday, so "Friday" resolves against the same day the app uses;
+   - the stay's `arrives`, `departs` (absent when open) and `departure` (`booked`, `tentative` or `open`);
+   - `days`, each with its date and weekday, `booked` listings (title, `venue` as the source's name, `area`, room,
+     time as `HH:mm` in New York), and `places` pinned to it (name, address, neighborhood, meal, `visited`);
+   - `undated`, the stay's pins with no day, in the same shape.
+
+   No errands (ADR-0008). Its description tells the chat to pass a booked listing's `venue` to `find_places`'s
+   `near`.
+4. **`find_listings`**, read-only. Inputs: `from` and `to` (`yyyy-MM-dd`, inclusive), and `everything`.
+   - **The window.** With no dates, it's the current stay, else the next one, else today and the 13 days after.
+     A window longer than 62 days is an error.
+   - **What crosses.** By default, listings with a picked reaction: kept, interested, booked or went. With
+     `everything`, every listing What's on would show in that window. Either way, passed, cleared, cancelled and
+     missing listings never cross. The rule is What's on's own: `WhatsOnProjection`'s visibility check becomes a
+     public static in `BrightLightsSchema`, and What's on calls the same function.
+   - **Each listing:** title, `venue`, `area`, room, `date`, `time`, `runs_through` for a run, `reaction` or
+     null, `sold_out`, `on_sale` when that's still ahead, and `ticket_url`. Sorted by start.
+   - **The cap.** At most 60, with `total` and, when cut, a `note` telling the chat to narrow the window.
+5. **The instructions** gain the planning rules, kept short:
+   - Call `get_stay` first for anything about a stay or a day.
+   - Walking times come from `find_places` with `near`, never from the model's own guess. Say when one is
+     estimated.
+   - For a given day, pass `open_on`. Unknown hours aren't closed: say "check it's open".
+   - Answers are text. Nothing is pinned from a chat: Jon pins in the app (Amendment 1-D6).
+
+   The tool list in the first line gains `get_stay` and `find_listings`.
+6. **No IDs cross**, as everywhere in M7. The no-UUID test covers the new tools' output.
+
+### The work
+
+1. `NYCNeighborhoods.center(named:)` and `WhatsOnProjection`'s public visibility function, with tests. What's on
+   uses the function, with no change in behavior.
+2. `WalkingTimeClient`, `near` resolution and the walking radius in `find_places`, with tests.
+3. `get_stay` and `find_listings`, with tests.
+4. The instructions. `docs/chat-access-setup.md` lists the two new tools.
+5. Closeout.
+
+### Tests
+
+In `BrightLightsMCP`, against a snapshot from `BrightLightsChatSnapshot.write`, seeded with invented places at
+known coordinates, an invented venue source, a stay with a booked listing on one day and pins on two, a kept
+listing, a passed one and a missing one. Fixed `now`, a `placeSearch` that returns a fixed point, and a
+`walkingTimes` that returns set minutes or `nil`:
+
+- `near` resolves a place by exact name, a place by its sole contains match, a Neighborhood label, a venue by
+  name (the search sees "<name> <area>"), and an address. Several contain matches is an error naming them, and
+  no search result is the "Couldn't place" error.
+- The radius drops a place beyond `within` × 90 m without asking for its time. A place timed over `within` is
+  dropped. The rest sort by `walk_minutes`. A `nil` time returns the estimate with `walk_estimated` and the note.
+  With 30 places in the radius, only 25 are timed, and the note says so.
+- `find_places` without `near` returns what it does today: the existing tests pass unchanged.
+- `get_stay`: `current`, `next` and a date each pick the right stay. With no input, it's the current stay
+  during one and the next one between stays. The
+  booked listing sits on its day with its venue and `HH:mm` time, and the pins sit on their days and in
+  `undated`. With no stay, it says so without an error.
+- `find_listings`: the default window is the current stay. The default shows the kept listing only, and
+  `everything` adds the unreacted one. The passed and the missing never cross. A 63-day window is an error, and
+  the 60 cap sets `total` and the note.
+- No output of the new tools contains a UUID.
+
+In `BrightLightsLibrary`: `center(named:)` for one invented square polygon and an unknown name, and the shared
+visibility function against What's on's existing cases.
+
+### Done when
+
+- `scripts/check-drift.sh` passes and CI is green.
+- Closeout (ADR-0005 D16), with a device gate whose check is § S4 device pass.
+
+### S4 device pass
+
+Jon, on the mini, after merge, with a stay that has a booked show:
+1. `install-mcp-helper` in the bright-lights checkout.
+2. In ChatGPT on the iPad: "Where should we eat before <the show> on <its day>?" The answer names the venue,
+   gives walking minutes, and says which lists each place is on. Check two of the times in Apple Maps: each is
+   within a few minutes. If the answer calls a time an estimate, MapKit didn't answer under `tunnel-client`, so
+   tell the architect.
+3. "What's unvisited within 10 minutes of <a place we have>?" Every place is to try, and none is further.
+4. "What have we kept for our next stay?" The answer matches What's on.
+5. Tell the architect whether the walking times and the list commentary felt right.
+
+**Not in S4:** a `stage_plan` tool, transit times, and the grand tally (`open-questions.md`; `find_places`
+returns list ranks and sizes, so the tally can join later without a new read).
