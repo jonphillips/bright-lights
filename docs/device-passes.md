@@ -10,12 +10,10 @@ D15).
 - **M3 S2:** Jon deploys tasteNotes to Production, runs TestFlight, and installs on the iPad and iPhone; he opens a listing on iPad, adds a note with its performer prefilled as Subject, and confirms it appears on his iPhone and Wendy’s phone under his name; Wendy adds a note from Settings → Taste, and Jon confirms it appears on iPad under her name and cannot be edited there. ([M3](milestones/archive/M3-taste.md))
 - **M3 S3:** Jon deploys tasteRecords.suggestion to Production, runs testflight, and installs. On iPad, with a frontier key, open a source in New. Rows show Suggesting…, then verdicts with reasons that cite a note or past show; likely keeps come first. Press Done. Settings → Taste shows the provider and counts. Remove the key: the screen asks for one, while S1’s sort still works. After two weeks of screening, read Settings → Taste and tell the architect how often suggestions agreed. ([M3](milestones/archive/M3-taste.md))
 - **M4 S2:** Jon deploys places and placeVisits to Production, runs TestFlight and installs on iPad and iPhone; capture a restaurant, bar and park, recapture the restaurant without duplication, log a visit as Our place, verify sync to both Jon and Wendy’s phones, then mark the bar Not for us on Wendy’s phone and confirm it disappears. ([M4](milestones/archive/M4-places.md))
-- **M4 S3:** On the iPad: tap an Apple Maps restaurant on the map; Apple's detail shows with **Add place** beside it, and adding lands on the new place's detail. Press and hold an empty spot; a Dropped pin place is added there and opens for editing. Choose Food, then Lunch, then Drink; drinks show. On the iPhone, switch List | Map; the same places show in both, and Not for us places appear only with More → Not for us on. ([M4](milestones/archive/M4-places.md))
+- **M4 S3:** TestFlight, iPhone. Places → switch List | Map → the same places show in both. Not for us places → they show only with More → Not for us on. (The iPad part passed on 2026-12-05; Add place at the place is now Device-pass round 2's.) ([M4](milestones/archive/M4-places.md))
 - **M4 S4:** On iPad, verify the yearly park deadline, the out-of-season bar and filter, and the ended one-time shop under Everything with its visits; confirm all three When values sync to iPhone. ([M4](milestones/archive/M4-places.md))
 - **M4 S5:** Jon deploys stayPlanItems to Production, runs TestFlight and installs on iPad and iPhone. On the iPad, open the current stay's plan from While we're here → Plan; pin one place to a day with a meal and one with no day, and confirm both show on Jon's and Wendy's phones. Tap Went on the dated place and log it. Use Change day or meal to move a pin to another stay; it leaves the first stay. On an ended stay, Didn't get to lists an unvisited place, and Move to next stay adds it to the next stay once, even when tapped twice. ([M4](milestones/archive/M4-places.md))
 - **M4 S6:** On iPhone or iPad, choose the shared list, verify due and undated placement across current and upcoming stays, complete an errand, quick-add with and without a due date, and open an errand in Reminders. Confirm an errand ticked or quick-added on Jon's device appears on Wendy's when the list is shared. On the Mac, the stay plan shows no errands line and never prompts for Reminders. ([M4](milestones/archive/M4-places.md))
-- **M5 S1:** On iPad in landscape, verify Capture width and Due panel behavior for source selection, Next and Tickets, then note whether Passwords offers the Times login with on-screen and hardware keyboards. ([M5](milestones/archive/M5-lists.md))
-- **M5 S2d:** On an iPad simulator with a Claude key, read the Times 100 Best Restaurants page and verify no search failed, at least 94 matched, 0 throttle retries, and under five minutes. Give the architect the summary counts and uncertain/not-found names, never the JSON. ([M5](milestones/archive/M5-lists.md))
 - **M5 S3:** Deploy both tables to Production and install TestFlight on iPad/iPhone; import the Times list, correct and skip rows, mark three Been, verify the shared score on Wendy phone, then re-import and report both import times. ([M5](milestones/archive/M5-lists.md))
 - **M5 S4:** Deploy `placeLists.shortName` to Production and install TestFlight on iPad/iPhone. On the iPad, verify list pins and the Not yet filter, open a pin and follow its Lists section back to the list, then combine On a list → NYT 100 with To try and Food; rename the short name and confirm badges and filters update. Repeat the map and rename checks on iPhone. ([M5](milestones/archive/M5-lists.md))
 - **M6 S2a:** Deploy placeImages to Production, install TestFlight on iPad and iPhone, verify website fetch and Find a picture, Photos import, cover and reorder, thumbnails, sync with Wendy, and a dropped pin without picture controls. ([M6](milestones/archive/M6-pictures-and-labels.md))
@@ -24,13 +22,12 @@ D15).
 - **M6 S2b:** On the iPad, complete the S2b device pass in the milestone brief, including repeat fetch, restoring a removed picture, import handoff, and cross-device sync. ([M6](milestones/archive/M6-pictures-and-labels.md))
 - **M6 S3:** Deploy the three label record types to Production, install TestFlight on the iPad first, then verify seeded facets, label assignment and replacement, filtering, merge and delete behavior, and sync to iPhone and Wendy. ([M6](milestones/archive/M6-pictures-and-labels.md))
 - **M6 S4:** On TestFlight on iPad with a frontier key: verify map and model chips, individual and existing-only bulk acceptance, the five-place labeling pass and coverage, no-key behavior, and the boundary source credit. ([M6](milestones/archive/M6-pictures-and-labels.md))
-- **device-pass-fixes:** Install TestFlight on the iPad and iPhone. On the iPad, tap an Apple Maps restaurant: Add place sits beside Apple's detail, and one tap adds it and opens the new place. Tap the same restaurant again: the button says Open place. With Apple's detail showing, choose the Places menu Add place action: search opens, and Apple's callout is gone from the map. Tap a restaurant again, then Labels: the callout clears there too. Repeat the tap-and-add on the iPhone's Map. On the checking Mac, install the build with scripts/install-bright-lights and let one night run. Then run scripts/check-report --days 1, and after a week --days 8, and ask the architect how the checks are doing. Gotham, Union Hall and The Greene Space should show listings. No source should show a robots.txt 429. Empty should list none of the sources this effort fixed, and UCB should be gone. ([brief](efforts/archive/device-pass-fixes.md))
+- **device-pass-fixes:** The mini, after one night on the current build. Run scripts/check-report --days 1 → Gotham, Union Hall and The Greene Space show listings, no source shows a robots.txt 429, Empty lists none of the sources this effort fixed, and UCB is gone. After a week, run --days 8 → tell the architect how the checks are doing. (The map part passed on the iPad on 2026-12-05; the iPhone tap-and-add is now Device-pass round 2's.) ([brief](efforts/archive/device-pass-fixes.md))
 - **M7 S2:** On the mini, install the helper from main. In ChatGPT on the iPad, stage five invented Sichuan places in Flushing; confirm get_vocabulary runs first, stage_places asks first, and the result reports matched and new labels. Confirm one file with the blplaces extension appears in the iCloud Chat Access inbox. Correct a new label to an existing label and stage again; confirm only one file remains. ([M7](milestones/archive/M7-chat-staging.md))
 - **Device-pass round 2:** On TestFlight, complete the eight device checks in the effort brief: Capture review and round steps, New and Lists navigation, place sheet, map, stay plan, errands, taste, and iPhone repeats. ([brief](efforts/archive/device-pass-round-2.md))
 - **effort:** On iPad, then iPhone, search part of a saved place name and select it; confirm the map moves and its card opens. Search for a new restaurant, select its Apple Maps result, confirm the Add place pill appears, then tap it to add. Search a saved place by its Apple Maps name; confirm it appears only under Our places. ([brief](efforts/archive/map-search.md))
 - **capture-list-button:** On iPad and iPhone, verify Import list on a new page and Update list with Add list photos on a saved list page. On iPad, verify the Infatuation page fills the browser after sidebar, inspector, and window-width changes without Reload. ([brief](efforts/archive/capture-list-button.md))
 - **Labels for a whole list:** On TestFlight on the iPad, apply labels to the Greenpoint list and inspect three places; import a new list with a chosen loose label and confirm it syncs to iPhone; manually change a Neighborhood and confirm a later bulk run preserves it. ([brief](efforts/archive/list-labels.md))
-- **The rating a list prints:** Jon's run of 2026-12-07 on the iPad: the field is in Production, the helper is current, and an update of the Infatuation Greenpoint guide read through structured data that has no ratings, so none appeared. [list-ratings-text](efforts/archive/list-ratings-text.md)'s gate finishes this one, Times 100 check included: when it passes, delete both lines. ([brief](efforts/archive/list-ratings.md))
 - **M9 S1:** Deploy the six places columns to Production, install the current MCP helper on the mini, and verify hand-edited hours and cross-device sync on TestFlight. ([M9](milestones/archive/M9-opening-hours.md))
 - **M9 S2:** On the mini, install the build with scripts/install-bright-lights and let a night run. Confirm scripts/check-report --days 1 reports the hours counts; inspect three found places on iPad and verify each source link and schedule; hand-edit one and confirm the next night preserves it. ([M9](milestones/archive/M9-opening-hours.md))
 - **M9 S3:** On TestFlight on the iPad and with the mini helper reinstalled, choose Open → Monday with Dinner in Places and a list. Confirm Monday-closed places disappear, unknown-hours places remain labeled Hours unknown, and ChatGPT reports hours and unknown days for a Monday dinner query. ([M9](milestones/archive/M9-opening-hours.md))
@@ -45,13 +42,239 @@ D15).
 - **list-convergence:** Install with scripts/install-bright-lights on the mini and TestFlight on the iPad → both have the new build. Open Bright Lights on each → Lists has one “The Best Restaurants In Greenpoint” with 20 places. Ask ChatGPT “What lists do we follow?” → it names the list once. ([brief](efforts/archive/list-convergence.md))
 - **M7 S4:** On the mini, install the helper from main → ChatGPT on the iPad lists get_stay and find_listings. Ask where to eat before the booked show on its day → the answer names the venue, walking minutes and list mentions; check two times in Apple Maps → each is within a few minutes. Ask what is unvisited within 10 minutes of an existing place → all results are to try and within 10 minutes. Ask what is kept for the next stay → the answer matches Whats On. Report whether walking times and list commentary feel right. ([M7](milestones/archive/M7-chat-staging.md))
 
-## Progress
+## Run sheet
 
-Jon's run of 2026-12-05, on the iPad with build 94. A gate above clears only once its iPhone, Wendy and timed parts
-pass too. What the run turned up is [device-pass-round-2](efforts/archive/device-pass-round-2.md).
+The gates above, as six sittings, written 2026-12-08 against `main` at 23d88ac. Each step ends with the gates it
+serves, and a gate clears once every step that names it passes. Report a sitting as "all pass", or give the step
+numbers that didn't, with a screenshot. The architect then deletes the cleared lines in a plan PR, with a DONE-LOG
+note. Steps are written as paragraphs, not a list, so `jon-todo` counts only the gates.
 
-- **Passed on the iPad:** M5 S1; M3 S2; M3 S3 (the two-week agreement report is still owed); M4 S2; M4 S3;
-  device-pass-fixes (the map part); M4 S4; M4 S5, except Didn't get to and Move to next stay, which need an ended
-  stay; M4 S6.
-- **Not yet:** the M2 cutover's Wendy and push steps, M3 S1 (after a week of screening), M5 S2d (simulator), M5 S3
-  to M6 S4 (the Times list, pictures and labels), every iPhone and Wendy check, and the Mac's nightly reports.
+**Already done, so skip it in any gate above:** every "deploy … to Production" step. On 2026-12-08 the Production
+schema matched Development record for record, including `placeLists.shortName`, `placeImages`, the label tables,
+hours, and the booking and dossier columns.
+
+### 1 · The builds (Mac and mini, about 20 minutes)
+
+**1.1** On your Mac, from clean `main`, run `testflight` → a build at 23d88ac or later processes (the last one, 113,
+is 21 commits behind). Install it on the iPad and your iPhone. If Wendy isn't a tester yet, add her to the internal
+group now. Settings on each device shows Production and that commit.
+
+**1.2** On the mini over SSH, with Bright Lights open and nobody at the screen: `scripts/install-bright-lights`,
+answer y → the app quits, installs and reopens with no dialog on the screen, and Settings still shows the last
+household check. Then `scripts/install-bright-lights --yes` → it installs and reopens without asking. On the
+mini, open the current stay's plan → no errands line, and no Reminders prompt.
+*(install-mac-app, list-convergence, M9 S2, M4 S6)*
+
+**1.3** On the mini, in `~/code/bright-lights` on `main`: `install-mcp-helper` → it installs and restarts the
+tunnel. *(every chat step in sitting 3)*
+
+**1.4** With the mini's app open, add a stay on the iPad → note whether it shows on the mini within a minute without
+**Check now**. Either answer passes; just tell the architect which. *(M2 S1)*
+
+### 2 · The iPad alone (about 90 minutes, frontier key set)
+
+*Capture and New*
+
+**2.1** Capture → open a due source → the status line says what was read, and the next step is the filled button.
+Review a listing in the panel and save → it shows in Coming up. Tap **Done**, then **Next**. Narrow the window in
+Split View → nothing wraps. *(Device-pass round 2)*
+
+**2.2** Open a source in New, then Sources → gear → no crash. Open a list in Lists, then the same → no crash.
+*(Device-pass round 2)*
+
+**2.3** New → a screened source → rows show evidence lines, likely keeps first. Switch to By date and back. Review a
+capture → the same sort and evidence. *(M3 S1)*
+
+**2.4** Open a listing by a performer you have a taste note for → the note shows in its Taste section.
+*(Device-pass round 2)*
+
+*Places and the map*
+
+**2.5** Open a place → actions and Standing come first. Tap **Our place** → it's set without Save. **Edit** → the
+fields, and months read November, not M11. The yearly park's row and When line say "Ends Jan 5". The out-of-season
+bar hides under its filter, and the ended one-time shop shows under Everything with its visits.
+*(Device-pass round 2, M4 S4)*
+
+**2.6** Map → tap an Apple Maps restaurant → **＋ Add place** sits at the place, and one tap adds it. Tap it again →
+**Open place**. Tap one of our pins → its card opens. Swipe a dropped pin's row → delete it.
+*(Device-pass round 2)*
+
+**2.7** Search part of a saved place's name and select it → the map moves and its card opens. Search a new
+restaurant and select its Apple Maps result → the Add place pill shows, and tapping it adds the place. Search a
+saved place by its Apple Maps name → it shows only under Our places. *(effort: map search)*
+
+**2.8** Share into Bright Lights: a new place and a saved one from Maps, a venue page and an article from Safari,
+and a contact card → each lands where you'd expect. *(share-extension)*
+
+*Pictures*
+
+**2.9** Add a new restaurant from Apple Maps that has a website → within a few seconds, up to four pictures "From"
+its site. Tap another picture to make it the cover → the Places row and list row show it. Remove two, then **Find
+pictures** → it fills the room. Again → "No new pictures on the website." **Add from Photos** with two photos, make
+the second the cover, and drag the order → the thumbnails follow. Remove every picture, close and reopen → none
+come back. Add a dropped pin → no picture, no error, no **Find pictures**. *(M6 S2a, M6 S2c)*
+
+**2.10** Lists → the Times' 100 → context menu → **Add list photos** → Capture reads the page, shows "List photos: n
+of …", then a summary, and rows fill with thumbnails. A place's detail says "From a list". Run it again → it adds
+none. Remove one place's pictures and run it once more → that place gets its photo back. *(M6 S2b)*
+
+*Lists*
+
+**2.11** Capture → the Times' 100 page → **Update list** → the review shows only what's new and makes no Maps
+searches. If any row needs a look, fix one by a candidate and one with Search Maps, and skip one. **Update** → no row
+has a rating, and the confirmation gives no rated count. Tell the architect how long it took, and whether any reply
+was cut off. *(M5 S3, list-ratings-text, M6 S2d)*
+
+**2.12** Lists → the Times' 100 → tap a place's check mark and choose a verdict → the score goes up. The map beside
+the rows shows ranked pins, been in green; **Not yet** → the been pins go. Tap a pin → a card with the rank, name as
+listed, details and the whole commentary; **Open place** → the card closes and the place opens, and its Lists
+section reads "NYT 100 · #n". Tap that → back on the list. Tap a row → the card points at it, and its pin shows
+selected. **Rename** the short name to "Times 100" → badges and the filter menu follow; clear it → "NYT 100" returns.
+*(M5 S3, M5 S4, M6 S2d)*
+
+**2.13** Places → **On a list → NYT 100** with **To try** and **Food** → only the list's untried restaurants, each
+with its badge. On the Places map, tap a pin, then a list place's row → each card shows the list's badge and
+commentary. *(M5 S4, M6 S2d)*
+
+**2.14** Lists → one "The Best Restaurants In Greenpoint", with 20 places. Open its page in Capture → the saved list
+offers **Update list** and **Add list photos**. **Update list** → the caption says "ratings from its text";
+**Update** → the confirmation names the list and the rated count. Rows show printed ratings such as "· 8.3", "Greenpoint
+Fish & Lobster Co." has a plain "&", and Restaurant Yuu's Lists section reads "Infatuation · #12 · " and its
+rating. Hide and show the sidebar and inspector, and change the window width → the page fills without Reload.
+*(list-convergence, list-ratings-text, capture-list-button)*
+
+**2.15** Apply labels to the Greenpoint list → open three places and check them. Change one place's Neighborhood by
+hand. Run the list's labels again → your Neighborhood stays. *(Labels for a whole list)*
+
+**2.16** Capture → an Infatuation guide you haven't imported → **Import list** → choose a loose label for it. The
+review shows each row's printed address, and few or none need a choice. It closes at once, and photos arrive while
+you browse. *(list-ratings-text, Labels for a whole list, capture-list-button, M6 S2b)*
+
+*Labels*
+
+**2.17** Settings → Labels → Neighborhood and Cuisine, neither deletable. Add a facet, Vibe, and drag it above
+Cuisine. On a restaurant, **Add label** → pick a Neighborhood, then another → it replaces the first. Create
+"Sichuan" in Cuisine and "takeout" loose. On a second restaurant, type "sichuan" → the existing label is offered,
+not Create. Places → **Labels** → Sichuan shows both; Sichuan plus the first Neighborhood shows one; the map agrees.
+Rename Sichuan to "Szechuan", create "Sichuan" on a third place, merge it into Szechuan → all three carry Szechuan.
+Delete Vibe → its labels show under Loose. *(M6 S3)*
+
+**2.18** Open a Williamsburg restaurant with no labels → a "Williamsburg" Neighborhood chip at once, model chips
+within seconds. Tap it, then **Accept all** → the labels land. A second Williamsburg place → Williamsburg shows as
+existing. A Times place whose details name a cuisine you have → that label shows. Settings → Labels → the
+unlabeled count; run the pass for five places with **Accept all** and **Next** → the count drops. Remove the key →
+a place with no labels shows its Neighborhood chip and no model chips. Settings → About → the boundaries' credit.
+Put the key back. *(M6 S4)*
+
+*Hours, facts, the stay*
+
+**2.19** Hand-edit a place's hours → saved. Open three places the mini found hours for → each source link and
+schedule are right. Hand-edit one of those. *(M9 S1, M9 S2)*
+
+**2.20** Places → **Open → Monday** with **Dinner**, then the same in a list → Monday-closed places go, and
+unknown-hours places stay, marked Hours unknown. *(M9 S3)*
+
+**2.21** Settings → Debug → seed the sample dossier → its place shows About with price, known for, dishes, two
+ratings and a booking rule, each with host and date. **Book** opens the link. Remove one rating. *(M10 S1)*
+
+**2.22** The current stay's plan → **Log visit** on a pin → "Went · …" with a green check. Pin one place to a day and
+meal, and one to no day. Settings → Errands shows the list's name; change it → the plan's errands change. With
+booking reminders off here, open a stay with a pinned place's booking opening → the row shows and no calendar event
+is made. *(Device-pass round 2, M4 S5, M10 S4)*
+
+### 3 · The iPad with ChatGPT (about 40 minutes, after 1.3)
+
+**3.1** ChatGPT → stage five invented Sichuan places in Flushing → `get_vocabulary` runs first, `stage_places` asks
+first, and the result reports matched and new labels. One `.blplaces` file is in iCloud Chat Access's inbox. Correct
+a new label to an existing one and stage again → still one file. *(M7 S2)*
+
+**3.2** Bright Lights → Places shows "From Chat" → open the set → each place has its match, the chat's reason, its
+picture, and label chips (existing on, new off). Turn on one new label, remove a picture, mark one Been, skip one,
+**Import** → they're in Places as to try with those labels, the Been one as tried, and the banner is gone. Stop the
+tunnel (or use a chat that can't reach the mini), ask for the `BL-PLACES` text, copy it, then **From Chat → Paste**
+→ the same review opens. Restart the tunnel. *(M7 S3)*
+
+**3.3** ChatGPT lists `get_stay` and `find_listings`. Ask where to eat before the booked show on its day → it names
+the venue, walking minutes and list mentions; check two times in Apple Maps → each within a few minutes. Ask what's
+unvisited within 10 minutes of a place → all to try, all within 10. Ask what's kept for the next stay → it matches
+What's on. Tell the architect whether the walking times and commentary feel right. *(M7 S4)*
+
+**3.4** Ask "What lists do we follow?" → Greenpoint is named once. Ask for a Monday dinner → hours and unknown days
+are reported. `find_places` answers. *(list-convergence, M9 S3, M10 S1)*
+
+**3.5** Refresh five real places, including one pinned to the next stay → it asks before staging, at least one
+booking rule comes with its quote, and one refresh file is in the inbox. An invalid hours line is corrected.
+*(M10 S2)*
+
+**3.6** Refresh 10 invented places → Bright Lights shows "From Chat · Refresh · 10 places". The summary counts match
+the sections, every flag starts off and every other line on. Tap a line → its quote and page. Turn one change off,
+**Accept** → the facts show on the detail and cards. Hand-edit one of them, then From Chat → Recent → **Undo** → the
+values return and your edit stays. Ask the chat to refresh that place again → the turned-off change is under
+"Declined before". Tell the architect how long the review took and any line that was hard to judge. *(M10 S3)*
+
+### 4 · Your iPhone (about 40 minutes, after 2 and 3)
+
+**4.1** Repeat 2.1 (Capture), 2.5 (place sheet) and 2.6 (map) → the same, and nothing wraps or truncates badly.
+*(Device-pass round 2)*
+
+**4.2** Places → switch List | Map → the same places in both; Not for us places show only with More → Not for us.
+*(M4 S3)*
+
+**4.3** What the iPad made is here: 44 sources (not 88); the park, bar and shop with the same When values; the
+pictures in the same order; the list photos; the labels and facets in the same order; the hand-edited hours; the
+dossier with the removed rating gone; the From Chat places and labels with no banner; the refreshed facts; your taste
+note under your name; the day and no-day pins. *(M2 S1, M4 S2, M4 S4, M4 S5, M6 S2a, M6 S2b, M6 S2c, M6 S3, M9 S1,
+M10 S1, M7 S3, M10 S3, M3 S2)*
+
+**4.4** Lists is under More → the Times' 100 has the iPad's score. Its **Map** mode shows the same pins and short
+name. Tap a pin → a popover card, not a sheet. Places map → tap a pin, then a list place's row → badge and
+commentary. *(M5 S3, M5 S4, M6 S2d)*
+
+**4.5** Repeat 2.7 (map search). Capture → a new list page offers **Import list**; a saved list's page offers
+**Update list** and **Add list photos**. *(effort: map search, capture-list-button)*
+
+**4.6** With Bright Lights open on the iPad, share a new place from Maps on the iPhone → return to Bright Lights on
+the iPad → the place is there. *(share-extension)*
+
+**4.7** Settings → Booking reminders → allow calendar access and choose a writable calendar → the setting shows it.
+Edit a place to "30 days ahead at 9:00" and pin it to a stay day → Coming up shows the opening, and the calendar has
+one "Book" event at the right time with the link, rule notes and alerts. Leave the app and come back → no duplicate.
+Change the rule → the event updates; move the opening → it moves; unpin → it's removed. Pin a place to the whole
+stay → its row says "onward". *(M10 S4)*
+
+### 5 · With Wendy (her phone, about 20 minutes)
+
+**5.1** If she isn't in the household yet: iPad → Settings → People → **Share household** → an invitation in
+Messages. She installs the build, opens it once, then taps the invitation → Settings → Household says "Shared by
+Jon", and People lists you both. Her Sources lists 44, Bowery Ballroom has the iPad's source ID, and What's on shows
+the mini's listings. *(M2 S2)*
+
+**5.2** She marks a listing Interested → your iPad shows "Interested · Wendy". You react to another → her phone shows
+"· Jon". Both phones' sync health says up to date. *(M2 S2)*
+
+**5.3** She adds a taste note from Settings → Taste → it's on your iPad under her name and can't be edited there.
+Your note shows on her phone under your name. *(M3 S2)*
+
+**5.4** On her phone, the same places, pictures and list photos as yours; the stay's day and no-day pins; the Times'
+100's score; the labels and facets in order; the From Chat places, and no banner. She adds a label → it shows on the
+iPad. *(M4 S2, M4 S5, M5 S3, M6 S2a, M6 S2b, M6 S3, M7 S3)*
+
+**5.5** She marks the bar Not for us → it leaves your lists too. You tick or quick-add an errand on the shared list →
+it shows on hers. *(M4 S2, M4 S6)*
+
+### 6 · Later
+
+**6.1** The morning after sitting 1: on the mini, `scripts/check-report --days 1` → the night's checks and the hours
+counts, with 2.19's hand edit kept. *(device-pass-fixes, M9 S2, M2 S2)*
+
+**6.2** When the booking alert from 4.7 fires: tell the architect whether it came at the right time, and whether a
+30-minute lead suits. *(M10 S4)*
+
+**6.3** About 2026-12-19, two weeks after the M3 S3 pass: Settings → Taste → tell the architect how often the
+suggestions agreed. *(M3 S3)*
+
+**6.4** A week after sitting 1: `scripts/check-report --days 8` → tell the architect how the checks are doing.
+*(device-pass-fixes)*
+
+**6.5** After the stay in 2.22 ends: its plan's **Didn't get to** lists the unvisited place, and **Move to next
+stay** adds it to the next stay once, even tapped twice. *(M4 S5)*
