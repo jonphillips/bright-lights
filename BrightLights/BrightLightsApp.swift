@@ -39,6 +39,7 @@ struct BrightLightsApp: App {
           let sharing = try Household.sharingLookup(in: db)
           let household = try Household.ensureDefault(in: db, sharing: sharing)
           try PlaceLabelOperations.converge(householdID: household.id, now: .now, in: db)
+          try PlaceListOperations.converge(householdID: household.id, now: .now, in: db)
           try Source.syncFromRegistry(in: db, sharing: sharing)
           _ = try TasteRecord.backfill(in: db)
           #if DEBUG
@@ -162,6 +163,7 @@ private func reconcileHouseholdAndSync(
     let sharing = try Household.sharingLookup(in: db)
     let household = try Household.ensureDefault(in: db, sharing: sharing)
     try PlaceLabelOperations.converge(householdID: household.id, now: .now, in: db)
+    try PlaceListOperations.converge(householdID: household.id, now: .now, in: db)
     try Source.syncFromRegistry(in: db, sharing: sharing)
     _ = try TasteRecord.backfill(in: db)
     try bindCurrentPerson(recordName, household, in: db)

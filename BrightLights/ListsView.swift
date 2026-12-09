@@ -21,15 +21,22 @@ struct ListsView: View {
 
   init(path: Binding<[PlaceList.ID]>) { _path = path }
 
+  private var visibleLists: [PlaceList] {
+    PlaceListSurvivors.uniqueLists(lists).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+  }
+  private var entriesByList: [UUID: [PlaceListEntry]] {
+    PlaceListSurvivors.entriesBySurvivor(lists: lists, entries: entries)
+  }
+
   var body: some View {
     List {
-      if lists.isEmpty {
+      if visibleLists.isEmpty {
         ContentUnavailableView("No lists yet", systemImage: "list.number",
           description: Text("Open a page in Capture and choose Import as list."))
       }
-      ForEach(lists) { list in
+      ForEach(visibleLists) { list in
         NavigationLink(value: list.id) {
-          let rows = entries.filter { $0.listID == list.id }
+          let rows = entriesByList[list.id, default: []]
           let projection = PlaceListProjection(entries: rows, places: places)
           HStack(spacing: 14) {
             ZStack {
@@ -71,7 +78,7 @@ struct ListsView: View {
       NavigationStack { ListLabelingSheet(list: list, authorID: UUID(uuidString: currentPersonIDString)) }
     }
     .navigationDestination(for: PlaceList.ID.self) { listID in
-      if let list = lists.first(where: { $0.id == listID }) {
+      if let list = visibleLists.first(where: { $0.id == listID }) {
         PlaceListDetailView(list: list)
       } else {
         ContentUnavailableView("List unavailable", systemImage: "list.number")
@@ -139,7 +146,8 @@ private struct PlaceListDetailView: View {
   let list: PlaceList
 
   private var projection: PlaceListProjection {
-    PlaceListProjection(entries: allEntries.filter { $0.listID == list.id }, places: places)
+    let entries = PlaceListSurvivors.entriesBySurvivor(lists: allLists, entries: allEntries)
+    return PlaceListProjection(entries: entries[list.id, default: []], places: places)
   }
   private var visibleRows: [PlaceListProjection.Row] {
     let rows = selectedFilter == .all ? projection.rows : projection.notYetRows

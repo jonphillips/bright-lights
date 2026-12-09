@@ -13,6 +13,104 @@ import Testing
 struct SchemaTests {
   @Dependency(\.defaultDatabase) var database
 
+  @Test func placeListsConvergeByCanonicalPageAndMergeEntries() async throws {
+    let household = Household(id: UUID())
+    let otherHousehold = Household(id: UUID())
+    let day1 = Date(timeIntervalSince1970: 100)
+    let day2 = Date(timeIntervalSince1970: 200)
+    let day3 = Date(timeIntervalSince1970: 300)
+    let older = PlaceList(id: UUID(), householdID: household.id, title: "Original", pageURL: "https://example.test/guide",
+      importedAt: day1, createdAt: day1, updatedAt: day1)
+    let newer = PlaceList(id: UUID(), householdID: household.id, title: "Copy", shortName: "Guide",
+      pageURL: "https://EXAMPLE.test/guide/?utm_source=test#top", importedAt: day2, createdAt: day2, updatedAt: day2)
+    let other = PlaceList(id: UUID(), householdID: otherHousehold.id, title: "Other household",
+      pageURL: "https://example.test/guide", importedAt: day2, createdAt: day2, updatedAt: day2)
+    let places = [
+      Place(id: UUID(), householdID: household.id, name: "Shared", latitude: 40, longitude: -73),
+      Place(id: UUID(), householdID: household.id, name: "Only copy", latitude: 40, longitude: -73)
+    ]
+    let current = PlaceListEntry(id: UUID(), listID: older.id, placeID: places[0].id, rank: nil,
+      nameAsListed: "Shared", firstSeenOn: day2, createdAt: day1, updatedAt: day1)
+    let sharedCopy = PlaceListEntry(id: UUID(), listID: newer.id, placeID: places[0].id, rank: 8,
+      nameAsListed: "Shared copy", ratingAsListed: "4 stars", detailsAsListed: "Details", firstSeenOn: day1,
+      leftOn: day3, createdAt: day2, updatedAt: day2)
+    let uniqueCopy = PlaceListEntry(id: UUID(), listID: newer.id, placeID: places[1].id, rank: 3,
+      nameAsListed: "Only copy", firstSeenOn: day2, createdAt: day2, updatedAt: day2)
+
+    try await database.write { db in
+      try Household.insert { Household.Draft(household); Household.Draft(otherHousehold) }.execute(db)
+      try Place.insert { places.map(Place.Draft.init) }.execute(db)
+      try PlaceList.insert { [older, newer, other].map(PlaceList.Draft.init) }.execute(db)
+      try PlaceListEntry.insert { [current, sharedCopy, uniqueCopy].map(PlaceListEntry.Draft.init) }.execute(db)
+
+      try PlaceListOperations.converge(householdID: household.id, now: day3, in: db)
+      try PlaceListOperations.converge(householdID: household.id, now: day3, in: db)
+
+      let lists = try PlaceList.fetchAll(db)
+      #expect(lists.contains { $0.id == older.id })
+      #expect(lists.contains { $0.id == other.id })
+      #expect(!lists.contains { $0.id == newer.id })
+      let survivor = try #require(try PlaceList.find(older.id).fetchOne(db))
+      #expect(survivor.title == "Original")
+      #expect(survivor.shortName == "Guide")
+      #expect(survivor.importedAt == day2)
+      let entries = try PlaceListEntry.fetchAll(db).filter { $0.listID == older.id }
+      #expect(entries.count == 2)
+      let merged = try #require(entries.first { $0.placeID == places[0].id })
+      #expect(merged.rank == 8)
+      #expect(merged.ratingAsListed == "4 stars")
+      #expect(merged.detailsAsListed == "Details")
+      #expect(merged.firstSeenOn == day1)
+      #expect(merged.leftOn == nil)
+      #expect(entries.contains { $0.placeID == places[1].id })
+      #expect(try PlaceListEntry.find(sharedCopy.id).fetchOne(db) == nil)
+      #expect(try PlaceListEntry.find(uniqueCopy.id).fetchOne(db)?.listID == older.id)
+    }
+  }
+
+  @Test func placeListSurvivorsUseTotalOrderAndHouseholdScope() {
+    let householdID = UUID(), otherHouseholdID = UUID(), date = Date(timeIntervalSince1970: 10)
+    let firstID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+    let secondID = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
+    func list(_ id: UUID, householdID: UUID) -> PlaceList {
+      PlaceList(id: id, householdID: householdID, title: id.uuidString, pageURL: "https://example.test/page/",
+        importedAt: date, createdAt: date, updatedAt: date)
+    }
+    let a = list(firstID, householdID: householdID)
+    let b = list(secondID, householdID: householdID)
+    let other = list(UUID(), householdID: otherHouseholdID)
+    let input = [b, other, a]
+    let survivors = PlaceListSurvivors.survivorIDs(in: input)
+    #expect(survivors[a.id] == a.id)
+    #expect(survivors[b.id] == a.id)
+    #expect(survivors[other.id] == other.id)
+    #expect(PlaceListSurvivors.uniqueLists(input).map(\.id).contains(a.id))
+    #expect(!PlaceListSurvivors.uniqueLists(input).map(\.id).contains(b.id))
+  }
+
+  @Test func importingDuplicatePageConvergesBeforeUpdatingTheSurvivor() async throws {
+    let household = Household(id: UUID())
+    let earlier = Date(timeIntervalSince1970: 10)
+    let later = Date(timeIntervalSince1970: 20)
+    let older = PlaceList(id: UUID(), householdID: household.id, title: "Saved title",
+      pageURL: "https://example.test/page", importedAt: earlier, createdAt: earlier, updatedAt: earlier)
+    let duplicate = PlaceList(id: UUID(), householdID: household.id, title: "Duplicate",
+      pageURL: "https://example.test/page/?ref=copy", importedAt: earlier, createdAt: later, updatedAt: later)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try PlaceList.insert { PlaceList.Draft(older); PlaceList.Draft(duplicate) }.execute(db)
+
+      let result = try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "Ignored",
+        publisher: "Ignored", pageURL: "https://EXAMPLE.test/page?tracking=1", entries: [], now: later,
+        ids: UUID.init, in: db)
+
+      #expect(result.list.id == older.id)
+      #expect(result.list.title == "Saved title")
+      #expect(result.list.importedAt == later)
+      #expect(try PlaceList.where { $0.householdID.eq(household.id) }.fetchAll(db).map(\.id) == [older.id])
+    }
+  }
+
   @Test func bulkListLabelingPreviewsAndWritesTheSameNeighborhoods() async throws {
     let household = Household(id: UUID()), now = Date(timeIntervalSince1970: 10)
     let neighborhood = PlaceFacet(id: UUID(), householdID: household.id, name: "Neighborhood", seedKey: .neighborhood,
@@ -984,7 +1082,7 @@ struct SchemaTests {
       try PlaceListOperations.rename(older.id, title: "Renamed", publisher: "Publisher", now: .now, in: db)
       #expect(try PlaceList.find(older.id).fetchOne(db)?.publisher == "Publisher")
       try PlaceListOperations.delete(older.id, in: db)
-      #expect(try PlaceList.find(newer.id).fetchOne(db) != nil)
+      #expect(try PlaceList.find(newer.id).fetchOne(db) == nil)
     }
   }
 

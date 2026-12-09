@@ -88,14 +88,15 @@ struct PlacesView: View {
   private var listMemberships: [UUID: [PlaceListMembership]] {
     PlaceListMembershipProjection.make(lists: placeLists, entries: placeListEntries)
   }
+  private var uniquePlaceLists: [PlaceList] { PlaceListSurvivors.uniqueLists(placeLists) }
   private var listChoice: PlaceFilter.ListChoice {
-    PlaceFilter.ListChoice(storedValue: listFilterRaw, lists: placeLists)
+    PlaceFilter.ListChoice(storedValue: listFilterRaw, lists: uniquePlaceLists)
   }
   private var listFilterTitle: String {
     switch listChoice {
     case .anyPlace: "On a list"
     case .onAnyList: "On any list"
-    case let .list(id): placeLists.first(where: { $0.id == id }).map(PlaceListShortName.value(for:)) ?? "On a list"
+    case let .list(id): uniquePlaceLists.first(where: { $0.id == id }).map(PlaceListShortName.value(for:)) ?? "On a list"
     }
   }
   private var kindFilter: PlaceFilter.Kind {

@@ -339,10 +339,11 @@ public enum PlaceListRowText {
 public enum PlaceListMembershipProjection {
   /// Each place's current list entries (no `leftOn`), in lists' order (`PlaceList.order`).
   public static func make(lists: [PlaceList], entries: [PlaceListEntry]) -> [UUID: [PlaceListMembership]] {
-    let currentByList = Dictionary(grouping: entries.filter { $0.leftOn == nil }, by: \.listID)
+    let currentByList = PlaceListSurvivors.entriesBySurvivor(lists: lists, entries: entries)
     var memberships: [UUID: [PlaceListMembership]] = [:]
-    for list in lists.sorted(by: PlaceList.order) {
+    for list in PlaceListSurvivors.uniqueLists(lists) {
       for entry in currentByList[list.id, default: []] {
+        guard entry.leftOn == nil else { continue }
         memberships[entry.placeID, default: []].append(PlaceListMembership(list: list, rank: entry.rank,
           rating: entry.ratingAsListed))
       }
