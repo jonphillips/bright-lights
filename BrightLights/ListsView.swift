@@ -21,15 +21,11 @@ struct ListsView: View {
 
   init(path: Binding<[PlaceList.ID]>) { _path = path }
 
-  private var visibleLists: [PlaceList] {
-    PlaceListSurvivors.uniqueLists(lists).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-  }
-  private var entriesByList: [UUID: [PlaceListEntry]] {
-    PlaceListSurvivors.entriesBySurvivor(lists: lists, entries: entries)
-  }
-
   var body: some View {
-    List {
+    let visibleLists = PlaceListSurvivors.uniqueLists(lists)
+      .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    let entriesByList = PlaceListSurvivors.entriesBySurvivor(lists: lists, entries: entries)
+    return List {
       if visibleLists.isEmpty {
         ContentUnavailableView("No lists yet", systemImage: "list.number",
           description: Text("Open a page in Capture and choose Import as list."))
@@ -145,15 +141,6 @@ private struct PlaceListDetailView: View {
   ))
   let list: PlaceList
 
-  private var projection: PlaceListProjection {
-    let entries = PlaceListSurvivors.entriesBySurvivor(lists: allLists, entries: allEntries)
-    return PlaceListProjection(entries: entries[list.id, default: []], places: places)
-  }
-  private var visibleRows: [PlaceListProjection.Row] {
-    let rows = selectedFilter == .all ? projection.rows : projection.notYetRows
-    let filter = PlaceFilter(today: dateNow, open: openDay)
-    return rows.filter { filter.passesOpenDay($0.place) }
-  }
   private var openDay: PlaceFilter.OpenDay? {
     openFilterRaw.isEmpty ? nil : PlaceFilter.OpenDay(storedValue: openFilterRaw)
   }
@@ -163,17 +150,23 @@ private struct PlaceListDetailView: View {
   }
 
   var body: some View {
-    VStack(spacing: 0) {
+    let entries = PlaceListSurvivors.entriesBySurvivor(lists: allLists, entries: allEntries)
+    let projection = PlaceListProjection(entries: entries[list.id, default: []], places: places)
+    let filteredRows = selectedFilter == .all ? projection.rows : projection.notYetRows
+    let filter = PlaceFilter(today: dateNow, open: openDay)
+    let visibleRows = filteredRows.filter { filter.passesOpenDay($0.place) }
+    return VStack(spacing: 0) {
       if horizontalSizeClass == .compact {
         Picker("List view", selection: Binding($compactMode)) {
           ForEach(ListDetailMode.allCases, id: \.self) { mode in Text(mode.title).tag(mode) }
         }.pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 8)
-        if compactMode == .map { mapPane } else { listPane }
+        if compactMode == .map { mapPane(visibleRows: visibleRows) }
+        else { listPane(projection: projection, visibleRows: visibleRows) }
       } else {
         HStack(spacing: 0) {
-          listPane.frame(minWidth: 320, idealWidth: 390, maxWidth: 480)
+          listPane(projection: projection, visibleRows: visibleRows).frame(minWidth: 320, idealWidth: 390, maxWidth: 480)
           Divider()
-          mapPane
+          mapPane(visibleRows: visibleRows)
         }
       }
     }
@@ -208,7 +201,7 @@ private struct PlaceListDetailView: View {
     }
   }
 
-  private var listPane: some View {
+  private func listPane(projection: PlaceListProjection, visibleRows: [PlaceListProjection.Row]) -> some View {
     List {
       Section {
         Text("\(projection.score.been) of \(projection.score.total) · \(projection.score.ourPlaces) our places · \(projection.score.notForUs) not for us")
@@ -233,7 +226,9 @@ private struct PlaceListDetailView: View {
         ForEach(visibleRows) { row in
           PlaceListRow(row: row, cover: covers[row.place.id], openDay: openDay, today: dateNow,
             onOpen: { model.show(.card(row.place.id, .row)) }, onBeen: { beginBeen(row.place) })
-            .popover(item: cardDestination(for: row.place.id, anchor: .row)) { destination in card(for: destination) }
+            .popover(item: cardDestination(for: row.place.id, anchor: .row)) { destination in
+              card(for: destination, visibleRows: visibleRows)
+            }
             .contentShape(Rectangle())
             .contextMenu {
               Button("Open place") { model.show(.openPlace(row.place)) }
@@ -260,7 +255,7 @@ private struct PlaceListDetailView: View {
     }
   }
 
-  private var mapPane: some View {
+  private func mapPane(visibleRows: [PlaceListProjection.Row]) -> some View {
     Map(position: $mapCamera, selection: $mapSelection) {
       ForEach(visibleRows) { row in
         let coordinate = CLLocationCoordinate2D(latitude: row.place.latitude, longitude: row.place.longitude)
@@ -270,7 +265,9 @@ private struct PlaceListDetailView: View {
               pin(row).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .popover(item: cardDestination(for: row.place.id, anchor: .pin)) { destination in card(for: destination) }
+            .popover(item: cardDestination(for: row.place.id, anchor: .pin)) { destination in
+              card(for: destination, visibleRows: visibleRows)
+            }
           }
           .annotationTitles(.hidden)
           .tint(pinTint(row))
@@ -300,7 +297,7 @@ private struct PlaceListDetailView: View {
   }
 
   @ViewBuilder
-  private func card(for destination: ListsModel.Destination) -> some View {
+  private func card(for destination: ListsModel.Destination, visibleRows: [PlaceListProjection.Row]) -> some View {
     if case let .card(id, _) = destination, let row = visibleRows.first(where: { $0.place.id == id }) {
       let linked = allEntries.filter { $0.placeID == id }.compactMap { entry in
         allLists.first(where: { $0.id == entry.listID }).map { PlaceCardListEntry(entry: entry, list: $0) }

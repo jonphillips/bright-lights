@@ -64,7 +64,19 @@ struct SchemaTests {
       #expect(merged.leftOn == nil)
       #expect(entries.contains { $0.placeID == places[1].id })
       #expect(try PlaceListEntry.find(sharedCopy.id).fetchOne(db) == nil)
-      #expect(try PlaceListEntry.find(uniqueCopy.id).fetchOne(db)?.listID == older.id)
+      let movedID = PlaceListEntry.id(listID: older.id, placeID: places[1].id)
+      #expect(try PlaceListEntry.find(uniqueCopy.id).fetchOne(db) == nil)
+      #expect(try PlaceListEntry.find(movedID).fetchOne(db)?.listID == older.id)
+
+      _ = try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "Ignored",
+        publisher: nil, pageURL: "https://example.test/guide?edition=2", entries: [
+          PlaceListImportEntry(place: MapPlace(id: places[1].id, name: "Only copy", latitude: 40, longitude: -73),
+            savedPlaceID: places[1].id, kind: .food, rank: 9, nameAsListed: "Only copy")
+        ], now: day3.addingTimeInterval(1), ids: UUID.init, in: db)
+      let importedEntries = try PlaceListEntry.where { $0.listID.eq(older.id) && $0.placeID.eq(places[1].id) }.fetchAll(db)
+      #expect(importedEntries.count == 1)
+      #expect(importedEntries.first?.id == movedID)
+      #expect(importedEntries.first?.rank == 9)
     }
   }
 

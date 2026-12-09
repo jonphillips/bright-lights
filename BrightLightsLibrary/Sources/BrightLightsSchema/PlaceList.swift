@@ -188,14 +188,14 @@ public enum PlaceListOperations {
             try PlaceListEntry.upsert { PlaceListEntry.Draft(merged) }.execute(db)
             entryByPlace[entry.placeID] = merged
           } else {
-            try PlaceListEntry.find(entry.id).update {
-              $0.listID = #bind(survivor.id)
-              $0.updatedAt = #bind(now)
-            }.execute(db)
-            entryByPlace[entry.placeID] = PlaceListEntry(id: entry.id, listID: survivor.id, placeID: entry.placeID,
+            let moved = PlaceListEntry(id: PlaceListEntry.id(listID: survivor.id, placeID: entry.placeID),
+              listID: survivor.id, placeID: entry.placeID,
               rank: entry.rank, nameAsListed: entry.nameAsListed, ratingAsListed: entry.ratingAsListed,
               detailsAsListed: entry.detailsAsListed, addressAsListed: entry.addressAsListed, blurb: entry.blurb,
               firstSeenOn: entry.firstSeenOn, leftOn: entry.leftOn, createdAt: entry.createdAt, updatedAt: now)
+            try PlaceListEntry.upsert { PlaceListEntry.Draft(moved) }.execute(db)
+            try PlaceListEntry.find(entry.id).delete().execute(db)
+            entryByPlace[entry.placeID] = moved
           }
         }
       }
