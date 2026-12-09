@@ -433,6 +433,9 @@ private actor S4CallLog {
     let nextByDefault = try await call("get_stay", arguments: [:], on: betweenStays)
     #expect(nextByDefault.contains("\"arrives\":\"2027-03-20\""))
 
+    let stayWindow = try await call("find_listings", arguments: ["everything": true], on: server)
+    #expect(stayWindow.contains("Invented Unreacted Show"))
+    #expect(!stayWindow.contains("Invented Cap"), "With no dates, the window is the current stay, which ends before day 15.")
     let picked = try await call("find_listings", arguments: [:], on: server)
     #expect(picked.contains("Invented Booked Show"))
     #expect(picked.contains("Invented Kept Show"))
