@@ -15,16 +15,17 @@ import Testing
       createdAt: now, updatedAt: now)
     let williamsburg = PlaceLabel(id: UUID(), householdID: householdID, name: "Williamsburg",
       createdAt: now, updatedAt: now)
+    let takeout = PlaceLabel(id: UUID(), householdID: householdID, name: "takeout", createdAt: now, updatedAt: now)
     let foodChinese = makePlace(householdID: householdID, name: "Chinese food", kind: .food)
     let drinkChinese = makePlace(householdID: householdID, name: "Chinese drink", kind: .drink)
     let foodThai = makePlace(householdID: householdID, name: "Thai food", kind: .food)
     let drinkThai = makePlace(householdID: householdID, name: "Thai drink", kind: .drink)
     let assignments = [
       assignment(foodChinese, chinese, now), assignment(drinkChinese, chinese, now), assignment(foodThai, thai, now),
-      assignment(foodThai, williamsburg, now), assignment(drinkThai, thai, now)
+      assignment(foodThai, williamsburg, now), assignment(foodThai, takeout, now), assignment(drinkThai, thai, now)
     ]
     let vocabulary = PlaceVocabulary.make(householdID: householdID, facets: [cuisine],
-      labels: [chinese, thai, williamsburg], assignments: assignments)
+      labels: [chinese, thai, williamsburg, takeout], assignments: assignments)
     let labelIDs = Dictionary(grouping: assignments, by: \.placeID).mapValues { Set($0.map(\.labelID)) }
     let context = PlaceQueryContext(vocabulary: vocabulary, labelIDs: labelIDs, memberships: [:])
     let query = PlaceQuery(labelIDs: [chinese.id], kinds: [.food])
@@ -32,12 +33,15 @@ import Testing
     let narrowed = PlaceQueryCounts(query: PlaceQuery(labelIDs: [chinese.id], kinds: [.food], text: "food"),
       places: [foodChinese, drinkChinese, foodThai, drinkThai], context: context)
     let subset = PlaceQueryCounts(query: query, places: [foodChinese, foodThai], context: context)
+    let loose = PlaceQueryCounts(query: PlaceQuery(labelIDs: [williamsburg.id]),
+      places: [foodChinese, foodThai, drinkThai], context: context)
 
     #expect(counts.labels[thai.id] == 1)
     #expect(counts.kinds[.drink] == 1)
     #expect(narrowed.labels[thai.id] == 1)
     #expect(narrowed.kinds[.drink] == 0)
     #expect(subset.labels[thai.id] == 1)
+    #expect(loose.labels[takeout.id] == 1)
   }
 
   @Test func encodingIsStableAndRejectsUnreadableOrNewerValues() throws {

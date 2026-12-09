@@ -9,7 +9,7 @@ invented places, labels and lists.*
 
 ## Slice ledger
 
-- [ ] **S1** — One place query
+- [x] **S1** — One place query
 - [ ] **S2** — Lenses on the Lists screen
 - [ ] **S3** — Any shelf, and Fix
 

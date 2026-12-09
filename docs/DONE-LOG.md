@@ -3,6 +3,11 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-08 — M8 · S1: One place query (`m8/s1-one-place-query`)
+
+- **Result:** Added the versioned PlaceQuery, resolution and counts; moved Places and find_places filtering onto it.
+- **Verification:** Ran against 3f8c7b9 (pushed to origin/m8/s1-one-place-query). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
+
 ## 2026-12-08 — Chat planning reads (`m7/s4-the-chat-plans`)
 
 - **Result:** Added stay, listing and walking-time reads to Bright Lights chat, sharing the app visibility rule and resolving map searches through injected clients.
