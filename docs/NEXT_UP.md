@@ -1,8 +1,7 @@
-# Next Up — M8 · S2 — Lenses on the Lists screen
+# Next Up — M8 · S3 — Any shelf, and Fix
 
-**Slices:** M8 · S2
-**Briefs:** [docs/milestones/M8-lenses.md](milestones/M8-lenses.md#s2--lenses-on-the-lists-screen)
+**Slices:** M8 · S3
+**Briefs:** [docs/milestones/M8-lenses.md](milestones/M8-lenses.md#s3--any-shelf-and-fix)
 **Done when:** per the brief
 **Owed:** see [device-passes.md](device-passes.md)
-**Notes:** S2 adds two synced tables. The architect imports their fields to Development during review; Jon merges and
-deploys them to Production. After the update is on the mini, run `install-mcp-helper` there.
+**Notes:** S3 adds custom base and shelf queries and repair for broken queries. It changes no schema and does not wait for S2's device pass.
