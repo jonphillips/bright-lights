@@ -15,7 +15,7 @@ struct ScreenList: View {
   let people: [Person]
   let unscreenedListingIDs: Set<Listing.ID>?
   let onDone: () -> Void
-  var showsEventPageButton = false
+  let showsEventPageButton: Bool
   var onCancel: (() -> Void)? = nil
 
   @State private var kept = Set<Listing.ID>()

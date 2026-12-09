@@ -613,7 +613,7 @@ struct ListingDetailView: View {
         )) { link in
           if let url = URL(string: link.url) {
             Button { router.capture(url) } label: {
-              Label(link.title, systemImage: link.title == "Tickets" ? "ticket" : "arrow.up.right.square")
+              Label(link.kind.title, systemImage: link.kind.systemImage)
             }
           }
         }

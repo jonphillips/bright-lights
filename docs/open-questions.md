@@ -3,7 +3,7 @@
 *Candidates, not commitments. The executor never reads this file.*
 
 - **Theater runs as a listing type (device-pass-fixes, 2026-12-05).** Playwrights Horizons' homepage names a production and its run end date, but not individual performance times. This source is weekly manual until Bright Lights decides whether to model a production run as one listing or add a showtime schedule.
-- **Interested in a listing we'll be away for** (Jon, 2026-12-09). For now: keep it in New if we'd go were we in
+- **Interested in a listing we'll be away for** (Jon, 2026-12-09). For now: keep it in Events to Review if we'd go were we in
   town. It's a real taste signal, and it feeds "When should we come next?". Coming up shows only what falls inside a
   stay once the next stay is entered, so it drops out without a reaction. Pass is wrong for it, since pass records
   a no. If these still linger, the candidate is a "Would go, but away" reaction that hides like pass and counts

@@ -12,7 +12,7 @@ screen's order). Adapts Galavant ADR-0053 D2 and D3.*
 ADR-0006 keeps a `TasteRecord` for every keep, clear, pass, booking and visit, and left the learning to later work.
 Its open questions, from `open-questions.md`:
 
-- How the counts and the model rank New, and whether ranking means sorting, pre-selecting rows, or both.
+- How the counts and the model rank Events to Review, and whether ranking means sorting, pre-selecting rows, or both.
 - Whether the model may ever clear a listing without Jon's tap. Jon decides once he's seen its suggestions.
 - Where taste notes live.
 - How long taste records last, and how many go into one prompt.
