@@ -36,6 +36,18 @@ import Testing
     }
   }
 
+  @Test("JSON-LD separates event pages from offer links and keeps the fallback")
+  func jsonLDEventAndTicketURLs() async throws {
+    let document = #"{"@graph":[{"@type":"Event","name":"Offer Show","startDate":"2027-02-01T19:00:00-05:00","url":"https://events.example/show","offers":{"url":"https://tickets.example/show"}},{"@type":"Event","name":"No Offer Show","startDate":"2027-02-02T19:00:00-05:00","@id":"https://events.example/no-offer"}]}"#
+    let result = try await ExtractionEngine().extract(.json(document), sourceURL: sourceURL,
+      source: .init(id: "jsonld-links"))
+    #expect(result.listings.count == 2)
+    #expect(result.listings[0].eventURL?.absoluteString == "https://events.example/show")
+    #expect(result.listings[0].ticketURL?.absoluteString == "https://tickets.example/show")
+    #expect(result.listings[1].eventURL?.absoluteString == "https://events.example/no-offer")
+    #expect(result.listings[1].ticketURL?.absoluteString == "https://events.example/no-offer")
+  }
+
   @Test("adapters map the sampled source fixtures")
   func adapters() async throws {
     let cases: [(String, SourceDescriptor.Adapter, String, Int, String, String, String, String, String, String)] = [
@@ -74,6 +86,7 @@ import Testing
     #expect(result.listings[0].title == "Invented Comedy Night")
     #expect(result.listings[0].stableKey == "invented-organizer:https://example.com/one")
     #expect(result.listings[0].ticketURL?.absoluteString == "https://example.com/one")
+    #expect(result.listings[0].eventURL?.absoluteString == "https://example.com/one")
     #expect(startISO(result.listings[0].time) == "2027-02-02T00:30:00Z")
     #expect(result.listings[0].status == .listed)
     #expect(result.listings[1].status == .cancelled)
@@ -101,6 +114,8 @@ import Testing
     #expect(request.system?.contains("use the year that puts the date closest to today") == true)
     #expect(request.maxTokens == 16000)
     #expect(result.listings.count == 1)
+    #expect(result.listings[0].eventURL?.absoluteString == "https://example.com/show")
+    #expect(result.listings[0].ticketURL == nil)
     #expect(!result.complete)
     #expect(result.warnings.contains("Model output hit the token limit; some listings may be missing."))
 

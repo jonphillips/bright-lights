@@ -2112,6 +2112,24 @@ struct SchemaTests {
     }
   }
 
+  @Test func changedListingEventURLIsReconciled() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    let listing = try makeListing(sourceID: sourceID, key: "event-url-change", title: "Invented Show")
+    let eventURL = URL(string: "https://events.example/invented-show")!
+    let extractedListing = ExtractedListing(
+      stableKey: listing.stableKey, title: listing.title, time: .performance(listing.startsAt),
+      eventURL: eventURL, rung: .adapter
+    )
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(listing) }.execute(db)
+      let result = try Listing.reconcile([extractedListing], sourceID: sourceID, complete: false,
+        now: Date(timeIntervalSince1970: 1_800_000_000), makeID: UUID.init, in: db)
+      #expect(result.changed == 1)
+      #expect(try Listing.find(listing.id).fetchOne(db)?.eventURL == eventURL.absoluteString)
+    }
+  }
+
   @Test func duplicateListingRowsShareTheScreeningDecision() async throws {
     let sourceID = UUID()
     try await createSource(id: sourceID)
@@ -2271,6 +2289,45 @@ struct SchemaTests {
         SELECT count(*) = 1 AND registryVersion IS NULL FROM households WHERE id = 'household';
         """)
     }
+  }
+
+  @Test func listingEventURLMigrationKeepsV16ListingsReadable() async throws {
+    let legacyDatabase = try SQLiteData.defaultDatabase(configuration: Configuration())
+    let migrator = BrightLightsDatabaseMigrations.makeMigrator()
+    try migrator.migrate(legacyDatabase, upTo: "Add place dossier v16")
+    let householdID = UUID()
+    let sourceID = UUID()
+    let listingID = UUID()
+    try await legacyDatabase.write { db in
+      try db.execute(sql: """
+        INSERT INTO households (id, name, createdAt)
+        VALUES ('\(householdID.uuidString)', 'Invented household', '2026-12-01 00:00:00');
+        INSERT INTO sources (
+          id, householdID, registryID, name, type, priority, area, mode, method, listingURL,
+          registeredHosts, excludedHosts, cadence, lastCheckOutcome, consecutiveFailures, createdAt
+        ) VALUES (
+          '\(sourceID.uuidString)', '\(householdID.uuidString)', 'invented-v16-source', 'Invented venue',
+          'venue', 'core', 'NYC', 'manual', 'fixture', 'https://venue.example/calendar',
+          '[]', '[]', 'weekly', 'never', 0, '2026-12-01 00:00:00'
+        );
+        INSERT INTO listings (
+          id, sourceID, stableKey, title, performers, room, ticketURL, onSaleAt,
+          startsAt, closesAt, status, rung, capturedBy, firstSeenAt, updatedAt
+        ) VALUES (
+          '\(listingID.uuidString)', '\(sourceID.uuidString)', 'invented-event', 'Invented show', '[]', NULL, NULL, NULL,
+          '2027-02-01 00:00:00', NULL, 'listed', 'adapter', 'mac',
+          '2026-12-01 00:00:00', '2026-12-01 00:00:00'
+        )
+        """)
+    }
+    try migrator.migrate(legacyDatabase)
+    let migrated = try await legacyDatabase.read { db in
+      try Listing.where { $0.stableKey.eq("invented-event") }.fetchOne(db)
+    }
+    #expect(migrated?.title == "Invented show")
+    #expect(migrated?.eventURL == nil)
+    let applied = try await legacyDatabase.read { db in try migrator.appliedIdentifiers(db) }
+    #expect(applied.contains("Add listing event URL v17"))
   }
 
   private func registryData(id: String, name: String, listingURL: String, version: String = "1.5") -> Data {

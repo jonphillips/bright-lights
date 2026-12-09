@@ -87,6 +87,7 @@ listings stableKey
 listings title
 listings performers
 listings room
+listings eventURL
 listings ticketURL
 listings onSaleAt
 listings startsAt
@@ -102,6 +103,7 @@ listings sqlitedata_icloud_userModificationTime_stableKey
 listings sqlitedata_icloud_userModificationTime_title
 listings sqlitedata_icloud_userModificationTime_performers
 listings sqlitedata_icloud_userModificationTime_room
+listings sqlitedata_icloud_userModificationTime_eventURL
 listings sqlitedata_icloud_userModificationTime_ticketURL
 listings sqlitedata_icloud_userModificationTime_onSaleAt
 listings sqlitedata_icloud_userModificationTime_startsAt

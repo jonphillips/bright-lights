@@ -7,6 +7,7 @@ import SwiftUI
 import Sharing
 
 struct ScreenList: View {
+  @Environment(\.openURL) private var openURL
   let source: Source
   let listings: [Listing]
   let tasteRecords: [TasteRecord]
@@ -14,6 +15,7 @@ struct ScreenList: View {
   let people: [Person]
   let unscreenedListingIDs: Set<Listing.ID>?
   let onDone: () -> Void
+  var showsEventPageButton = false
   var onCancel: (() -> Void)? = nil
 
   @State private var kept = Set<Listing.ID>()
@@ -33,7 +35,8 @@ struct ScreenList: View {
     source: Source, listings: [Listing], tasteRecords: [TasteRecord], tasteNotes: [TasteNote],
     people: [Person], unscreenedListingIDs: Set<Listing.ID>?,
     onDone: @escaping () -> Void,
-    onCancel: (() -> Void)? = nil
+    onCancel: (() -> Void)? = nil,
+    showsEventPageButton: Bool = false
   ) {
     self.source = source
     self.listings = listings
@@ -43,6 +46,7 @@ struct ScreenList: View {
     self.unscreenedListingIDs = unscreenedListingIDs
     self.onDone = onDone
     self.onCancel = onCancel
+    self.showsEventPageButton = showsEventPageButton
     _tasteCounts = State(initialValue: TasteCounts(records: tasteRecords.filter { $0.householdID == source.householdID }))
   }
 
@@ -73,36 +77,7 @@ struct ScreenList: View {
         Text(suggestionError).font(.caption).foregroundStyle(.secondary)
       }
       ForEach(sortedListings) { listing in
-        Button { toggle(listing.id) } label: {
-          HStack(spacing: 12) {
-            Image(systemName: kept.contains(listing.id) ? "checkmark.circle.fill" : "circle")
-              .foregroundStyle(kept.contains(listing.id) ? Color.accentColor : Color.secondary)
-            VStack(alignment: .leading, spacing: 3) {
-              Text(listing.title).font(.headline)
-              Text(metadata(for: listing)).font(.subheadline).foregroundStyle(.secondary)
-              let performers = ListingDisplay.performerNames(listing.performers)
-              if !performers.isEmpty { Text(performers).font(.subheadline).foregroundStyle(.secondary) }
-              if let evidence = tasteCounts.result(for: listing, sourceRegistryID: source.registryID).evidence {
-                Text(evidence.line).font(.caption).foregroundStyle(.secondary)
-              }
-              if isSuggesting.contains(listing.id) {
-                Text("Suggesting…").font(.caption).foregroundStyle(.secondary)
-              } else if let suggestion = suggestionCache[listing.id.uuidString] {
-                if suggestion.verdict != .unsure {
-                  Text(suggestion.verdict == .keep ? "Likely keep" : "Likely clear")
-                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                }
-                if let reason = suggestion.reason, !reason.isEmpty {
-                  Text(reason).font(.caption).foregroundStyle(.secondary)
-                }
-              }
-            }
-            Spacer(minLength: 0)
-          }
-          .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityValue(kept.contains(listing.id) ? "Kept" : "Not kept")
+        listingRow(listing)
       }
     }
     .safeAreaInset(edge: .top, spacing: 0) {
@@ -148,6 +123,61 @@ struct ScreenList: View {
         Image(systemName: "arrow.up.arrow.down")
       }
     }
+  }
+
+  private func listingRow(_ listing: Listing) -> some View {
+    HStack(spacing: 12) {
+      Button { toggle(listing.id) } label: { listingSelectionLabel(listing) }
+        .buttonStyle(.plain)
+        .accessibilityValue(kept.contains(listing.id) ? "Kept" : "Not kept")
+      if let url = eventPageURL(for: listing) {
+        Button { openURL(url) } label: {
+          Image(systemName: "arrow.up.right.square")
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("Open event page")
+      }
+    }
+  }
+
+  private func listingSelectionLabel(_ listing: Listing) -> some View {
+    HStack(spacing: 12) {
+      Image(systemName: kept.contains(listing.id) ? "checkmark.circle.fill" : "circle")
+        .foregroundStyle(kept.contains(listing.id) ? Color.accentColor : Color.secondary)
+      VStack(alignment: .leading, spacing: 3) {
+        Text(listing.title).font(.headline)
+        Text(metadata(for: listing)).font(.subheadline).foregroundStyle(.secondary)
+        let performers = ListingDisplay.performerNames(listing.performers)
+        if !performers.isEmpty { Text(performers).font(.subheadline).foregroundStyle(.secondary) }
+        if let evidence = tasteCounts.result(for: listing, sourceRegistryID: source.registryID).evidence {
+          Text(evidence.line).font(.caption).foregroundStyle(.secondary)
+        }
+        if isSuggesting.contains(listing.id) {
+          Text("Suggesting…").font(.caption).foregroundStyle(.secondary)
+        } else if let suggestion = suggestionCache[listing.id.uuidString] {
+          if suggestion.verdict != .unsure {
+            Text(suggestion.verdict == .keep ? "Likely keep" : "Likely clear")
+              .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+          }
+          if let reason = suggestion.reason, !reason.isEmpty {
+            Text(reason).font(.caption).foregroundStyle(.secondary)
+          }
+        }
+      }
+      Spacer(minLength: 0)
+    }
+    .contentShape(.rect)
+  }
+
+  private func eventPageURL(for listing: Listing) -> URL? {
+    guard showsEventPageButton,
+      let url = ListingDisplay.links(
+        eventURL: listing.eventURL, ticketURL: listing.ticketURL, listingURL: source.listingURL
+      ).first?.url
+    else { return nil }
+    return URL(string: url)
   }
 
   private func toggle(_ id: Listing.ID) {

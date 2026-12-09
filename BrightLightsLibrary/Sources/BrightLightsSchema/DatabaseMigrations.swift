@@ -20,6 +20,7 @@ public enum BrightLightsDatabaseMigrations {
     registerPlaceListRatingV14(on: &migrator)
     registerPlaceHoursV15(on: &migrator)
     registerPlaceDossierV16(on: &migrator)
+    registerListingEventURLV17(on: &migrator)
     return migrator
   }
 
@@ -232,6 +233,12 @@ public enum BrightLightsDatabaseMigrations {
         ALTER TABLE "places" ADD COLUMN "dossier" TEXT;
         ALTER TABLE "places" ADD COLUMN "refreshedAt" TEXT;
         """)
+    }
+  }
+
+  private static func registerListingEventURLV17(on migrator: inout DatabaseMigrator) {
+    migrator.registerMigration("Add listing event URL v17") { db in
+      try db.execute(sql: "ALTER TABLE \"listings\" ADD COLUMN \"eventURL\" TEXT")
     }
   }
 

@@ -53,6 +53,7 @@ public extension Listing {
       let status = ListingStatus(rawValue: item.status.rawValue) ?? .listed
       let contentChanged = current.map {
         $0.title != item.title || $0.performers != performers || $0.room != item.room
+          || $0.eventURL != item.eventURL?.absoluteString
           || $0.ticketURL != item.ticketURL?.absoluteString || $0.onSaleAt != item.onSaleDate
           || $0.startsAt != startsAt || $0.closesAt != closesAt
           || ($0.status != status && $0.status != .missing) || $0.status == .missing
@@ -60,7 +61,7 @@ public extension Listing {
       guard contentChanged else { continue }
       let row = Listing(
         id: current?.id ?? makeID(), sourceID: sourceID, stableKey: item.stableKey,
-        title: item.title, performers: performers, room: item.room,
+        title: item.title, performers: performers, room: item.room, eventURL: item.eventURL?.absoluteString,
         ticketURL: item.ticketURL?.absoluteString, onSaleAt: item.onSaleDate,
         startsAt: startsAt, closesAt: closesAt, status: status,
         rung: ExtractionRung(rawValue: item.rung.rawValue) ?? .model,

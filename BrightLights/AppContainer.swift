@@ -28,7 +28,7 @@ enum AppScreen: String, CaseIterable, Identifiable {
     case .comingUp: "Coming up"
     case .places: "Places"
     case .lists: "Lists"
-    case .new: "New"
+    case .new: "Events to Review"
     case .capture: "Capture"
     case .stays: "Stays"
     case .sources: "Sources"
@@ -251,7 +251,7 @@ private struct NewScreen: View {
         }
       }
     }
-    .navigationTitle("New")
+    .navigationTitle("Events to Review")
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
         NavigationLink { TasteNotesView() } label: {
@@ -266,7 +266,8 @@ private struct NewScreen: View {
           source: source, listings: rows, tasteRecords: tasteRecords,
           tasteNotes: tasteNotes, people: people,
           unscreenedListingIDs: Set(projection.groups.flatMap(\.listings).map(\.id)),
-          onDone: { path.removeAll() }, onCancel: { if !path.isEmpty { path.removeLast() } }
+          onDone: { path.removeAll() }, onCancel: { if !path.isEmpty { path.removeLast() } },
+          showsEventPageButton: true
         )
         .modifier(HideScreenListNavigationBar())
       } else {
@@ -605,8 +606,16 @@ struct ListingDetailView: View {
         LabeledContent("When", value: item.listing.closesAt.map { "\(ListingDisplay.newYorkDateTime(item.listing.startsAt)) – \(ListingDisplay.newYorkDateTime($0))" } ?? ListingDisplay.newYorkDateTime(item.listing.startsAt))
         LabeledContent("Status", value: item.badge ?? item.listing.status.rawValue.capitalized)
         if let onSale = item.listing.onSaleAt { LabeledContent("On sale", value: ListingDisplay.newYorkDateTime(onSale)) }
-        if let url = item.listing.ticketURL.flatMap(URL.init(string:)) {
-          Button { router.capture(url) } label: { Label("Tickets", systemImage: "ticket") }
+        ForEach(ListingDisplay.links(
+          eventURL: item.listing.eventURL,
+          ticketURL: item.listing.ticketURL,
+          listingURL: listingSources.first?.listingURL ?? ""
+        )) { link in
+          if let url = URL(string: link.url) {
+            Button { router.capture(url) } label: {
+              Label(link.title, systemImage: link.title == "Tickets" ? "ticket" : "arrow.up.right.square")
+            }
+          }
         }
       }
       Section("Your reaction") {
