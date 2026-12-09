@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Writes the build stamp as an Info.plist prefix header. Xcode preprocesses the app's Info.plist with it
+# (INFOPLIST_PREFIX_HEADER), so the stamp lands before code signing. Each build changes BL_BUILT_AT, so Xcode
+# processes the Info.plist and signs the app every time. An earlier phase edited the built Info.plist after
+# processing. On a build with nothing else to do, Xcode then skipped signing, and the signature failed
+# `codesign --verify`.
+
 if [[ "$#" -ne 2 ]]; then
-  echo "usage: scripts/write-build-stamp <app-info.plist> <repository-root>" >&2
+  echo "usage: scripts/write-build-stamp <prefix-header> <repository-root>" >&2
   exit 2
 fi
 
-info_plist="$1"
+header="$1"
 repo_root="$2"
-[[ -f "$info_plist" ]] || { echo "error: app Info.plist not found: $info_plist" >&2; exit 1; }
 
 build="unknown"
 dirty="false"
@@ -18,16 +23,6 @@ if git -C "$repo_root" rev-parse --verify HEAD >/dev/null 2>&1; then
 fi
 built_at="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
 
-set_plist_value() {
-  local key="$1" value="$2"
-  if /usr/libexec/PlistBuddy -c "Print :$key" "$info_plist" >/dev/null 2>&1; then
-    /usr/libexec/PlistBuddy -c "Set :$key $value" "$info_plist"
-  else
-    /usr/libexec/PlistBuddy -c "Add :$key string $value" "$info_plist"
-  fi
-}
-
-set_plist_value BLBuild "$build"
-set_plist_value BLDirty "$dirty"
-set_plist_value BLBuiltAt "$built_at"
+mkdir -p "$(dirname "$header")"
+printf '#define BL_BUILD %s\n#define BL_DIRTY %s\n#define BL_BUILT_AT %s\n' "$build" "$dirty" "$built_at" > "$header"
 printf 'build stamp: %s (dirty: %s; built at: %s)\n' "$build" "$dirty" "$built_at"
