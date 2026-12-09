@@ -279,7 +279,7 @@ private struct PlaceListDetailView: View {
             }
           }
           .tint(pinTint(row))
-          .tag(row.place.id)
+          .tag(MapSelection(row.place.id))
         }
       }
     }

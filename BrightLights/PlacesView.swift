@@ -233,13 +233,15 @@ struct PlacesView: View {
       guard oldValue, !newValue, mapSelection?.feature != nil else { return }
       mapSelection = nil
     }
+    .onChange(of: openMapCardPlace?.id) { _, openID in
+      if let selectedID = mapSelection?.value, selectedID != openID { mapSelection = nil }
+    }
     .onChange(of: mapSelection) { _, selection in
       guard let selection else { return }
       dismissSearchMapPlace()
       if let id = selection.value {
         selectedPlaceID = id
         destination = .card(id, .pin)
-        mapSelection = nil
       } else if let feature = selection.feature, feature.kind == .pointOfInterest {
         if let place = PlaceMapAction.ownedPlace(at: feature.coordinate, savedPlaces: householdPlaces) {
           mapSelection = nil
@@ -460,7 +462,7 @@ struct PlacesView: View {
         Map(position: $mapCamera, selection: $mapSelection) {
           ForEach(mapPlaces) { place in
             let coordinate = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
-            if case let .card(selectedID, .pin) = destination, selectedID == place.id {
+            if selectedPlaceID == place.id || openMapCardPlace?.id == place.id {
               Annotation(place.name, coordinate: coordinate, anchor: .bottom) {
                 Button {
                   selectedPlaceID = place.id
@@ -469,6 +471,7 @@ struct PlacesView: View {
                   selectedPin(place).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("places-map-selected-pin-\(place.id.uuidString)")
                 .popover(item: cardDestination(for: place.id, anchor: .pin)) { selection in card(for: selection) }
               }
               .annotationTitles(.hidden)
@@ -478,7 +481,7 @@ struct PlacesView: View {
                 Marker(place.name, systemImage: place.kind.symbol, coordinate: coordinate)
               }
               .tint(markerTint(for: place))
-              .tag(place.id)
+              .tag(MapSelection(place.id))
             }
           }
           if let candidate = pendingMapPlace {

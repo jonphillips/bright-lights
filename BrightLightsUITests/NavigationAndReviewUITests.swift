@@ -55,8 +55,9 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts[mapPlaceTitle].waitForExistence(timeout: 10), app.debugDescription)
     app.buttons["Done"].tap()
 
-    XCTAssertTrue(pin.waitForExistence(timeout: 10), app.debugDescription)
-    pin.tap()
+    let selectedPin = app.buttons["places-map-selected-pin-00000000-0000-4000-8000-000000000097"]
+    XCTAssertTrue(selectedPin.waitForExistence(timeout: 10), app.debugDescription)
+    selectedPin.tap()
     XCTAssertTrue(openPlace.waitForExistence(timeout: 10), app.debugDescription)
   }
 
