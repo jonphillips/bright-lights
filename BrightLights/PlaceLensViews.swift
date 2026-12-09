@@ -135,13 +135,16 @@ struct PlaceLensDetailView: View {
       } else { ContentUnavailableView("Lens unavailable", systemImage: "line.3.horizontal.decrease.circle") }
     }
     .navigationTitle(lens?.name ?? "Lens")
+    .onChange(of: model.isEditing, initial: true) { _, editing in if editing { nameDraft = lens?.name ?? "" } }
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
         Button(model.isEditing ? "Done" : "Edit", systemImage: model.isEditing ? "checkmark" : "pencil") {
           if model.isEditing {
+            // The fields leave with edit mode, so save what's still being typed.
+            if let focusedShelfID { Task { await saveShelfTitle(focusedShelfID) } }
+            if nameDraft != lens?.name { Task { await renameLens() } }
             model.doneButtonTapped()
           } else {
-            nameDraft = lens?.name ?? ""
             model.editButtonTapped()
           }
         }
@@ -432,7 +435,9 @@ struct PlaceLensDetailView: View {
     catch { model.show(.error(error.localizedDescription)) }
   }
   private func renameLens() async {
-    do { try await model.rename(id: lensID, name: nameDraft) }
+    let name = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !name.isEmpty else { nameDraft = lens?.name ?? ""; return }
+    do { try await model.rename(id: lensID, name: name) }
     catch { model.show(.error(error.localizedDescription)) }
   }
   private func deleteLens() async { do { try await model.delete(id: lensID); router.listsPath.removeAll() } catch { model.show(.error(error.localizedDescription)) } }

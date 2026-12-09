@@ -98,7 +98,7 @@ struct ListsView: View {
     if let lens = visibleLenses.first(where: { $0.id == id }) {
       let evaluation = PlaceLensEvaluation(lens: lens, shelves: shelves.filter { $0.lensID == id }, places: places, context: placeQueryContext)
       let selectedPlaces = shelfPlaces(target, evaluation: evaluation)
-      PlaceListDetailView(list: nil, scopedPlaces: selectedPlaces, scopedTitle: shelfTitle(target, evaluation: evaluation), scopedScore: evaluation.score, lensModel: lensModel)
+      PlaceListDetailView(list: nil, scopedPlaces: selectedPlaces, scopedTitle: shelfTitle(target, evaluation: evaluation), scopedScore: PlaceListScore(places: selectedPlaces), lensModel: lensModel)
     } else { ContentUnavailableView("Shelf unavailable", systemImage: "rectangle.stack") }
   }
 
