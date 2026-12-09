@@ -55,14 +55,40 @@ private struct ListingOutput: Encodable, Sendable {
   var runs_through: String?; var reaction: String?; var sold_out: Bool; var on_sale: String?; var ticket_url: String?
 }
 private struct ListingsResult: Encodable, Sendable { var listings: [ListingOutput]; var total: Int; var note: String? }
-private struct CoordinatePlace: Codable, Sendable { var name: String; var address: String?; var latitude: Double; var longitude: Double }
-private struct NearOutput: Sendable { var kind: String; var name: String; var address: String? }
-private struct NearContext: Sendable {
-  var places: [Place]
-  var sources: [Source]
-  var vocabulary: PlaceVocabulary
+private struct WalkingTarget: Sendable { var id: UUID; var latitude: Double; var longitude: Double; var metres: Double }
+private struct WalkingTimeResult: Sendable { var minutes: Int? }
+private struct NearEcho: Encodable, Sendable {
+  var kind: String; var name: String; var address: String?
+  private enum CodingKeys: String, CodingKey { case kind = "as", name, address }
 }
-private struct WalkingTarget: Sendable { var id: UUID; var latitude: Double; var longitude: Double }
+private struct NearbyPlacesResult: Encodable, Sendable {
+  var near: NearEcho; var places: [PlaceOutput]; var total: Int; var note: String?
+}
+private struct MapSearchFailure: LocalizedError {
+  var errorDescription: String?
+  init(_ message: String) { errorDescription = message }
+}
+private struct PlaceOutputContext: Sendable {
+  var vocabulary: PlaceVocabulary
+  var labelIDs: [UUID: Set<UUID>]
+  var memberships: [UUID: [PlaceListMembership]]
+  var countByList: [UUID: Int]
+  var lastVisits: [UUID: Date]
+  var neighborhoodFacet: String?
+}
+private struct FindPlacesSelection: Sendable {
+  var places: [Place]
+  var allPlaces: [Place]
+  var sources: [Source]
+  var context: PlaceOutputContext
+}
+private struct ResolvedNear: Sendable {
+  var latitude: Double
+  var longitude: Double
+  var kind: String
+  var name: String
+  var address: String?
+}
 private struct StagePlacesInput: Decodable, Sendable { var text: String }
 private struct RefreshPlacesInput: Decodable, Sendable {
   var area: String?
@@ -116,6 +142,8 @@ private struct PlaceOutput: Encodable, Sendable {
   var ratings: [RefreshRatingOutput]
   var booking: String?
   var booking_url: String?
+  var walk_minutes: Int?
+  var walk_estimated: Bool?
 }
 private struct RefreshRatingOutput: Encodable, Sendable { var site: String; var value: Double; var scale: Double; var count: Int; var url: String; var date: String }
 private struct PlaceHoursDayOutput: Encodable, Sendable { var day: String; var display: String }
@@ -226,10 +254,18 @@ public enum BrightLightsMCPServer {
           "description": .string("Walking minutes from near; 15 by default.")])
       ], required: [])) { input in
         let payload = try Self.decode(FindPlacesInput.self, from: input)
-        let result = try read { db in try Self.findPlaces(payload, in: db, now: now()) }
-        guard let near = payload.near else { return result }
-        return await Self.addWalkingTimes(to: result, near: near, within: payload.within ?? 15,
-          path: path, placeSearch: placeSearch, walkingTimes: walkingTimes)
+        guard payload.within.map({ (1...30).contains($0) }) ?? true else {
+          throw ReadError("within must be from 1 to 30 walking minutes.")
+        }
+        let selection = try Self.readValue(path: path) { db in try Self.selectPlaces(payload, in: db, now: now()) }
+        if let near = payload.near {
+          return await Self.nearbyPlacesResult(selection, near: near, within: payload.within ?? 15,
+            placeSearch: placeSearch, walkingTimes: walkingTimes)
+        }
+        let outputs = selection.places.prefix(40).map { Self.placeOutput($0, context: selection.context) }
+        let note = selection.places.count > outputs.count
+          ? "Showing the first 40 of \(selection.places.count) matches. Narrow the filter to see more." : nil
+        return .json(PlacesResult(places: outputs, total: selection.places.count, note: note))
       },
       tool("get_stay", "Get the current or next stay, its booked shows and pinned places. Call first for stay or day questions. Pass a booked listing's venue to find_places's near.",
         schema: schema(["stay": .object(["type": .string("string"),
@@ -391,10 +427,10 @@ public enum BrightLightsMCPServer {
     return household
   }
 
-  private static func findPlaces(_ input: FindPlacesInput, in db: Database, now: Date) throws -> MCPToolResult {
-    if let within = input.within, !(1...30).contains(within) { throw ReadError("within must be from 1 to 30 walking minutes.") }
+  private static func selectPlaces(_ input: FindPlacesInput, in db: Database, now: Date) throws -> FindPlacesSelection {
     let household = try household(in: db)
     let places = try Place.where { $0.householdID.eq(household.id) }.fetchAll(db)
+    let sources = try Source.where { $0.householdID.eq(household.id) }.fetchAll(db)
     let assignments = try PlaceLabelAssignment.fetchAll(db)
     let vocabulary = try PlaceVocabulary.read(householdID: household.id, in: db)
     let allLists = try PlaceList.where { $0.householdID.eq(household.id) }.fetchAll(db)
@@ -474,42 +510,37 @@ public enum BrightLightsMCPServer {
     let entriesByList = PlaceListSurvivors.entriesBySurvivor(lists: allLists, entries: entries)
     let countByList = entriesByList.mapValues { $0.filter { $0.leftOn == nil }.count }
     let neighborhoodFacet = vocabulary.facets.first(where: { $0.seedKey == .neighborhood })?.name
-    let outputs = filtered.prefix(40).map { place -> PlaceOutput in
-      let assigned = Set(labelIDs[place.id, default: []].compactMap { vocabulary.survivorIDs[$0] })
-      let placeLabels = vocabulary.facets.flatMap { facet in
-        facet.labels.filter { assigned.contains($0.id) }.map { PlaceLabelOutput(facet: facet.name, label: $0.name) }
-      } + vocabulary.looseLabels.filter { assigned.contains($0.id) }.map { PlaceLabelOutput(facet: nil, label: $0.name) }
-      let neighborhood = placeLabels.first { $0.facet != nil && $0.facet == neighborhoodFacet }?.label
-      let placeMemberships = memberships[place.id, default: []]
-      let standing = Self.standingWords(place.standing)
-      let lastVisit = lastVisits[place.id].map(Self.dateOnly)
-      return PlaceOutput(name: place.name, address: place.address, neighborhood: neighborhood,
-        kind: place.kind.rawValue,
-        meals: BrightLightsSchema.Meal.allCases.filter(place.meals.values.contains).map(\.rawValue), standing: standing, website: place.websiteURL,
-        labels: placeLabels, lists: placeMemberships.map { PlaceListOutput(list: $0.list.title, rank: $0.rank, of: countByList[$0.list.id, default: 0]) },
-        last_visit: lastVisit, season: Self.season(place.when),
-        hours: place.hours.map { hours in
-          Weekday.allCases.map { weekday in PlaceHoursDayOutput(day: weekday.label, display: hours.hours[weekday].display) }
-        },
-        hours_source: place.hours?.source.rawValue,
-        hours_source_url: place.hours?.sourceURL,
-        hours_date: place.hours.map { Self.dateOnly($0.readAt) },
-        status: place.facts.businessStatus.map(Self.statusWord),
-        status_source: place.facts.dossier.sources.businessStatus.map { Self.sourceHost($0.url) },
-        status_date: place.facts.dossier.sources.businessStatus.map { Self.dateOnly($0.at) },
-        price: place.facts.priceLevel,
-        price_source: place.facts.dossier.sources.priceLevel.map { Self.sourceHost($0.url) },
-        price_date: place.facts.dossier.sources.priceLevel.map { Self.dateOnly($0.at) },
-        known_for: place.facts.dossier.knownFor?.value,
-        known_for_source: place.facts.dossier.knownFor.map { sourceHost($0.source.url) },
-        known_for_date: place.facts.dossier.knownFor.map { dateOnly($0.source.at) },
-        ratings: place.facts.dossier.ratings.map { RefreshRatingOutput(site: $0.site, value: $0.value, scale: $0.scale,
-          count: $0.count, url: $0.url, date: Self.dateOnly($0.seenAt)) },
-        booking: place.facts.bookingWindow?.rule.summary,
-        booking_url: place.facts.bookingURL)
-    }
-    let note = filtered.count > outputs.count ? "Showing the first 40 of \(filtered.count) matches. Narrow the filter to see more." : nil
-    return .json(PlacesResult(places: outputs, total: filtered.count, note: note))
+    return FindPlacesSelection(places: filtered, allPlaces: places, sources: sources, context: PlaceOutputContext(
+      vocabulary: vocabulary, labelIDs: labelIDs, memberships: memberships, countByList: countByList,
+      lastVisits: lastVisits, neighborhoodFacet: neighborhoodFacet))
+  }
+
+  private static func placeOutput(_ place: Place, context: PlaceOutputContext, walking: (Int, Bool)? = nil) -> PlaceOutput {
+    let vocabulary = context.vocabulary
+    let assigned = Set(context.labelIDs[place.id, default: []].compactMap { vocabulary.survivorIDs[$0] })
+    let placeLabels = vocabulary.facets.flatMap { facet in
+      facet.labels.filter { assigned.contains($0.id) }.map { PlaceLabelOutput(facet: facet.name, label: $0.name) }
+    } + vocabulary.looseLabels.filter { assigned.contains($0.id) }.map { PlaceLabelOutput(facet: nil, label: $0.name) }
+    let neighborhood = placeLabels.first { $0.facet != nil && $0.facet == context.neighborhoodFacet }?.label
+    let placeMemberships = context.memberships[place.id, default: []]
+    return PlaceOutput(name: place.name, address: place.address, neighborhood: neighborhood, kind: place.kind.rawValue,
+      meals: BrightLightsSchema.Meal.allCases.filter(place.meals.values.contains).map(\.rawValue),
+      standing: standingWords(place.standing), website: place.websiteURL, labels: placeLabels,
+      lists: placeMemberships.map { PlaceListOutput(list: $0.list.title, rank: $0.rank, of: context.countByList[$0.list.id, default: 0]) },
+      last_visit: context.lastVisits[place.id].map(dateOnly), season: season(place.when),
+      hours: place.hours.map { hours in Weekday.allCases.map { PlaceHoursDayOutput(day: $0.label, display: hours.hours[$0].display) } },
+      hours_source: place.hours?.source.rawValue, hours_source_url: place.hours?.sourceURL,
+      hours_date: place.hours.map { dateOnly($0.readAt) }, status: place.facts.businessStatus.map(statusWord),
+      status_source: place.facts.dossier.sources.businessStatus.map { sourceHost($0.url) },
+      status_date: place.facts.dossier.sources.businessStatus.map { dateOnly($0.at) }, price: place.facts.priceLevel,
+      price_source: place.facts.dossier.sources.priceLevel.map { sourceHost($0.url) },
+      price_date: place.facts.dossier.sources.priceLevel.map { dateOnly($0.at) }, known_for: place.facts.dossier.knownFor?.value,
+      known_for_source: place.facts.dossier.knownFor.map { sourceHost($0.source.url) },
+      known_for_date: place.facts.dossier.knownFor.map { dateOnly($0.source.at) },
+      ratings: place.facts.dossier.ratings.map { RefreshRatingOutput(site: $0.site, value: $0.value, scale: $0.scale,
+        count: $0.count, url: $0.url, date: dateOnly($0.seenAt)) },
+      booking: place.facts.bookingWindow?.rule.summary, booking_url: place.facts.bookingURL,
+      walk_minutes: walking?.0, walk_estimated: walking?.1)
   }
 
   private static func getStay(_ input: StayInput, in db: Database, now: Date) throws -> MCPToolResult {
@@ -608,112 +639,129 @@ public enum BrightLightsMCPServer {
       note: allCount > result.count ? "Showing 60 of \(allCount). Narrow the date window." : nil))
   }
 
-  private static func addWalkingTimes(
-    to result: MCPToolResult, near query: String, within: Int, path: String,
+  private static func nearbyPlacesResult(
+    _ selection: FindPlacesSelection, near query: String, within: Int,
     placeSearch: MapPlaceSearchClient, walkingTimes: WalkingTimeClient
   ) async -> MCPToolResult {
-    guard (1...30).contains(within) else { return .error("within must be from 1 to 30 walking minutes.") }
+    let origin: ResolvedNear
     do {
-      let context = try readNearContext(path: path)
-      let origin: (latitude: Double, longitude: Double, NearOutput)
-      let normalized = PlaceLabel.normalized(query)
-      let exact = context.places.filter { PlaceLabel.normalized($0.name) == normalized }
-      let contains = context.places.filter { PlaceLabel.normalized($0.name).contains(normalized) }
-      if let place = exact.first ?? (contains.count == 1 ? contains.first : nil) {
-        origin = (place.latitude, place.longitude, NearOutput(kind: "place", name: place.name, address: place.address))
-      } else if contains.count > 1 {
-        return .error("Several places match \(query): \(contains.prefix(5).map(\.name).joined(separator: ", ")). Choose one.")
-      } else if let center = NYCNeighborhoods.center(named: query) {
-        origin = (center.latitude, center.longitude, NearOutput(kind: "neighborhood", name: center.name, address: nil))
-      } else if let source = context.sources.first(where: {
-        ["venue", "presenter", "festival"].contains($0.type.lowercased())
-          && PlaceLabel.normalized($0.name) == normalized
-      }) {
-        let found = try await placeSearch.searchPointsOfInterest("\(source.name) \(source.area)", .regions([PlaceSearchRegions.newYork]))
-        guard let first = found.first else { return .error("Couldn't place '\(query)' in New York. Give a street address or a place we have.") }
-        origin = (first.latitude, first.longitude, NearOutput(kind: "venue", name: first.name, address: first.address))
-      } else {
-        let found = try await placeSearch.search(query, .regions([PlaceSearchRegions.newYork]))
-        guard let first = found.first else { return .error("Couldn't place '\(query)' in New York. Give a street address or a place we have.") }
-        origin = (first.latitude, first.longitude, NearOutput(kind: "address", name: first.name, address: first.address))
-      }
-      guard let text = result.content.first?.text, let data = text.data(using: .utf8),
-        var object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-        let rawPlaces = object["places"] as? [[String: Any]]
-      else { return result }
-      let coordinateByName = Dictionary(context.places.map { (PlaceLabel.normalized($0.name), $0) }, uniquingKeysWith: { first, _ in first })
-      let candidates = rawPlaces.compactMap { item -> (Int, [String: Any], Place)? in
-        guard let name = item["name"] as? String, let place = coordinateByName[PlaceLabel.normalized(name)] else { return nil }
-        let metres = CLLocation(latitude: origin.latitude, longitude: origin.longitude).distance(from:
-          CLLocation(latitude: place.latitude, longitude: place.longitude))
-        guard metres <= Double(within * 90) else { return nil }
-        return (Int(metres), item, place)
-      }.sorted { $0.0 < $1.0 }
-      let selected = Array(candidates.prefix(25))
-      let measured = await Self.measure(selected, from: origin.latitude, longitude: origin.longitude, client: walkingTimes)
-      var estimatedAny = false
-      let finalPlaces = selected.compactMap { candidate -> [String: Any]? in
-        let minutes: Int
-        let estimated: Bool
-        if let measured = measured[candidate.2.id], let value = measured {
-          minutes = value; estimated = false
-        } else {
-          let estimate = Double(candidate.0) * 1.3 / 80
-          minutes = Int(ceil(estimate)); estimated = true; estimatedAny = true
-        }
-        guard minutes <= within else { return nil }
-        var item = candidate.1
-        item["walk_minutes"] = minutes
-        item["walk_estimated"] = estimated
-        return item
-      }.sorted {
-        let lhs = $0["walk_minutes"] as? Int ?? 0, rhs = $1["walk_minutes"] as? Int ?? 0
-        return lhs == rhs ? (($0["name"] as? String ?? "") < ($1["name"] as? String ?? "")) : lhs < rhs
-      }
-      var notes: [String] = []
-      if candidates.count > 25 { notes.append("Timed the 25 nearest of \(candidates.count). Narrow the filter to see others.") }
-      if estimatedAny { notes.append("Some walking times are estimates: Apple Maps didn't answer.") }
-      object["places"] = finalPlaces
-      var nearObject: [String: Any] = ["as": origin.2.kind, "name": origin.2.name]
-      if let address = origin.2.address { nearObject["address"] = address }
-      object["near"] = nearObject
-      object["total"] = finalPlaces.count
-      object["note"] = notes.isEmpty ? NSNull() : notes.joined(separator: " ")
-      return MCPToolResult.text(String(data: try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), encoding: .utf8) ?? text)
+      origin = try await resolveNear(query, places: selection.allPlaces, sources: selection.sources,
+        vocabulary: selection.context.vocabulary, placeSearch: placeSearch)
+    } catch let error as MapSearchFailure {
+      return .error("Apple Maps couldn't search New York: \(error.localizedDescription)")
     } catch {
-      return .error("Apple Maps couldn't place or time \(query): \(error.localizedDescription)")
+      return .error(error.localizedDescription)
     }
+
+    let originLocation = CLLocation(latitude: origin.latitude, longitude: origin.longitude)
+    let placesByID = Dictionary(uniqueKeysWithValues: selection.places.map { ($0.id, $0) })
+    let inRadius = selection.places.compactMap { place -> WalkingTarget? in
+      let metres = originLocation.distance(from: CLLocation(latitude: place.latitude, longitude: place.longitude))
+      guard metres <= Double(within * 90) else { return nil }
+      return WalkingTarget(id: place.id, latitude: place.latitude, longitude: place.longitude, metres: metres)
+    }.sorted { lhs, rhs in
+      if lhs.metres != rhs.metres { return lhs.metres < rhs.metres }
+      let lhsPlace = placesByID[lhs.id]
+      let rhsPlace = placesByID[rhs.id]
+      let order = (lhsPlace?.name ?? "").localizedStandardCompare(rhsPlace?.name ?? "")
+      return order == .orderedSame ? lhs.id.uuidString < rhs.id.uuidString : order == .orderedAscending
+    }
+    let selected = Array(inRadius.prefix(25))
+    let measured = await measure(selected, from: origin, client: walkingTimes)
+    var estimatedAny = false
+    let survived = selected.compactMap { target -> (Place, Int, Bool)? in
+      guard let place = placesByID[target.id] else { return nil }
+      let minutes: Int
+      let estimated: Bool
+      if let value = measured[target.id]?.minutes {
+        minutes = value; estimated = false
+      } else {
+        minutes = Int(ceil(target.metres * 1.3 / 80)); estimated = true; estimatedAny = true
+      }
+      guard minutes <= within else { return nil }
+      return (place, minutes, estimated)
+    }.sorted { lhs, rhs in
+      if lhs.1 != rhs.1 { return lhs.1 < rhs.1 }
+      let order = lhs.0.name.localizedStandardCompare(rhs.0.name)
+      return order == .orderedSame ? lhs.0.id.uuidString < rhs.0.id.uuidString : order == .orderedAscending
+    }
+    let capped = Array(survived.prefix(40))
+    var notes: [String] = []
+    if inRadius.count > 25 { notes.append("Timed the 25 nearest of \(inRadius.count). Narrow the filter to see others.") }
+    if estimatedAny { notes.append("Some walking times are estimates: Apple Maps didn't answer.") }
+    let result = NearbyPlacesResult(near: NearEcho(kind: origin.kind, name: origin.name, address: origin.address),
+      places: capped.map { placeOutput($0.0, context: selection.context, walking: ($0.1, $0.2)) },
+      total: survived.count, note: notes.isEmpty ? nil : notes.joined(separator: " "))
+    return .json(result)
   }
 
-  private static func measure(_ candidates: [(Int, [String: Any], Place)], from latitude: Double, longitude: Double,
-    client: WalkingTimeClient) async -> [UUID: Int?] {
-    await withTaskGroup(of: (UUID, Int?).self, returning: [UUID: Int?].self) { group in
-      var iterator = candidates.map { WalkingTarget(id: $0.2.id, latitude: $0.2.latitude, longitude: $0.2.longitude) }.makeIterator()
-      for _ in 0..<min(4, candidates.count) {
+  private static func resolveNear(
+    _ query: String, places: [Place], sources: [Source], vocabulary: PlaceVocabulary,
+    placeSearch: MapPlaceSearchClient
+  ) async throws -> ResolvedNear {
+    let normalized = PlaceLabel.normalized(query)
+    let exact = places.filter { PlaceLabel.normalized($0.name) == normalized }
+    let contains = places.filter { PlaceLabel.normalized($0.name).contains(normalized) }
+    if let place = exact.first ?? (contains.count == 1 ? contains.first : nil) {
+      return ResolvedNear(latitude: place.latitude, longitude: place.longitude, kind: "place", name: place.name, address: place.address)
+    }
+    if contains.count > 1 {
+      throw ReadError("Several places match \(query): \(contains.prefix(5).map(\.name).joined(separator: ", ")). Choose one.")
+    }
+    let neighborhoodLabels = vocabulary.facets.first { $0.seedKey == .neighborhood }?.labels ?? []
+    let neighborhood = neighborhoodLabels.first { PlaceLabel.normalized($0.name) == normalized }?.name ?? query
+    if let center = NYCNeighborhoods.center(named: neighborhood) {
+      return ResolvedNear(latitude: center.latitude, longitude: center.longitude, kind: "neighborhood", name: center.name, address: nil)
+    }
+    let mapPlace: MapPlace?
+    let kind: String
+    if let source = sources.first(where: {
+      ["venue", "presenter", "festival"].contains($0.type.lowercased())
+        && PlaceLabel.normalized($0.name) == normalized
+    }) {
+      kind = "venue"
+      do { mapPlace = try await placeSearch.searchPointsOfInterest("\(source.name) \(source.area)", .regions([PlaceSearchRegions.newYork])).first }
+      catch { throw MapSearchFailure(error.localizedDescription) }
+    } else {
+      kind = "address"
+      do { mapPlace = try await placeSearch.search(query, .regions([PlaceSearchRegions.newYork])).first }
+      catch { throw MapSearchFailure(error.localizedDescription) }
+    }
+    guard let mapPlace else { throw ReadError("Couldn't place '\(query)' in New York. Give a street address or a place we have.") }
+    return ResolvedNear(latitude: mapPlace.latitude, longitude: mapPlace.longitude, kind: kind,
+      name: mapPlace.name, address: mapPlace.address)
+  }
+
+  private static func measure(_ targets: [WalkingTarget], from origin: ResolvedNear,
+    client: WalkingTimeClient) async -> [UUID: WalkingTimeResult] {
+    await withTaskGroup(of: (UUID, Int?).self, returning: [UUID: WalkingTimeResult].self) { group in
+      var iterator = targets.makeIterator()
+      for _ in 0..<min(4, targets.count) {
         if let target = iterator.next() {
-          group.addTask { (target.id, await client.minutes(latitude, longitude, target.latitude, target.longitude)) }
+          group.addTask { (target.id, await client.minutes(origin.latitude, origin.longitude, target.latitude, target.longitude)) }
         }
       }
-      var results: [UUID: Int?] = [:]
+      var results: [UUID: WalkingTimeResult] = [:]
       while let result = await group.next() {
-        results[result.0] = result.1
+        results[result.0] = WalkingTimeResult(minutes: result.1)
         if let target = iterator.next() {
-          group.addTask { (target.id, await client.minutes(latitude, longitude, target.latitude, target.longitude)) }
+          group.addTask { (target.id, await client.minutes(origin.latitude, origin.longitude, target.latitude, target.longitude)) }
         }
       }
       return results
     }
   }
 
-  private static func readNearContext(path: String) throws -> NearContext {
+  private static func readValue<Value: Sendable>(path: String,
+    operation: @Sendable (Database) throws -> Value) throws -> Value {
+    guard FileManager.default.fileExists(atPath: path) else {
+      throw ReadError("Bright Lights on the mini hasn't written its chat snapshot yet. Open Bright Lights on the mini, then try again.")
+    }
     var configuration = Configuration(); configuration.readonly = true
     let queue = try DatabaseQueue(path: path, configuration: configuration)
     return try queue.read { db in
       try checkMigrations(in: db)
-      let household = try household(in: db)
-      return NearContext(places: try Place.where { $0.householdID.eq(household.id) }.fetchAll(db),
-        sources: try Source.where { $0.householdID.eq(household.id) }.fetchAll(db),
-        vocabulary: try PlaceVocabulary.read(householdID: household.id, in: db))
+      return try operation(db)
     }
   }
 
