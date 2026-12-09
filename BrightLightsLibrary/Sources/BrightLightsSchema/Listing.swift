@@ -28,6 +28,7 @@ public struct Listing: Identifiable, Equatable, Sendable {
   public var title: String
   public var performers: String
   public var room: String?
+  public var eventURL: String?
   public var ticketURL: String?
   public var onSaleAt: Date?
   public var startsAt: Date
@@ -40,13 +41,13 @@ public struct Listing: Identifiable, Equatable, Sendable {
 
   public init(
     id: UUID, sourceID: UUID, stableKey: String, title: String, performers: String = "[]",
-    room: String? = nil, ticketURL: String? = nil, onSaleAt: Date? = nil,
+    room: String? = nil, eventURL: String? = nil, ticketURL: String? = nil, onSaleAt: Date? = nil,
     startsAt: Date, closesAt: Date? = nil, status: ListingStatus = .listed,
     rung: ExtractionRung, capturedBy: ListingCaptureSource, firstSeenAt: Date = .now,
     updatedAt: Date = .now
   ) {
     self.id = id; self.sourceID = sourceID; self.stableKey = stableKey; self.title = title
-    self.performers = performers; self.room = room; self.ticketURL = ticketURL
+    self.performers = performers; self.room = room; self.eventURL = eventURL; self.ticketURL = ticketURL
     self.onSaleAt = onSaleAt; self.startsAt = startsAt; self.closesAt = closesAt
     self.status = status; self.rung = rung; self.capturedBy = capturedBy
     self.firstSeenAt = firstSeenAt; self.updatedAt = updatedAt

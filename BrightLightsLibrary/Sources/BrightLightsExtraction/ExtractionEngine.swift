@@ -16,8 +16,9 @@ private enum ModelListingResult {
 
 enum ExtractedListingFactory {
   static func make(
-    source: SourceDescriptor, sourceURL: URL?, identity: String?, title: String, performers: [String], room: String?,
-    time: ExtractedListing.Time, ticketURL: String?, onSaleDate: Date?, status: ExtractedListing.Status,
+    source: SourceDescriptor, sourceURL: URL?, identity: String?, eventURL: String? = nil,
+    title: String, performers: [String], room: String?, time: ExtractedListing.Time,
+    ticketURL: String?, onSaleDate: Date?, status: ExtractedListing.Status,
     rung: ExtractedListing.Rung
   ) -> ExtractedListing {
     let key: String
@@ -32,8 +33,12 @@ enum ExtractedListingFactory {
       key = "\(source.id):" + SHA256.hash(data: Data("\(normalize(title))|\(normalize(room ?? ""))|\(timeKey)".utf8))
         .map { String(format: "%02x", $0) }.joined()
     }
+    let resolvedEventURL = eventURL.flatMap { value in
+      guard let sourceURL else { return URL(string: value) }
+      return URL(string: value, relativeTo: sourceURL)?.absoluteURL
+    }
     return ExtractedListing(stableKey: key, title: normalize(title), performers: performers,
-      room: room, time: time, ticketURL: ticketURL.flatMap(URL.init(string:)),
+      room: room, time: time, eventURL: resolvedEventURL, ticketURL: ticketURL.flatMap(URL.init(string:)),
       onSaleDate: onSaleDate, status: status, rung: rung)
   }
 
@@ -212,9 +217,13 @@ public struct ExtractionEngine: Sendable {
     let statusText = string(object["eventStatus"])
     let status: ExtractedListing.Status = statusText?.localizedCaseInsensitiveContains("cancel") == true ? .cancelled :
       (string(offer?["availability"])?.localizedCaseInsensitiveContains("soldout") == true ? .soldOut : .listed)
-    let identity = string(object["url"]) ?? string(object["@id"])
+    let url = string(object["url"])
+    let id = string(object["@id"])
+    let identity = url ?? id
+    let pageURL = eventPageURL(url: url, id: id)
     return ExtractedListingFactory.make(
-      source: source, sourceURL: sourceURL, identity: identity, title: title, performers: performers, room: room,
+      source: source, sourceURL: sourceURL, identity: identity, eventURL: pageURL,
+      title: title, performers: performers, room: room,
       time: eventTime, ticketURL: string(offer?["url"]) ?? identity,
       onSaleDate: string(offer?["validFrom"]).flatMap(parseDate), status: status, rung: rung
     )
@@ -241,10 +250,11 @@ public struct ExtractionEngine: Sendable {
           let start = string(event["eventDateTimeISO"] ?? event["eventDateTime"]).flatMap(parseDate)
         else { return nil }
         let ticketing = event["ticketing"] as? [String: Any]
+        let eventPageURL = string(ticketing?["eventUrl"]) ?? string(ticketing?["url"])
         let identity = string(event["eventId"])
         let performers = [string(titleObject["headlinersText"]), string(titleObject["supportingText"])].compactMap { $0 }
         return ExtractedListingFactory.make(source: source, sourceURL: sourceURL,
-          identity: identity, title: title, performers: performers, room: string(venue["title"]),
+          identity: identity, eventURL: eventPageURL, title: title, performers: performers, room: string(venue["title"]),
           time: .performance(start), ticketURL: string(ticketing?["eventUrl"]) ?? string(ticketing?["url"]),
           onSaleDate: string(event["onsaleDateTime"]).flatMap(parseDate), status: .listed, rung: .adapter)
       }
@@ -256,8 +266,9 @@ public struct ExtractionEngine: Sendable {
           let start = string(fields["google_start_time"] ?? fields["Event start date and time"]).flatMap(parseDate)
         else { return nil }
         let identity = string(fields["MainRecordID"] ?? fields["record ID"])
+        let eventPageURL = string(fields["Stellar URL"])
         return ExtractedListingFactory.make(source: source, sourceURL: sourceURL,
-          identity: identity, title: title, performers: [],
+          identity: identity, eventURL: eventPageURL, title: title, performers: [],
           room: "Caveat", time: .performance(start), ticketURL: string(fields["Ticket URL"]) ?? string(fields["Stellar URL"]),
           onSaleDate: nil, status: .listed, rung: .adapter)
       }
@@ -283,7 +294,7 @@ public struct ExtractionEngine: Sendable {
       let status: ExtractedListing.Status = title.localizedCaseInsensitiveContains("sold out") ? .soldOut : .listed
       let normalizedTitle = title.replacingOccurrences(of: #"(?i)^\*?\s*sold out\s*\*?\s*"#, with: "", options: .regularExpression)
       return ExtractedListingFactory.make(source: source, sourceURL: sourceURL,
-        identity: identity, title: normalizedTitle,
+        identity: identity, eventURL: identity, title: normalizedTitle,
         performers: performerNames(in: performerLine), room: nil, time: .performance(date),
         ticketURL: identity, onSaleDate: nil, status: status, rung: .adapter)
     }
@@ -305,7 +316,7 @@ public struct ExtractionEngine: Sendable {
     let status = ExtractedListing.Status(rawValue: string(row["status"]) ?? "listed") ?? .listed
     let eventURL = string(row["eventURL"])
     return .listing(ExtractedListingFactory.make(source: source, sourceURL: sourceURL,
-      identity: eventURL ?? string(row["ticketURL"]), title: title,
+      identity: eventURL ?? string(row["ticketURL"]), eventURL: eventURL, title: title,
       performers: row["performers"] as? [String] ?? [], room: string(row["room"]), time: time,
       ticketURL: string(row["ticketURL"]), onSaleDate: string(row["onSaleDate"]).flatMap(parseModelDate),
       status: status, rung: .model))

@@ -83,6 +83,14 @@ extension ExtractionEngine {
     return (value as? [[String: Any]])?.first(where: hasURL)
   }
 
+  static func eventPageURL(url: String?, id: String?) -> String? {
+    if let url { return url }
+    guard let id, let scheme = URLComponents(string: id)?.scheme?.lowercased(),
+      scheme == "http" || scheme == "https"
+    else { return nil }
+    return id
+  }
+
   static func eventbriteOrganizerListings(
     _ document: PageDocument, sourceURL: URL, source: SourceDescriptor
   ) -> [ExtractedListing] {
@@ -102,7 +110,7 @@ extension ExtractionEngine {
       let normalizedTitle = title.components(separatedBy: .whitespacesAndNewlines)
         .filter { !$0.isEmpty }.joined(separator: " ")
       return ExtractedListingFactory.make(source: source, sourceURL: sourceURL,
-        identity: url, title: normalizedTitle, performers: [], room: nil,
+        identity: url, eventURL: url, title: normalizedTitle, performers: [], room: nil,
         time: .performance(start), ticketURL: url, onSaleDate: nil,
         status: event["is_cancelled"] as? Bool == true ? .cancelled : .listed, rung: .adapter)
     }

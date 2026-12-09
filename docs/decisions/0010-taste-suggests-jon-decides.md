@@ -12,7 +12,7 @@ screen's order). Adapts Galavant ADR-0053 D2 and D3.*
 ADR-0006 keeps a `TasteRecord` for every keep, clear, pass, booking and visit, and left the learning to later work.
 Its open questions, from `open-questions.md`:
 
-- How the counts and the model rank New, and whether ranking means sorting, pre-selecting rows, or both.
+- How the counts and the model rank Events to Review, and whether ranking means sorting, pre-selecting rows, or both.
 - Whether the model may ever clear a listing without Jon's tap. Jon decides once he's seen its suggestions.
 - Where taste notes live.
 - How long taste records last, and how many go into one prompt.
@@ -53,7 +53,7 @@ A pure function over the household's taste records, with no model:
 - **The row shows the key it used:** "Kept 6 of 7 · Big Thief", or "Kept 0 of 5 · Tuesday Night Standup".
 - **The order.** A screen sorts **likely first** (score, then date) by default, and a device-local toggle switches it
   back to **by date**. With no evidence, every row ties and the order is the date order it is today. This amends
-  ADR-0006 point 3, which sorted by date only. Both screens, New's and the one after a capture, sort the same way.
+  ADR-0006 point 3, which sorted by date only. Both screens, Events to Review and the one after a capture, sort the same way.
 
 Counts are explainable and need no key, no network and no wait, so they run on every device, every time.
 

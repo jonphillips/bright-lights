@@ -3,6 +3,26 @@ import BrightLightsTaste
 import BrightLightsSchema
 
 enum ListingDisplay {
+  struct Link: Equatable, Identifiable {
+    enum Kind: Equatable {
+      case eventPage, tickets, venueCalendar
+
+      var title: String {
+        switch self {
+        case .eventPage: "Event page"
+        case .tickets: "Tickets"
+        case .venueCalendar: "Venue's calendar"
+        }
+      }
+
+      var systemImage: String { self == .tickets ? "ticket" : "arrow.up.right.square" }
+    }
+
+    let kind: Kind
+    let url: String
+    var id: String { "\(kind.title):\(url)" }
+  }
+
   private static let newYorkTimeZone = TimeZone(identifier: "America/New_York")!
   private static let newYorkDateTimeStyle = Date.FormatStyle(
     date: .complete, time: .shortened, timeZone: newYorkTimeZone
@@ -15,6 +35,14 @@ enum ListingDisplay {
 
   static func performerNames(_ json: String) -> String {
     TasteCounts.performerNames(json).joined(separator: ", ")
+  }
+
+  static func links(eventURL: String?, ticketURL: String?, listingURL: String) -> [Link] {
+    var links: [Link] = []
+    if let eventURL { links.append(Link(kind: .eventPage, url: eventURL)) }
+    if let ticketURL, ticketURL != eventURL { links.append(Link(kind: .tickets, url: ticketURL)) }
+    if links.isEmpty, !listingURL.isEmpty { links.append(Link(kind: .venueCalendar, url: listingURL)) }
+    return links
   }
 
   static func matchingTasteNotes(

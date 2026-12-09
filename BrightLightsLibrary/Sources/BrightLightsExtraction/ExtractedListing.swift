@@ -24,6 +24,7 @@ public struct ExtractedListing: Codable, Sendable, Equatable, Identifiable {
   public var performers: [String]
   public var room: String?
   public var time: Time
+  public var eventURL: URL?
   public var ticketURL: URL?
   public var onSaleDate: Date?
   public var status: Status
@@ -35,6 +36,7 @@ public struct ExtractedListing: Codable, Sendable, Equatable, Identifiable {
     performers: [String] = [],
     room: String? = nil,
     time: Time,
+    eventURL: URL? = nil,
     ticketURL: URL? = nil,
     onSaleDate: Date? = nil,
     status: Status = .listed,
@@ -45,6 +47,7 @@ public struct ExtractedListing: Codable, Sendable, Equatable, Identifiable {
     self.performers = performers
     self.room = room
     self.time = time
+    self.eventURL = eventURL
     self.ticketURL = ticketURL
     self.onSaleDate = onSaleDate
     self.status = status

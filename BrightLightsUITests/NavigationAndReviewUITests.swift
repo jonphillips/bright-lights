@@ -5,6 +5,7 @@ final class NavigationAndReviewUITests: XCTestCase {
   private let sourceTitle = "Fictional Navigation Test Source"
   private let listingTitle = "Fictional Navigation Test Listing"
   private let listTitle = "Fictional Navigation Test List"
+  private let mapPlaceTitle = "Fictional Map Test Place"
 
   override func setUpWithError() throws {
     continueAfterFailure = false
@@ -14,7 +15,7 @@ final class NavigationAndReviewUITests: XCTestCase {
     let app = launchSeededApp()
 
     for _ in 0..<10 {
-      selectSidebar("New", in: app)
+      selectSidebar("Events to Review", in: app)
       let source = app.staticTexts[sourceTitle]
       XCTAssertTrue(source.waitForExistence(timeout: 10))
       source.tap()
@@ -34,6 +35,30 @@ final class NavigationAndReviewUITests: XCTestCase {
       selectSidebar("Sources", in: app)
       openSettingsAndRelaunch(in: app)
     }
+  }
+
+  func testPlaceMapPinOpensAndReopensItsCard() {
+    let app = launchSeededApp()
+    selectSidebar("Places", in: app)
+
+    let map = app.maps.firstMatch
+    XCTAssertTrue(map.waitForExistence(timeout: 10), app.debugDescription)
+    let pin = map.otherElements.matching(
+      NSPredicate(format: "identifier == 'VKPointFeature' AND label CONTAINS %@", mapPlaceTitle)
+    ).firstMatch
+    XCTAssertTrue(pin.waitForExistence(timeout: 10), app.debugDescription)
+    pin.tap()
+
+    let openPlace = app.buttons["Open place"]
+    XCTAssertTrue(openPlace.waitForExistence(timeout: 10), app.debugDescription)
+    openPlace.tap()
+    XCTAssertTrue(app.staticTexts[mapPlaceTitle].waitForExistence(timeout: 10), app.debugDescription)
+    app.buttons["Done"].tap()
+
+    let selectedPin = app.buttons["places-map-selected-pin-00000000-0000-4000-8000-000000000097"]
+    XCTAssertTrue(selectedPin.waitForExistence(timeout: 10), app.debugDescription)
+    selectedPin.tap()
+    XCTAssertTrue(openPlace.waitForExistence(timeout: 10), app.debugDescription)
   }
 
   private func launchSeededApp() -> XCUIApplication {
@@ -60,6 +85,6 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(title.waitForExistence(timeout: 10))
     app.terminate()
     app.launch()
-    XCTAssertTrue(app.staticTexts["New"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts["Events to Review"].waitForExistence(timeout: 10))
   }
 }
