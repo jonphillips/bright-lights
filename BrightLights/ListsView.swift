@@ -9,48 +9,70 @@ import SwiftUI
 struct ListsView: View {
   @Environment(AppRouter.self) private var router
   @Environment(BrowserModel.self) private var browserModel
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @FetchAll(PlaceList.order(by: \.title)) private var lists: [PlaceList]
   @FetchAll private var entries: [PlaceListEntry]
   @FetchAll private var places: [Place]
+  @FetchAll private var lenses: [PlaceLens]
+  @FetchAll private var shelves: [PlaceLensShelf]
+  @FetchAll private var facets: [PlaceFacet]
+  @FetchAll private var labels: [PlaceLabel]
+  @FetchAll private var assignments: [PlaceLabelAssignment]
+  @FetchAll(PlaceImageCoverProjection.query) private var imageRows: [PlaceImageCoverRow]
   @Shared(.currentPersonID) private var currentPersonIDString = ""
   @State private var model = ListsModel()
   @State private var renameTitle = ""
   @State private var renamePublisher = ""
   @State private var renameShortName = ""
-  @Binding var path: [PlaceList.ID]
+  @State private var lensModel = LensModel()
+  @State private var newLensPresented = false
+  @State private var renameLensName = ""
+  @Binding var path: [ListsRoute]
 
-  init(path: Binding<[PlaceList.ID]>) { _path = path }
+  init(path: Binding<[ListsRoute]>) { _path = path }
 
   var body: some View {
     let visibleLists = PlaceListSurvivors.uniqueLists(lists)
       .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     let entriesByList = PlaceListSurvivors.entriesBySurvivor(lists: lists, entries: entries)
+    let visibleLenses = lenses.sorted { $0.position == $1.position ? $0.createdAt < $1.createdAt : $0.position < $1.position }
+    let context = placeQueryContext
+    let covers = PlaceImageCoverProjection.make(imageRows)
     return List {
-      if visibleLists.isEmpty {
-        ContentUnavailableView("No lists yet", systemImage: "list.number",
-          description: Text("Open a page in Capture and choose Import as list."))
-      }
+      Section("Lists") {
+      if visibleLists.isEmpty { ContentUnavailableView("No lists yet", systemImage: "list.number", description: Text("Open a page in Capture and choose Import as list.")) }
+      LazyVGrid(columns: galleryColumns, alignment: .leading, spacing: 12) {
       ForEach(visibleLists) { list in
-        NavigationLink(value: list.id) {
+        NavigationLink(value: ListsRoute.list(list.id)) {
           let rows = entriesByList[list.id, default: []]
           let projection = PlaceListProjection(entries: rows, places: places)
-          HStack(spacing: 14) {
-            ZStack {
-              Circle().stroke(.quaternary, lineWidth: 5)
-              Circle().trim(from: 0, to: projection.score.total == 0 ? 0 :
-                min(1, Double(projection.score.been) / Double(projection.score.total)))
-                .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-              Text("\(projection.score.been)").font(.caption.weight(.semibold))
-            }.frame(width: 40, height: 40)
-            VStack(alignment: .leading) {
-              Text(list.title).font(.headline)
-              let publisher = list.publisher?.trimmingCharacters(in: .whitespacesAndNewlines)
-              Text("\(projection.score.been) of \(projection.score.total)" +
-                (publisher.map { $0.isEmpty ? "" : " · \($0)" } ?? ""))
-                .font(.caption).foregroundStyle(.secondary)
+          VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 3) {
+              let coverIDs = PlaceMosaic.coverIDs(places: projection.rows.map(\.place), coverIDsByPlaceID: covers.mapValues(\.id))
+              ForEach(coverIDs, id: \.self) { coverID in
+                PlaceImageThumbnail(cover: covers.values.first(where: { $0.id == coverID }), symbol: "fork.knife")
+                  .frame(maxWidth: .infinity).frame(height: 76)
+              }
+              if coverIDs.isEmpty { Image(systemName: projection.rows.first?.place.kind.symbol ?? "list.number").frame(maxWidth: .infinity).frame(height: 76) }
+            }
+            HStack(spacing: 10) {
+              ZStack {
+                Circle().stroke(.quaternary, lineWidth: 5)
+                Circle().trim(from: 0, to: projection.score.total == 0 ? 0 : min(1, Double(projection.score.been) / Double(projection.score.total)))
+                  .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90))
+                Text("\(projection.score.been)").font(.caption.weight(.semibold))
+              }.frame(width: 36, height: 36)
+              VStack(alignment: .leading) {
+                Text(list.title).font(.headline)
+                let publisher = list.publisher?.trimmingCharacters(in: .whitespacesAndNewlines)
+                Text("\(projection.score.been) of \(projection.score.total)" + (publisher.map { $0.isEmpty ? "" : " · \($0)" } ?? ""))
+                  .font(.caption).foregroundStyle(.secondary)
+              }
             }
           }
+          .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+          .contentShape(Rectangle())
         }
         .contextMenu {
           Button("Rename") {
@@ -66,18 +88,44 @@ struct ListsView: View {
           Button("Delete list", systemImage: "trash", role: .destructive) { model.show(.delete(list)) }
         }
       }
+      }
+      }
+      Section("Lenses") {
+        if visibleLenses.isEmpty {
+          HStack { Image(systemName: "line.3.horizontal.decrease.circle"); VStack(alignment: .leading) { Text("Make a lens").font(.headline); Text("A saved way of browsing, like Chinese takeout").font(.caption).foregroundStyle(.secondary) }; Spacer(); Button("New lens") { newLensPresented = true } }
+        }
+        LazyVGrid(columns: galleryColumns, alignment: .leading, spacing: 12) {
+        ForEach(visibleLenses) { lens in
+          let evaluation = PlaceLensEvaluation(lens: lens, shelves: shelves.filter { $0.lensID == lens.id }, places: places, context: context)
+          PlaceLensGalleryCard(lens: lens, evaluation: evaluation, covers: covers, context: context,
+            rename: { renameLensName = lens.name; lensModel.show(.rename(lens)) },
+            delete: { lensModel.show(.delete(lens)) })
+          .listRowSeparator(.hidden)
+        }
+        }
+      }
     }
     .navigationTitle("Lists")
+    .toolbar { ToolbarItem(placement: .primaryAction) { Button("New lens", systemImage: "plus") { newLensPresented = true } } }
+    .sheet(isPresented: $newLensPresented) {
+      NewLensSheet { lens in newLensPresented = false; path = [.editLens(lens.id)] }
+    }
     .sheet(item: Binding(get: {
       if case let .labelPlaces(list) = model.destination { list } else { nil }
     }, set: { if $0 == nil { model.show(nil) } })) { list in
       NavigationStack { ListLabelingSheet(list: list, authorID: UUID(uuidString: currentPersonIDString)) }
     }
-    .navigationDestination(for: PlaceList.ID.self) { listID in
-      if let list = visibleLists.first(where: { $0.id == listID }) {
-        PlaceListDetailView(list: list)
-      } else {
-        ContentUnavailableView("List unavailable", systemImage: "list.number")
+    .navigationDestination(for: ListsRoute.self) { route in
+      switch route {
+      case let .list(listID):
+        if let list = visibleLists.first(where: { $0.id == listID }) { PlaceListDetailView(list: list) }
+        else { ContentUnavailableView("List unavailable", systemImage: "list.number") }
+      case let .lens(lensID):
+        PlaceLensDetailView(lensID: lensID) { target in path.append(.lensShelf(lensID, target)) }
+      case let .editLens(lensID):
+        PlaceLensDetailView(lensID: lensID, startsEditing: true) { target in path.append(.lensShelf(lensID, target)) }
+      case let .lensShelf(lensID, target):
+        LensShelfPlacesView(lensID: lensID, target: target)
       }
     }
     .alert("Rename list", isPresented: Binding(get: { if case .rename = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } })) {
@@ -93,9 +141,30 @@ struct ListsView: View {
       Button("Delete list", role: .destructive) { deleteList() }
       Button("Cancel", role: .cancel) { model.show(nil) }
     }
+    .alert("Rename lens", isPresented: Binding(get: { if case .rename = lensModel.destination { true } else { false } }, set: { if !$0 { lensModel.show(nil) } })) {
+      TextField("Name", text: $renameLensName)
+      Button("Save") { if case let .rename(lens) = lensModel.destination { Task { try? await lensModel.rename(id: lens.id, name: renameLensName); lensModel.show(nil) } } }
+      Button("Cancel", role: .cancel) { lensModel.show(nil) }
+    }
+    .confirmationDialog("Delete this lens?", isPresented: Binding(get: { if case .delete = lensModel.destination { true } else { false } }, set: { if !$0 { lensModel.show(nil) } }), titleVisibility: .visible) {
+      Button("Delete lens", role: .destructive) { if case let .delete(lens) = lensModel.destination { Task { try? await lensModel.delete(id: lens.id); lensModel.show(nil) } } }
+      Button("Cancel", role: .cancel) { lensModel.show(nil) }
+    }
     .alert("Couldn't update list", isPresented: Binding(get: { if case .error = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } })) {
       Button("OK", role: .cancel) { model.show(nil) }
     } message: { if case let .error(message) = model.destination { Text(message) } }
+  }
+
+  private var placeQueryContext: PlaceQueryContext {
+    let householdID = places.first?.householdID ?? lists.first?.householdID
+    let vocabulary = householdID.map { PlaceVocabulary.make(householdID: $0, facets: facets, labels: labels, assignments: assignments) } ?? .empty
+    return PlaceQueryContext(vocabulary: vocabulary,
+      labelIDs: Dictionary(grouping: assignments, by: \.placeID).mapValues { Set($0.map(\.labelID)) },
+      memberships: PlaceListMembershipProjection.make(lists: lists, entries: entries), lists: lists)
+  }
+
+  private var galleryColumns: [GridItem] {
+    horizontalSizeClass == .compact ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 280), alignment: .top)]
   }
 
   private func saveRename() {
@@ -447,7 +516,7 @@ private struct BeenSheet: View {
   }
 }
 
-private enum ListPlaceFilter: String, CaseIterable, Identifiable {
+enum ListPlaceFilter: String, CaseIterable, Identifiable {
   case all
   case notYet
   var id: Self { self }

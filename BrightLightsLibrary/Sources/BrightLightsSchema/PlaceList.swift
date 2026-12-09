@@ -202,6 +202,7 @@ public enum PlaceListOperations {
 
       for loser in losers {
         // Entry references have been moved or coalesced above; ON DELETE CASCADE removes any leftovers.
+        try PlaceLensOperations.repoint(householdID: loser.householdID, listID: loser.id, to: survivor.id, now: now, in: db)
         try PlaceList.find(loser.id).delete().execute(db)
       }
     }

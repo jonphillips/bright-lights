@@ -21,6 +21,7 @@ public enum BrightLightsDatabaseMigrations {
     registerPlaceHoursV15(on: &migrator)
     registerPlaceDossierV16(on: &migrator)
     registerListingEventURLV17(on: &migrator)
+    registerPlaceLensesV18(on: &migrator)
     return migrator
   }
 
@@ -301,6 +302,27 @@ public enum BrightLightsDatabaseMigrations {
         ALTER TABLE "sources" ADD COLUMN "startPageURL" TEXT;
         ALTER TABLE "sources" ADD COLUMN "flaggedAt" TEXT;
         ALTER TABLE "sources" ADD COLUMN "flagNote" TEXT;
+        """)
+    }
+  }
+
+  private static func registerPlaceLensesV18(on migrator: inout DatabaseMigrator) {
+    migrator.registerMigration("Add place lenses v18") { db in
+      try db.execute(sql: """
+        CREATE TABLE "placeLenses" (
+          "id" TEXT PRIMARY KEY NOT NULL,
+          "householdID" TEXT NOT NULL REFERENCES "households"("id") ON DELETE CASCADE,
+          "name" TEXT NOT NULL, "baseQuery" TEXT NOT NULL, "showsRemainder" INTEGER NOT NULL,
+          "position" INTEGER NOT NULL, "createdAt" TEXT NOT NULL, "updatedAt" TEXT NOT NULL
+        ) STRICT;
+        CREATE TABLE "placeLensShelves" (
+          "id" TEXT PRIMARY KEY NOT NULL,
+          "lensID" TEXT NOT NULL REFERENCES "placeLenses"("id") ON DELETE CASCADE,
+          "title" TEXT, "query" TEXT NOT NULL, "position" INTEGER NOT NULL,
+          "createdAt" TEXT NOT NULL, "updatedAt" TEXT NOT NULL
+        ) STRICT;
+        CREATE INDEX "index_placeLenses_on_householdID" ON "placeLenses"("householdID");
+        CREATE INDEX "index_placeLensShelves_on_lensID" ON "placeLensShelves"("lensID");
         """)
     }
   }
