@@ -3,9 +3,19 @@ import BrightLightsPlaces
 import BrightLightsSchema
 import Foundation
 import MCPServerKit
+import MapPlacesKit
 import OpeningHoursKit
 import SQLiteData
 import Testing
+
+private actor S4CallLog {
+  private(set) var placeSearches: [String] = []
+  private(set) var pointSearches: [String] = []
+  private(set) var walkingTargets: [(Double, Double)] = []
+  func recordPlaceSearch(_ query: String) { placeSearches.append(query) }
+  func recordPointSearch(_ query: String) { pointSearches.append(query) }
+  func recordWalk(_ latitude: Double, _ longitude: Double) { walkingTargets.append((latitude, longitude)) }
+}
 
 @Suite struct BrightLightsMCPTests {
   @Test func readToolsUseInventedDataAndExposeNoIDs() async throws {
@@ -63,6 +73,12 @@ import Testing
     let snapshotURL = directory.appendingPathComponent("chat-snapshot.sqlite")
     try BrightLightsChatSnapshot.write(from: queue, to: snapshotURL)
     let server = BrightLightsMCPServer.make(databaseURL: snapshotURL)
+    let placeSearch = MapPlaceSearchClient(search: { _, _ in [] }, complete: { _, _ in [] }, resolve: { _ in nil })
+    let walkingServer = BrightLightsMCPServer.make(databaseURL: snapshotURL, now: { date }, placeSearch: placeSearch,
+      walkingTimes: WalkingTimeClient { _, _, _, _ in 4 })
+    let walking = try await call("find_places", arguments: ["name": "noodle", "near": "Invented Noodle House"], on: walkingServer)
+    #expect(walking.contains("\"walk_minutes\":4"))
+    #expect(walking.contains("\"as\":\"place\""))
     let before = try FileManager.default.attributesOfItem(atPath: snapshotURL.path)
     let vocabulary = try await call("get_vocabulary", arguments: [:], on: server)
     #expect(vocabulary.contains("Cuisine"))
@@ -109,6 +125,10 @@ import Testing
     #expect(!lists.contains(listID.uuidString))
     let listMembership = try await call("find_places", arguments: ["list": "Invented Neighborhood Guide"], on: server)
     #expect(listMembership.components(separatedBy: "\"list\":\"Invented Neighborhood Guide\"").count - 1 == 1)
+    let noStay = try await call("get_stay", arguments: [:], on: server)
+    #expect(noStay.contains("\"stay\":null"))
+    let noListings = try await call("find_listings", arguments: [:], on: server)
+    #expect(noListings.contains("\"total\":0"))
     let attributes = try FileManager.default.attributesOfItem(atPath: snapshotURL.path)
     #expect(attributes[.size] as? NSNumber == before[.size] as? NSNumber)
     #expect(attributes[.modificationDate] as? Date == before[.modificationDate] as? Date)
@@ -116,7 +136,7 @@ import Testing
 
   @Test func serverDeclaresOnlyReadToolsAndInstructionsNameThem() {
     let server = BrightLightsMCPServer.make(databaseURL: URL(fileURLWithPath: "/unused"))
-    #expect(server.tools.map(\.name) == ["get_vocabulary", "find_places", "list_lists", "stage_places", "places_to_refresh", "stage_place_updates"])
+    #expect(Set(server.tools.map(\.name)) == Set(["get_vocabulary", "find_places", "list_lists", "stage_places", "places_to_refresh", "stage_place_updates", "get_stay", "find_listings"]))
     #expect(MCPServer.instructionsHeadStandsAlone(server.instructions ?? ""))
     #expect(server.instructions?.contains("get_vocabulary") == true)
     #expect(server.instructions?.contains("find_places") == true)
@@ -124,9 +144,330 @@ import Testing
     #expect(server.instructions?.contains("stage_places") == true)
     #expect(server.instructions?.contains("places_to_refresh") == true)
     #expect(server.instructions?.contains("stage_place_updates") == true)
+    #expect(server.instructions?.contains("get_stay") == true)
+    #expect(server.instructions?.contains("find_listings") == true)
     let head = String((server.instructions ?? "").prefix(512))
     for tool in server.tools { #expect(head.contains(tool.name), "\(tool.name) is past the first 512 characters") }
     #expect(server.instructions?.contains("image_page") == true)
+  }
+
+  @Test func nearFiltersTheFullSetBeforeTimingAndCapsWalkingRequests() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let databaseURL = directory.appendingPathComponent("store.sqlite")
+    let queue = try DatabaseQueue(path: databaseURL.path)
+    try BrightLightsDatabaseMigrations.makeMigrator().migrate(queue)
+    let householdID = UUID()
+    let date = Date(timeIntervalSince1970: 1_800_000_000)
+    try await queue.write { db in
+      try Household.insert { Household.Draft(Household(id: householdID, name: "Invented Household", createdAt: date)) }.execute(db)
+      for index in 1...44 {
+        let place = Place(id: UUID(), householdID: householdID, name: String(format: "Apple Place %02d", index),
+          latitude: 40.7 + Double(index) * 0.0001, longitude: -73.9, kind: index <= 29 ? .food : .other, standing: .toTry(.normal),
+          createdAt: date, updatedAt: date)
+        try Place.insert { Place.Draft(place) }.execute(db)
+      }
+      let closest = Place(id: UUID(), householdID: householdID, name: "Zest Close", latitude: 40.7, longitude: -73.9,
+        kind: .food, standing: .toTry(.normal), createdAt: date, updatedAt: date)
+      let far = Place(id: UUID(), householdID: householdID, name: "Invented Far Place", latitude: 40.75, longitude: -73.9,
+        kind: .food, standing: .toTry(.normal), createdAt: date, updatedAt: date)
+      try Place.insert { Place.Draft(closest); Place.Draft(far) }.execute(db)
+    }
+    let snapshotURL = directory.appendingPathComponent("snapshot.sqlite")
+    try BrightLightsChatSnapshot.write(from: queue, to: snapshotURL)
+    let log = S4CallLog()
+    let search = MapPlaceSearchClient(search: { _, _ in [] },
+      searchPointsOfInterest: { _, _ in [] }, complete: { _, _ in [] }, resolve: { _ in nil })
+    let server = BrightLightsMCPServer.make(databaseURL: snapshotURL,
+      placeSearch: search, walkingTimes: WalkingTimeClient { _, _, latitude, longitude in
+        await log.recordWalk(latitude, longitude)
+        return latitude == 40.7 && longitude == -73.9 ? 2 : 9
+      })
+    let output = try await call("find_places", arguments: ["near": "Zest Close", "within": 15], on: server)
+    let object = try #require(try JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: Any])
+    let places = try #require(object["places"] as? [[String: Any]])
+    #expect(places.count == 25)
+    #expect(places.first?["name"] as? String == "Zest Close", "The nearest place sorts ahead even though its name sorts last.")
+    #expect(object["total"] as? Int == 25)
+    #expect(object["note"] as? String == "Timed the 25 nearest of 45. Narrow the filter to see others.")
+    #expect(!output.contains("Invented Far Place"))
+    let targets = await log.walkingTargets
+    #expect(targets.count == 25)
+    #expect(!targets.contains { $0.0 > 40.74 })
+    let filtered30 = try await call("find_places", arguments: ["near": "Zest Close", "within": 15, "kind": "food"], on: server)
+    #expect(filtered30.contains("Timed the 25 nearest of 30."))
+    #expect((await log.walkingTargets).count == 50)
+  }
+
+  @Test func sameNamedPlacesKeepTheirOwnWalkingCoordinates() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let databaseURL = directory.appendingPathComponent("store.sqlite")
+    let queue = try DatabaseQueue(path: databaseURL.path)
+    try BrightLightsDatabaseMigrations.makeMigrator().migrate(queue)
+    let householdID = UUID(), now = Date(timeIntervalSince1970: 1_800_000_000)
+    try await queue.write { db in
+      try Household.insert { Household.Draft(Household(id: householdID, name: "Invented Household", createdAt: now)) }.execute(db)
+      for coordinate in [40.7, 40.7001] {
+        let place = Place(id: UUID(), householdID: householdID, name: "Invented Pizza", latitude: coordinate, longitude: -73.9,
+          kind: .food, standing: .toTry(.normal), createdAt: now, updatedAt: now)
+        try Place.insert { Place.Draft(place) }.execute(db)
+      }
+    }
+    let snapshotURL = directory.appendingPathComponent("snapshot.sqlite")
+    try BrightLightsChatSnapshot.write(from: queue, to: snapshotURL)
+    let search = MapPlaceSearchClient(search: { _, _ in [] }, complete: { _, _ in [] }, resolve: { _ in nil })
+    let server = BrightLightsMCPServer.make(databaseURL: snapshotURL, placeSearch: search,
+      walkingTimes: WalkingTimeClient { _, _, latitude, _ in latitude == 40.7 ? 4 : 7 })
+    let output = try await call("find_places", arguments: ["near": "Invented Pizza"], on: server)
+    let object = try #require(try JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: Any])
+    let places = try #require(object["places"] as? [[String: Any]])
+    #expect(places.count == 2)
+    #expect(places.compactMap { $0["walk_minutes"] as? Int } == [4, 7])
+  }
+
+  @Test func nearResolvesSavedPlaceNeighborhoodVenueAndAddressAndReportsSearchErrors() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let databaseURL = directory.appendingPathComponent("store.sqlite")
+    let queue = try DatabaseQueue(path: databaseURL.path)
+    try BrightLightsDatabaseMigrations.makeMigrator().migrate(queue)
+    let householdID = UUID(), facetID = UUID(), neighborhoodLabelID = UUID()
+    let noodle = Place(id: UUID(), householdID: householdID, name: "Invented Noodle Shop", latitude: 40.7, longitude: -73.9,
+      kind: .food, standing: .toTry(.normal))
+    let cafe = Place(id: UUID(), householdID: householdID, name: "Invented Cafe", latitude: 40.7001, longitude: -73.9,
+      kind: .food, standing: .toTry(.normal))
+    let venue = Source(id: UUID(), householdID: householdID, registryID: "invented-hall", name: "Invented Hall", type: "venue",
+      priority: "core", area: "North Brooklyn", mode: .manual, method: "fixture", listingURL: "https://example.test/hall",
+      registeredHosts: "[\"example.test\"]", cadence: "weekly")
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    try await queue.write { db in
+      try Household.insert { Household.Draft(Household(id: householdID, name: "Invented Household", createdAt: now)) }.execute(db)
+      try Place.insert { Place.Draft(noodle); Place.Draft(cafe) }.execute(db)
+      try PlaceFacet.insert { PlaceFacet.Draft(PlaceFacet(id: facetID, householdID: householdID, name: "Neighborhood",
+        seedKey: .neighborhood, position: 0, createdAt: now, updatedAt: now)) }.execute(db)
+      try PlaceLabel.insert { PlaceLabel.Draft(PlaceLabel(id: neighborhoodLabelID, householdID: householdID, facetID: facetID,
+        name: "Williamsburg", createdAt: now, updatedAt: now)) }.execute(db)
+      try Source.insert { Source.Draft(venue) }.execute(db)
+    }
+    let snapshotURL = directory.appendingPathComponent("snapshot.sqlite")
+    try BrightLightsChatSnapshot.write(from: queue, to: snapshotURL)
+    let log = S4CallLog()
+    let hit = MapPlace(id: UUID(), name: "Invented Map Address", latitude: 40.7, longitude: -73.9, address: "42 Invented Street")
+    let search = MapPlaceSearchClient(search: { query, _ in
+      await log.recordPlaceSearch(query)
+      if query == "Failing Search" { throw NSError(domain: "InventedSearch", code: 1) }
+      return query == "No Such Invented Address" ? [] : [hit]
+    }, searchPointsOfInterest: { query, _ in
+      await log.recordPointSearch(query); return [hit]
+    }, complete: { _, _ in [] }, resolve: { _ in nil })
+    let server = BrightLightsMCPServer.make(databaseURL: snapshotURL, now: { now }, placeSearch: search,
+      walkingTimes: WalkingTimeClient { _, _, _, _ in 4 })
+
+    let byExact = try await call("find_places", arguments: ["near": "Invented Noodle Shop"], on: server)
+    #expect(byExact.contains("\"as\":\"place\""))
+    let byContains = try await call("find_places", arguments: ["near": "Noodle"], on: server)
+    #expect(byContains.contains("\"as\":\"place\""))
+    let byNeighborhood = try await call("find_places", arguments: ["near": "Williamsburg"], on: server)
+    #expect(byNeighborhood.contains("\"as\":\"neighborhood\""))
+    #expect(byNeighborhood.contains("\"name\":\"Williamsburg\""))
+    let byVenue = try await call("find_places", arguments: ["near": "Invented Hall"], on: server)
+    #expect(byVenue.contains("\"as\":\"venue\""))
+    let byAddress = try await call("find_places", arguments: ["near": "42 Invented Street"], on: server)
+    #expect(byAddress.contains("\"as\":\"address\""))
+    let (ambiguous, ambiguousError) = try await callResult("find_places", arguments: ["near": "Invented"], on: server)
+    #expect(ambiguousError)
+    #expect(ambiguous.contains("Invented Noodle Shop"))
+    #expect(ambiguous.contains("Invented Cafe"))
+    let (notFound, notFoundError) = try await callResult("find_places", arguments: ["near": "No Such Invented Address"], on: server)
+    #expect(notFoundError)
+    #expect(notFound.contains("Couldn't place 'No Such Invented Address' in New York"))
+    let (mapFailure, mapFailureIsError) = try await callResult("find_places", arguments: ["near": "Failing Search"], on: server)
+    #expect(mapFailureIsError)
+    #expect(mapFailure.contains("Apple Maps couldn't search New York"))
+    #expect(await log.pointSearches == ["Invented Hall North Brooklyn"])
+    #expect(await log.placeSearches == ["42 Invented Street", "No Such Invented Address", "Failing Search"])
+    let uuid = try Regex("[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}")
+    for output in [byExact, byContains, byNeighborhood, byVenue, byAddress] { #expect(output.firstMatch(of: uuid) == nil) }
+  }
+
+  @Test func walkingFiltersLongTimesEstimatesMissingTimesAndSortsByTimeThenName() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let databaseURL = directory.appendingPathComponent("store.sqlite")
+    let queue = try DatabaseQueue(path: databaseURL.path)
+    try BrightLightsDatabaseMigrations.makeMigrator().migrate(queue)
+    let householdID = UUID(), now = Date(timeIntervalSince1970: 1_800_000_000)
+    let places = [
+      Place(id: UUID(), householdID: householdID, name: "Zest Origin", latitude: 40.7, longitude: -73.9,
+        standing: .toTry(.normal), createdAt: now, updatedAt: now),
+      Place(id: UUID(), householdID: householdID, name: "Alpha Estimated", latitude: 40.7001, longitude: -73.9,
+        standing: .toTry(.normal), createdAt: now, updatedAt: now),
+      Place(id: UUID(), householdID: householdID, name: "Beta Measured", latitude: 40.7002, longitude: -73.9,
+        standing: .toTry(.normal), createdAt: now, updatedAt: now),
+      Place(id: UUID(), householdID: householdID, name: "Gamma Measured", latitude: 40.7003, longitude: -73.9,
+        standing: .toTry(.normal), createdAt: now, updatedAt: now),
+      Place(id: UUID(), householdID: householdID, name: "Delta Too Long", latitude: 40.7004, longitude: -73.9,
+        standing: .toTry(.normal), createdAt: now, updatedAt: now)
+    ]
+    try await queue.write { db in
+      try Household.insert { Household.Draft(Household(id: householdID, name: "Invented Household", createdAt: now)) }.execute(db)
+      for place in places { try Place.insert { Place.Draft(place) }.execute(db) }
+    }
+    let snapshotURL = directory.appendingPathComponent("snapshot.sqlite")
+    try BrightLightsChatSnapshot.write(from: queue, to: snapshotURL)
+    let search = MapPlaceSearchClient(search: { _, _ in [] }, complete: { _, _ in [] }, resolve: { _ in nil })
+    let server = BrightLightsMCPServer.make(databaseURL: snapshotURL, placeSearch: search,
+      walkingTimes: WalkingTimeClient { _, _, latitude, _ in
+        switch latitude {
+        case 40.7: 5
+        case 40.7001: nil
+        case 40.7002, 40.7003: 3
+        default: 20
+        }
+      })
+    let output = try await call("find_places", arguments: ["near": "Zest Origin"], on: server)
+    let object = try #require(try JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: Any])
+    let results = try #require(object["places"] as? [[String: Any]])
+    #expect(results.map { $0["name"] as? String } == ["Alpha Estimated", "Beta Measured", "Gamma Measured", "Zest Origin"])
+    #expect(results.compactMap { $0["walk_minutes"] as? Int } == [1, 3, 3, 5])
+    #expect(results[0]["walk_estimated"] as? Bool == true)
+    #expect(results[1]["walk_estimated"] as? Bool == false)
+    #expect(!output.contains("Delta Too Long"))
+    #expect(object["total"] as? Int == 4)
+    #expect((object["note"] as? String)?.contains("Some walking times are estimates") == true)
+    let uuid = try Regex("[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}")
+    #expect(output.firstMatch(of: uuid) == nil)
+  }
+
+  @Test func stayAndListingToolsProjectTheHouseholdPlanAndVisibilityRules() async throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/New_York")!
+    let newYorkCalendar = calendar
+    @Sendable func date(_ day: Int, _ hour: Int = 0, _ minute: Int = 0) -> Date {
+      newYorkCalendar.date(from: DateComponents(year: 2027, month: 3, day: day, hour: hour, minute: minute))!
+    }
+    let now = date(10, 12)
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let databaseURL = directory.appendingPathComponent("store.sqlite")
+    let queue = try DatabaseQueue(path: databaseURL.path)
+    try BrightLightsDatabaseMigrations.makeMigrator().migrate(queue)
+    let householdID = UUID(), sourceID = UUID(), currentStayID = UUID(), nextStayID = UUID()
+    let source = Source(id: sourceID, householdID: householdID, registryID: "invented-venue", name: "Invented Hall",
+      type: "venue", priority: "core", area: "North Brooklyn", mode: .manual, method: "fixture",
+      listingURL: "https://example.test/hall", registeredHosts: "[\"example.test\"]", cadence: "weekly")
+    let pinned = Place(id: UUID(), householdID: householdID, name: "Invented Dinner", latitude: 40.7, longitude: -73.9,
+      kind: .food, meals: Meals([.dinner]), standing: .toTry(.normal), createdAt: now, updatedAt: now)
+    let undated = Place(id: UUID(), householdID: householdID, name: "Invented Coffee", latitude: 40.71, longitude: -73.9,
+      kind: .food, standing: .toTry(.normal), createdAt: now, updatedAt: now)
+    let currentStay = Stay(id: currentStayID, householdID: householdID, arrivesOn: date(10), departure: .booked(date(12)))
+    let nextStay = Stay(id: nextStayID, householdID: householdID, arrivesOn: date(20), departure: .booked(date(22)))
+    let booked = Listing(id: UUID(), sourceID: sourceID, stableKey: "booked-show", title: "Invented Booked Show",
+      room: "Main Room", startsAt: date(11, 19, 30), rung: .model, capturedBy: .mac)
+    let kept = Listing(id: UUID(), sourceID: sourceID, stableKey: "kept-show", title: "Invented Kept Show",
+      onSaleAt: date(11), startsAt: date(12, 20), rung: .model, capturedBy: .mac)
+    let untouched = Listing(id: UUID(), sourceID: sourceID, stableKey: "untouched-show", title: "Invented Unreacted Show",
+      startsAt: date(12, 21), rung: .model, capturedBy: .mac)
+    let passed = Listing(id: UUID(), sourceID: sourceID, stableKey: "passed-show", title: "Invented Passed Show",
+      startsAt: date(12, 22), rung: .model, capturedBy: .mac)
+    let missing = Listing(id: UUID(), sourceID: sourceID, stableKey: "missing-show", title: "Invented Missing Show",
+      startsAt: date(12, 23), status: .missing, rung: .model, capturedBy: .mac)
+    let run = Listing(id: UUID(), sourceID: sourceID, stableKey: "invented-run", title: "Invented Run",
+      onSaleAt: date(9), startsAt: date(9), closesAt: date(11, 23), rung: .model, capturedBy: .mac)
+    try await queue.write { db in
+      try Household.insert { Household.Draft(Household(id: householdID, name: "Invented Household", createdAt: now)) }.execute(db)
+      try Source.insert { Source.Draft(source) }.execute(db)
+      try Place.insert { Place.Draft(pinned); Place.Draft(undated) }.execute(db)
+      try Stay.insert { Stay.Draft(currentStay); Stay.Draft(nextStay) }.execute(db)
+      try StayPlanItem.insert { StayPlanItem.Draft(StayPlanItem(id: UUID(), stayID: currentStayID, placeID: pinned.id,
+        day: date(11), meal: .dinner, createdAt: now, updatedAt: now))
+        StayPlanItem.Draft(StayPlanItem(id: UUID(), stayID: currentStayID, placeID: undated.id, createdAt: now, updatedAt: now)) }.execute(db)
+      for listing in [booked, kept, untouched, passed, missing, run] { try Listing.insert { Listing.Draft(listing) }.execute(db) }
+      for (listing, kind) in [(booked, ReactionKind.booked), (kept, .kept), (passed, .pass), (missing, .booked)] {
+        try Reaction.insert { Reaction.Draft(Reaction(id: UUID(), listingID: listing.id, kind: kind, updatedAt: now)) }.execute(db)
+      }
+      try Reaction.insert { Reaction.Draft(Reaction(id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
+        listingID: kept.id, kind: .pass, updatedAt: now))
+        Reaction.Draft(Reaction(id: UUID(uuidString: "ffffffff-ffff-ffff-ffff-ffffffffffff")!,
+          listingID: kept.id, kind: .kept, updatedAt: now)) }.execute(db)
+      try PlaceVisit.insert { PlaceVisit.Draft(PlaceVisit(id: UUID(), placeID: pinned.id, day: date(11), createdAt: now)) }.execute(db)
+      for index in 0..<61 {
+        let listing = Listing(id: UUID(), sourceID: sourceID, stableKey: "cap-\(index)", title: "Invented Cap \(index)",
+          startsAt: date(15).addingTimeInterval(TimeInterval(index * 60)), rung: .model, capturedBy: .mac)
+        try Listing.insert { Listing.Draft(listing) }.execute(db)
+      }
+    }
+    let snapshotURL = directory.appendingPathComponent("snapshot.sqlite")
+    try BrightLightsChatSnapshot.write(from: queue, to: snapshotURL)
+    let server = BrightLightsMCPServer.make(databaseURL: snapshotURL, now: { now })
+
+    for (request, expectedArrival) in [("current", "2027-03-10"), ("2027-03-11", "2027-03-10"),
+      ("next", "2027-03-20"), ("2027-03-21", "2027-03-20")] {
+      let output = try await call("get_stay", arguments: ["stay": request], on: server)
+      #expect(output.contains("\"arrives\":\"\(expectedArrival)\""))
+    }
+    let plan = try await call("get_stay", arguments: [:], on: server)
+    #expect(plan.contains("\"today\":\"2027-03-10 Wednesday\""))
+    #expect(plan.contains("Invented Booked Show"))
+    #expect(plan.contains("\"venue\":\"Invented Hall\""))
+    #expect(plan.contains("\"area\":\"North Brooklyn\""))
+    #expect(plan.contains("\"time\":\"19:30\""))
+    #expect(plan.contains("Invented Dinner"))
+    #expect(plan.contains("Invented Coffee"))
+    #expect(plan.contains("\"visited\":true"))
+    let planObject = try #require(try JSONSerialization.jsonObject(with: Data(plan.utf8)) as? [String: Any])
+    let stayObject = try #require(planObject["stay"] as? [String: Any])
+    let days = try #require(stayObject["days"] as? [[String: Any]])
+    let bookedDay = try #require(days.first { $0["date"] as? String == "2027-03-11" })
+    #expect((bookedDay["booked"] as? [[String: Any]])?.first?["title"] as? String == "Invented Booked Show")
+    #expect((bookedDay["places"] as? [[String: Any]])?.first?["name"] as? String == "Invented Dinner")
+    #expect((stayObject["undated"] as? [[String: Any]])?.first?["name"] as? String == "Invented Coffee")
+
+    let betweenStays = BrightLightsMCPServer.make(databaseURL: snapshotURL, now: { date(15) })
+    let nextByDefault = try await call("get_stay", arguments: [:], on: betweenStays)
+    #expect(nextByDefault.contains("\"arrives\":\"2027-03-20\""))
+
+    let stayWindow = try await call("find_listings", arguments: ["everything": true], on: server)
+    #expect(stayWindow.contains("Invented Unreacted Show"))
+    #expect(!stayWindow.contains("Invented Cap"), "With no dates, the window is the current stay, which ends before day 15.")
+    let picked = try await call("find_listings", arguments: [:], on: server)
+    #expect(picked.contains("Invented Booked Show"))
+    #expect(picked.contains("Invented Kept Show"))
+    #expect(!picked.contains("Invented Unreacted Show"))
+    #expect(!picked.contains("Invented Passed Show"))
+    #expect(!picked.contains("Invented Missing Show"))
+    let pickedObject = try #require(try JSONSerialization.jsonObject(with: Data(picked.utf8)) as? [String: Any])
+    let pickedRows = try #require(pickedObject["listings"] as? [[String: Any]])
+    let keptRow = try #require(pickedRows.first { $0["title"] as? String == "Invented Kept Show" })
+    #expect(keptRow["reaction"] as? String == "kept")
+    #expect(keptRow["on_sale"] as? String == "2027-03-11")
+    let everything = try await call("find_listings", arguments: ["everything": true,
+      "from": "2027-03-10", "to": "2027-03-12"], on: server)
+    #expect(everything.contains("Invented Unreacted Show"))
+    #expect(everything.contains("Invented Run"))
+    #expect(everything.contains("\"runs_through\":\"2027-03-11\""))
+    let runObject = try #require(try JSONSerialization.jsonObject(with: Data(everything.utf8)) as? [String: Any])
+    let runRows = try #require(runObject["listings"] as? [[String: Any]])
+    let runRow = try #require(runRows.first { $0["title"] as? String == "Invented Run" })
+    #expect(runRow["on_sale"] == nil)
+    #expect(!everything.contains("Invented Passed Show"))
+    #expect(!everything.contains("Invented Missing Show"))
+
+    let (tooLong, tooLongIsError) = try await callResult("find_listings",
+      arguments: ["from": "2027-03-10", "to": "2027-05-11"], on: server)
+    #expect(tooLongIsError)
+    #expect(tooLong.contains("longer than 62 days"))
+    let capped = try await call("find_listings", arguments: ["from": "2027-03-15", "to": "2027-03-15", "everything": true], on: server)
+    #expect(capped.contains("\"total\":61"))
+    #expect(capped.contains("Showing 60 of 61"))
+    let uuid = try Regex("[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}")
+    for output in [plan, picked, everything, capped] { #expect(output.firstMatch(of: uuid) == nil) }
   }
 
   @Test func stagePlacesValidatesLabelsAndReplacesOnlyRecentSameTitle() async throws {

@@ -11,7 +11,8 @@ let package = Package(
     .package(path: "../../jon-platform/Vendor/sqlite-data"),
     .package(path: "../../jon-platform/packages/ChatAccessKit"),
     .package(path: "../../jon-platform/packages/MCPServerKit"),
-    .package(path: "../../jon-platform/packages/LLMHandoffKit")
+    .package(path: "../../jon-platform/packages/LLMHandoffKit"),
+    .package(path: "../../jon-platform/packages/MapPlacesKit")
   ],
   targets: [
     .target(name: "BrightLightsMCPServer", dependencies: [
@@ -21,7 +22,8 @@ let package = Package(
       .product(name: "SQLiteData", package: "sqlite-data"),
       .product(name: "ChatAccessKit", package: "ChatAccessKit"),
       .product(name: "MCPServerKit", package: "MCPServerKit"),
-      .product(name: "LLMHandoffKit", package: "LLMHandoffKit")
+      .product(name: "LLMHandoffKit", package: "LLMHandoffKit"),
+      .product(name: "MapPlacesKit", package: "MapPlacesKit")
     ]),
     .executableTarget(name: "BrightLightsMCP", dependencies: [
       "BrightLightsMCPServer", .product(name: "ChatAccessKit", package: "ChatAccessKit"),
@@ -31,6 +33,7 @@ let package = Package(
       "BrightLightsMCPServer", .product(name: "BrightLightsSchema", package: "BrightLightsLibrary"),
       .product(name: "BrightLightsPlaces", package: "BrightLightsLibrary"),
       .product(name: "OpeningHoursKit", package: "OpeningHoursKit"),
+      .product(name: "MapPlacesKit", package: "MapPlacesKit"),
       .product(name: "SQLiteData", package: "sqlite-data"),
       .product(name: "MCPServerKit", package: "MCPServerKit")
     ])

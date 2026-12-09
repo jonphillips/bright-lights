@@ -1,6 +1,6 @@
 # Bright Lights Chat Access setup
 
-Bright Lights Chat Access lets a chat read Jon and Wendy's places and lists, and later stage places for review.
+Bright Lights Chat Access lets a chat read Jon and Wendy's places, lists, stays and listings, and stage places for review.
 The helper runs on the always-on Mac mini and reads a read-only snapshot that the Mac app writes from its local
 database. Bright Lights must be running on the mini for the snapshot to stay current. Tunnel setup follows
 [jon-platform's MCP access guide](../../jon-platform/docs/ios/mcp-access.md).
@@ -31,7 +31,7 @@ the installer asks in the terminal before quitting a running app.
    in the MCP access guide first.
 4. **Add the MCP server in ChatGPT.** Add a custom server named Bright Lights, choose Connection **Tunnel**, select
    `brightlights`, and choose No authentication. Refresh its tools; it should list `get_vocabulary`, `find_places`,
-   `list_lists`, and `stage_places`. On the first staging call, macOS asks you to grant the tunnel helper Files and
+   `list_lists`, `get_stay`, `find_listings`, and `stage_places`. On the first staging call, macOS asks you to grant the tunnel helper Files and
    Folders access to Bright Lights' iCloud Drive inbox. Approve that prompt so staged sets can be written.
 5. **Try a read.** Ask “What labels do we use in Bright Lights?” or “Which places in Williamsburg haven't we been
    to?” The tools read the Production snapshot. A Debug helper uses the Development snapshot via `--development`.

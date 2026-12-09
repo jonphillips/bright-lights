@@ -23,6 +23,35 @@ public enum NYCNeighborhoods {
     return nil
   }
 
+  /// A neighborhood's own name and the centre of its largest polygon, using the mean of its outer ring.
+  public static func center(named name: String) -> (name: String, latitude: Double, longitude: Double)? {
+    guard let area = areas.first(where: { PlaceLabel.normalized($0.name) == PlaceLabel.normalized(name) }),
+      let center = center(of: area.polygons)
+    else { return nil }
+    return (area.name, center.latitude, center.longitude)
+  }
+
+  /// The mean of the outer ring of the largest GeoJSON polygon (`[polygon][ring][point][lon, lat]`). A closed
+  /// ring repeats its first point last; that repeat is counted once.
+  public static func center(of polygons: [[[[Double]]]]) -> (latitude: Double, longitude: Double)? {
+    guard let polygon = polygons.max(by: { polygonArea($0) < polygonArea($1) }), let ring = polygon.first else { return nil }
+    var points = ring.filter { $0.count >= 2 }
+    if points.count > 1, points.first == points.last { points.removeLast() }
+    guard !points.isEmpty else { return nil }
+    let longitude = points.reduce(0) { $0 + $1[0] } / Double(points.count)
+    let latitude = points.reduce(0) { $0 + $1[1] } / Double(points.count)
+    return (latitude, longitude)
+  }
+
+  private static func polygonArea(_ polygon: [[[Double]]]) -> Double {
+    guard let ring = polygon.first, ring.count > 2 else { return 0 }
+    return abs(ring.indices.reduce(0.0) { area, index in
+      let next = ring[(index + 1) % ring.count]
+      guard ring[index].count >= 2, next.count >= 2 else { return area }
+      return area + ring[index][0] * next[1] - next[0] * ring[index][1]
+    }) / 2
+  }
+
   private static func polygonContains(longitude: Double, latitude: Double, rings: [[[Double]]]) -> Bool {
     guard let exterior = rings.first, contains(longitude: longitude, latitude: latitude, ring: exterior) else { return false }
     return !rings.dropFirst().contains { contains(longitude: longitude, latitude: latitude, ring: $0) }

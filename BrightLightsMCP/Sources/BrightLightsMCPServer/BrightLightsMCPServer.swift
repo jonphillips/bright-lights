@@ -2,7 +2,9 @@ import ChatAccessKit
 import BrightLightsPlaces
 import BrightLightsSchema
 import Foundation
+import MapKit
 import LLMHandoffKit
+import MapPlacesKit
 import MCPServerKit
 import OpeningHoursKit
 import SQLiteData
@@ -22,6 +24,70 @@ private struct FindPlacesInput: Decodable, Sendable {
   var list: String?
   var not_yet: Bool?
   var open_on: String?
+  var near: String?
+  var within: Int?
+}
+private struct StayInput: Decodable, Sendable { var stay: String? }
+private struct ListingsInput: Decodable, Sendable { var from: String?; var to: String?; var everything: Bool? }
+private struct StayPlaceOutput: Encodable, Sendable {
+  var name: String; var address: String?; var neighborhood: String?; var meal: String?; var visited: Bool
+}
+private struct StayBookingOutput: Encodable, Sendable {
+  var title: String; var venue: String; var area: String; var room: String?; var time: String
+}
+private struct StayDayOutput: Encodable, Sendable {
+  var date: String; var weekday: String; var booked: [StayBookingOutput]; var places: [StayPlaceOutput]
+}
+private struct StayOutput: Encodable, Sendable {
+  var today: String; var stay: StayDetailsOutput?
+  private enum CodingKeys: String, CodingKey { case today, stay }
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(today, forKey: .today)
+    if let stay { try container.encode(stay, forKey: .stay) } else { try container.encodeNil(forKey: .stay) }
+  }
+}
+private struct StayDetailsOutput: Encodable, Sendable {
+  var arrives: String; var departs: String?; var departure: String; var days: [StayDayOutput]; var undated: [StayPlaceOutput]
+}
+private struct ListingOutput: Encodable, Sendable {
+  var title: String; var venue: String; var area: String; var room: String?; var date: String; var time: String
+  var runs_through: String?; var reaction: String?; var sold_out: Bool; var on_sale: String?; var ticket_url: String?
+}
+private struct ListingsResult: Encodable, Sendable { var listings: [ListingOutput]; var total: Int; var note: String? }
+private struct WalkingTarget: Sendable { var id: UUID; var latitude: Double; var longitude: Double; var metres: Double }
+private struct WalkingTimeResult: Sendable { var minutes: Int? }
+private struct NearEcho: Encodable, Sendable {
+  var kind: String; var name: String; var address: String?
+  private enum CodingKeys: String, CodingKey { case kind = "as", name, address }
+}
+private struct NearbyPlacesResult: Encodable, Sendable {
+  var near: NearEcho; var places: [PlaceOutput]; var total: Int; var note: String?
+}
+private struct MapSearchFailure: LocalizedError {
+  var errorDescription: String?
+  init(_ message: String) { errorDescription = message }
+}
+private struct PlaceOutputContext: Sendable {
+  var vocabulary: PlaceVocabulary
+  var labelIDs: [UUID: Set<UUID>]
+  var memberships: [UUID: [PlaceListMembership]]
+  var countByList: [UUID: Int]
+  var lastVisits: [UUID: Date]
+  var neighborhoodFacet: String?
+}
+private struct FindPlacesSelection: Sendable {
+  var places: [Place]
+  var allPlaces: [Place]
+  var sources: [Source]
+  var context: PlaceOutputContext
+}
+private struct ResolvedNear: Sendable {
+  var latitude: Double
+  var longitude: Double
+  var kind: String
+  var name: String
+  var address: String?
 }
 private struct StagePlacesInput: Decodable, Sendable { var text: String }
 private struct RefreshPlacesInput: Decodable, Sendable {
@@ -76,6 +142,8 @@ private struct PlaceOutput: Encodable, Sendable {
   var ratings: [RefreshRatingOutput]
   var booking: String?
   var booking_url: String?
+  var walk_minutes: Int?
+  var walk_estimated: Bool?
 }
 private struct RefreshRatingOutput: Encodable, Sendable { var site: String; var value: Double; var scale: Double; var count: Int; var url: String; var date: String }
 private struct PlaceHoursDayOutput: Encodable, Sendable { var day: String; var display: String }
@@ -114,7 +182,11 @@ private struct ReadError: LocalizedError {
 
 public enum BrightLightsMCPServer {
   private static let instructions = """
-  Bright Lights follows Jon and Wendy's NYC places. It identifies places by name and address. Tools: get_vocabulary, find_places, list_lists, stage_places, places_to_refresh, stage_place_updates. Call get_vocabulary first for labels. For a refresh, call places_to_refresh, search its places, then ask before stage_place_updates. Use existing labels; invent no facets. Give each suggested place a reason. Never use generated, stock, or search-result images. Call stage_places instead of printing the set.
+  Bright Lights follows Jon and Wendy's NYC places and shows, naming places by name and address. Tools: get_vocabulary, find_places, list_lists, stage_places, places_to_refresh, stage_place_updates, get_stay, find_listings.
+
+  Call get_vocabulary first for labels. For a refresh, call places_to_refresh, search its places, then ask before stage_place_updates. Use existing labels; invent no facets. Give each suggested place a reason. Never use generated, stock, or search-result images. Call stage_places instead of printing the set.
+
+  Call get_stay first for anything about a stay or a day. Use find_places with near for walking times; never guess them, and say when a time is estimated. For a given day, pass open_on; unknown hours are not closed, so say to check whether a place is open. Answers are text. Nothing is pinned from chat; Jon pins in the app.
 
   Stage one complete BL-PLACES v1 text. Example:
   BL-PLACES v1
@@ -134,7 +206,9 @@ public enum BrightLightsMCPServer {
     isDevelopment: Bool = false,
     databaseURL: URL? = nil,
     inboxURL: URL? = nil,
-    now: @escaping @Sendable () -> Date = { Date() }
+    now: @escaping @Sendable () -> Date = { Date() },
+    placeSearch: MapPlaceSearchClient = .liveValue,
+    walkingTimes: WalkingTimeClient = .live
   ) -> MCPServer {
     let path = databaseURL?.path ?? storeURL(home: home, isDevelopment: isDevelopment).path
     let read: @Sendable (@Sendable (Database) throws -> MCPToolResult) throws -> MCPToolResult = { operation in
@@ -173,10 +247,39 @@ public enum BrightLightsMCPServer {
         "meal": .object(["type": .string("string"), "enum": .array(BrightLightsSchema.Meal.allCases.map { .string($0.rawValue) })]),
         "standing": .object(["type": .string("string"), "enum": .array([.string("to_try"), .string("tried"), .string("not_for_us")])]),
         "list": .object(["type": .string("string")]), "not_yet": .object(["type": .string("boolean")]),
-        "open_on": .object(["type": .string("string"), "enum": .array([.string("today")] + Weekday.allCases.map { .string($0.label.lowercased()) })])
+        "open_on": .object(["type": .string("string"), "enum": .array([.string("today")] + Weekday.allCases.map { .string($0.label.lowercased()) })]),
+        "near": .object(["type": .string("string"), "description": .string(
+          "A place we have, a neighborhood, a venue (a booked listing's venue from get_stay), or a New York address. Adds walk_minutes and sorts by them.")]),
+        "within": .object(["type": .string("integer"), "minimum": .integer(1), "maximum": .integer(30),
+          "description": .string("Walking minutes from near; 15 by default.")])
       ], required: [])) { input in
         let payload = try Self.decode(FindPlacesInput.self, from: input)
-        return try read { db in try Self.findPlaces(payload, in: db, now: now()) }
+        guard payload.within.map({ (1...30).contains($0) }) ?? true else {
+          throw ReadError("within must be from 1 to 30 walking minutes.")
+        }
+        let selection = try Self.readValue(path: path) { db in try Self.selectPlaces(payload, in: db, now: now()) }
+        if let near = payload.near {
+          return await Self.nearbyPlacesResult(selection, near: near, within: payload.within ?? 15,
+            placeSearch: placeSearch, walkingTimes: walkingTimes)
+        }
+        let outputs = selection.places.prefix(40).map { Self.placeOutput($0, context: selection.context) }
+        let note = selection.places.count > outputs.count
+          ? "Showing the first 40 of \(selection.places.count) matches. Narrow the filter to see more." : nil
+        return .json(PlacesResult(places: outputs, total: selection.places.count, note: note))
+      },
+      tool("get_stay", "Get the current or next stay, its booked shows and pinned places. Call first for stay or day questions. Pass a booked listing's venue to find_places's near.",
+        schema: schema(["stay": .object(["type": .string("string"),
+          "description": .string("current, next, or a date (yyyy-MM-dd) within a stay. Default: the current stay, else the next.")])], required: [])) { input in
+        let payload = try Self.decode(StayInput.self, from: input)
+        return try read { db in try Self.getStay(payload, in: db, now: now()) }
+      },
+      tool("find_listings", "Find listings we've reacted to (kept, interested, booked, went) in a date window; everything adds the rest of What's on. Default window: the current stay, else the next, else two weeks from today.", schema: schema([
+        "from": .object(["type": .string("string"), "description": .string("First day, yyyy-MM-dd.")]),
+        "to": .object(["type": .string("string"), "description": .string("Last day, yyyy-MM-dd, inclusive. At most 62 days.")]),
+        "everything": .object(["type": .string("boolean"), "description": .string("Include listings with no reaction.")])
+      ], required: [])) { input in
+        let payload = try Self.decode(ListingsInput.self, from: input)
+        return try read { db in try Self.findListings(payload, in: db, now: now()) }
       },
       tool("list_lists", "List followed place lists with their current score.", schema: schema([:], required: [])) { _ in
         try read { db in
@@ -324,9 +427,10 @@ public enum BrightLightsMCPServer {
     return household
   }
 
-  private static func findPlaces(_ input: FindPlacesInput, in db: Database, now: Date) throws -> MCPToolResult {
+  private static func selectPlaces(_ input: FindPlacesInput, in db: Database, now: Date) throws -> FindPlacesSelection {
     let household = try household(in: db)
     let places = try Place.where { $0.householdID.eq(household.id) }.fetchAll(db)
+    let sources = try Source.where { $0.householdID.eq(household.id) }.fetchAll(db)
     let assignments = try PlaceLabelAssignment.fetchAll(db)
     let vocabulary = try PlaceVocabulary.read(householdID: household.id, in: db)
     let allLists = try PlaceList.where { $0.householdID.eq(household.id) }.fetchAll(db)
@@ -406,42 +510,259 @@ public enum BrightLightsMCPServer {
     let entriesByList = PlaceListSurvivors.entriesBySurvivor(lists: allLists, entries: entries)
     let countByList = entriesByList.mapValues { $0.filter { $0.leftOn == nil }.count }
     let neighborhoodFacet = vocabulary.facets.first(where: { $0.seedKey == .neighborhood })?.name
-    let outputs = filtered.prefix(40).map { place -> PlaceOutput in
-      let assigned = Set(labelIDs[place.id, default: []].compactMap { vocabulary.survivorIDs[$0] })
-      let placeLabels = vocabulary.facets.flatMap { facet in
-        facet.labels.filter { assigned.contains($0.id) }.map { PlaceLabelOutput(facet: facet.name, label: $0.name) }
-      } + vocabulary.looseLabels.filter { assigned.contains($0.id) }.map { PlaceLabelOutput(facet: nil, label: $0.name) }
-      let neighborhood = placeLabels.first { $0.facet != nil && $0.facet == neighborhoodFacet }?.label
-      let placeMemberships = memberships[place.id, default: []]
-      let standing = Self.standingWords(place.standing)
-      let lastVisit = lastVisits[place.id].map(Self.dateOnly)
-      return PlaceOutput(name: place.name, address: place.address, neighborhood: neighborhood,
-        kind: place.kind.rawValue,
-        meals: BrightLightsSchema.Meal.allCases.filter(place.meals.values.contains).map(\.rawValue), standing: standing, website: place.websiteURL,
-        labels: placeLabels, lists: placeMemberships.map { PlaceListOutput(list: $0.list.title, rank: $0.rank, of: countByList[$0.list.id, default: 0]) },
-        last_visit: lastVisit, season: Self.season(place.when),
-        hours: place.hours.map { hours in
-          Weekday.allCases.map { weekday in PlaceHoursDayOutput(day: weekday.label, display: hours.hours[weekday].display) }
-        },
-        hours_source: place.hours?.source.rawValue,
-        hours_source_url: place.hours?.sourceURL,
-        hours_date: place.hours.map { Self.dateOnly($0.readAt) },
-        status: place.facts.businessStatus.map(Self.statusWord),
-        status_source: place.facts.dossier.sources.businessStatus.map { Self.sourceHost($0.url) },
-        status_date: place.facts.dossier.sources.businessStatus.map { Self.dateOnly($0.at) },
-        price: place.facts.priceLevel,
-        price_source: place.facts.dossier.sources.priceLevel.map { Self.sourceHost($0.url) },
-        price_date: place.facts.dossier.sources.priceLevel.map { Self.dateOnly($0.at) },
-        known_for: place.facts.dossier.knownFor?.value,
-        known_for_source: place.facts.dossier.knownFor.map { sourceHost($0.source.url) },
-        known_for_date: place.facts.dossier.knownFor.map { dateOnly($0.source.at) },
-        ratings: place.facts.dossier.ratings.map { RefreshRatingOutput(site: $0.site, value: $0.value, scale: $0.scale,
-          count: $0.count, url: $0.url, date: Self.dateOnly($0.seenAt)) },
-        booking: place.facts.bookingWindow?.rule.summary,
-        booking_url: place.facts.bookingURL)
+    return FindPlacesSelection(places: filtered, allPlaces: places, sources: sources, context: PlaceOutputContext(
+      vocabulary: vocabulary, labelIDs: labelIDs, memberships: memberships, countByList: countByList,
+      lastVisits: lastVisits, neighborhoodFacet: neighborhoodFacet))
+  }
+
+  private static func placeOutput(_ place: Place, context: PlaceOutputContext, walking: (Int, Bool)? = nil) -> PlaceOutput {
+    let vocabulary = context.vocabulary
+    let assigned = Set(context.labelIDs[place.id, default: []].compactMap { vocabulary.survivorIDs[$0] })
+    let placeLabels = vocabulary.facets.flatMap { facet in
+      facet.labels.filter { assigned.contains($0.id) }.map { PlaceLabelOutput(facet: facet.name, label: $0.name) }
+    } + vocabulary.looseLabels.filter { assigned.contains($0.id) }.map { PlaceLabelOutput(facet: nil, label: $0.name) }
+    let neighborhood = placeLabels.first { $0.facet != nil && $0.facet == context.neighborhoodFacet }?.label
+    let placeMemberships = context.memberships[place.id, default: []]
+    return PlaceOutput(name: place.name, address: place.address, neighborhood: neighborhood, kind: place.kind.rawValue,
+      meals: BrightLightsSchema.Meal.allCases.filter(place.meals.values.contains).map(\.rawValue),
+      standing: standingWords(place.standing), website: place.websiteURL, labels: placeLabels,
+      lists: placeMemberships.map { PlaceListOutput(list: $0.list.title, rank: $0.rank, of: context.countByList[$0.list.id, default: 0]) },
+      last_visit: context.lastVisits[place.id].map(dateOnly), season: season(place.when),
+      hours: place.hours.map { hours in Weekday.allCases.map { PlaceHoursDayOutput(day: $0.label, display: hours.hours[$0].display) } },
+      hours_source: place.hours?.source.rawValue, hours_source_url: place.hours?.sourceURL,
+      hours_date: place.hours.map { dateOnly($0.readAt) }, status: place.facts.businessStatus.map(statusWord),
+      status_source: place.facts.dossier.sources.businessStatus.map { sourceHost($0.url) },
+      status_date: place.facts.dossier.sources.businessStatus.map { dateOnly($0.at) }, price: place.facts.priceLevel,
+      price_source: place.facts.dossier.sources.priceLevel.map { sourceHost($0.url) },
+      price_date: place.facts.dossier.sources.priceLevel.map { dateOnly($0.at) }, known_for: place.facts.dossier.knownFor?.value,
+      known_for_source: place.facts.dossier.knownFor.map { sourceHost($0.source.url) },
+      known_for_date: place.facts.dossier.knownFor.map { dateOnly($0.source.at) },
+      ratings: place.facts.dossier.ratings.map { RefreshRatingOutput(site: $0.site, value: $0.value, scale: $0.scale,
+        count: $0.count, url: $0.url, date: dateOnly($0.seenAt)) },
+      booking: place.facts.bookingWindow?.rule.summary, booking_url: place.facts.bookingURL,
+      walk_minutes: walking?.0, walk_estimated: walking?.1)
+  }
+
+  private static func getStay(_ input: StayInput, in db: Database, now: Date) throws -> MCPToolResult {
+    let household = try household(in: db)
+    let calendar = newYorkCalendar()
+    let stays = try Stay.where { $0.householdID.eq(household.id) }.fetchAll(db).sorted { $0.arrivesOn < $1.arrivesOn }
+    let today = calendar.startOfDay(for: now)
+    let current = WhatsOnProjection.currentStay(in: stays, now: now, calendar: calendar)
+    let next = stays.first { calendar.startOfDay(for: $0.arrivesOn) > today }
+    let selected: Stay?
+    if let requested = input.stay {
+      switch requested.lowercased() {
+      case "current": selected = current
+      case "next": selected = next
+      default:
+        guard let date = parseDate(requested) else { throw ReadError("Use current, next, or a date (yyyy-MM-dd) within a stay.") }
+        selected = stays.first { $0.dayRange(calendar: calendar).contains(calendar.startOfDay(for: date)) }
+      }
+    } else { selected = current ?? next }
+    let todayText = "\(dateOnly(today)) \(weekday(today, calendar: calendar))"
+    guard let selected else { return .json(StayOutput(today: todayText, stay: nil)) }
+    let places = try Place.where { $0.householdID.eq(household.id) }.fetchAll(db)
+    let planItems = try StayPlanItem.fetchAll(db)
+    let visits = try PlaceVisit.fetchAll(db)
+    let listings = try Listing.fetchAll(db)
+    let sources = try Source.where { $0.householdID.eq(household.id) }.fetchAll(db)
+    let reactions = try Reaction.fetchAll(db)
+    let projection = StayPlanProjection(stay: selected, stays: stays, places: places, planItems: planItems, visits: visits,
+      listings: listings, sources: sources, reactions: reactions, now: now, calendar: calendar)
+    let sourceByID = Dictionary(sources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    func placeOutput(_ item: StayPlanPlace) -> StayPlaceOutput {
+      let neighborhood = item.place.latitude.isFinite && item.place.longitude.isFinite
+        ? NYCNeighborhoods.name(at: item.place.latitude, longitude: item.place.longitude) : nil
+      return StayPlaceOutput(name: item.place.name, address: item.place.address, neighborhood: neighborhood,
+        meal: item.item.meal?.rawValue, visited: item.visit != nil)
     }
-    let note = filtered.count > outputs.count ? "Showing the first 40 of \(filtered.count) matches. Narrow the filter to see more." : nil
-    return .json(PlacesResult(places: outputs, total: filtered.count, note: note))
+    func bookingOutput(_ item: WhatsOnItem) -> StayBookingOutput {
+      StayBookingOutput(title: item.listing.title, venue: item.sourceName, area: sourceByID[item.listing.sourceID]?.area ?? "", room: item.listing.room,
+        time: timeOnly(item.listing.startsAt))
+    }
+    let days = projection.days.map { day in StayDayOutput(date: dateOnly(day.date), weekday: weekday(day.date, calendar: calendar),
+      booked: day.bookings.map(bookingOutput), places: day.places.map(placeOutput)) }
+    let departureDate: Date?
+    if case let .booked(date) = selected.departure { departureDate = date }
+    else if case let .tentative(date) = selected.departure { departureDate = date }
+    else { departureDate = nil }
+    return .json(StayOutput(today: todayText, stay: StayDetailsOutput(arrives: dateOnly(selected.arrivesOn),
+      departs: departureDate.map(dateOnly), departure: selected.departureKind.rawValue, days: days,
+      undated: projection.thisStay.map(placeOutput))))
+  }
+
+  private static func findListings(_ input: ListingsInput, in db: Database, now: Date) throws -> MCPToolResult {
+    let household = try household(in: db)
+    let calendar = newYorkCalendar()
+    let today = calendar.startOfDay(for: now)
+    let stays = try Stay.where { $0.householdID.eq(household.id) }.fetchAll(db)
+    let current = WhatsOnProjection.currentStay(in: stays, now: now, calendar: calendar)
+    let next = stays.filter { calendar.startOfDay(for: $0.arrivesOn) > today }.min { $0.arrivesOn < $1.arrivesOn }
+    let defaultStart = current?.arrivesOn ?? next?.arrivesOn ?? today
+    let defaultEnd: Date = {
+      if let current { return StayRules.departureDate(current.departure, arrival: current.arrivesOn, calendar: calendar) }
+      if let next { return StayRules.departureDate(next.departure, arrival: next.arrivesOn, calendar: calendar) }
+      return calendar.date(byAdding: .day, value: 13, to: today)!
+    }()
+    let from = try input.from.map { value -> Date in
+      guard let date = parseDate(value) else { throw ReadError("from must be a date in yyyy-MM-dd format.") }; return calendar.startOfDay(for: date)
+    } ?? calendar.startOfDay(for: defaultStart)
+    let to = try input.to.map { value -> Date in
+      guard let date = parseDate(value) else { throw ReadError("to must be a date in yyyy-MM-dd format.") }; return calendar.startOfDay(for: date)
+    } ?? calendar.startOfDay(for: defaultEnd)
+    guard to >= from else { throw ReadError("to must be on or after from.") }
+    guard (calendar.dateComponents([.day], from: from, to: to).day ?? 0) < 62 else { throw ReadError("The listing window can't be longer than 62 days.") }
+    let sources = try Source.where { $0.householdID.eq(household.id) }.fetchAll(db)
+    let sourceByID = Dictionary(sources.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+    let reactions = try Reaction.fetchAll(db)
+    // What's on's own rule for a listing's reaction: the latest, ties broken by ID.
+    let latest = Dictionary(grouping: reactions, by: \.listingID).compactMapValues(WhatsOnProjection.latestReaction(in:))
+    let listings = try Listing.canonical.fetchAll(db).filter { listing in
+      let starts = calendar.startOfDay(for: listing.startsAt)
+      // A run that opened before the window and is still on inside it crosses, as it does in What's on.
+      let overlaps = starts <= to && (starts >= from || listing.closesAt.map { calendar.startOfDay(for: $0) >= from } ?? false)
+      return overlaps
+        && (listing.status == .listed || listing.status == .soldOut)
+        && WhatsOnProjection.isVisibleInWhatsOn(listing, reaction: latest[listing.id], now: now, calendar: calendar)
+        && (input.everything == true || latest[listing.id]?.kind.isPicked == true)
+    }.sorted { $0.startsAt < $1.startsAt }
+    let allCount = listings.count
+    let result = listings.prefix(60).map { listing -> ListingOutput in
+      let source = sourceByID[listing.sourceID]
+      return ListingOutput(title: listing.title, venue: source?.name ?? "Unknown venue", area: source?.area ?? "",
+        room: listing.room, date: dateOnly(listing.startsAt), time: timeOnly(listing.startsAt),
+        runs_through: listing.closesAt.map(dateOnly), reaction: latest[listing.id]?.kind.rawValue,
+        sold_out: listing.status == .soldOut, on_sale: listing.onSaleAt.flatMap { $0 > now ? dateOnly($0) : nil }, ticket_url: listing.ticketURL)
+    }
+    return .json(ListingsResult(listings: result, total: allCount,
+      note: allCount > result.count ? "Showing 60 of \(allCount). Narrow the date window." : nil))
+  }
+
+  private static func nearbyPlacesResult(
+    _ selection: FindPlacesSelection, near query: String, within: Int,
+    placeSearch: MapPlaceSearchClient, walkingTimes: WalkingTimeClient
+  ) async -> MCPToolResult {
+    let origin: ResolvedNear
+    do {
+      origin = try await resolveNear(query, places: selection.allPlaces, sources: selection.sources,
+        vocabulary: selection.context.vocabulary, placeSearch: placeSearch)
+    } catch let error as MapSearchFailure {
+      return .error("Apple Maps couldn't search New York: \(error.localizedDescription)")
+    } catch {
+      return .error(error.localizedDescription)
+    }
+
+    let originLocation = CLLocation(latitude: origin.latitude, longitude: origin.longitude)
+    let placesByID = Dictionary(uniqueKeysWithValues: selection.places.map { ($0.id, $0) })
+    let inRadius = selection.places.compactMap { place -> WalkingTarget? in
+      let metres = originLocation.distance(from: CLLocation(latitude: place.latitude, longitude: place.longitude))
+      guard metres <= Double(within * 90) else { return nil }
+      return WalkingTarget(id: place.id, latitude: place.latitude, longitude: place.longitude, metres: metres)
+    }.sorted { lhs, rhs in
+      if lhs.metres != rhs.metres { return lhs.metres < rhs.metres }
+      let lhsPlace = placesByID[lhs.id]
+      let rhsPlace = placesByID[rhs.id]
+      let order = (lhsPlace?.name ?? "").localizedStandardCompare(rhsPlace?.name ?? "")
+      return order == .orderedSame ? lhs.id.uuidString < rhs.id.uuidString : order == .orderedAscending
+    }
+    let selected = Array(inRadius.prefix(25))
+    let measured = await measure(selected, from: origin, client: walkingTimes)
+    var estimatedAny = false
+    let survived = selected.compactMap { target -> (Place, Int, Bool)? in
+      guard let place = placesByID[target.id] else { return nil }
+      let minutes: Int
+      let estimated: Bool
+      if let value = measured[target.id]?.minutes {
+        minutes = value; estimated = false
+      } else {
+        minutes = Int(ceil(target.metres * 1.3 / 80)); estimated = true; estimatedAny = true
+      }
+      guard minutes <= within else { return nil }
+      return (place, minutes, estimated)
+    }.sorted { lhs, rhs in
+      if lhs.1 != rhs.1 { return lhs.1 < rhs.1 }
+      let order = lhs.0.name.localizedStandardCompare(rhs.0.name)
+      return order == .orderedSame ? lhs.0.id.uuidString < rhs.0.id.uuidString : order == .orderedAscending
+    }
+    let capped = Array(survived.prefix(40))
+    var notes: [String] = []
+    if inRadius.count > 25 { notes.append("Timed the 25 nearest of \(inRadius.count). Narrow the filter to see others.") }
+    if estimatedAny { notes.append("Some walking times are estimates: Apple Maps didn't answer.") }
+    let result = NearbyPlacesResult(near: NearEcho(kind: origin.kind, name: origin.name, address: origin.address),
+      places: capped.map { placeOutput($0.0, context: selection.context, walking: ($0.1, $0.2)) },
+      total: survived.count, note: notes.isEmpty ? nil : notes.joined(separator: " "))
+    return .json(result)
+  }
+
+  private static func resolveNear(
+    _ query: String, places: [Place], sources: [Source], vocabulary: PlaceVocabulary,
+    placeSearch: MapPlaceSearchClient
+  ) async throws -> ResolvedNear {
+    let normalized = PlaceLabel.normalized(query)
+    let exact = places.filter { PlaceLabel.normalized($0.name) == normalized }
+    let contains = places.filter { PlaceLabel.normalized($0.name).contains(normalized) }
+    if let place = exact.first ?? (contains.count == 1 ? contains.first : nil) {
+      return ResolvedNear(latitude: place.latitude, longitude: place.longitude, kind: "place", name: place.name, address: place.address)
+    }
+    if contains.count > 1 {
+      throw ReadError("Several places match \(query): \(contains.prefix(5).map(\.name).joined(separator: ", ")). Choose one.")
+    }
+    let neighborhoodLabels = vocabulary.facets.first { $0.seedKey == .neighborhood }?.labels ?? []
+    let neighborhood = neighborhoodLabels.first { PlaceLabel.normalized($0.name) == normalized }?.name ?? query
+    if let center = NYCNeighborhoods.center(named: neighborhood) {
+      return ResolvedNear(latitude: center.latitude, longitude: center.longitude, kind: "neighborhood", name: center.name, address: nil)
+    }
+    let mapPlace: MapPlace?
+    let kind: String
+    if let source = sources.first(where: {
+      ["venue", "presenter", "festival"].contains($0.type.lowercased())
+        && PlaceLabel.normalized($0.name) == normalized
+    }) {
+      kind = "venue"
+      do { mapPlace = try await placeSearch.searchPointsOfInterest("\(source.name) \(source.area)", .regions([PlaceSearchRegions.newYork])).first }
+      catch { throw MapSearchFailure(error.localizedDescription) }
+    } else {
+      kind = "address"
+      do { mapPlace = try await placeSearch.search(query, .regions([PlaceSearchRegions.newYork])).first }
+      catch { throw MapSearchFailure(error.localizedDescription) }
+    }
+    guard let mapPlace else { throw ReadError("Couldn't place '\(query)' in New York. Give a street address or a place we have.") }
+    return ResolvedNear(latitude: mapPlace.latitude, longitude: mapPlace.longitude, kind: kind,
+      name: mapPlace.name, address: mapPlace.address)
+  }
+
+  private static func measure(_ targets: [WalkingTarget], from origin: ResolvedNear,
+    client: WalkingTimeClient) async -> [UUID: WalkingTimeResult] {
+    await withTaskGroup(of: (UUID, Int?).self, returning: [UUID: WalkingTimeResult].self) { group in
+      var iterator = targets.makeIterator()
+      for _ in 0..<min(4, targets.count) {
+        if let target = iterator.next() {
+          group.addTask { (target.id, await client.minutes(origin.latitude, origin.longitude, target.latitude, target.longitude)) }
+        }
+      }
+      var results: [UUID: WalkingTimeResult] = [:]
+      while let result = await group.next() {
+        results[result.0] = WalkingTimeResult(minutes: result.1)
+        if let target = iterator.next() {
+          group.addTask { (target.id, await client.minutes(origin.latitude, origin.longitude, target.latitude, target.longitude)) }
+        }
+      }
+      return results
+    }
+  }
+
+  private static func readValue<Value: Sendable>(path: String,
+    operation: @Sendable (Database) throws -> Value) throws -> Value {
+    guard FileManager.default.fileExists(atPath: path) else {
+      throw ReadError("Bright Lights on the mini hasn't written its chat snapshot yet. Open Bright Lights on the mini, then try again.")
+    }
+    var configuration = Configuration(); configuration.readonly = true
+    let queue = try DatabaseQueue(path: path, configuration: configuration)
+    return try queue.read { db in
+      try checkMigrations(in: db)
+      return try operation(db)
+    }
   }
 
   private static func resolveFacet(_ name: String?, vocabulary: PlaceVocabulary) throws -> PlaceVocabulary.Facet? {
@@ -556,8 +877,18 @@ public enum BrightLightsMCPServer {
   }
   private static func dateOnly(_ date: Date) -> String {
     let formatter = DateFormatter(); formatter.calendar = Calendar(identifier: .gregorian)
-    formatter.timeZone = TimeZone(identifier: "America/New_York"); formatter.dateFormat = "yyyy-MM-dd"
+    formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.timeZone = TimeZone(identifier: "America/New_York"); formatter.dateFormat = "yyyy-MM-dd"
     return formatter.string(from: date)
+  }
+  private static func timeOnly(_ date: Date) -> String {
+    let formatter = DateFormatter(); formatter.calendar = Calendar(identifier: .gregorian)
+    formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.timeZone = TimeZone(identifier: "America/New_York"); formatter.dateFormat = "HH:mm"
+    return formatter.string(from: date)
+  }
+  private static func weekday(_ date: Date, calendar: Calendar) -> String {
+    let formatter = DateFormatter(); formatter.calendar = calendar; formatter.timeZone = calendar.timeZone
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "EEEE"; return formatter.string(from: date)
   }
   /// BL-REFRESH's spelling, so what a chat reads is what it sends back.
   private static func statusWord(_ status: PlaceBusinessStatus) -> String {
@@ -569,7 +900,7 @@ public enum BrightLightsMCPServer {
   }
   private static func parseDate(_ value: String) -> Date? {
     let formatter = DateFormatter(); formatter.calendar = Calendar(identifier: .gregorian)
-    formatter.timeZone = TimeZone(identifier: "America/New_York"); formatter.dateFormat = "yyyy-MM-dd"; formatter.isLenient = false
+    formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.timeZone = TimeZone(identifier: "America/New_York"); formatter.dateFormat = "yyyy-MM-dd"; formatter.isLenient = false
     return formatter.date(from: value)
   }
   private static func newYorkCalendar() -> Calendar {
