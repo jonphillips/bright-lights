@@ -5,6 +5,7 @@ final class NavigationAndReviewUITests: XCTestCase {
   private let sourceTitle = "Fictional Navigation Test Source"
   private let listingTitle = "Fictional Navigation Test Listing"
   private let listTitle = "Fictional Navigation Test List"
+  private let mapPlaceTitle = "Fictional Map Test Place"
 
   override func setUpWithError() throws {
     continueAfterFailure = false
@@ -34,6 +35,29 @@ final class NavigationAndReviewUITests: XCTestCase {
       selectSidebar("Sources", in: app)
       openSettingsAndRelaunch(in: app)
     }
+  }
+
+  func testPlaceMapPinOpensAndReopensItsCard() {
+    let app = launchSeededApp()
+    selectSidebar("Places", in: app)
+
+    let map = app.maps.firstMatch
+    XCTAssertTrue(map.waitForExistence(timeout: 10), app.debugDescription)
+    let pin = map.descendants(matching: .any).matching(
+      NSPredicate(format: "label CONTAINS %@", mapPlaceTitle)
+    ).firstMatch
+    XCTAssertTrue(pin.waitForExistence(timeout: 10), app.debugDescription)
+    pin.tap()
+
+    let openPlace = app.buttons["Open place"]
+    XCTAssertTrue(openPlace.waitForExistence(timeout: 10), app.debugDescription)
+    openPlace.tap()
+    XCTAssertTrue(app.staticTexts[mapPlaceTitle].waitForExistence(timeout: 10), app.debugDescription)
+    app.buttons["Done"].tap()
+
+    XCTAssertTrue(pin.waitForExistence(timeout: 10), app.debugDescription)
+    pin.tap()
+    XCTAssertTrue(openPlace.waitForExistence(timeout: 10), app.debugDescription)
   }
 
   private func launchSeededApp() -> XCUIApplication {

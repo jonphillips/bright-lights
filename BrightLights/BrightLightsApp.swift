@@ -208,6 +208,12 @@ private func seedNavigationUITestData(householdID: UUID, in db: Database) throws
   if try TasteRecord.find(tasteRecordID).fetchOne(db) != nil {
     try TasteRecord.find(tasteRecordID).delete().execute(db)
   }
+  let place = Place(
+    id: UUID(uuidString: "00000000-0000-4000-8000-000000000097")!, householdID: householdID,
+    name: "Fictional Map Test Place", latitude: 40.72, longitude: -73.96,
+    mapItemIdentifier: "fictional-map-ui-test", kind: .food, createdAt: now, updatedAt: now
+  )
+  try Place.upsert { Place.Draft(place) }.execute(db)
   let listID = UUID(uuidString: "00000000-0000-4000-8000-000000000096")!
   let list = PlaceList(
     id: listID, householdID: householdID, title: "Fictional Navigation Test List",
