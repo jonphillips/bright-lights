@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-09 — M8 · S3 — Any shelf, and Fix (`m8/s3-any-shelf-and-fix`)
+
+- **Result:** Added custom lens base and shelf query editing, scoped counts, and repair for deleted or unreadable query values.
+- **Verification:** Ran against e4e6ebe (pushed to origin/m8/s3-any-shelf-and-fix). Passed: swiftlint lint --strict; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; swift test --package-path BrightLightsLibrary; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build. Failed: none. 453 BrightLightsLibrary tests passed across 48 suites; the 139-test suite reported one known issue. iOS Simulator and macOS builds passed; strict SwiftLint found zero violations.
+- **Owed:** M8 S3's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-09 — M8 · S2 — Lenses on the Lists screen (`m8/s2-lenses-on-the-lists-screen`)
 
 - **Result:** Added household-synced place lenses, query evaluation and suggestions, gallery cards, lens creation and editing, shelves, and map browsing. Repointed saved label/list queries during merges and recorded v18 fields for CloudKit review.
