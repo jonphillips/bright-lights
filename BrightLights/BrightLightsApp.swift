@@ -44,7 +44,8 @@ struct BrightLightsApp: App {
           _ = try TasteRecord.backfill(in: db)
           #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-BrightLightsNavigationUITest") {
-              try seedNavigationUITestData(householdID: household.id, in: db)
+              try seedNavigationUITestData(householdID: household.id,
+                includeCrashList: ProcessInfo.processInfo.arguments.contains("-BrightLightsNavigationCrashTest"), in: db)
             }
           #endif
         }
@@ -182,7 +183,7 @@ private func bindCurrentPerson(_ recordName: String?, _ household: Household, in
 
 #if DEBUG
 // UI-test fixture only: Release builds, TestFlight included, never contain it.
-private func seedNavigationUITestData(householdID: UUID, in db: Database) throws {
+private func seedNavigationUITestData(householdID: UUID, includeCrashList: Bool, in db: Database) throws {
   let now = Date.now
   let sourceID = UUID(uuidString: "00000000-0000-4000-8000-000000000094")!
   let source = Source(
@@ -220,6 +221,36 @@ private func seedNavigationUITestData(householdID: UUID, in db: Database) throws
     pageURL: "https://example.com/list", importedAt: now, createdAt: now, updatedAt: now
   )
   try PlaceList.upsert { PlaceList.Draft(list) }.execute(db)
+  let entry = PlaceListEntry(
+    id: PlaceListEntry.id(listID: listID, placeID: place.id), listID: listID, placeID: place.id,
+    rank: 1, nameAsListed: place.name, firstSeenOn: now, createdAt: now, updatedAt: now
+  )
+  try PlaceListEntry.upsert { PlaceListEntry.Draft(entry) }.execute(db)
+  var extraLists = [
+    ("00000000-0000-4000-8000-000000000098", "Fictional Navigation Test List B"),
+    ("00000000-0000-4000-8000-000000000099", "Fictional Navigation Test List C"),
+  ]
+  if includeCrashList {
+    extraLists.append(("00000000-0000-4000-8000-000000000102", "Fictional Navigation Test List D"))
+  }
+  for (id, title) in extraLists {
+    let extraList = PlaceList(
+      id: UUID(uuidString: id)!, householdID: householdID, title: title,
+      pageURL: "https://example.com/\(id)", importedAt: now, createdAt: now, updatedAt: now
+    )
+    try PlaceList.upsert { PlaceList.Draft(extraList) }.execute(db)
+  }
+  let emptyQuery = try PlaceQuery().encode()
+  for (id, title, position) in [
+    ("00000000-0000-4000-8000-000000000100", "Fictional Navigation Test Lens A", 0),
+    ("00000000-0000-4000-8000-000000000101", "Fictional Navigation Test Lens B", 1),
+  ] {
+    let lens = PlaceLens(
+      id: UUID(uuidString: id)!, householdID: householdID, name: title,
+      baseQuery: emptyQuery, position: position, createdAt: now, updatedAt: now
+    )
+    try PlaceLens.upsert { PlaceLens.Draft(lens) }.execute(db)
+  }
 }
 #endif
 

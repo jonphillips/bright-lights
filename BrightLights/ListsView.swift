@@ -105,21 +105,41 @@ struct ListsView: View {
 
   private var galleryContent: some View {
     let covers = PlaceImageCoverProjection.make(imageRows)
-    return List {
-      Section("Lists") {
-      if visibleLists.isEmpty { ContentUnavailableView("No lists yet", systemImage: "list.number", description: Text("Open a page in Capture and choose Import as list.")) }
-      LazyVGrid(columns: galleryColumns, alignment: .leading, spacing: 12) {
-      ForEach(visibleLists) { list in listGalleryCard(list, entries: entriesByList[list.id, default: []], covers: covers) }
-      }
-      }
-      Section("Lenses") {
-        if visibleLenses.isEmpty {
-          HStack { Image(systemName: "line.3.horizontal.decrease.circle"); VStack(alignment: .leading) { Text("Make a lens").font(.headline); Text("A saved way of browsing, like Chinese takeout").font(.caption).foregroundStyle(.secondary) }; Spacer(); Button("New lens") { lensModel.newLensButtonTapped() } }
+    return ScrollView {
+      LazyVStack(alignment: .leading, spacing: 24) {
+        Section {
+          if visibleLists.isEmpty {
+            ContentUnavailableView("No lists yet", systemImage: "list.number",
+              description: Text("Open a page in Capture and choose Import as list."))
+          }
+          LazyVGrid(columns: galleryColumns, alignment: .leading, spacing: 12) {
+            ForEach(visibleLists) { list in
+              listGalleryCard(list, entries: entriesByList[list.id, default: []], covers: covers)
+            }
+          }
+        } header: {
+          Text("Lists").font(.title2.weight(.semibold))
         }
-        LazyVGrid(columns: galleryColumns, alignment: .leading, spacing: 12) {
-        ForEach(visibleLenses) { lens in lensGalleryCard(lens) }
+        Section {
+          if visibleLenses.isEmpty {
+            HStack {
+              Image(systemName: "line.3.horizontal.decrease.circle")
+              VStack(alignment: .leading) {
+                Text("Make a lens").font(.headline)
+                Text("A saved way of browsing, like Chinese takeout").font(.caption).foregroundStyle(.secondary)
+              }
+              Spacer()
+              Button("New lens") { lensModel.newLensButtonTapped() }
+            }
+          }
+          LazyVGrid(columns: galleryColumns, alignment: .leading, spacing: 12) {
+            ForEach(visibleLenses) { lens in lensGalleryCard(lens) }
+          }
+        } header: {
+          Text("Lenses").font(.title2.weight(.semibold))
         }
       }
+      .padding()
     }
   }
 

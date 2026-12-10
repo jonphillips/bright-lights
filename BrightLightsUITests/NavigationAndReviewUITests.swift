@@ -6,6 +6,8 @@ final class NavigationAndReviewUITests: XCTestCase {
   private let listingTitle = "Fictional Navigation Test Listing"
   private let listTitle = "Fictional Navigation Test List"
   private let mapPlaceTitle = "Fictional Map Test Place"
+  private let secondListTitle = "Fictional Navigation Test List B"
+  private let secondLensTitle = "Fictional Navigation Test Lens B"
 
   override func setUpWithError() throws {
     continueAfterFailure = false
@@ -35,6 +37,21 @@ final class NavigationAndReviewUITests: XCTestCase {
       selectSidebar("Sources", in: app)
       openSettingsAndRelaunch(in: app)
     }
+  }
+
+  func testOneGalleryTapOpensOnlyTheSelectedListAndLens() {
+    let app = launchSeededApp()
+    selectSidebar("Lists", in: app)
+
+    app.staticTexts[secondListTitle].tap()
+    XCTAssertTrue(app.navigationBars[secondListTitle].waitForExistence(timeout: 10), app.debugDescription)
+    app.navigationBars.buttons["BackButton"].tap()
+    XCTAssertTrue(app.navigationBars["Lists"].waitForExistence(timeout: 10), app.debugDescription)
+
+    app.staticTexts[secondLensTitle].tap()
+    XCTAssertTrue(app.navigationBars[secondLensTitle].waitForExistence(timeout: 10), app.debugDescription)
+    app.navigationBars.buttons["BackButton"].tap()
+    XCTAssertTrue(app.navigationBars["Lists"].waitForExistence(timeout: 10), app.debugDescription)
   }
 
   func testPlaceMapPinOpensAndReopensItsCard() {
