@@ -76,7 +76,9 @@ public final class PlaceQuerySheetModel: Identifiable {
 
   public var counts: PlaceQueryCounts { PlaceQueryCounts(query: query, places: scope, context: context) }
 
-  public var showsMeals: Bool { query.kinds.isEmpty || query.kinds.contains(.food) }
+  /// Meals show when Food is chosen or no kind is, and whenever a meal is chosen, so a meal that
+  /// still narrows the query can always be seen and unchosen.
+  public var showsMeals: Bool { query.kinds.isEmpty || query.kinds.contains(.food) || !query.meals.isEmpty }
 
   public func setText(_ text: String) {
     nameMatch = text

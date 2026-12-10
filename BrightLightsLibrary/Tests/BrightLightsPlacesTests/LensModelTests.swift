@@ -99,7 +99,24 @@ struct LensModelTests {
     #expect(model.matchingCount == 0)
     model.toggle(.food)
     #expect(model.matchingCount == 1)
-    #expect(!model.scope.contains(outsideScope))
+    #expect(model.counts.kinds[outsideScope.kind, default: 0] == 0)
+  }
+
+  @Test func querySheetKeepsAChosenMealVisibleWhenFoodIsUnchosen() {
+    let context = PlaceQueryContext(vocabulary: .empty, labelIDs: [:], memberships: [:])
+    let model = PlaceQuerySheetModel(target: .newLens(UUID()), scope: [], context: context)
+
+    model.toggle(.drink)
+    #expect(!model.showsMeals)
+    model.toggle(.drink)
+    model.toggle(.food)
+    model.toggle(.lunch)
+    model.toggle(.food)
+    model.toggle(.drink)
+    #expect(model.query.meals == [.lunch])
+    #expect(model.showsMeals)
+    model.toggle(.lunch)
+    #expect(!model.showsMeals)
   }
 
   @Test func querySheetFixRemovesMissingValuesAndRejectsNewerQueries() throws {
