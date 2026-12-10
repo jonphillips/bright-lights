@@ -76,6 +76,28 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertEqual(app.state, .runningForeground)
   }
 
+  func testListMapCardOpensPlaceAndStaysOpen() {
+    let app = launchSeededApp()
+    selectSidebar("Lists", in: app)
+    app.staticTexts[listTitle].tap()
+
+    let map = app.maps.firstMatch
+    XCTAssertTrue(map.waitForExistence(timeout: 10), app.debugDescription)
+    let pin = app.buttons["lists-map-pin-00000000-0000-4000-8000-000000000097"]
+    XCTAssertTrue(pin.waitForExistence(timeout: 10), app.debugDescription)
+    pin.tap()
+    let openPlace = app.buttons["Open place"]
+    XCTAssertTrue(openPlace.waitForExistence(timeout: 10), app.debugDescription)
+    openPlace.tap()
+    XCTAssertTrue(app.staticTexts[mapPlaceTitle].waitForExistence(timeout: 10), app.debugDescription)
+    let placeTitleCount = app.staticTexts.matching(NSPredicate(format: "label == %@", mapPlaceTitle)).count
+    XCTAssertGreaterThanOrEqual(placeTitleCount, 2, app.debugDescription)
+
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.26, dy: 0.285)).tap()
+    pin.tap()
+    XCTAssertTrue(openPlace.waitForExistence(timeout: 10), app.debugDescription)
+  }
+
   func testListRowCardOpensPlaceAndStaysOpen() {
     let app = launchSeededApp()
     selectSidebar("Lists", in: app)
@@ -114,7 +136,7 @@ final class NavigationAndReviewUITests: XCTestCase {
 
   private func launchSeededApp(extraArguments: [String] = []) -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments = ["-BrightLightsNavigationUITest"]
+    app.launchArguments = ["-BrightLightsNavigationUITest"] + extraArguments
     app.launch()
     return app
   }

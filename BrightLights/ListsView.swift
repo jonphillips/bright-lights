@@ -548,39 +548,23 @@ struct PlaceListMapPane<Card: View>: View {
   let onSelect: (UUID) -> Void
   let onDismiss: () -> Void
   @ViewBuilder let card: (PlaceDetailRow) -> Card
-  @State private var selection: MapSelection<Place.ID>?
 
   var body: some View {
-    Map(position: $camera, selection: $selection) {
+    Map(position: $camera) {
       ForEach(visibleRows) { row in
         let coordinate = CLLocationCoordinate2D(latitude: row.place.latitude, longitude: row.place.longitude)
-        if selectedPlaceID == row.place.id {
-          Annotation(row.place.name, coordinate: coordinate, anchor: .bottom) {
-            Button { onSelect(row.place.id) } label: { pin(row) }
-              .buttonStyle(.plain)
-              .popover(isPresented: Binding(
-                get: { selectedPlaceID == row.place.id },
-                set: { if !$0 { onDismiss() } }
-              )) { card(row) }
-          }
-          .annotationTitles(.hidden)
-          .tint(PlacePinTint.color(for: row.place, today: today))
-        } else {
-          Group {
-            switch row.pinGlyph {
-            case let .rank(rank): Marker(row.place.name, monogram: Text(String(rank)), coordinate: coordinate)
-            case let .symbol(symbol): Marker(row.place.name, systemImage: symbol, coordinate: coordinate)
-            }
-          }
-          .tint(PlacePinTint.color(for: row.place, today: today))
-          .tag(MapSelection(row.place.id))
+        Annotation(row.place.name, coordinate: coordinate, anchor: .bottom) {
+          Button { onSelect(row.place.id) } label: { pin(row) }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("lists-map-pin-\(row.place.id.uuidString)")
+            .popover(isPresented: Binding(
+              get: { selectedPlaceID == row.place.id },
+              set: { if !$0, selectedPlaceID == row.place.id { onDismiss() } }
+            )) { card(row) }
         }
+        .annotationTitles(.hidden)
+        .tint(PlacePinTint.color(for: row.place, today: today))
       }
-    }
-    .onChange(of: selection) { _, selection in
-      guard let id = selection?.value else { return }
-      if visibleRows.contains(where: { $0.place.id == id }) { onSelect(id) }
-      self.selection = nil
     }
     .overlay {
       if visibleRows.isEmpty { ContentUnavailableView("No places to map", systemImage: "map") }
