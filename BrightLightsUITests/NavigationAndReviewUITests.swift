@@ -54,6 +54,28 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Lists"].waitForExistence(timeout: 10), app.debugDescription)
   }
 
+  func testOpeningAListMembershipWaitsForPlaceDetailToDismiss() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsNavigationCrashTest"])
+    selectSidebar("Lists", in: app)
+    app.staticTexts[listTitle].tap()
+    XCTAssertTrue(app.navigationBars[listTitle].waitForExistence(timeout: 10), app.debugDescription)
+
+    app.buttons["Been"].tap()
+    XCTAssertTrue(app.buttons["Later"].waitForExistence(timeout: 10), app.debugDescription)
+    app.buttons["Later"].tap()
+    app.staticTexts[mapPlaceTitle].tap()
+    XCTAssertTrue(app.buttons["Open place"].waitForExistence(timeout: 10), app.debugDescription)
+    app.buttons["Open place"].tap()
+    XCTAssertTrue(app.staticTexts[mapPlaceTitle].waitForExistence(timeout: 10), app.debugDescription)
+    app.swipeUp()
+    app.swipeUp()
+    // On the iPad sheet, this normalized point is the visible list-membership badge.
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)).tap()
+    let remainingPlaceTitles = app.staticTexts.matching(NSPredicate(format: "label == %@", mapPlaceTitle)).count
+    XCTAssertEqual(remainingPlaceTitles, 1, app.debugDescription)
+    XCTAssertEqual(app.state, .runningForeground)
+  }
+
   func testPlaceMapPinOpensAndReopensItsCard() {
     let app = launchSeededApp()
     selectSidebar("Places", in: app)
@@ -78,7 +100,7 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(openPlace.waitForExistence(timeout: 10), app.debugDescription)
   }
 
-  private func launchSeededApp() -> XCUIApplication {
+  private func launchSeededApp(extraArguments: [String] = []) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments = ["-BrightLightsNavigationUITest"]
     app.launch()

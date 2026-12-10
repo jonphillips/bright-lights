@@ -24,11 +24,13 @@ struct PlacesView: View {
   @FetchAll(PlaceImageCoverProjection.query) private var placeImageRows: [PlaceImageCoverRow]
   @FetchAll(SyncMetadata.where { $0.recordType.eq("households") }) private var metadata: [SyncMetadata]
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  @Environment(AppRouter.self) private var router
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.date.now) private var dateNow
   @Dependency(\.uuid) private var uuid
   @Shared(.currentPersonID) private var currentPersonIDString
   @State private var destination: PlaceDestination?
+  @State private var pendingOpenListID: UUID?
   @State private var chatInbox = ChatInboxModel()
   @State private var showingChatInbox = false
   @State private var selectedChatReview: ChatReviewRequest?
@@ -207,7 +209,9 @@ struct PlacesView: View {
         if isNew { findPictureForNewPlace(place) }
       } }
     }
-    .sheet(item: detailDestination) { place in NavigationStack { PlaceDetailView(place: place) } }
+    .sheet(item: detailDestination, onDismiss: {
+      if let id = pendingOpenListID { pendingOpenListID = nil; router.openList(id) }
+    }) { place in NavigationStack { PlaceDetailView(place: place, onOpenList: { pendingOpenListID = $0 }) } }
     .confirmationDialog("Delete \(deletingPlace?.name ?? "place")?", isPresented: Binding(
       get: { deletingPlace != nil }, set: { if !$0 { deletingPlace = nil } }
     ), titleVisibility: .visible) {
@@ -447,8 +451,7 @@ struct PlacesView: View {
           Button(action.title, systemImage: action.systemImage) {
             switch action {
             case let .open(existing):
-              selectedPlaceID = existing.id
-              destination = .detail(existing)
+              Task { await openPlaceFromMapPresentation(existing) }
             case .add:
               Task { await addPendingMapPlace(candidate) }
             }
@@ -489,7 +492,7 @@ struct PlacesView: View {
             Annotation("", coordinate: CLLocationCoordinate2D(latitude: candidate.latitude, longitude: candidate.longitude), anchor: .top) {
               Button {
                 switch action {
-                case let .open(existing): selectedPlaceID = existing.id; destination = .detail(existing)
+                case let .open(existing): Task { await openPlaceFromMapPresentation(existing) }
                 case .add: Task { await addPendingMapPlace(candidate) }
                 }
               } label: { Label(action.title, systemImage: action.systemImage).font(.caption.weight(.semibold)) }
@@ -601,6 +604,15 @@ struct PlacesView: View {
   }
 
   @MainActor
+  private func openPlaceFromMapPresentation(_ place: Place) async {
+    destination = nil
+    mapSelection = nil
+    await Task.yield()
+    selectedPlaceID = place.id
+    destination = .detail(place)
+  }
+
+  @MainActor
   private func addDroppedPin(at coordinate: CLLocationCoordinate2D) async {
     let captured = MapPlace(
       id: uuid(), name: "Dropped pin", latitude: coordinate.latitude, longitude: coordinate.longitude
@@ -688,7 +700,9 @@ struct PlacesView: View {
         placeLists.first(where: { $0.id == entry.listID }).map { PlaceCardListEntry(entry: entry, list: $0) }
       }
       PlaceCard(place: place, content: PlaceCardContent(place: place, entries: linked, today: dateNow),
-        cover: placeImageCovers[id], onDeleteDroppedPin: { deletingPlace = place }) { destination = .detail(place) }
+        cover: placeImageCovers[id], onDeleteDroppedPin: { deletingPlace = place }) {
+          Task { await openPlaceFromMapPresentation(place) }
+        }
     }
   }
 
@@ -906,6 +920,7 @@ struct PlaceDetailView: View {
   @State private var editSnapshot: Place?
 
   let place: Place
+  var onOpenList: ((UUID) -> Void)? = nil
   private var visits: [PlaceVisit] { allVisits.filter { $0.placeID == place.id }.sorted { $0.day > $1.day } }
   private var placeVocabulary: PlaceVocabulary {
     PlaceVocabulary.make(householdID: place.householdID, facets: allFacets, labels: allLabels,
@@ -986,7 +1001,16 @@ struct PlaceDetailView: View {
       if !memberships.isEmpty {
         Section("Lists") {
           ForEach(memberships) { membership in
-            Button(membership.badgeText) { dismiss(); router.openList(membership.list.id) }.buttonStyle(.plain)
+            Button(membership.badgeText) {
+              if let onOpenList {
+                onOpenList(membership.list.id)
+                dismiss()
+              } else {
+                let id = membership.list.id
+                dismiss()
+                Task { await Task.yield(); router.openList(id) }
+              }
+            }.buttonStyle(.plain)
           }
         }
       }
@@ -1103,8 +1127,9 @@ struct PlaceDetailView: View {
     }.swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { deleteVisit(visit) } }
   }
 
-  init(place: Place) {
+  init(place: Place, onOpenList: ((UUID) -> Void)? = nil) {
     self.place = place
+    self.onOpenList = onOpenList
     _livePlace = FetchOne(wrappedValue: nil, Place.find(place.id))
     _name = State(initialValue: place.name)
     _kind = State(initialValue: place.kind)

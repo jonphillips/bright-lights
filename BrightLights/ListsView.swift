@@ -316,6 +316,7 @@ struct PlaceScoreRing: View {
 }
 
 private struct PlaceListDetailView: View {
+  @Environment(AppRouter.self) private var router
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @FetchAll private var allEntries: [PlaceListEntry]
   @FetchAll private var allLists: [PlaceList]
@@ -325,6 +326,7 @@ private struct PlaceListDetailView: View {
   @Shared(.currentPersonID) private var currentPersonIDString
   @Dependency(\.date.now) private var dateNow
   @State private var selectedFilter = ListPlaceFilter.all
+  @State private var pendingOpenListID: UUID?
   @Shared(.appStorage("brightLightsPlaceOpenFilter")) private var openFilterRaw = ""
   @Shared(.appStorage("brightLightsListMapMode")) private var compactMode = ListDetailMode.list
   @State private var mapCamera: MapCameraPosition = .region(MKCoordinateRegion(
@@ -385,9 +387,15 @@ private struct PlaceListDetailView: View {
       NavigationStack { ListLabelingSheet(list: list, authorID: UUID(uuidString: currentPersonIDString)) }
     }
     .sheet(item: Binding(get: { if case let .openPlace(place) = model.destination { place } else { nil } },
-      set: { if $0 == nil { model.show(nil) } })) { place in NavigationStack { PlaceDetailView(place: place) } }
+      set: { value in
+        if value == nil, case let .openPlace(place) = model.destination { model.dismiss(.openPlace(place)) }
+      }), onDismiss: {
+        if let id = pendingOpenListID { pendingOpenListID = nil; router.openList(id) }
+      }) { place in NavigationStack { PlaceDetailView(place: place, onOpenList: { pendingOpenListID = $0 }) } }
     .sheet(item: Binding(get: { if case let .been(place) = model.destination { place } else { nil } },
-      set: { if $0 == nil { model.show(nil) } })) { place in
+      set: { value in
+        if value == nil, case let .been(place) = model.destination { model.dismiss(.been(place)) }
+      })) { place in
       BeenSheet(place: place) { verdict, day, meal in recordBeen(place, verdict: verdict, visitDay: day, meal: meal) }
     }
     .alert("Couldn't update place", isPresented: Binding(get: { if case .error = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } })) {
@@ -451,9 +459,12 @@ private struct PlaceListDetailView: View {
 
   private func mapPane(visibleRows: [PlaceDetailRow]) -> some View {
     PlaceListMapPane(visibleRows: visibleRows, today: dateNow, selectedPlaceID: selectedPinID,
-      camera: $mapCamera, onSelect: { model.show(.card($0, .pin)) }, onDismiss: { model.show(nil) }) { row in
+      camera: $mapCamera, onSelect: { model.show(.card($0, .pin)) }, onDismiss: {
+        if let id = selectedPinID { model.dismiss(.card(id, .pin)) }
+      }) { row in
         placeCard(row.place)
       }
+      .mapStyle(.standard(pointsOfInterest: .excludingAll))
   }
 
   private var selectedPinID: UUID? {
@@ -465,7 +476,9 @@ private struct PlaceListDetailView: View {
       if case let .card(id, currentAnchor) = model.destination, id == placeID, currentAnchor == anchor {
         model.destination
       } else { nil }
-    }, set: { if $0 == nil { model.show(nil) } })
+    }, set: { value in
+      if value == nil { model.dismiss(.card(placeID, anchor)) }
+    })
   }
 
   @ViewBuilder
@@ -475,7 +488,7 @@ private struct PlaceListDetailView: View {
         allLists.first(where: { $0.id == entry.listID }).map { PlaceCardListEntry(entry: entry, list: $0) }
       }
       PlaceCard(place: row.place, content: PlaceCardContent(place: row.place, entries: linked, listContext: list?.id, today: dateNow),
-        cover: placeImageCovers[id]) { model.show(.openPlace(row.place)) }
+        cover: placeImageCovers[id]) { Task { await model.openPlaceAfterCardDismissal(row.place) } }
     }
   }
 
@@ -484,7 +497,7 @@ private struct PlaceListDetailView: View {
       allLists.first(where: { $0.id == entry.listID }).map { PlaceCardListEntry(entry: entry, list: $0) }
     }
     return PlaceCard(place: place, content: PlaceCardContent(place: place, entries: linked, listContext: list?.id, today: dateNow),
-      cover: placeImageCovers[place.id]) { model.show(.openPlace(place)) }
+      cover: placeImageCovers[place.id]) { Task { await model.openPlaceAfterCardDismissal(place) } }
   }
 
   private func beginBeen(_ place: Place) {

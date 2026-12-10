@@ -20,6 +20,16 @@ struct AppRouterTests {
     #expect(router.listsPath == [.list(listID)])
   }
 
+  @Test func openingListAlreadyOnTopLeavesThePathAlone() {
+    let router = AppRouter(browserModel: BrowserModel())
+    let listID = UUID()
+    router.listsPath = [.list(listID)]
+
+    router.openList(listID)
+
+    #expect(router.listsPath == [.list(listID)])
+  }
+
   @Test func leavingPushedPathsClearsThemBeforeRegularWidthSelectionChanges() {
     let router = regularRouter()
     let sourceID = UUID()
