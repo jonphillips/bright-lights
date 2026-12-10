@@ -30,6 +30,16 @@ struct ListsModelTests {
     #expect(model.destination == nil)
   }
 
+  @Test func openPlaceAfterCardDismissalEndsOnThePlace() async {
+    let model = ListsModel()
+    let place = Place(id: UUID(), householdID: UUID(), name: "Cafe", latitude: 40.7, longitude: -73.9)
+    model.show(.card(place.id, .pin))
+
+    await model.openPlaceAfterCardDismissal(place)
+
+    #expect(model.destination == .openPlace(place))
+  }
+
   @Test func markBeenThenRecordVerdictAndVisitAppliesTheVerdict() async throws {
     let household = Household(id: UUID())
     let place = Place(id: UUID(), householdID: household.id, name: "Cafe", latitude: 40.7, longitude: -73.9,

@@ -69,6 +69,7 @@ struct PlaceLensDetailView: View {
   @State private var deleteWasRequested = false
   @State private var deleteDialogDidDismiss = false
   @State private var deleteFinished = false
+  @State private var pendingOpenListID: UUID?
   @State private var mapCamera: MapCameraPosition = .region(MKCoordinateRegion(
     center: CLLocationCoordinate2D(latitude: 40.72, longitude: -73.96), span: MKCoordinateSpan(latitudeDelta: 0.22, longitudeDelta: 0.22)
   ))
@@ -171,8 +172,10 @@ struct PlaceLensDetailView: View {
     .alert("Couldn't update lens: \(errorMessage ?? "Unknown error")", isPresented: errorPresented) {
       Button("OK", role: .cancel) { model.show(nil) }
     }
-    .sheet(item: openPlaceBinding) { place in
-      NavigationStack { PlaceDetailView(place: place) }
+    .sheet(item: openPlaceBinding, onDismiss: {
+      if let id = pendingOpenListID { pendingOpenListID = nil; router.openList(id) }
+    }) { place in
+      NavigationStack { PlaceDetailView(place: place, onOpenList: { pendingOpenListID = $0 }) }
     }
     .sheet(item: beenBinding) { place in
       BeenSheet(place: place) { verdict, day, meal in Task { await recordBeen(place, verdict: verdict, visitDay: day, meal: meal) } }

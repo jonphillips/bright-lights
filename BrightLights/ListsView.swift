@@ -202,7 +202,6 @@ struct ListsView: View {
     return PlaceLensGalleryCard(lens: lens, evaluation: evaluation, covers: covers, context: context,
       rename: { renameLensName = lens.name; lensModel.show(.rename(lens)) },
       delete: { lensModel.show(.delete(lens)) })
-      .listRowSeparator(.hidden)
   }
 
   private var placeQueryContext: PlaceQueryContext {

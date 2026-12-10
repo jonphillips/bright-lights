@@ -76,15 +76,15 @@ final class AppRouter {
   }
 
   func openList(_ id: PlaceList.ID) {
-    guard listsPath != [.list(id)] else { return }
     selection = .lists
+    guard listsPath != [.list(id)] else { return }
     listsPath = [.list(id)]
   }
 
   func openLens(_ id: UUID) {
     let route = ListsRoute.lens(id, startsInEditMode: false)
-    guard listsPath != [route] else { return }
     selection = .lists
+    guard listsPath != [route] else { return }
     listsPath = [route]
   }
 
