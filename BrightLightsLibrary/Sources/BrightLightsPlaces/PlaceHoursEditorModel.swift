@@ -6,29 +6,38 @@ import OpeningHoursKit
 import SQLiteData
 
 public struct PlaceHoursRule: Identifiable, Equatable, Sendable {
+  public enum Times: Equatable, Sendable {
+    case off
+    case unset(opens: Int?, closes: Int?)
+    case set(OpenInterval)
+  }
+
   public var id: UUID
   public var weekdays: Set<Weekday>
   public var meal: OpeningHoursKit.Meal?
-  public var interval: OpenInterval?
-  public var timesEnabled: Bool
-  public var openingMinute: Int?
-  public var closingMinute: Int?
+  public fileprivate(set) var times: Times
 
   public init(id: UUID, weekdays: Set<Weekday> = [], meal: OpeningHoursKit.Meal? = nil, interval: OpenInterval? = nil) {
     self.id = id
     self.weekdays = weekdays
     self.meal = meal
-    self.interval = interval
-    self.timesEnabled = interval != nil
-    self.openingMinute = interval.map { Self.clockMinute($0.open) }
-    self.closingMinute = interval.map { Self.clockMinute($0.close) }
+    self.times = interval.map(Times.set) ?? .off
+  }
+
+  public var interval: OpenInterval? {
+    guard case let .set(interval) = times else { return nil }
+    return interval
+  }
+
+  public var timesEnabled: Bool {
+    if case .off = times { return false }
+    return true
   }
 
   public var period: ServicePeriod { ServicePeriod(meal: meal, interval: interval) }
-  public var needsTimes: Bool { timesEnabled && (openingMinute == nil || closingMinute == nil) }
-
-  private static func clockMinute(_ minute: Int) -> Int {
-    ((minute % (24 * 60)) + 24 * 60) % (24 * 60)
+  public var needsTimes: Bool {
+    if case .unset = times { return true }
+    return false
   }
 }
 
@@ -103,6 +112,7 @@ public enum PlaceHoursDayStatus: String, CaseIterable, Equatable, Identifiable, 
 public final class PlaceHoursEditorModel {
   @ObservationIgnored @Dependency(\.defaultDatabase) private var database
   @ObservationIgnored @Dependency(\.date.now) private var dateNow
+  @ObservationIgnored @Dependency(\.date) private var date
   @ObservationIgnored @Dependency(\.uuid) private var uuid
 
   public private(set) var errorMessage: String?
@@ -157,7 +167,10 @@ public final class PlaceHoursEditorModel {
 
   public func duplicateRule(_ id: UUID) {
     guard let rule = rules.first(where: { $0.id == id }) else { return }
-    rules.append(PlaceHoursRule(id: uuid(), meal: rule.meal, interval: rule.interval))
+    var duplicate = rule
+    duplicate.id = uuid()
+    duplicate.weekdays = []
+    rules.append(duplicate)
   }
 
   public func removeRule(_ id: UUID) {
@@ -171,50 +184,76 @@ public final class PlaceHoursEditorModel {
   public func setMeal(_ meal: OpeningHoursKit.Meal?, for ruleID: UUID) {
     guard let index = rules.firstIndex(where: { $0.id == ruleID }) else { return }
     rules[index].meal = meal
-    if rules[index].timesEnabled, rules[index].openingMinute == nil, rules[index].closingMinute == nil, let meal {
-      setInterval(meal.window, on: &rules[index])
+    if case .unset(opens: nil, closes: nil) = rules[index].times, let meal {
+      rules[index].times = .set(meal.window)
     }
   }
 
   public func setHasTimes(_ hasTimes: Bool, for ruleID: UUID) {
     guard let index = rules.firstIndex(where: { $0.id == ruleID }) else { return }
     if hasTimes {
-      rules[index].timesEnabled = true
-      if let meal = rules[index].meal { setInterval(meal.window, on: &rules[index]) }
+      if case .off = rules[index].times {
+        rules[index].times = rules[index].meal.map { .set($0.window) } ?? .unset(opens: nil, closes: nil)
+      }
     } else {
-      rules[index].timesEnabled = false
-      rules[index].interval = nil
-      rules[index].openingMinute = nil
-      rules[index].closingMinute = nil
+      rules[index].times = .off
     }
   }
 
   public func setTime(_ date: Date, isOpening: Bool, for ruleID: UUID, calendar: Calendar = .current) {
-    guard let index = rules.firstIndex(where: { $0.id == ruleID }) else { return }
     let components = calendar.dateComponents([.hour, .minute], from: date)
     // The brief specifies quarter-hour clock choices.
     let minute = ((components.minute ?? 0) / 15) * 15
     let clock = (components.hour ?? 0) * 60 + minute
-    if isOpening { rules[index].openingMinute = clock } else { rules[index].closingMinute = clock }
-    if let opening = rules[index].openingMinute, let closing = rules[index].closingMinute {
-      rules[index].interval = OpenInterval(open: opening, close: closing <= opening ? closing + 24 * 60 : closing)
+    setTime(clock, isOpening: isOpening, for: ruleID)
+  }
+
+  public func setTimeToNextQuarterHour(isOpening: Bool, for ruleID: UUID, calendar: Calendar = .current) {
+    let components = calendar.dateComponents([.hour, .minute], from: date())
+    let nowMinute = (components.hour ?? 0) * 60 + (components.minute ?? 0)
+    let nextMinute = ((nowMinute / 15) + 1) * 15
+    setTime(nextMinute % (24 * 60), isOpening: isOpening, for: ruleID)
+  }
+
+  public func timeDate(for rule: PlaceHoursRule, isOpening: Bool, calendar: Calendar = .current) -> Date? {
+    let minute: Int?
+    switch rule.times {
+    case .off:
+      minute = nil
+    case let .unset(opens, closes):
+      minute = isOpening ? opens : closes
+    case let .set(interval):
+      minute = isOpening ? interval.open : interval.close
+    }
+    guard let minute else { return nil }
+    var components = calendar.dateComponents([.year, .month, .day], from: date())
+    components.hour = (minute % (24 * 60)) / 60
+    components.minute = minute % 60
+    return calendar.date(from: components)
+  }
+
+  private func setTime(_ clock: Int, isOpening: Bool, for ruleID: UUID) {
+    guard let index = rules.firstIndex(where: { $0.id == ruleID }) else { return }
+    let minutes: (Int?, Int?)
+    switch rules[index].times {
+    case .off:
+      return
+    case let .unset(opens, closes):
+      minutes = (opens, closes)
+    case let .set(interval):
+      minutes = (Self.clockMinute(interval.open), Self.clockMinute(interval.close))
+    }
+    let opens = isOpening ? clock : minutes.0
+    let closes = isOpening ? minutes.1 : clock
+    if let opens, let closes {
+      rules[index].times = .set(OpenInterval(open: opens, close: closes <= opens ? closes + 24 * 60 : closes))
+    } else {
+      rules[index].times = .unset(opens: opens, closes: closes)
     }
   }
 
-  public func timeDate(for rule: PlaceHoursRule, isOpening: Bool, calendar: Calendar = .current) -> Date {
-    let minute = isOpening ? rule.openingMinute : rule.closingMinute
-    let time = minute ?? calendar.component(.hour, from: dateNow) * 60
-      + (calendar.component(.minute, from: dateNow) / 15) * 15
-    var components = calendar.dateComponents([.year, .month, .day], from: dateNow)
-    components.hour = (time % (24 * 60)) / 60
-    components.minute = time % 60
-    return calendar.date(from: components) ?? dateNow
-  }
-
-  private func setInterval(_ interval: OpenInterval, on rule: inout PlaceHoursRule) {
-    rule.interval = interval
-    rule.openingMinute = ((interval.open % (24 * 60)) + 24 * 60) % (24 * 60)
-    rule.closingMinute = ((interval.close % (24 * 60)) + 24 * 60) % (24 * 60)
+  private static func clockMinute(_ minute: Int) -> Int {
+    ((minute % (24 * 60)) + 24 * 60) % (24 * 60)
   }
 
   /// Names the first other rule this one overlaps in time, on the first day the two share.

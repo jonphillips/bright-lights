@@ -88,21 +88,35 @@ struct PlaceHoursEditor: View {
           ))
           if rule.timesEnabled {
             HStack {
-              StackedFormField(title: "Opens") {
-                DatePicker("Opens", selection: Binding(
-                  get: { model.timeDate(for: rule, isOpening: true) },
-                  set: { model.setTime($0, isOpening: true, for: rule.id) }
-                ), displayedComponents: .hourAndMinute)
-                .labelsHidden()
+              if let opening = model.timeDate(for: rule, isOpening: true) {
+                StackedFormField(title: "Opens") {
+                  DatePicker("Opens", selection: Binding(
+                    get: { opening },
+                    set: { model.setTime($0, isOpening: true, for: rule.id) }
+                  ), displayedComponents: .hourAndMinute)
+                  .labelsHidden()
+                }
+              } else {
+                StackedFormField(title: "Opens") {
+                  Button("Set") { model.setTimeToNextQuarterHour(isOpening: true, for: rule.id) }
+                    .buttonStyle(.bordered)
+                }
               }
-              StackedFormField(title: "Closes") {
-                DatePicker("Closes", selection: Binding(
-                  get: { model.timeDate(for: rule, isOpening: false) },
-                  set: { model.setTime($0, isOpening: false, for: rule.id) }
-                ), displayedComponents: .hourAndMinute)
-                .labelsHidden()
-                if let close = rule.interval?.close, close >= 24 * 60 {
-                  Text("Next day").font(.caption).foregroundStyle(.secondary)
+              if let closing = model.timeDate(for: rule, isOpening: false) {
+                StackedFormField(title: "Closes") {
+                  DatePicker("Closes", selection: Binding(
+                    get: { closing },
+                    set: { model.setTime($0, isOpening: false, for: rule.id) }
+                  ), displayedComponents: .hourAndMinute)
+                  .labelsHidden()
+                  if let close = rule.interval?.close, close >= 24 * 60 {
+                    Text("Next day").font(.caption).foregroundStyle(.secondary)
+                  }
+                }
+              } else {
+                StackedFormField(title: "Closes") {
+                  Button("Set") { model.setTimeToNextQuarterHour(isOpening: false, for: rule.id) }
+                    .buttonStyle(.bordered)
                 }
               }
             }
