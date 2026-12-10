@@ -5,9 +5,9 @@ pushes every list, and moving around inside a list crashed the app in SwiftUI's 
 from a map card or Apple's callout to a place's detail flashes the card and the sheet and then shows nothing. On
 the Lists map, a tap on our pin sometimes opens Apple's callout instead. No schema change.
 
-**Implements:** [ADR-0011](../decisions/0011-place-lists.md) D10 (Lists gets its own screen), M8 S2's gallery
-([M8](../milestones/archive/M8-lenses.md)), and Device-pass round 3's pin rules
-([brief](archive/device-pass-round-3.md)). jon-platform `ui-and-platforms.md` for navigation. Branch
+**Implements:** [ADR-0011](../../decisions/0011-place-lists.md) D10 (Lists gets its own screen), M8 S2's gallery
+([M8](../../milestones/archive/M8-lenses.md)), and Device-pass round 3's pin rules
+([brief](device-pass-round-3.md)). jon-platform `ui-and-platforms.md` for navigation. Branch
 `effort/device-pass-round-4`.
 
 **Order of work:** A, then B, then C, then D. One PR, with a commit for each.
@@ -115,8 +115,8 @@ you've saved → Open place → the place opens once and stays. Repeat the list 
 
 ## Not in this effort
 
-- Sluggishness while labeling and editing pictures: [responsiveness](responsiveness.md), next in the queue.
-- Hand-editing hours: [hours-by-rule](hours-by-rule.md), after that.
+- Sluggishness while labeling and editing pictures: [responsiveness](../responsiveness.md), next in the queue.
+- Hand-editing hours: [hours-by-rule](../hours-by-rule.md), after that.
 
 ## Done when
 
