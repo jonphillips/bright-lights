@@ -202,7 +202,6 @@ struct PlacesView: View {
         .frame(width: 0, height: 0)
       }
     }
-    .onChange(of: assignmentQueryLabelIDs) { _, _ in activeLabelAssignments = [] }
     .navigationTitle("Places")
     .sheet(isPresented: $showingChatInbox) {
       NavigationStack { ChatInboxListView(model: chatInbox) }
