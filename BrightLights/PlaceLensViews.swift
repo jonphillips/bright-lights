@@ -481,7 +481,7 @@ struct PlaceLensDetailView: View {
     Binding(get: {
       if case let .card(id, currentAnchor) = model.destination, id == placeID, currentAnchor == anchor { model.destination }
       else { nil }
-    }, set: { if $0 == nil { model.show(nil) } })
+    }, set: { value in if value == nil { model.dismiss(.card(placeID, anchor)) } })
   }
 
   @ViewBuilder private func placeCard(_ destination: LensModel.Destination) -> some View {
@@ -490,7 +490,7 @@ struct PlaceLensDetailView: View {
         lists.first(where: { $0.id == entry.listID }).map { PlaceCardListEntry(entry: entry, list: $0) }
       }
       PlaceCard(place: place, content: PlaceCardContent(place: place, entries: linked, listContext: nil, today: dateNow), cover: covers[id]) {
-        model.show(.openPlace(place))
+        Task { await model.openPlaceAfterCardDismissal(place) }
       }
     }
   }
@@ -500,7 +500,7 @@ struct PlaceLensDetailView: View {
       lists.first(where: { $0.id == entry.listID }).map { PlaceCardListEntry(entry: entry, list: $0) }
     }
     return PlaceCard(place: place, content: PlaceCardContent(place: place, entries: linked, listContext: nil, today: dateNow), cover: covers[place.id]) {
-      model.show(.openPlace(place))
+      Task { await model.openPlaceAfterCardDismissal(place) }
     }
   }
 

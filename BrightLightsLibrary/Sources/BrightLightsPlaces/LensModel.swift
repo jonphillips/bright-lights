@@ -52,6 +52,16 @@ public final class LensModel {
   public init(isEditing: Bool = false) { self.isEditing = isEditing }
   public func show(_ destination: Destination?) { self.destination = destination }
 
+  public func dismiss(_ destination: Destination) {
+    if self.destination == destination { self.destination = nil }
+  }
+
+  public func openPlaceAfterCardDismissal(_ place: Place) async {
+    self.destination = nil
+    await Task.yield()
+    self.destination = .openPlace(place)
+  }
+
   public func editButtonTapped() { isEditing = true }
   public func doneButtonTapped() { isEditing = false }
   public func newLensButtonTapped() { destination = .newLens }

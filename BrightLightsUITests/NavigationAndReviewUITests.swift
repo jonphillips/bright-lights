@@ -76,6 +76,18 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertEqual(app.state, .runningForeground)
   }
 
+  func testListRowCardOpensPlaceAndStaysOpen() {
+    let app = launchSeededApp()
+    selectSidebar("Lists", in: app)
+    app.staticTexts[listTitle].tap()
+    let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", mapPlaceTitle)).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    row.tap()
+    XCTAssertTrue(app.buttons["Open place"].waitForExistence(timeout: 10), app.debugDescription)
+    app.buttons["Open place"].tap()
+    XCTAssertTrue(app.staticTexts[mapPlaceTitle].waitForExistence(timeout: 10), app.debugDescription)
+  }
+
   func testPlaceMapPinOpensAndReopensItsCard() {
     let app = launchSeededApp()
     selectSidebar("Places", in: app)
