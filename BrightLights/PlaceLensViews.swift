@@ -117,7 +117,7 @@ struct PlaceLensDetailView: View {
   private var querySheetBinding: Binding<LensModel.Destination?> {
     Binding(get: {
       switch model.destination {
-      case .editBase, .editShelf, .customShelf: model.destination
+      case .query: model.destination
       default: nil
       }
     }, set: { value in if value == nil { model.show(nil) } })
@@ -143,7 +143,9 @@ struct PlaceLensDetailView: View {
       }
       ToolbarItem {
         Menu {
-          if let lens { Button("Edit base…", systemImage: "slider.horizontal.3") { model.show(.editBase(lens)) } }
+          if let lens, canFix(lens.baseQuery) {
+            Button("Edit base…", systemImage: "slider.horizontal.3") { openBaseEditor(lens) }
+          }
           if let lens { Button("Delete lens", systemImage: "trash", role: .destructive) { model.show(.delete(lens)) } }
         } label: { Image(systemName: "ellipsis.circle") }
       }
@@ -349,6 +351,7 @@ struct PlaceLensDetailView: View {
           }
         }
         Button("Custom shelf…", systemImage: "slider.horizontal.3") { openCustomShelf(lens) }
+          .disabled(!canFix(lens.baseQuery))
       }
       Section("Shelves") {
         ForEach(evaluation.shelves) { shelf in
@@ -374,7 +377,9 @@ struct PlaceLensDetailView: View {
             }
           }
           .contextMenu {
-            if model.isEditing { Button("Edit shelf…", systemImage: "slider.horizontal.3") { openShelfEditor(shelf.shelf) } }
+            if model.isEditing, canFix(shelf.shelf.query) {
+              Button("Edit shelf…", systemImage: "slider.horizontal.3") { openShelfEditor(shelf.shelf) }
+            }
           }
           .swipeActions(edge: .trailing) {
             Button("Remove", systemImage: "trash", role: .destructive) { Task { await removeShelf(shelf.shelf.id) } }
@@ -503,32 +508,25 @@ struct PlaceLensDetailView: View {
 
   @ViewBuilder private func querySheetContent(_ destination: LensModel.Destination) -> some View {
     switch destination {
-    case let .editBase(lens):
-      PlaceQuerySheet(model: PlaceQuerySheetModel(target: .base(lens.id), rawQuery: lens.baseQuery,
-        scope: places, context: context), lensModel: model) { _ in }
-    case let .editShelf(shelf):
-      let scope: [Place] = if case let .places(rows) = evaluation?.base { rows } else { [] }
-      PlaceQuerySheet(model: PlaceQuerySheetModel(target: .shelf(shelf.lensID, shelf.id), rawQuery: shelf.query,
-        title: shelf.title, scope: scope, context: context), lensModel: model) { _ in }
-    case let .customShelf(lens):
-      let scope: [Place] = if case let .places(rows) = evaluation?.base { rows } else { [] }
-      PlaceQuerySheet(model: PlaceQuerySheetModel(target: .customShelf(lens.id), scope: scope, context: context),
-        lensModel: model) { _ in }
+    case let .query(sheetModel):
+      PlaceQuerySheet(model: sheetModel, lensModel: model) { _ in }
     default:
       EmptyView()
     }
   }
 
   private func openBaseEditor(_ lens: PlaceLens) {
-    model.show(.editBase(lens))
+    _ = model.editBaseButtonTapped(lens, places: places, context: context)
   }
 
   private func openShelfEditor(_ shelf: PlaceLensShelf) {
-    model.show(.editShelf(shelf))
+    guard let evaluation else { return }
+    _ = model.editShelfButtonTapped(shelf, evaluation: evaluation, context: context)
   }
 
   private func openCustomShelf(_ lens: PlaceLens) {
-    model.show(.customShelf(lens))
+    guard let evaluation else { return }
+    _ = model.customShelfButtonTapped(lens, evaluation: evaluation, context: context)
   }
 
   private func canFix(_ rawQuery: String) -> Bool {
@@ -690,15 +688,9 @@ struct NewLensSheet: View {
 
 struct PlaceQuerySheet: View {
   @Environment(\.dismiss) private var dismiss
-  @State private var model: PlaceQuerySheetModel
+  @Bindable var model: PlaceQuerySheetModel
   let lensModel: LensModel
   let onCreated: (PlaceLens) -> Void
-
-  init(model: PlaceQuerySheetModel, lensModel: LensModel, onCreated: @escaping (PlaceLens) -> Void) {
-    _model = State(initialValue: model)
-    self.lensModel = lensModel
-    self.onCreated = onCreated
-  }
 
   var body: some View {
     NavigationStack {

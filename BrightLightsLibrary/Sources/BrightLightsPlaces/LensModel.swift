@@ -27,9 +27,7 @@ public final class LensModel {
     case card(Place.ID, LensCardAnchor)
     case been(Place)
     case openPlace(Place)
-    case editBase(PlaceLens)
-    case editShelf(PlaceLensShelf)
-    case customShelf(PlaceLens)
+    case query(PlaceQuerySheetModel)
     case error(String)
     public var id: String {
       switch self {
@@ -39,9 +37,7 @@ public final class LensModel {
       case let .card(id, anchor): "card-\(id)-\(anchor)"
       case let .been(place): "been-\(place.id)"
       case let .openPlace(place): "place-\(place.id)"
-      case let .editBase(lens): "base-\(lens.id)"
-      case let .editShelf(shelf): "shelf-\(shelf.id)"
-      case let .customShelf(lens): "custom-shelf-\(lens.id)"
+      case let .query(model): "query-\(model.id)"
       case .error: "error"
       }
     }
@@ -59,6 +55,35 @@ public final class LensModel {
   public func editButtonTapped() { isEditing = true }
   public func doneButtonTapped() { isEditing = false }
   public func newLensButtonTapped() { destination = .newLens }
+
+  @discardableResult
+  public func editBaseButtonTapped(_ lens: PlaceLens, places: [Place], context: PlaceQueryContext) -> Bool {
+    guard PlaceQuerySheetModel.isRepairable(lens.baseQuery) else { return false }
+    let editor = PlaceQuerySheetModel(target: .base(lens.id), rawQuery: lens.baseQuery, scope: places, context: context)
+    destination = .query(editor)
+    return true
+  }
+
+  @discardableResult
+  public func editShelfButtonTapped(_ shelf: PlaceLensShelf, evaluation: PlaceLensEvaluation,
+    context: PlaceQueryContext) -> Bool {
+    guard PlaceQuerySheetModel.isRepairable(shelf.query) else { return false }
+    let scope: [Place] = if case let .places(places) = evaluation.base { places } else { [] }
+    let editor = PlaceQuerySheetModel(target: .shelf(shelf.lensID, shelf.id), rawQuery: shelf.query,
+      title: shelf.title, scope: scope, context: context)
+    destination = .query(editor)
+    return true
+  }
+
+  @discardableResult
+  public func customShelfButtonTapped(_ lens: PlaceLens, evaluation: PlaceLensEvaluation,
+    context: PlaceQueryContext) -> Bool {
+    guard PlaceQuerySheetModel.isRepairable(lens.baseQuery) else { return false }
+    let scope: [Place] = if case let .places(places) = evaluation.base { places } else { [] }
+    let editor = PlaceQuerySheetModel(target: .customShelf(lens.id), scope: scope, context: context)
+    destination = .query(editor)
+    return true
+  }
 
   public func create(householdID: UUID, name: String, query: PlaceQuery) async throws -> PlaceLens {
     let now = dateNow, id = uuid(), encoded = try query.encode()

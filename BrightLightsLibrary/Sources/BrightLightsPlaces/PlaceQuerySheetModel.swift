@@ -11,7 +11,7 @@ public enum PlaceQuerySheetTarget: Equatable, Sendable {
 
 @MainActor
 @Observable
-public final class PlaceQuerySheetModel: Identifiable {
+public final class PlaceQuerySheetModel: Identifiable, Equatable {
   public let target: PlaceQuerySheetTarget
   public let scope: [Place]
   public let context: PlaceQueryContext
@@ -19,6 +19,7 @@ public final class PlaceQuerySheetModel: Identifiable {
   public var nameMatch: String
   public var shelfTitle: String
   public let note: String?
+  private let isNewer: Bool
   nonisolated public var id: String {
     switch target {
     case let .base(id): "base-\(id)"
@@ -35,13 +36,19 @@ public final class PlaceQuerySheetModel: Identifiable {
     self.context = context
     let decoded: PlaceQuery
     var note: String?
+    var isNewer = false
     if let rawQuery {
       do { decoded = try PlaceQuery.decode(rawQuery) }
+      catch PlaceQueryError.newer {
+        decoded = PlaceQuery()
+        note = "Made by a newer Bright Lights. Update to edit it."
+        isNewer = true
+      }
       catch {
         decoded = PlaceQuery()
         note = switch target {
-        case .shelf, .customShelf: "This shelf couldn’t be read. Choose its places again."
-        case .base: "This base couldn’t be read. Choose its places again."
+        case .shelf, .customShelf: "This shelf couldn't be read. Choose its places again."
+        case .base: "This base couldn't be read. Choose its places again."
         case .newLens: nil
         }
       }
@@ -50,6 +57,11 @@ public final class PlaceQuerySheetModel: Identifiable {
     nameMatch = decoded.text ?? ""
     shelfTitle = title ?? ""
     self.note = note
+    self.isNewer = isNewer
+  }
+
+  nonisolated public static func == (lhs: PlaceQuerySheetModel, rhs: PlaceQuerySheetModel) -> Bool {
+    lhs.id == rhs.id
   }
 
   public static func isRepairable(_ rawQuery: String) -> Bool {
@@ -67,7 +79,7 @@ public final class PlaceQuerySheetModel: Identifiable {
     return problems
   }
 
-  public var canSave: Bool { missingProblems.isEmpty }
+  public var canSave: Bool { !isNewer && missingProblems.isEmpty }
 
   public var matchingCount: Int {
     guard case let .resolved(resolved) = query.resolve(in: context) else { return 0 }
