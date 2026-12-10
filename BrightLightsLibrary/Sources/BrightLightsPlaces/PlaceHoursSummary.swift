@@ -3,7 +3,7 @@ import Foundation
 import OpeningHoursKit
 
 public enum PlaceHoursSummary {
-  public static func make(_ placeHours: PlaceHours?, today: Date, calendar: Calendar = .current) -> String? {
+  public static func make(_ placeHours: PlaceHours?, today: Date, calendar: Calendar = .current, locale: Locale = .current) -> String? {
     guard let placeHours, placeHours.hours.hasAnyAssertion,
       let weekday = Weekday.from(today, calendar: calendar)
     else { return nil }
@@ -15,7 +15,7 @@ public enum PlaceHoursSummary {
     case .unknown:
       lines = ["Hours unknown today"]
     case let .open(periods):
-      let detail = periods.map(\.display).joined(separator: ", ")
+      let detail = periods.map { PlaceHoursText.display($0, locale: locale, calendar: calendar) }.joined(separator: ", ")
       lines = [detail.isEmpty ? "Open today" : "Open today \(detail)"]
     }
 

@@ -1,6 +1,5 @@
 import BrightLightsSchema
 import BrightLightsPlaces
-import DependenciesTestSupport
 import Foundation
 import OpeningHoursKit
 import Testing
@@ -31,8 +30,8 @@ import Testing
     var days = Array(repeating: DayHours.unknown, count: 7)
     days[Weekday.monday.rawValue] = .open([ServicePeriod(meal: .dinner,
       interval: OpenInterval(open: 1050, close: 1350))])
-    #expect(PlaceHoursSummary.make(placeHours(days), today: date(2026, 12, 7), calendar: calendar)
-      == "Open today Dinner 17:30–22:30")
+    #expect(PlaceHoursSummary.make(placeHours(days), today: date(2026, 12, 7), calendar: calendar,
+      locale: Locale(identifier: "en_US")) == "Open today Dinner 5:30–10:30 PM")
     days[Weekday.monday.rawValue] = .open([])
     #expect(PlaceHoursSummary.make(placeHours(days), today: date(2026, 12, 7), calendar: calendar)
       == "Open today")
@@ -57,55 +56,4 @@ import Testing
       == "Closed today · Closed Tue, Sun")
   }
 
-  @Test(.dependencies { $0.uuid = .incrementing }) @MainActor
-  func editorChangesDayPeriodsAndLeavesAllUnknownUnstored() {
-    let model = PlaceHoursEditorModel(placeID: UUID(), hours: nil)
-    model.setStatus(.closed, for: .monday)
-    #expect(model.status(for: .monday) == .closed)
-    model.addPeriod(to: .tuesday)
-    let periodID = model.days[Weekday.tuesday.rawValue].periods[0].id
-    #expect(model.status(for: .tuesday) == .open)
-    model.removePeriod(periodID, from: .tuesday)
-    #expect(model.days[Weekday.tuesday.rawValue].periods.isEmpty)
-
-    let empty = PlaceHoursEditorModel(placeID: UUID(), hours: nil)
-    #expect(empty.scheduleToSave() == nil)
-  }
-
-  @Test(.dependencies { $0.uuid = .incrementing }) @MainActor
-  func editorRejectsTwelveHourTimeText() {
-    let model = PlaceHoursEditorModel(placeID: UUID(), hours: nil)
-    model.addPeriod(to: .tuesday)
-    let periodID = model.days[Weekday.tuesday.rawValue].periods[0].id
-    model.setTime("5:30pm", isOpening: true, periodID: periodID, on: .tuesday)
-    model.setTime("22:30", isOpening: false, periodID: periodID, on: .tuesday)
-    #expect(model.hasInvalidPeriods)
-    #expect(model.days[Weekday.tuesday.rawValue].periods[0].validationMessage == "Use 24-hour times, like 17:30")
-  }
-
-  @Test(.dependencies { $0.uuid = .incrementing }) @MainActor
-  func editorRejectsDottedTimeText() {
-    let model = PlaceHoursEditorModel(placeID: UUID(), hours: nil)
-    model.addPeriod(to: .tuesday)
-    let periodID = model.days[Weekday.tuesday.rawValue].periods[0].id
-    model.setTime("17.30", isOpening: true, periodID: periodID, on: .tuesday)
-    model.setTime("22:30", isOpening: false, periodID: periodID, on: .tuesday)
-    #expect(model.hasInvalidPeriods)
-    #expect(model.days[Weekday.tuesday.rawValue].periods[0].validationMessage != nil)
-  }
-
-  @Test(.dependencies { $0.uuid = .incrementing }) @MainActor
-  func editorRequiresBothTimesWhenEitherIsEntered() {
-    let model = PlaceHoursEditorModel(placeID: UUID(), hours: nil)
-    model.addPeriod(to: .tuesday)
-    let periodID = model.days[Weekday.tuesday.rawValue].periods[0].id
-    model.setTime("17:30", isOpening: true, periodID: periodID, on: .tuesday)
-    #expect(model.hasInvalidPeriods)
-    model.setStatus(.closed, for: .tuesday)
-    #expect(!model.hasInvalidPeriods)
-    model.setStatus(.open, for: .tuesday)
-    #expect(model.hasInvalidPeriods)
-    model.setTime("22:30", isOpening: false, periodID: periodID, on: .tuesday)
-    #expect(!model.hasInvalidPeriods)
-  }
 }

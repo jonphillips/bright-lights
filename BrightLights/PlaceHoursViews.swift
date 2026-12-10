@@ -17,7 +17,7 @@ struct PlaceHoursDetailSection: View {
         HStack {
           Text(weekday.label)
           Spacer()
-          Text(schedule?[weekday].display ?? "—")
+          Text(PlaceHoursText.display(schedule?[weekday] ?? .unknown))
             .foregroundStyle(.secondary)
         }
       }
@@ -54,36 +54,100 @@ struct PlaceHoursEditor: View {
   var body: some View {
     @Bindable var model = model
     Form {
-      ForEach(model.days) { day in
-        Section(day.weekday.label) {
-          Picker("Day", selection: Binding(
-            get: { model.status(for: day.weekday) },
-            set: { model.setStatus($0, for: day.weekday) }
-          )) {
-            ForEach(PlaceHoursDayStatus.allCases) { status in
-              Text(status.title).tag(status)
+      ForEach(model.rules) { rule in
+        Section {
+          VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 5) {
+              Text("Days").font(.caption).foregroundStyle(.secondary)
+              HStack(spacing: 0) {
+                ForEach(Weekday.allCases, id: \.rawValue) { weekday in
+                  Button {
+                    model.setDay(weekday, in: rule.id, isSelected: !rule.weekdays.contains(weekday))
+                  } label: {
+                    Text(String(weekday.shortLabel.prefix(1)))
+                  }
+                  .buttonStyle(.bordered)
+                  .tint(rule.weekdays.contains(weekday) ? Color.accentColor : Color.secondary)
+                  .accessibilityLabel(weekday.label)
+                  .accessibilityAddTraits(rule.weekdays.contains(weekday) ? .isSelected : [])
+                }
+              }
             }
+            StackedFormField(title: "Meal") {
+              Picker("Meal", selection: Binding<OpeningHoursKit.Meal?>(
+                get: { rule.meal }, set: { model.setMeal($0, for: rule.id) }
+              )) {
+                Text("None").tag(OpeningHoursKit.Meal?.none)
+                ForEach(OpeningHoursKit.Meal.allCases, id: \.rawValue) { meal in
+                  Text(meal.label).tag(Optional(meal))
+                }
+              }
+              .labelsHidden()
+            }
+            Toggle("Times", isOn: Binding(
+              get: { rule.timesEnabled }, set: { model.setHasTimes($0, for: rule.id) }
+            ))
+            if rule.timesEnabled {
+              HStack {
+                StackedFormField(title: "Opens") {
+                  DatePicker("Opens", selection: Binding(
+                    get: { model.timeDate(for: rule, isOpening: true) },
+                    set: { model.setTime($0, isOpening: true, for: rule.id) }
+                  ), displayedComponents: .hourAndMinute)
+                  .labelsHidden()
+                }
+                StackedFormField(title: "Closes") {
+                  DatePicker("Closes", selection: Binding(
+                    get: { model.timeDate(for: rule, isOpening: false) },
+                    set: { model.setTime($0, isOpening: false, for: rule.id) }
+                  ), displayedComponents: .hourAndMinute)
+                  .labelsHidden()
+                }
+              }
+              if let close = rule.interval?.close, close >= 24 * 60 {
+                Text("Closes next day").font(.caption).foregroundStyle(.secondary)
+              }
+            }
+            if let caption = model.overlapsCaption(for: rule) {
+              Text(caption).font(.caption).foregroundStyle(.secondary)
+            }
+            Button("Remove", systemImage: "minus.circle", role: .destructive) { model.removeRule(rule.id) }
           }
-          if day.status == .open {
-            ForEach(day.periods) { period in
-              EditableHoursPeriodFields(
-                period: period,
-                mealChanged: { model.setMeal($0, periodID: period.id, on: day.weekday) },
-                openingTimeChanged: { model.setTime($0, isOpening: true, periodID: period.id, on: day.weekday) },
-                closingTimeChanged: { model.setTime($0, isOpening: false, periodID: period.id, on: day.weekday) },
-                remove: { model.removePeriod(period.id, from: day.weekday) }
-              )
+        } header: {
+          Text(rule.meal?.label ?? "Hours")
+            .contextMenu {
+              Button("Duplicate", systemImage: "plus.square.on.square") { model.duplicateRule(rule.id) }
             }
-            Button("Add period", systemImage: "plus") { model.addPeriod(to: day.weekday) }
+        }
+      }
+      Section {
+        Button("Add hours", systemImage: "plus") { model.addRule() }
+      }
+      if !model.uncoveredDays.isEmpty {
+        Section("Other days") {
+          ForEach(Weekday.allCases.filter { model.uncoveredDays[$0] != nil }, id: \.rawValue) { weekday in
+            StackedFormField(title: weekday.label) {
+              Picker(weekday.label, selection: Binding(
+                get: { model.uncoveredDays[weekday] ?? .unknown },
+                set: { model.setUncoveredStatus($0, for: weekday) }
+              )) {
+                Text("Closed").tag(PlaceHoursDayStatus.closed)
+                Text("Unknown").tag(PlaceHoursDayStatus.unknown)
+              }
+              .labelsHidden()
+            }
           }
         }
+      }
+      if let reason = model.saveDisabledReason {
+        Text(reason).font(.caption).foregroundStyle(.secondary)
       }
     }
     .navigationTitle("Edit hours")
     .toolbar {
       ToolbarItem(placement: .confirmationAction) {
         Button("Save") { Task { if await model.save() { dismiss() } } }
-          .disabled(model.hasInvalidPeriods)
+          .disabled(!model.canSave)
       }
     }
     .alert("Couldn't save hours", isPresented: Binding(
@@ -95,52 +159,15 @@ struct PlaceHoursEditor: View {
   }
 }
 
-private struct EditableHoursPeriodFields: View {
-  let period: EditableHoursPeriod
-  let mealChanged: @MainActor @Sendable (OpeningHoursKit.Meal?) -> Void
-  let openingTimeChanged: @MainActor @Sendable (String) -> Void
-  let closingTimeChanged: @MainActor @Sendable (String) -> Void
-  let remove: () -> Void
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      VStack(alignment: .leading, spacing: 5) {
-        Text("Meal").font(.caption).foregroundStyle(.secondary)
-        Picker("Meal", selection: Binding<OpeningHoursKit.Meal?>(
-          get: { period.meal },
-          set: mealChanged
-        )) {
-          Text("None").tag(OpeningHoursKit.Meal?.none)
-          ForEach(OpeningHoursKit.Meal.allCases, id: \.rawValue) { meal in
-            Text(meal.label).tag(Optional(meal))
-          }
-        }
-        .labelsHidden()
-      }
-      HStack {
-        StackedHourTextField(title: "Opens", text: period.openingTime, changed: openingTimeChanged)
-        StackedHourTextField(title: "Closes", text: period.closingTime, changed: closingTimeChanged)
-      }
-      if let message = period.validationMessage {
-        Text(message).font(.caption).foregroundStyle(.red)
-      }
-      Button("Remove period", systemImage: "minus.circle", role: .destructive, action: remove)
-        .font(.caption)
-    }
-    .padding(.vertical, 4)
-  }
-}
-
-private struct StackedHourTextField: View {
+private struct StackedFormField<Content: View>: View {
   let title: String
-  let text: String
-  let changed: @MainActor @Sendable (String) -> Void
+  @ViewBuilder var content: Content
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 5) {
+    VStack(alignment: .leading, spacing: 6) {
       Text(title).font(.caption).foregroundStyle(.secondary)
-      TextField("HH:mm", text: Binding(get: { text }, set: changed))
-        .accessibilityLabel(title)
+      content
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }

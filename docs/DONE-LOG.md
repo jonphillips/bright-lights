@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-10 — Hours by rule (`effort/hours-by-rule`)
+
+- **Result:** Replaced day-by-day text entry with grouped weekday rules, meal and time controls, duplication, validation, and locale-aware hour captions while keeping WeeklyHours storage unchanged.
+- **Verification:** Bright Lights check-drift passed: 223 library tests, 15 MCP tests, strict SwiftLint, iOS test and Release builds, and macOS build.
+- **Owed:** hours-by-rule's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-10 — Responsiveness (`effort/responsiveness`)
 
 - **Result:** Measured both seeded DEBUG workloads with the Places map behind the detail, then reduced the repeated fetch and projection work shown in the trace. The Places screen now observes label assignments only for selected filter labels, and only while a label filter is active; the filter sheet loads assignment counts while it is open. Picture edits now write synchronously and keep an optimistic row order; the crash regression passed ten consecutive runs.

@@ -1,6 +1,5 @@
-# Next Up — Hours by rule
+# Next Up — nothing dispatched
 
-**Slices:** effort `hours-by-rule`
-**Briefs:** [docs/efforts/hours-by-rule.md](efforts/hours-by-rule.md)
-**Done when:** per the brief
+Nothing dispatched.
+
 **Owed:** see [device-passes.md](device-passes.md)

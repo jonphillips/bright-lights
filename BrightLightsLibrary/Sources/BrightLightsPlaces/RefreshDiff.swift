@@ -206,13 +206,13 @@ public enum WeeklyHoursChange {
       case .unknown: return "Hours for \(day.shortLabel)"
       case .closed: return isOpen(baseline[day]) ? "Now closed \(day.shortLabel)" : "Closed \(day.shortLabel)"
       case let .open(periods):
-        let hours = periods.map(\.display).joined(separator: ", ")
+        let hours = periods.map { PlaceHoursText.display($0) }.joined(separator: ", ")
         if baseline[day].isClosed { return "\(day.shortLabel) now open\(hours.isEmpty ? "" : ", \(hours)")" }
         if case let .open(oldPeriods) = baseline[day], openingTimeChangedOnly(old: oldPeriods, new: periods),
           let oldOpen = oldPeriods.first?.interval?.open, let newOpen = periods.first?.interval?.open {
-          return "\(day.shortLabel) opens \(clock(newOpen)) (was \(clock(oldOpen)))"
+          return "\(day.shortLabel) opens \(PlaceHoursText.displayTime(newOpen)) (was \(PlaceHoursText.displayTime(oldOpen)))"
         }
-        return "\(day.shortLabel) hours changed to \(hours) (was \(baseline[day].display))"
+        return "\(day.shortLabel) hours changed to \(hours) (was \(PlaceHoursText.display(baseline[day])))"
       }
     } + groupedNewlyKnown
   }
@@ -223,11 +223,6 @@ public enum WeeklyHoursChange {
     var restored = new
     restored[0].interval?.open = oldFirst.open
     return restored == old
-  }
-
-  private static func clock(_ minute: Int) -> String {
-    let normalized = ((minute % (24 * 60)) + 24 * 60) % (24 * 60)
-    return String(format: "%02d:%02d", normalized / 60, normalized % 60)
   }
 
   private static func isOpen(_ hours: DayHours) -> Bool {

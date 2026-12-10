@@ -51,7 +51,7 @@ import Testing
     let oldOpen = try #require(WeeklyHoursParser.parse(["Tu 18:00-22:00", "Su closed"]))
     let changedOpen = try #require(WeeklyHoursParser.parse(["Tu 17:30-22:00", "Su 17:00-22:00"]))
     #expect(WeeklyHoursChange.sentences(old: oldOpen, new: changedOpen) == [
-      "Tue opens 17:30 (was 18:00)", "Sun now open, 17:00–22:00"
+      "Tue opens 5:30 PM (was 6 PM)", "Sun now open, 5–10 PM"
     ])
     let old = PlaceHours(hours: oldOpen, source: .website, sourceURL: "https://cafe.example", readAt: now)
     let id = UUID()
@@ -174,7 +174,7 @@ import Testing
     let old = try #require(WeeklyHoursParser.parse(["Mo 17:00-22:00", "Tu 18:00-22:00"]))
     let new = try #require(WeeklyHoursParser.parse(["Mo closed", "Tu 17:00-21:00"]))
     #expect(WeeklyHoursChange.sentences(old: old, new: new) == [
-      "Now closed Mon", "Tue hours changed to 17:00–21:00 (was 18:00–22:00)"
+      "Now closed Mon", "Tue hours changed to 5–9 PM (was 6–10 PM)"
     ])
   }
 
