@@ -337,6 +337,20 @@ public enum PlaceOperations {
   // S1's pinned schema limits the retained website quote to 500 characters.
   private static let maximumPrintedHoursLength = 500
 
+  public static func markBeen(placeID: UUID, authorID: UUID?, now: Date, in db: Database) throws {
+    guard let place = try Place.find(placeID).fetchOne(db) else { return }
+    guard case .toTry = place.standing else { return }
+    try setStanding(.tried(nil), authorID: authorID, now: now, for: placeID, in: db)
+  }
+
+  public static func recordBeen(
+    placeID: UUID, verdict: Verdict?, visit: PlaceVisit?, authorID: UUID?, now: Date, in db: Database
+  ) throws {
+    if let visit { try logVisit(visit, in: db) }
+    guard let verdict, let place = try Place.find(placeID).fetchOne(db), place.standing == .tried(nil) else { return }
+    try setStanding(.tried(verdict), authorID: authorID, now: now, for: placeID, in: db)
+  }
+
   public static func add(
     _ captured: MapPlace, kind: PlaceKind, householdID: UUID, standing: PlaceStanding = .toTry(.normal),
     now: Date = .now, id: UUID = UUID(), in db: Database

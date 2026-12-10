@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-09 — M8 · S2 — Lenses on the Lists screen (`m8/s2-lenses-on-the-lists-screen`)
+
+- **Result:** Added household-synced place lenses, query evaluation and suggestions, gallery cards, lens creation and editing, shelves, and map browsing. Repointed saved label/list queries during merges and recorded v18 fields for CloudKit review.
+- **Verification:** Ran against 672e10f (pushed to origin/m8/s2-lenses-on-the-lists-screen). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build-for-testing; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. BrightLightsLibrary: 440 tests passed across package targets; the runner reported one known issue. SwiftLint: 0 violations. iOS and macOS builds and the iOS test bundle passed.
+- **Owed:** M8 S2's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-09 — Device-pass round 3 (`effort/device-pass-round-3`)
 
 - **Result:** Saved Places pins now open and reopen their cards. Listings keep a separate event page URL and expose the event page, ticket, or venue calendar link; the review screen is titled Events to Review.

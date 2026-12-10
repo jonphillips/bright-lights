@@ -205,6 +205,7 @@ public enum PlaceLabelOperations {
       }
     }
     try PlaceLabelAssignment.where { $0.labelID.eq(sourceID) }.delete().execute(db)
+    try PlaceLensOperations.repoint(householdID: source.householdID, labelID: sourceID, to: targetID, now: now, in: db)
     try PlaceLabel.find(source.id).delete().execute(db)
     if didMoveAssignment {
       try PlaceLabel.where { $0.id.eq(target.id) }.update { $0.updatedAt = #bind(now) }.execute(db)

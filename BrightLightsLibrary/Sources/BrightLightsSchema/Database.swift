@@ -218,6 +218,7 @@ extension DependencyValues {
       TasteNote.self, Place.self, PlaceVisit.self, StayPlanItem.self, PlaceList.self, PlaceListEntry.self,
       PlaceImage.self,
       PlaceFacet.self, PlaceLabel.self, PlaceLabelAssignment.self,
+      PlaceLens.self, PlaceLensShelf.self,
       containerIdentifier: "iCloud.com.jonphillips.BrightLights",
       startImmediately: false
     )

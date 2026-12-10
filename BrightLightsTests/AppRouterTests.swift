@@ -17,7 +17,7 @@ struct AppRouterTests {
     router.openList(listID)
 
     #expect(router.selection == .lists)
-    #expect(router.listsPath == [listID])
+    #expect(router.listsPath == [.list(listID)])
   }
 
   @Test func leavingPushedPathsClearsThemBeforeRegularWidthSelectionChanges() {
@@ -31,7 +31,7 @@ struct AppRouterTests {
     #expect(router.newPath.isEmpty)
 
     router.selection = .lists
-    router.listsPath = [listID]
+    router.listsPath = [.list(listID)]
     router.selection = .sources
     #expect(router.listsPath.isEmpty)
   }
@@ -47,9 +47,9 @@ struct AppRouterTests {
     #expect(router.newPath == [sourceID])
 
     router.selection = .lists
-    router.listsPath = [listID]
+    router.listsPath = [.list(listID)]
     router.selection = .sources
-    #expect(router.listsPath == [listID])
+    #expect(router.listsPath == [.list(listID)])
   }
 
   @Test func openingSourceCollapsesSidebarOnRegularWidth() {

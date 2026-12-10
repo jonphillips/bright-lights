@@ -13,6 +13,107 @@ import Testing
 struct SchemaTests {
   @Dependency(\.defaultDatabase) var database
 
+  @Test func placeLensOperationsKeepShelfIDsWhenReorderingAndDeleteByCascade() async throws {
+    let household = Household(id: UUID())
+    let now = Date(timeIntervalSince1970: 10)
+    let query = try PlaceQuery(kinds: [.food]).encode()
+    let lensID = UUID()
+    let firstID = UUID()
+    let secondID = UUID()
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      _ = try PlaceLensOperations.create(id: lensID, householdID: household.id, name: "Food", baseQuery: query, now: now, in: db)
+      _ = try PlaceLensOperations.addShelf(id: firstID, lensID: lensID, query: query, now: now, in: db)
+      _ = try PlaceLensOperations.addShelf(id: secondID, lensID: lensID, query: query, now: now, in: db)
+      try PlaceLensOperations.moveShelf(secondID, to: 0, now: now.addingTimeInterval(1), in: db)
+      let reordered = PlaceLensOperations.ordered(try PlaceLensShelf.where { $0.lensID.eq(lensID) }.fetchAll(db))
+      #expect(reordered.map(\.id) == [secondID, firstID])
+      try PlaceLensOperations.rename(lensID, name: "Restaurants", now: now.addingTimeInterval(2), in: db)
+      try PlaceLensOperations.setBaseQuery(lensID, query: try PlaceQuery(meals: [.dinner]).encode(), now: now.addingTimeInterval(3), in: db)
+      try PlaceLensOperations.setShowsRemainder(lensID, false, now: now.addingTimeInterval(4), in: db)
+      try PlaceLensOperations.renameShelf(firstID, title: "Dinner", now: now.addingTimeInterval(5), in: db)
+      try PlaceLensOperations.renameShelf(firstID, title: "  ", now: now.addingTimeInterval(6), in: db)
+      #expect(try PlaceLensShelf.find(firstID).fetchOne(db)?.title == nil)
+      try PlaceLensOperations.setShelfQuery(firstID, query: try PlaceQuery(text: "pasta").encode(), now: now.addingTimeInterval(7), in: db)
+      try PlaceLensOperations.removeShelf(secondID, now: now.addingTimeInterval(8), in: db)
+      #expect(try PlaceLensShelf.fetchAll(db).map(\.id) == [firstID])
+      #expect(try PlaceLens.find(lensID).fetchOne(db)?.name == "Restaurants")
+      #expect(try PlaceLens.find(lensID).fetchOne(db)?.showsRemainder == false)
+      try PlaceLensOperations.delete(lensID, in: db)
+      #expect(try PlaceLensShelf.where { $0.lensID.eq(lensID) }.fetchAll(db).isEmpty)
+    }
+  }
+
+  @Test func placeLensRepointUpdatesMatchingBaseAndShelfQueriesOnly() async throws {
+    let household = Household(id: UUID())
+    let now = Date(timeIntervalSince1970: 30)
+    let oldID = UUID()
+    let survivorID = UUID()
+    let untouchedID = UUID()
+    let lens = PlaceLens(id: UUID(), householdID: household.id, name: "Food", baseQuery: try PlaceQuery(labelIDs: [oldID]).encode(), position: 0, createdAt: now, updatedAt: now)
+    let untouched = PlaceLens(id: UUID(), householdID: household.id, name: "Untouched", baseQuery: try PlaceQuery(labelIDs: [untouchedID]).encode(), position: 1, createdAt: now, updatedAt: now)
+    let shelf = PlaceLensShelf(id: UUID(), lensID: lens.id, query: try PlaceQuery(labelIDs: [oldID]).encode(), position: 0, createdAt: now, updatedAt: now)
+    let malformed = PlaceLensShelf(id: UUID(), lensID: lens.id, query: "{", position: 1, createdAt: now, updatedAt: now)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try PlaceLens.insert { [lens, untouched].map(PlaceLens.Draft.init) }.execute(db)
+      try PlaceLensShelf.insert { [shelf, malformed].map(PlaceLensShelf.Draft.init) }.execute(db)
+      try PlaceLensOperations.repoint(householdID: household.id, labelID: oldID, to: survivorID, now: now.addingTimeInterval(1), in: db)
+      let updated = try #require(try PlaceLens.find(lens.id).fetchOne(db))
+      let untouchedLens = try #require(try PlaceLens.find(untouched.id).fetchOne(db))
+      #expect(try PlaceQuery.decode(updated.baseQuery).labelIDs == [survivorID])
+      #expect(try PlaceQuery.decode(untouchedLens.baseQuery).labelIDs == [untouchedID])
+      #expect(try PlaceQuery.decode(PlaceLensShelf.find(shelf.id).fetchOne(db)!.query).labelIDs == [survivorID])
+      #expect(try PlaceLensShelf.find(malformed.id).fetchOne(db)?.query == "{")
+    }
+  }
+
+  @Test func labelMergeConvergenceAndDeletionPreserveLensQueryMeaning() async throws {
+    let household = Household(id: UUID())
+    let now = Date(timeIntervalSince1970: 40)
+    let facet = PlaceFacet(id: UUID(), householdID: household.id, name: "Cuisine", position: 0, createdAt: now, updatedAt: now)
+    let mergeSource = PlaceLabel(id: UUID(), householdID: household.id, facetID: facet.id, name: "Source", createdAt: now, updatedAt: now)
+    let mergeTarget = PlaceLabel(id: UUID(), householdID: household.id, facetID: facet.id, name: "Target", createdAt: now, updatedAt: now)
+    let convergenceSurvivor = PlaceLabel(id: UUID(), householdID: household.id, facetID: facet.id,
+      name: "Duplicate", createdAt: now, updatedAt: now)
+    let convergenceLoser = PlaceLabel(id: UUID(), householdID: household.id, facetID: facet.id,
+      name: " duplicate ", createdAt: now.addingTimeInterval(1), updatedAt: now)
+    let deleted = PlaceLabel(id: UUID(), householdID: household.id, facetID: facet.id, name: "Deleted", createdAt: now, updatedAt: now)
+    let mergeLens = PlaceLens(id: UUID(), householdID: household.id, name: "Merge", baseQuery: try PlaceQuery(labelIDs: [mergeSource.id]).encode(), position: 0, createdAt: now, updatedAt: now)
+    let convergenceLens = PlaceLens(id: UUID(), householdID: household.id, name: "Converge", baseQuery: try PlaceQuery(labelIDs: [convergenceLoser.id]).encode(), position: 1, createdAt: now, updatedAt: now)
+    let deletedLens = PlaceLens(id: UUID(), householdID: household.id, name: "Delete", baseQuery: try PlaceQuery(labelIDs: [deleted.id]).encode(), position: 2, createdAt: now, updatedAt: now)
+    let shelves = [
+      PlaceLensShelf(id: UUID(), lensID: mergeLens.id, query: try PlaceQuery(labelIDs: [mergeSource.id]).encode(), position: 0, createdAt: now, updatedAt: now),
+      PlaceLensShelf(id: UUID(), lensID: convergenceLens.id, query: try PlaceQuery(labelIDs: [convergenceLoser.id]).encode(), position: 0, createdAt: now, updatedAt: now),
+      PlaceLensShelf(id: UUID(), lensID: deletedLens.id, query: try PlaceQuery(labelIDs: [deleted.id]).encode(), position: 0, createdAt: now, updatedAt: now),
+    ]
+
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try PlaceFacet.insert { PlaceFacet.Draft(facet) }.execute(db)
+      try PlaceLabel.insert { [mergeSource, mergeTarget, convergenceSurvivor, convergenceLoser, deleted].map(PlaceLabel.Draft.init) }.execute(db)
+      try PlaceLens.insert { [mergeLens, convergenceLens, deletedLens].map(PlaceLens.Draft.init) }.execute(db)
+      try PlaceLensShelf.insert { shelves.map(PlaceLensShelf.Draft.init) }.execute(db)
+
+      try PlaceLabelOperations.merge(mergeSource.id, into: mergeTarget.id, now: now.addingTimeInterval(2), in: db)
+      try PlaceLabelOperations.converge(householdID: household.id, now: now.addingTimeInterval(3), in: db)
+      try PlaceLabelOperations.delete(label: deleted.id, in: db)
+
+      let mergedLens = try #require(try PlaceLens.find(mergeLens.id).fetchOne(db))
+      let convergedLens = try #require(try PlaceLens.find(convergenceLens.id).fetchOne(db))
+      let untouchedLens = try #require(try PlaceLens.find(deletedLens.id).fetchOne(db))
+      #expect(try PlaceQuery.decode(mergedLens.baseQuery).labelIDs == [mergeTarget.id])
+      #expect(try PlaceQuery.decode(convergedLens.baseQuery).labelIDs == [convergenceSurvivor.id])
+      #expect(try PlaceQuery.decode(untouchedLens.baseQuery).labelIDs == [deleted.id])
+      let shelfQueries = try PlaceLensShelf.fetchAll(db).reduce(into: [UUID: Set<UUID>]()) { result, shelf in
+        result[shelf.lensID] = try PlaceQuery.decode(shelf.query).labelIDs
+      }
+      #expect(shelfQueries[mergeLens.id] == [mergeTarget.id])
+      #expect(shelfQueries[convergenceLens.id] == [convergenceSurvivor.id])
+      #expect(shelfQueries[deletedLens.id] == [deleted.id])
+    }
+  }
+
   @Test func placeListsConvergeByCanonicalPageAndMergeEntries() async throws {
     let household = Household(id: UUID())
     let otherHousehold = Household(id: UUID())
@@ -36,12 +137,18 @@ struct SchemaTests {
       leftOn: day3, createdAt: day2, updatedAt: day2)
     let uniqueCopy = PlaceListEntry(id: UUID(), listID: newer.id, placeID: places[1].id, rank: 3,
       nameAsListed: "Only copy", firstSeenOn: day2, createdAt: day2, updatedAt: day2)
+    let lens = PlaceLens(id: UUID(), householdID: household.id, name: "Guide",
+      baseQuery: try PlaceQuery(listIDs: [newer.id]).encode(), position: 0, createdAt: day1, updatedAt: day1)
+    let shelf = PlaceLensShelf(id: UUID(), lensID: lens.id,
+      query: try PlaceQuery(listIDs: [newer.id]).encode(), position: 0, createdAt: day1, updatedAt: day1)
 
     try await database.write { db in
       try Household.insert { Household.Draft(household); Household.Draft(otherHousehold) }.execute(db)
       try Place.insert { places.map(Place.Draft.init) }.execute(db)
       try PlaceList.insert { [older, newer, other].map(PlaceList.Draft.init) }.execute(db)
       try PlaceListEntry.insert { [current, sharedCopy, uniqueCopy].map(PlaceListEntry.Draft.init) }.execute(db)
+      try PlaceLens.insert { PlaceLens.Draft(lens) }.execute(db)
+      try PlaceLensShelf.insert { PlaceLensShelf.Draft(shelf) }.execute(db)
 
       try PlaceListOperations.converge(householdID: household.id, now: day3, in: db)
       try PlaceListOperations.converge(householdID: household.id, now: day3, in: db)
@@ -64,6 +171,8 @@ struct SchemaTests {
       #expect(merged.leftOn == nil)
       #expect(entries.contains { $0.placeID == places[1].id })
       #expect(try PlaceListEntry.find(sharedCopy.id).fetchOne(db) == nil)
+      #expect(try PlaceQuery.decode(PlaceLens.find(lens.id).fetchOne(db)!.baseQuery).listIDs == [older.id])
+      #expect(try PlaceQuery.decode(PlaceLensShelf.find(shelf.id).fetchOne(db)!.query).listIDs == [older.id])
       let movedID = PlaceListEntry.id(listID: older.id, placeID: places[1].id)
       #expect(try PlaceListEntry.find(uniqueCopy.id).fetchOne(db) == nil)
       #expect(try PlaceListEntry.find(movedID).fetchOne(db)?.listID == older.id)
@@ -405,7 +514,7 @@ struct SchemaTests {
     }
     #expect(fields.count == rows.count)
     let tables = Set(fields.map(\.0))
-    #expect(tables == ["households", "sources", "listings", "stays", "reactions", "tasteRecords", "people", "tasteNotes", "places", "placeVisits", "stayPlanItems", "placeLists", "placeListEntries", "placeImages", "placeFacets", "placeLabels", "placeLabelAssignments"])
+    #expect(tables == ["households", "sources", "listings", "stays", "reactions", "tasteRecords", "people", "tasteNotes", "places", "placeVisits", "stayPlanItems", "placeLists", "placeListEntries", "placeImages", "placeFacets", "placeLabels", "placeLabelAssignments", "placeLenses", "placeLensShelves"])
     #expect(Set(fields.filter { $0.0 == "placeImages" }.map(\.1)).isSuperset(of: ["display_hash", "thumbnail_hash"]))
     try await database.read { db in
       for table in tables {

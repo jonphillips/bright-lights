@@ -3,6 +3,14 @@ import Foundation
 import Observation
 import SwiftUI
 
+enum ListsRoute: Hashable {
+  case list(UUID)
+  case lens(UUID, startsInEditMode: Bool)
+  case lensShelf(UUID, LensShelfRoute)
+}
+
+enum LensShelfRoute: Hashable { case shelf(UUID); case remainder }
+
 /// App-level selection and cross-screen browser handoff.
 @MainActor
 @Observable
@@ -15,7 +23,7 @@ final class AppRouter {
     }
   }
   var newPath: [Source.ID] = []
-  var listsPath: [PlaceList.ID] = []
+  var listsPath: [ListsRoute] = []
   var columnVisibility: NavigationSplitViewVisibility = .all
   var inspectorPresented = false
   private(set) var isRegularWidth = false
@@ -69,8 +77,10 @@ final class AppRouter {
 
   func openList(_ id: PlaceList.ID) {
     selection = .lists
-    listsPath = [id]
+    listsPath = [.list(id)]
   }
+
+  func openLens(_ id: UUID) { selection = .lists; listsPath = [.lens(id, startsInEditMode: false)] }
 
   func pageDidNavigate(from oldURL: URL?, to newURL: URL?) {
     guard oldURL == nil, newURL != nil else { return }
