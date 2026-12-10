@@ -244,6 +244,7 @@ private struct PlaceImageRowView: View {
       }
     }
     .buttonStyle(.plain)
+    .accessibilityIdentifier("place-image-row-\(image.id.uuidString)")
     .contextMenu {
       if !isCover { Button("Make cover", systemImage: "photo.badge.checkmark", action: makeCover) }
       Button("Remove", systemImage: "trash", role: .destructive, action: remove)

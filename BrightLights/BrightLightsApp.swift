@@ -2,6 +2,7 @@ import CloudKit
 import ChatAccessKit
 import CloudSyncKit
 import Dependencies
+import ImagingKit
 #if os(macOS)
 import AppKit
 import Darwin
@@ -43,6 +44,9 @@ struct BrightLightsApp: App {
           try Source.syncFromRegistry(in: db, sharing: sharing)
           _ = try TasteRecord.backfill(in: db)
           #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-BrightLightsResponsivenessUITest") {
+              try seedResponsivenessUITestData(householdID: household.id, in: db)
+            }
             if ProcessInfo.processInfo.arguments.contains("-BrightLightsNavigationUITest") {
               try seedNavigationUITestData(householdID: household.id,
                 includeCrashList: ProcessInfo.processInfo.arguments.contains("-BrightLightsNavigationCrashTest"), in: db)
@@ -182,6 +186,81 @@ private func bindCurrentPerson(_ recordName: String?, _ household: Household, in
 }
 
 #if DEBUG
+// UI-test fixture only: the brief sizes this to 300 places, four lists with 20–100
+// entries, two facets, and three pictures on 50 places to match Jon's store.
+private func seedResponsivenessUITestData(householdID: UUID, in db: Database) throws {
+  let now = Date.now
+  let focusPlaceID = UUID(uuidString: "00000000-0000-4000-8000-000000000200")!
+  let placeIDs = (0..<300).map { index in
+    index == 0 ? focusPlaceID : UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", 201 + index))!
+  }
+  var places: [Place] = []
+  for (index, id) in placeIDs.enumerated() {
+    let name = index == 0 ? "Responsiveness Test Place" : String(format: "Responsiveness Test Place %03d", index)
+    places.append(Place(id: id, householdID: householdID, name: name,
+      latitude: 40.70 + Double(index % 20) * 0.001, longitude: -73.98 + Double(index % 20) * 0.001,
+      kind: .food, createdAt: now, updatedAt: now))
+  }
+  try Place.upsert { places.map(Place.Draft.init) }.execute(db)
+
+  let facetIDs = [
+    UUID(uuidString: "00000000-0000-4000-8000-000000000600")!,
+    UUID(uuidString: "00000000-0000-4000-8000-000000000601")!,
+  ]
+  let facets = ["Cuisine", "Neighborhood"].enumerated().map { index, name in
+    PlaceFacet(id: facetIDs[index], householdID: householdID, name: name, position: index,
+      createdAt: now, updatedAt: now)
+  }
+  try PlaceFacet.upsert { facets.map(PlaceFacet.Draft.init) }.execute(db)
+  var labels: [PlaceLabel] = []
+  for index in 0..<12 {
+    let labelID = UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", 700 + index))!
+    let labelName = index < 6 ? "Cuisine \(index + 1)" : "Neighborhood \(index - 5)"
+    labels.append(PlaceLabel(id: labelID, householdID: householdID, facetID: facetIDs[index / 6],
+      name: labelName, createdAt: now, updatedAt: now))
+  }
+  try PlaceLabel.upsert { labels.map(PlaceLabel.Draft.init) }.execute(db)
+  var assignments: [PlaceLabelAssignment] = []
+  for (index, place) in places.enumerated() {
+    let cuisineIndex = index % 6
+    let neighborhoodIndex = 6 + cuisineIndex
+    for labelIndex in [cuisineIndex, neighborhoodIndex] {
+      let assignmentID = UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", 900 + index * 2 + labelIndex / 6))!
+      assignments.append(PlaceLabelAssignment(id: assignmentID, placeID: place.id,
+        labelID: labels[labelIndex].id, createdAt: now))
+    }
+  }
+  try PlaceLabelAssignment.upsert { assignments.map(PlaceLabelAssignment.Draft.init) }.execute(db)
+
+  let listSizes = [20, 40, 60, 100]
+  for (listIndex, count) in listSizes.enumerated() {
+    let listID = UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", 1200 + listIndex))!
+    let list = PlaceList(id: listID, householdID: householdID,
+      title: "Responsiveness Test List \(listIndex + 1)", pageURL: "https://example.com/list-\(listIndex + 1)",
+      importedAt: now, createdAt: now, updatedAt: now)
+    try PlaceList.upsert { PlaceList.Draft(list) }.execute(db)
+    let entries = (0..<count).map { index in
+      let place = places[(index + listIndex * 37) % places.count]
+      return PlaceListEntry(id: PlaceListEntry.id(listID: listID, placeID: place.id), listID: listID,
+        placeID: place.id, rank: index + 1, nameAsListed: place.name, firstSeenOn: now,
+        createdAt: now, updatedAt: now)
+    }
+    try PlaceListEntry.upsert { entries.map(PlaceListEntry.Draft.init) }.execute(db)
+  }
+
+  let pixel = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j2ioAAAAASUVORK5CYII=")!
+  for (placeIndex, place) in places.prefix(50).enumerated() {
+    for position in 0..<3 {
+      let idValue = 2000 + placeIndex * 3 + position
+      let id = UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", idValue))!
+      let image = PlaceImage(id: id, placeID: place.id,
+        image: ProcessedImage(display: pixel, thumbnail: pixel, width: 1, height: 1),
+        sourceKind: .photos, position: position, createdAt: now)
+      try PlaceImage.upsert { PlaceImage.Draft(image) }.execute(db)
+    }
+  }
+}
+
 // UI-test fixture only: Release builds, TestFlight included, never contain it.
 private func seedNavigationUITestData(householdID: UUID, includeCrashList: Bool, in db: Database) throws {
   let now = Date.now
