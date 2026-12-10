@@ -739,23 +739,24 @@ struct PlaceQuerySheet: View {
   }
 
   @ViewBuilder private var queryChoices: some View {
+    let counts = model.counts
     Section("Kind") {
       chipGrid(PlaceKind.allCases.map { kind in
-        QueryChoiceChip(title: kind.rawValue.capitalized, count: model.counts.kinds[kind, default: 0],
+        QueryChoiceChip(id: "kind-\(kind.rawValue)", title: kind.rawValue.capitalized, count: counts.kinds[kind, default: 0],
           isSelected: model.query.kinds.contains(kind), action: { model.toggle(kind) })
       })
     }
     if model.showsMeals {
       Section("Meal") {
         chipGrid(Meal.allCases.map { meal in
-          QueryChoiceChip(title: meal.title, count: model.counts.meals[meal, default: 0],
+          QueryChoiceChip(id: "meal-\(meal.rawValue)", title: meal.title, count: counts.meals[meal, default: 0],
             isSelected: model.query.meals.contains(meal), action: { model.toggle(meal) })
         })
       }
     }
     Section("Standing") {
       chipGrid(PlaceQueryStanding.allCases.map { standing in
-        QueryChoiceChip(title: standing.title, count: model.counts.standings[standing, default: 0],
+        QueryChoiceChip(id: "standing-\(standing.rawValue)", title: standing.title, count: counts.standings[standing, default: 0],
           isSelected: model.query.standings.contains(standing), action: { model.toggle(standing) })
       })
     }
@@ -763,7 +764,7 @@ struct PlaceQuerySheet: View {
       Section("Lists") {
         chipGrid(model.context.lists.sorted { PlaceListShortName.value(for: $0).localizedStandardCompare(PlaceListShortName.value(for: $1)) == .orderedAscending }
           .map { list in
-            QueryChoiceChip(title: PlaceListShortName.value(for: list), count: model.counts.lists[list.id, default: 0],
+            QueryChoiceChip(id: "list-\(list.id)", title: PlaceListShortName.value(for: list), count: counts.lists[list.id, default: 0],
               isSelected: model.query.listIDs.contains(list.id), action: { model.toggleList(list.id) })
           })
       }
@@ -771,7 +772,7 @@ struct PlaceQuerySheet: View {
     ForEach(model.context.vocabulary.facets) { facet in
       Section(facet.name) {
         chipGrid(facet.labels.map { label in
-          QueryChoiceChip(title: label.name, count: model.counts.labels[label.id, default: 0],
+          QueryChoiceChip(id: "label-\(label.id)", title: label.name, count: counts.labels[label.id, default: 0],
             isSelected: model.query.labelIDs.contains(label.id), action: { model.toggleLabel(label.id) })
         })
       }
@@ -779,7 +780,7 @@ struct PlaceQuerySheet: View {
     if !model.context.vocabulary.looseLabels.isEmpty {
       Section("Other labels") {
         chipGrid(model.context.vocabulary.looseLabels.map { label in
-          QueryChoiceChip(title: label.name, count: model.counts.labels[label.id, default: 0],
+          QueryChoiceChip(id: "label-\(label.id)", title: label.name, count: counts.labels[label.id, default: 0],
             isSelected: model.query.labelIDs.contains(label.id), action: { model.toggleLabel(label.id) })
         })
       }
@@ -840,11 +841,11 @@ private extension PlaceQueryStanding {
 }
 
 private struct QueryChoiceChip: Identifiable {
+  var id: String
   var title: String
   var count: Int
   var isSelected: Bool
   var action: () -> Void
-  var id: String { title }
 }
 
 private struct NewLensOffer: Identifiable {
