@@ -27,6 +27,9 @@ public final class LensModel {
     case card(Place.ID, LensCardAnchor)
     case been(Place)
     case openPlace(Place)
+    case editBase(PlaceLens)
+    case editShelf(PlaceLensShelf)
+    case customShelf(PlaceLens)
     case error(String)
     public var id: String {
       switch self {
@@ -36,6 +39,9 @@ public final class LensModel {
       case let .card(id, anchor): "card-\(id)-\(anchor)"
       case let .been(place): "been-\(place.id)"
       case let .openPlace(place): "place-\(place.id)"
+      case let .editBase(lens): "base-\(lens.id)"
+      case let .editShelf(shelf): "shelf-\(shelf.id)"
+      case let .customShelf(lens): "custom-shelf-\(lens.id)"
       case .error: "error"
       }
     }
@@ -91,9 +97,19 @@ public final class LensModel {
     try await database.write { db in try PlaceLensOperations.setShowsRemainder(id, value, now: now, in: db) }
   }
 
-  public func addShelf(lensID: UUID, query: PlaceQuery) async throws {
+  public func addShelf(lensID: UUID, query: PlaceQuery, title: String? = nil) async throws {
     let now = dateNow, id = uuid(), encoded = try query.encode()
-    try await database.write { db in _ = try PlaceLensOperations.addShelf(id: id, lensID: lensID, query: encoded, now: now, in: db) }
+    try await database.write { db in _ = try PlaceLensOperations.addShelf(id: id, lensID: lensID, query: encoded, title: title, now: now, in: db) }
+  }
+
+  public func setBaseQuery(id: UUID, query: PlaceQuery) async throws {
+    let now = dateNow, encoded = try query.encode()
+    try await database.write { db in try PlaceLensOperations.setBaseQuery(id, query: encoded, now: now, in: db) }
+  }
+
+  public func setShelfQuery(id: UUID, query: PlaceQuery, title: String) async throws {
+    let now = dateNow, encoded = try query.encode()
+    try await database.write { db in try PlaceLensOperations.setShelfQuery(id, query: encoded, title: title, now: now, in: db) }
   }
 
   public func renameShelf(id: UUID, title: String) async throws {

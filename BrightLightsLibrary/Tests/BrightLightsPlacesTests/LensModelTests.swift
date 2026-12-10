@@ -82,4 +82,74 @@ struct LensModelTests {
     try await model.removeShelf(id: try #require(shelves.last?.id))
     #expect(try await database.read { db in try PlaceLensShelf.where { $0.lensID.eq(lens.id) }.fetchAll(db).map(\.id) } == [try #require(inserted.first?.id)])
   }
+
+  @Test func querySheetCountsWithinItsScopeAndUpdatesMatchingCount() {
+    let householdID = UUID()
+    let food = Place(id: UUID(), householdID: householdID, name: "Dumpling shop", latitude: 40.7, longitude: -73.9, kind: .food)
+    let coffee = Place(id: UUID(), householdID: householdID, name: "Coffee shop", latitude: 40.7, longitude: -73.9, kind: .coffee)
+    let outsideScope = Place(id: UUID(), householdID: householdID, name: "Park", latitude: 40.7, longitude: -73.9, kind: .park)
+    let context = PlaceQueryContext(vocabulary: .empty, labelIDs: [:], memberships: [:])
+    let model = PlaceQuerySheetModel(target: .newLens(householdID), scope: [food, coffee], context: context)
+
+    #expect(model.counts.kinds[.food] == 1)
+    #expect(model.counts.kinds[.park] == 0)
+    model.toggle(.food)
+    #expect(model.matchingCount == 1)
+    model.setText("coffee")
+    #expect(model.matchingCount == 0)
+    model.toggle(.food)
+    #expect(model.matchingCount == 1)
+    #expect(!model.scope.contains(outsideScope))
+  }
+
+  @Test func querySheetFixRemovesMissingValuesAndRejectsNewerQueries() throws {
+    let missingLabelID = UUID()
+    let query = try PlaceQuery(labelIDs: [missingLabelID]).encode()
+    let context = PlaceQueryContext(vocabulary: .empty, labelIDs: [:], memberships: [:])
+    let model = PlaceQuerySheetModel(target: .base(UUID()), rawQuery: query, scope: [], context: context)
+
+    #expect(model.missingProblems == [.missingLabel(missingLabelID)])
+    #expect(!model.canSave)
+    model.remove(.missingLabel(missingLabelID))
+    #expect(model.canSave)
+    #expect(PlaceQuerySheetModel.isRepairable("{\"v\":2}" ) == false)
+    #expect(PlaceQuerySheetModel.isRepairable("not json"))
+  }
+
+  @Test func querySheetSaveUpdatesOneShelfAndCancelLeavesBaseAlone() async throws {
+    let household = Household(id: UUID())
+    try await database.write { db in try Household.insert { Household.Draft(household) }.execute(db) }
+    let model = LensModel()
+    let lens = try await model.create(householdID: household.id, name: "All places", query: PlaceQuery())
+    try await model.addShelf(lensID: lens.id, query: PlaceQuery(kinds: [.food]))
+    let shelf = try #require(await database.read { db in try PlaceLensShelf.where { $0.lensID.eq(lens.id) }.fetchOne(db) })
+    let originalBase = lens.baseQuery
+    let cancelled = PlaceQuerySheetModel(target: .base(lens.id), rawQuery: originalBase, scope: [],
+      context: PlaceQueryContext(vocabulary: .empty, labelIDs: [:], memberships: [:]))
+    cancelled.setText("never saved")
+
+    let editor = PlaceQuerySheetModel(target: .shelf(lens.id, shelf.id), rawQuery: shelf.query, title: shelf.title,
+      scope: [], context: PlaceQueryContext(vocabulary: .empty, labelIDs: [:], memberships: [:]))
+    editor.toggle(.dinner)
+    editor.shelfTitle = "Dinner"
+    try #expect(await editor.save(using: model) == nil)
+
+    let stored = try #require(await database.read { db in try PlaceLensShelf.find(shelf.id).fetchOne(db) })
+    #expect(try PlaceQuery.decode(stored.query).meals == [.dinner])
+    #expect(stored.title == "Dinner")
+    #expect(try await database.read { db in try PlaceLens.find(lens.id).fetchOne(db)?.baseQuery } == originalBase)
+    #expect(try await database.read { db in try PlaceLensShelf.where { $0.lensID.eq(lens.id) }.fetchAll(db).map(\.id) } == [shelf.id])
+  }
+
+  @Test func customLensSaveUsesTheDerivedQueryTitle() async throws {
+    let household = Household(id: UUID())
+    try await database.write { db in try Household.insert { Household.Draft(household) }.execute(db) }
+    let context = PlaceQueryContext(vocabulary: .empty, labelIDs: [:], memberships: [:])
+    let editor = PlaceQuerySheetModel(target: .newLens(household.id), scope: [], context: context)
+    editor.setText("noodles")
+    let lens = try #require(await editor.save(using: LensModel()))
+
+    #expect(lens.name == "\"noodles\"")
+    #expect(try await database.read { db in try PlaceLens.find(lens.id).fetchOne(db)?.name } == lens.name)
+  }
 }

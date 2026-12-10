@@ -114,6 +114,14 @@ struct PlaceLensDetailView: View {
     Binding(get: { if case let .been(place) = model.destination { place } else { nil } },
       set: { if $0 == nil { model.show(nil) } })
   }
+  private var querySheetBinding: Binding<LensModel.Destination?> {
+    Binding(get: {
+      switch model.destination {
+      case .editBase, .editShelf, .customShelf: model.destination
+      default: nil
+      }
+    }, set: { value in if value == nil { model.show(nil) } })
+  }
 
   var body: some View {
     Group {
@@ -135,6 +143,7 @@ struct PlaceLensDetailView: View {
       }
       ToolbarItem {
         Menu {
+          if let lens { Button("Edit base…", systemImage: "slider.horizontal.3") { model.show(.editBase(lens)) } }
           if let lens { Button("Delete lens", systemImage: "trash", role: .destructive) { model.show(.delete(lens)) } }
         } label: { Image(systemName: "ellipsis.circle") }
       }
@@ -151,6 +160,9 @@ struct PlaceLensDetailView: View {
     .sheet(item: beenBinding) { place in
       BeenSheet(place: place) { verdict, day, meal in Task { await recordBeen(place, verdict: verdict, visitDay: day, meal: meal) } }
     }
+    .sheet(item: querySheetBinding) { destination in
+      querySheetContent(destination)
+    }
   }
 
   @ViewBuilder private func content(_ lens: PlaceLens, _ evaluation: PlaceLensEvaluation) -> some View {
@@ -166,7 +178,12 @@ struct PlaceLensDetailView: View {
     let visible = filtered(basePlaces)
     return Group {
       if case let .broken(problems) = evaluation.base {
-        ContentUnavailableView("This lens’s base names a label or list that’s gone", systemImage: "exclamationmark.triangle", description: Text(problems.map(problemName).joined(separator: ", ")))
+        VStack(spacing: 12) {
+          ContentUnavailableView(brokenBaseTitle(problems), systemImage: "exclamationmark.triangle",
+            description: Text(problems.map(problemName).joined(separator: ", ")))
+          if canFix(lens.baseQuery) { Button("Fix", systemImage: "wrench") { openBaseEditor(lens) } }
+          else { Text("Made by a newer Bright Lights. Update to edit it.").font(.caption).foregroundStyle(.secondary) }
+        }
       } else if model.browseMode == .map {
         lensMap(visible, evaluation: evaluation, lens: lens)
       } else {
@@ -200,6 +217,7 @@ struct PlaceLensDetailView: View {
               } else if case let .broken(problems) = shelf.state {
                 Section {
                   Text(problems.map(brokenShelfMessage).formatted()).font(.caption).foregroundStyle(.secondary)
+                  if canFix(shelf.shelf.query) { Button("Fix", systemImage: "wrench") { openShelfEditor(shelf.shelf) } }
                   Button("Remove shelf", systemImage: "trash", role: .destructive) { Task { await removeShelf(shelf.shelf.id) } }
                 } header: { Text(shelf.title) }
               }
@@ -286,8 +304,18 @@ struct PlaceLensDetailView: View {
     case .missingLabel: "Its label is gone"
     case .missingList: "Its list is gone"
     case .unreadable: "This shelf couldn’t be read"
-    case .newer: "This shelf was made by a newer Bright Lights"
+    case .newer: "Made by a newer Bright Lights. Update to edit it."
     }
+  }
+
+  private func brokenBaseTitle(_ problems: [PlaceLensQueryProblem]) -> String {
+    if problems.contains(where: { if case .newer = $0 { true } else { false } }) {
+      return "This lens’s base was made by a newer Bright Lights"
+    }
+    if problems.contains(where: { if case .unreadable = $0 { true } else { false } }) {
+      return "This lens’s base couldn’t be read"
+    }
+    return "This lens’s base names a label or list that’s gone"
   }
 
   private func editContent(_ lens: PlaceLens, _ evaluation: PlaceLensEvaluation) -> some View {
@@ -298,7 +326,14 @@ struct PlaceLensDetailView: View {
       if !groups.contains(suggestion.group) { groups.append(suggestion.group) }
     }
     let list = List {
-      Section("Lens") { TextField("Name", text: $nameDraft).onSubmit { Task { await renameLens() } }; Text("\(evaluation.score.been) of \(evaluation.score.total)") }
+      Section("Lens") {
+        TextField("Name", text: $nameDraft).onSubmit { Task { await renameLens() } }
+        Text("\(evaluation.score.been) of \(evaluation.score.total)")
+        if case .broken = evaluation.base {
+          if canFix(lens.baseQuery) { Button("Fix base", systemImage: "wrench") { openBaseEditor(lens) } }
+          else { Text("Made by a newer Bright Lights. Update to edit it.").font(.caption).foregroundStyle(.secondary) }
+        }
+      }
       Section("Suggested shelves") {
         ForEach(suggestionGroups) { group in
           VStack(alignment: .leading, spacing: 6) {
@@ -313,6 +348,7 @@ struct PlaceLensDetailView: View {
             }
           }
         }
+        Button("Custom shelf…", systemImage: "slider.horizontal.3") { openCustomShelf(lens) }
       }
       Section("Shelves") {
         ForEach(evaluation.shelves) { shelf in
@@ -333,8 +369,12 @@ struct PlaceLensDetailView: View {
                 }
               }
             } else if case let .broken(problems) = shelf.state {
-              Text(problems.map(PlaceLensEvaluation.problemTitle).formatted()).font(.caption).foregroundStyle(.secondary)
+              Text(problems.map(brokenShelfMessage).formatted()).font(.caption).foregroundStyle(.secondary)
+              if canFix(shelf.shelf.query) { Button("Fix", systemImage: "wrench") { openShelfEditor(shelf.shelf) } }
             }
+          }
+          .contextMenu {
+            if model.isEditing { Button("Edit shelf…", systemImage: "slider.horizontal.3") { openShelfEditor(shelf.shelf) } }
           }
           .swipeActions(edge: .trailing) {
             Button("Remove", systemImage: "trash", role: .destructive) { Task { await removeShelf(shelf.shelf.id) } }
@@ -461,6 +501,40 @@ struct PlaceLensDetailView: View {
 
   private func problemName(_ problem: PlaceLensQueryProblem) -> String { PlaceLensEvaluation.problemTitle(problem) }
 
+  @ViewBuilder private func querySheetContent(_ destination: LensModel.Destination) -> some View {
+    switch destination {
+    case let .editBase(lens):
+      PlaceQuerySheet(model: PlaceQuerySheetModel(target: .base(lens.id), rawQuery: lens.baseQuery,
+        scope: places, context: context), lensModel: model) { _ in }
+    case let .editShelf(shelf):
+      let scope: [Place] = if case let .places(rows) = evaluation?.base { rows } else { [] }
+      PlaceQuerySheet(model: PlaceQuerySheetModel(target: .shelf(shelf.lensID, shelf.id), rawQuery: shelf.query,
+        title: shelf.title, scope: scope, context: context), lensModel: model) { _ in }
+    case let .customShelf(lens):
+      let scope: [Place] = if case let .places(rows) = evaluation?.base { rows } else { [] }
+      PlaceQuerySheet(model: PlaceQuerySheetModel(target: .customShelf(lens.id), scope: scope, context: context),
+        lensModel: model) { _ in }
+    default:
+      EmptyView()
+    }
+  }
+
+  private func openBaseEditor(_ lens: PlaceLens) {
+    model.show(.editBase(lens))
+  }
+
+  private func openShelfEditor(_ shelf: PlaceLensShelf) {
+    model.show(.editShelf(shelf))
+  }
+
+  private func openCustomShelf(_ lens: PlaceLens) {
+    model.show(.customShelf(lens))
+  }
+
+  private func canFix(_ rawQuery: String) -> Bool {
+    PlaceQuerySheetModel.isRepairable(rawQuery)
+  }
+
   private func count(_ state: PlaceLensPlaces) -> String {
     switch state {
     case let .places(rows): "\(rows.count)"
@@ -545,7 +619,10 @@ struct NewLensSheet: View {
   @FetchAll private var facets: [PlaceFacet]
   @FetchAll private var labels: [PlaceLabel]
   @FetchAll private var assignments: [PlaceLabelAssignment]
+  @FetchAll private var lists: [PlaceList]
+  @FetchAll private var entries: [PlaceListEntry]
   @State private var search = ""
+  @State private var customQueryModel: PlaceQuerySheetModel?
   let model: LensModel
   let created: (PlaceLens) -> Void
   private var householdID: UUID? { places.first?.householdID ?? households.first?.id }
@@ -584,16 +661,190 @@ struct NewLensSheet: View {
             }
           }
         }
+        Section {
+          Button("Custom…", systemImage: "slider.horizontal.3") {
+            guard let householdID else { return }
+            customQueryModel = PlaceQuerySheetModel(target: .newLens(householdID), scope: places,
+              context: queryContext)
+          }
+        }
       }
       .navigationTitle("New lens")
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
     }
+    .sheet(item: $customQueryModel) { sheetModel in
+      PlaceQuerySheet(model: sheetModel, lensModel: model, onCreated: created)
+    }
+  }
+  private var queryContext: PlaceQueryContext {
+    PlaceQueryContext(vocabulary: vocabulary,
+      labelIDs: Dictionary(grouping: assignments, by: \.placeID).mapValues { Set($0.map(\.labelID)) },
+      memberships: PlaceListMembershipProjection.make(lists: lists, entries: entries), lists: lists)
   }
   private func create(_ name: String, _ query: PlaceQuery) async {
     guard let householdID else { return }
     do { let lens = try await model.create(householdID: householdID, name: name, query: query); created(lens) }
     catch { model.show(.error(error.localizedDescription)) }
   }
+}
+
+struct PlaceQuerySheet: View {
+  @Environment(\.dismiss) private var dismiss
+  @State private var model: PlaceQuerySheetModel
+  let lensModel: LensModel
+  let onCreated: (PlaceLens) -> Void
+
+  init(model: PlaceQuerySheetModel, lensModel: LensModel, onCreated: @escaping (PlaceLens) -> Void) {
+    _model = State(initialValue: model)
+    self.lensModel = lensModel
+    self.onCreated = onCreated
+  }
+
+  var body: some View {
+    NavigationStack {
+      List {
+        if let note = model.note {
+          Section { Label(note, systemImage: "exclamationmark.triangle").font(.callout) }
+        }
+        Section("Name") {
+          TextField("Match place names", text: Binding(get: { model.nameMatch }, set: model.setText))
+        }
+        if model.isShelf {
+          Section("Shelf title") { TextField("Leave empty to use the query", text: $model.shelfTitle) }
+        }
+        Section("Places") { Text("\(model.matchingCount) places") }
+        if !model.missingProblems.isEmpty {
+          Section("Remove missing values to save") {
+            ForEach(model.missingProblems) { problem in
+              Button {
+                model.remove(problem)
+              } label: {
+                Label(missingTitle(problem), systemImage: "xmark.circle.fill")
+                  .foregroundStyle(.red)
+              }
+              .buttonStyle(.plain)
+            }
+          }
+        }
+        queryChoices
+      }
+      .navigationTitle(title)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Save", action: save).disabled(!model.canSave)
+        }
+      }
+    }
+  }
+
+  @ViewBuilder private var queryChoices: some View {
+    Section("Kind") {
+      chipGrid(PlaceKind.allCases.map { kind in
+        QueryChoiceChip(title: kind.rawValue.capitalized, count: model.counts.kinds[kind, default: 0],
+          isSelected: model.query.kinds.contains(kind), action: { model.toggle(kind) })
+      })
+    }
+    if model.showsMeals {
+      Section("Meal") {
+        chipGrid(Meal.allCases.map { meal in
+          QueryChoiceChip(title: meal.title, count: model.counts.meals[meal, default: 0],
+            isSelected: model.query.meals.contains(meal), action: { model.toggle(meal) })
+        })
+      }
+    }
+    Section("Standing") {
+      chipGrid(PlaceQueryStanding.allCases.map { standing in
+        QueryChoiceChip(title: standing.title, count: model.counts.standings[standing, default: 0],
+          isSelected: model.query.standings.contains(standing), action: { model.toggle(standing) })
+      })
+    }
+    if !model.context.lists.isEmpty {
+      Section("Lists") {
+        chipGrid(model.context.lists.sorted { PlaceListShortName.value(for: $0).localizedStandardCompare(PlaceListShortName.value(for: $1)) == .orderedAscending }
+          .map { list in
+            QueryChoiceChip(title: PlaceListShortName.value(for: list), count: model.counts.lists[list.id, default: 0],
+              isSelected: model.query.listIDs.contains(list.id), action: { model.toggleList(list.id) })
+          })
+      }
+    }
+    ForEach(model.context.vocabulary.facets) { facet in
+      Section(facet.name) {
+        chipGrid(facet.labels.map { label in
+          QueryChoiceChip(title: label.name, count: model.counts.labels[label.id, default: 0],
+            isSelected: model.query.labelIDs.contains(label.id), action: { model.toggleLabel(label.id) })
+        })
+      }
+    }
+    if !model.context.vocabulary.looseLabels.isEmpty {
+      Section("Other labels") {
+        chipGrid(model.context.vocabulary.looseLabels.map { label in
+          QueryChoiceChip(title: label.name, count: model.counts.labels[label.id, default: 0],
+            isSelected: model.query.labelIDs.contains(label.id), action: { model.toggleLabel(label.id) })
+        })
+      }
+    }
+  }
+
+  private func chipGrid(_ chips: [QueryChoiceChip]) -> some View {
+    return LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), alignment: .leading)], alignment: .leading, spacing: 8) {
+      ForEach(chips) { chip in
+        Button(action: chip.action) {
+          HStack(spacing: 8) {
+            Text(chip.title).lineLimit(1)
+            Spacer(minLength: 0)
+            Text("\(chip.count)").monospacedDigit()
+          }
+          .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .tint(chip.isSelected ? .accentColor : .gray)
+        .opacity(chip.count == 0 && !chip.isSelected ? 0.45 : 1)
+      }
+    }
+    .padding(.vertical, 4)
+  }
+
+  private var title: String {
+    switch model.target {
+    case .base: "Edit base"
+    case .shelf: "Edit shelf"
+    case .customShelf: "Custom shelf"
+    case .newLens: "Custom lens"
+    }
+  }
+
+  private func missingTitle(_ problem: PlaceQueryProblem) -> String {
+    switch problem { case .missingLabel: "Missing label"; case .missingList: "Missing list" }
+  }
+
+  private func save() {
+    Task {
+      do {
+        let lens = try await model.save(using: lensModel)
+        switch model.target {
+        case .newLens: break
+        case .base, .shelf, .customShelf: lensModel.show(nil)
+        }
+        dismiss()
+        if let lens { onCreated(lens) }
+      } catch { lensModel.show(.error(error.localizedDescription)) }
+    }
+  }
+}
+
+private extension PlaceQueryStanding {
+  var title: String {
+    switch self { case .toTry: "To try"; case .tried: "Tried"; case .notForUs: "Not for us" }
+  }
+}
+
+private struct QueryChoiceChip: Identifiable {
+  var title: String
+  var count: Int
+  var isSelected: Bool
+  var action: () -> Void
+  var id: String { title }
 }
 
 private struct NewLensOffer: Identifiable {

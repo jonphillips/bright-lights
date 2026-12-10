@@ -34,7 +34,7 @@ struct SchemaTests {
       try PlaceLensOperations.renameShelf(firstID, title: "Dinner", now: now.addingTimeInterval(5), in: db)
       try PlaceLensOperations.renameShelf(firstID, title: "  ", now: now.addingTimeInterval(6), in: db)
       #expect(try PlaceLensShelf.find(firstID).fetchOne(db)?.title == nil)
-      try PlaceLensOperations.setShelfQuery(firstID, query: try PlaceQuery(text: "pasta").encode(), now: now.addingTimeInterval(7), in: db)
+      try PlaceLensOperations.setShelfQuery(firstID, query: try PlaceQuery(text: "pasta").encode(), title: "Dinner", now: now.addingTimeInterval(7), in: db)
       try PlaceLensOperations.removeShelf(secondID, now: now.addingTimeInterval(8), in: db)
       #expect(try PlaceLensShelf.fetchAll(db).map(\.id) == [firstID])
       #expect(try PlaceLens.find(lensID).fetchOne(db)?.name == "Restaurants")

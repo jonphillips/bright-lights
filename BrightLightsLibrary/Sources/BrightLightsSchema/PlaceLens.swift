@@ -59,9 +59,11 @@ public enum PlaceLensOperations {
     try PlaceLens.where { $0.id.eq(id) }.update { $0.baseQuery = #bind(query); $0.updatedAt = #bind(now) }.execute(db)
   }
 
-  public static func addShelf(id: UUID, lensID: UUID, query: String, now: Date, in db: Database) throws -> PlaceLensShelf {
+  public static func addShelf(id: UUID, lensID: UUID, query: String, title: String? = nil, now: Date, in db: Database) throws -> PlaceLensShelf {
     let shelves = try PlaceLensShelf.where { $0.lensID.eq(lensID) }.fetchAll(db)
-    let shelf = PlaceLensShelf(id: id, lensID: lensID, query: query, position: (shelves.map(\.position).max() ?? -1) + 1,
+    let trimmedTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines)
+    let shelf = PlaceLensShelf(id: id, lensID: lensID, title: trimmedTitle?.isEmpty == false ? trimmedTitle : nil,
+      query: query, position: (shelves.map(\.position).max() ?? -1) + 1,
       createdAt: now, updatedAt: now)
     try PlaceLensShelf.insert { PlaceLensShelf.Draft(shelf) }.execute(db)
     try touch(lensID, now: now, in: db)
@@ -77,9 +79,12 @@ public enum PlaceLensOperations {
     try touch(shelf.lensID, now: now, in: db)
   }
 
-  public static func setShelfQuery(_ id: UUID, query: String, now: Date, in db: Database) throws {
+  public static func setShelfQuery(_ id: UUID, query: String, title: String, now: Date, in db: Database) throws {
     guard let shelf = try PlaceLensShelf.find(id).fetchOne(db) else { return }
-    try PlaceLensShelf.where { $0.id.eq(id) }.update { $0.query = #bind(query); $0.updatedAt = #bind(now) }.execute(db)
+    let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    try PlaceLensShelf.where { $0.id.eq(id) }.update {
+      $0.query = #bind(query); $0.title = #bind(trimmed.isEmpty ? nil : trimmed); $0.updatedAt = #bind(now)
+    }.execute(db)
     try touch(shelf.lensID, now: now, in: db)
   }
 
