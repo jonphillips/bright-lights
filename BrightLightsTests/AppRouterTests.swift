@@ -20,6 +20,40 @@ struct AppRouterTests {
     #expect(router.listsPath == [.list(listID)])
   }
 
+  @Test func openingListAlreadyOnTopLeavesThePathAlone() {
+    let router = AppRouter(browserModel: BrowserModel())
+    let listID = UUID()
+    router.listsPath = [.list(listID)]
+
+    router.openList(listID)
+
+    #expect(router.listsPath == [.list(listID)])
+  }
+
+  @Test func openingListAlreadyOnTopFromAnotherScreenSelectsLists() {
+    let router = AppRouter(browserModel: BrowserModel())
+    let listID = UUID()
+    router.listsPath = [.list(listID)]
+    router.selection = .places
+
+    router.openList(listID)
+
+    #expect(router.selection == .lists)
+    #expect(router.listsPath == [.list(listID)])
+  }
+
+  @Test func openingLensAlreadyOnTopLeavesThePathAndSelectsLists() {
+    let router = AppRouter(browserModel: BrowserModel())
+    let lensID = UUID()
+    router.listsPath = [.lens(lensID, startsInEditMode: false)]
+    router.selection = .places
+
+    router.openLens(lensID)
+
+    #expect(router.selection == .lists)
+    #expect(router.listsPath == [.lens(lensID, startsInEditMode: false)])
+  }
+
   @Test func leavingPushedPathsClearsThemBeforeRegularWidthSelectionChanges() {
     let router = regularRouter()
     let sourceID = UUID()

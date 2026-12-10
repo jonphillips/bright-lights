@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-10 — Device-pass round 4 (`effort/device-pass-round-4`)
+
+- **Result:** Fixed list and lens gallery routing, deferred route changes until sheets and cards dismiss, and stabilized handoffs from list and map cards.
+- **Verification:** Ran against 6d57f81 (NOT pushed: no upstream branch). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -only-testing:BrightLightsUITests/NavigationAndReviewUITests/testOpeningAListMembershipWaitsForPlaceDetailToDismiss. Failed: none. The focused iPad UI coverage passed, including gallery selection, membership dismissal, and map/card handoffs. The drift check passed with SwiftLint clean, package tests, the check-report fixture, and iOS/macOS builds.
+- **Owed:** device-pass-round-4's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-09 — M8 · S3 — Any shelf, and Fix (`m8/s3-any-shelf-and-fix`)
 
 - **Result:** Added custom lens base and shelf query editing, scoped counts, and repair for deleted or unreadable query values.

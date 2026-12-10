@@ -105,21 +105,41 @@ struct ListsView: View {
 
   private var galleryContent: some View {
     let covers = PlaceImageCoverProjection.make(imageRows)
-    return List {
-      Section("Lists") {
-      if visibleLists.isEmpty { ContentUnavailableView("No lists yet", systemImage: "list.number", description: Text("Open a page in Capture and choose Import as list.")) }
-      LazyVGrid(columns: galleryColumns, alignment: .leading, spacing: 12) {
-      ForEach(visibleLists) { list in listGalleryCard(list, entries: entriesByList[list.id, default: []], covers: covers) }
-      }
-      }
-      Section("Lenses") {
-        if visibleLenses.isEmpty {
-          HStack { Image(systemName: "line.3.horizontal.decrease.circle"); VStack(alignment: .leading) { Text("Make a lens").font(.headline); Text("A saved way of browsing, like Chinese takeout").font(.caption).foregroundStyle(.secondary) }; Spacer(); Button("New lens") { lensModel.newLensButtonTapped() } }
+    return ScrollView {
+      LazyVStack(alignment: .leading, spacing: 24) {
+        Section {
+          if visibleLists.isEmpty {
+            ContentUnavailableView("No lists yet", systemImage: "list.number",
+              description: Text("Open a page in Capture and choose Import as list."))
+          }
+          LazyVGrid(columns: galleryColumns, alignment: .leading, spacing: 12) {
+            ForEach(visibleLists) { list in
+              listGalleryCard(list, entries: entriesByList[list.id, default: []], covers: covers)
+            }
+          }
+        } header: {
+          Text("Lists").font(.title2.weight(.semibold))
         }
-        LazyVGrid(columns: galleryColumns, alignment: .leading, spacing: 12) {
-        ForEach(visibleLenses) { lens in lensGalleryCard(lens) }
+        Section {
+          if visibleLenses.isEmpty {
+            HStack {
+              Image(systemName: "line.3.horizontal.decrease.circle")
+              VStack(alignment: .leading) {
+                Text("Make a lens").font(.headline)
+                Text("A saved way of browsing, like Chinese takeout").font(.caption).foregroundStyle(.secondary)
+              }
+              Spacer()
+              Button("New lens") { lensModel.newLensButtonTapped() }
+            }
+          }
+          LazyVGrid(columns: galleryColumns, alignment: .leading, spacing: 12) {
+            ForEach(visibleLenses) { lens in lensGalleryCard(lens) }
+          }
+        } header: {
+          Text("Lenses").font(.title2.weight(.semibold))
         }
       }
+      .padding()
     }
   }
 
@@ -182,7 +202,6 @@ struct ListsView: View {
     return PlaceLensGalleryCard(lens: lens, evaluation: evaluation, covers: covers, context: context,
       rename: { renameLensName = lens.name; lensModel.show(.rename(lens)) },
       delete: { lensModel.show(.delete(lens)) })
-      .listRowSeparator(.hidden)
   }
 
   private var placeQueryContext: PlaceQueryContext {
@@ -296,6 +315,7 @@ struct PlaceScoreRing: View {
 }
 
 private struct PlaceListDetailView: View {
+  @Environment(AppRouter.self) private var router
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @FetchAll private var allEntries: [PlaceListEntry]
   @FetchAll private var allLists: [PlaceList]
@@ -305,6 +325,7 @@ private struct PlaceListDetailView: View {
   @Shared(.currentPersonID) private var currentPersonIDString
   @Dependency(\.date.now) private var dateNow
   @State private var selectedFilter = ListPlaceFilter.all
+  @State private var pendingOpenListID: UUID?
   @Shared(.appStorage("brightLightsPlaceOpenFilter")) private var openFilterRaw = ""
   @Shared(.appStorage("brightLightsListMapMode")) private var compactMode = ListDetailMode.list
   @State private var mapCamera: MapCameraPosition = .region(MKCoordinateRegion(
@@ -365,9 +386,19 @@ private struct PlaceListDetailView: View {
       NavigationStack { ListLabelingSheet(list: list, authorID: UUID(uuidString: currentPersonIDString)) }
     }
     .sheet(item: Binding(get: { if case let .openPlace(place) = model.destination { place } else { nil } },
-      set: { if $0 == nil { model.show(nil) } })) { place in NavigationStack { PlaceDetailView(place: place) } }
+      set: { value in
+        if value == nil, case let .openPlace(place) = model.destination { model.dismiss(.openPlace(place)) }
+      }), onDismiss: {
+        if let id = pendingOpenListID { pendingOpenListID = nil; router.openList(id) }
+      }) { place in
+        NavigationStack { PlaceDetailView(place: place, onOpenList: { pendingOpenListID = $0 }) }
+          .accessibilityElement(children: .contain)
+          .accessibilityIdentifier("place-detail-sheet")
+      }
     .sheet(item: Binding(get: { if case let .been(place) = model.destination { place } else { nil } },
-      set: { if $0 == nil { model.show(nil) } })) { place in
+      set: { value in
+        if value == nil, case let .been(place) = model.destination { model.dismiss(.been(place)) }
+      })) { place in
       BeenSheet(place: place) { verdict, day, meal in recordBeen(place, verdict: verdict, visitDay: day, meal: meal) }
     }
     .alert("Couldn't update place", isPresented: Binding(get: { if case .error = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } })) {
@@ -431,9 +462,12 @@ private struct PlaceListDetailView: View {
 
   private func mapPane(visibleRows: [PlaceDetailRow]) -> some View {
     PlaceListMapPane(visibleRows: visibleRows, today: dateNow, selectedPlaceID: selectedPinID,
-      camera: $mapCamera, onSelect: { model.show(.card($0, .pin)) }, onDismiss: { model.show(nil) }) { row in
+      camera: $mapCamera, onSelect: { model.show(.card($0, .pin)) }, onDismiss: {
+        if let id = selectedPinID { model.dismiss(.card(id, .pin)) }
+      }) { row in
         placeCard(row.place)
       }
+      .mapStyle(.standard(pointsOfInterest: .excludingAll))
   }
 
   private var selectedPinID: UUID? {
@@ -445,7 +479,9 @@ private struct PlaceListDetailView: View {
       if case let .card(id, currentAnchor) = model.destination, id == placeID, currentAnchor == anchor {
         model.destination
       } else { nil }
-    }, set: { if $0 == nil { model.show(nil) } })
+    }, set: { value in
+      if value == nil { model.dismiss(.card(placeID, anchor)) }
+    })
   }
 
   @ViewBuilder
@@ -455,7 +491,7 @@ private struct PlaceListDetailView: View {
         allLists.first(where: { $0.id == entry.listID }).map { PlaceCardListEntry(entry: entry, list: $0) }
       }
       PlaceCard(place: row.place, content: PlaceCardContent(place: row.place, entries: linked, listContext: list?.id, today: dateNow),
-        cover: placeImageCovers[id]) { model.show(.openPlace(row.place)) }
+        cover: placeImageCovers[id]) { Task { await model.openPlaceAfterCardDismissal(row.place) } }
     }
   }
 
@@ -464,7 +500,7 @@ private struct PlaceListDetailView: View {
       allLists.first(where: { $0.id == entry.listID }).map { PlaceCardListEntry(entry: entry, list: $0) }
     }
     return PlaceCard(place: place, content: PlaceCardContent(place: place, entries: linked, listContext: list?.id, today: dateNow),
-      cover: placeImageCovers[place.id]) { model.show(.openPlace(place)) }
+      cover: placeImageCovers[place.id]) { Task { await model.openPlaceAfterCardDismissal(place) } }
   }
 
   private func beginBeen(_ place: Place) {
@@ -515,39 +551,23 @@ struct PlaceListMapPane<Card: View>: View {
   let onSelect: (UUID) -> Void
   let onDismiss: () -> Void
   @ViewBuilder let card: (PlaceDetailRow) -> Card
-  @State private var selection: MapSelection<Place.ID>?
 
   var body: some View {
-    Map(position: $camera, selection: $selection) {
+    Map(position: $camera) {
       ForEach(visibleRows) { row in
         let coordinate = CLLocationCoordinate2D(latitude: row.place.latitude, longitude: row.place.longitude)
-        if selectedPlaceID == row.place.id {
-          Annotation(row.place.name, coordinate: coordinate, anchor: .bottom) {
-            Button { onSelect(row.place.id) } label: { pin(row) }
-              .buttonStyle(.plain)
-              .popover(isPresented: Binding(
-                get: { selectedPlaceID == row.place.id },
-                set: { if !$0 { onDismiss() } }
-              )) { card(row) }
-          }
-          .annotationTitles(.hidden)
-          .tint(PlacePinTint.color(for: row.place, today: today))
-        } else {
-          Group {
-            switch row.pinGlyph {
-            case let .rank(rank): Marker(row.place.name, monogram: Text(String(rank)), coordinate: coordinate)
-            case let .symbol(symbol): Marker(row.place.name, systemImage: symbol, coordinate: coordinate)
-            }
-          }
-          .tint(PlacePinTint.color(for: row.place, today: today))
-          .tag(MapSelection(row.place.id))
+        Annotation(row.place.name, coordinate: coordinate, anchor: .bottom) {
+          Button { onSelect(row.place.id) } label: { pin(row) }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("lists-map-pin-\(row.place.id.uuidString)")
+            .popover(isPresented: Binding(
+              get: { selectedPlaceID == row.place.id },
+              set: { if !$0, selectedPlaceID == row.place.id { onDismiss() } }
+            )) { card(row) }
         }
+        .annotationTitles(.hidden)
+        .tint(PlacePinTint.color(for: row.place, today: today))
       }
-    }
-    .onChange(of: selection) { _, selection in
-      guard let id = selection?.value else { return }
-      if visibleRows.contains(where: { $0.place.id == id }) { onSelect(id) }
-      self.selection = nil
     }
     .overlay {
       if visibleRows.isEmpty { ContentUnavailableView("No places to map", systemImage: "map") }

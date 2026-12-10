@@ -17,6 +17,29 @@ import Testing
 struct ListsModelTests {
   @Dependency(\.defaultDatabase) private var database
 
+  @Test func dismissOnlyClearsTheDestinationThatWasDismissed() {
+    let model = ListsModel()
+    let place = Place(id: UUID(), householdID: UUID(), name: "Cafe", latitude: 40.7, longitude: -73.9)
+    let card = ListsModel.Destination.card(place.id, .row)
+    model.show(card)
+
+    model.dismiss(.been(place))
+    #expect(model.destination == card)
+
+    model.dismiss(card)
+    #expect(model.destination == nil)
+  }
+
+  @Test func openPlaceAfterCardDismissalEndsOnThePlace() async {
+    let model = ListsModel()
+    let place = Place(id: UUID(), householdID: UUID(), name: "Cafe", latitude: 40.7, longitude: -73.9)
+    model.show(.card(place.id, .pin))
+
+    await model.openPlaceAfterCardDismissal(place)
+
+    #expect(model.destination == .openPlace(place))
+  }
+
   @Test func markBeenThenRecordVerdictAndVisitAppliesTheVerdict() async throws {
     let household = Household(id: UUID())
     let place = Place(id: UUID(), householdID: household.id, name: "Cafe", latitude: 40.7, longitude: -73.9,

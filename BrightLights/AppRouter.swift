@@ -77,10 +77,16 @@ final class AppRouter {
 
   func openList(_ id: PlaceList.ID) {
     selection = .lists
+    guard listsPath != [.list(id)] else { return }
     listsPath = [.list(id)]
   }
 
-  func openLens(_ id: UUID) { selection = .lists; listsPath = [.lens(id, startsInEditMode: false)] }
+  func openLens(_ id: UUID) {
+    let route = ListsRoute.lens(id, startsInEditMode: false)
+    selection = .lists
+    guard listsPath != [route] else { return }
+    listsPath = [route]
+  }
 
   func pageDidNavigate(from oldURL: URL?, to newURL: URL?) {
     guard oldURL == nil, newURL != nil else { return }

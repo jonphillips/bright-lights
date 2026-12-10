@@ -34,6 +34,16 @@ public final class ListsModel {
   public init() {}
   public func show(_ destination: Destination?) { self.destination = destination }
 
+  public func dismiss(_ destination: Destination) {
+    if self.destination == destination { self.destination = nil }
+  }
+
+  public func openPlaceAfterCardDismissal(_ place: Place) async {
+    self.destination = nil
+    await Task.yield()
+    self.destination = .openPlace(place)
+  }
+
   public func rename(listID: UUID, title: String, publisher: String?, shortName: String?) async throws {
     let now = dateNow
     try await database.write { db in

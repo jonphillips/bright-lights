@@ -15,6 +15,29 @@ import Testing
 struct LensModelTests {
   @Dependency(\.defaultDatabase) private var database
 
+  @Test func dismissOnlyClearsTheDestinationThatWasDismissed() {
+    let model = LensModel()
+    let place = Place(id: UUID(), householdID: UUID(), name: "Cafe", latitude: 40.7, longitude: -73.9)
+    let card = LensModel.Destination.card(place.id, .pin)
+    model.show(card)
+
+    model.dismiss(.openPlace(place))
+    #expect(model.destination == card)
+
+    model.dismiss(card)
+    #expect(model.destination == nil)
+  }
+
+  @Test func openPlaceAfterCardDismissalEndsOnThePlace() async {
+    let model = LensModel()
+    let place = Place(id: UUID(), householdID: UUID(), name: "Cafe", latitude: 40.7, longitude: -73.9)
+    model.show(.card(place.id, .pin))
+
+    await model.openPlaceAfterCardDismissal(place)
+
+    #expect(model.destination == .openPlace(place))
+  }
+
   @Test func lensModelsStartInTheirRouteMode() async throws {
     let household = Household(id: UUID())
     try await database.write { db in try Household.insert { Household.Draft(household) }.execute(db) }
