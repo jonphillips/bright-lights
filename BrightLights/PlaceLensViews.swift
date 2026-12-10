@@ -516,17 +516,17 @@ struct PlaceLensDetailView: View {
   }
 
   private func openBaseEditor(_ lens: PlaceLens) {
-    _ = model.editBaseButtonTapped(lens, places: places, context: context)
+    model.editBaseButtonTapped(lens, places: places, context: context)
   }
 
   private func openShelfEditor(_ shelf: PlaceLensShelf) {
     guard let evaluation else { return }
-    _ = model.editShelfButtonTapped(shelf, evaluation: evaluation, context: context)
+    model.editShelfButtonTapped(shelf, evaluation: evaluation, context: context)
   }
 
   private func openCustomShelf(_ lens: PlaceLens) {
     guard let evaluation else { return }
-    _ = model.customShelfButtonTapped(lens, evaluation: evaluation, context: context)
+    model.customShelfButtonTapped(lens, evaluation: evaluation, context: context)
   }
 
   private func canFix(_ rawQuery: String) -> Bool {
