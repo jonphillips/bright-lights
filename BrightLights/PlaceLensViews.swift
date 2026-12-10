@@ -182,7 +182,7 @@ struct PlaceLensDetailView: View {
                   Section {
                     if horizontalSizeClass == .compact {
                       ForEach(filteredRows.prefix(5)) { placeRow($0, anchor: .shelf(shelf.id)) }
-                      if filteredRows.count > 5 { seeAllButton(.shelf(shelf.id)) }
+                      seeAllButton(.shelf(shelf.id))
                     } else {
                       ScrollView(.horizontal) {
                         HStack(alignment: .top, spacing: 12) {
@@ -210,7 +210,7 @@ struct PlaceLensDetailView: View {
                 Section {
                   if horizontalSizeClass == .compact {
                     ForEach(remainder.prefix(5)) { placeRow($0, anchor: .remainder) }
-                    if remainder.count > 5 { seeAllButton(.remainder) }
+                    seeAllButton(.remainder)
                   } else {
                     ScrollView(.horizontal) {
                       HStack(alignment: .top, spacing: 12) {
@@ -267,7 +267,7 @@ struct PlaceLensDetailView: View {
   private func lensMap(_ visiblePlaces: [Place], evaluation: PlaceLensEvaluation, lens: PlaceLens) -> some View {
     let rows = visiblePlaces.map { PlaceDetailRow(id: $0.id, entry: nil, place: $0) }
     return VStack(spacing: 8) {
-      browseHeader(lens, evaluation)
+      browseHeader(lens, evaluation).padding(.horizontal)
       PlaceListMapPane(visibleRows: rows, today: dateNow, selectedPlaceID: selectedPinID,
         camera: $mapCamera, onSelect: { model.show(.card($0, .pin)) }, onDismiss: { model.show(nil) }) { row in
           placeCard(for: row.place)

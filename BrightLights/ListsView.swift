@@ -373,9 +373,6 @@ private struct PlaceListDetailView: View {
     .alert("Couldn't update place", isPresented: Binding(get: { if case .error = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } })) {
       Button("OK", role: .cancel) { model.show(nil) }
     } message: { if case let .error(message) = model.destination { Text(message) } }
-    .alert("Couldn't update place", isPresented: Binding(get: { if case .error = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } })) {
-      Button("OK", role: .cancel) { model.show(nil) }
-    } message: { if case let .error(message) = model.destination { Text(message) } }
   }
 
   private func listPane(score: PlaceListScore, formerRows: [PlaceListEntry], visibleRows: [PlaceDetailRow]) -> some View {
