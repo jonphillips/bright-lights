@@ -53,6 +53,48 @@ These are where to look, not what to fix:
 - **A fix the trace doesn't justify isn't in this PR.** If the hot spot is inside SwiftUI or MapKit and isn't
   ours, stop, push the measurements, and label the PR `question-for-architect`.
 
+### Amended 2026-12-10, after the first trace (#139)
+
+The first trace measured XCUITest, not the app. Each element query asks the app's main thread for an
+accessibility snapshot, and with 300 markers on the Places map behind the detail, those snapshots are the hangs.
+The SwiftUI template doesn't record on the simulator (`Hitches is not supported on this platform`, and no run
+data), so it can't give body counts there. These decisions replace A's measurement method. B is unchanged.
+
+**A′ — Measure without the test runner**
+
+**Decisions pinned:**
+- **An in-app workload driver, DEBUG only,** behind `-BrightLightsResponsivenessWorkload labels|pictures`, plus
+  `-BrightLightsResponsivenessMapBehind`. On the seeded store, it opens the place detail the way the app does (over
+  the Places map when asked). Then it makes the same writes the controls make, through the same operations:
+  five label assignments, then make cover, move and remove. It waits about a second between steps so each
+  observation settles. Each step is an `os_signpost` interval in a `…perf` subsystem.
+- **Record with `xctrace record --template "Time Profiler" --launch`** on the iPad simulator, with no XCTest
+  attached. Report each step's signpost duration and the hottest main-thread frames inside the intervals.
+- **Body counts come from `Self._logChanges()`,** DEBUG only, gated by the workload argument. Put it in the
+  suspects' `body`s: the root container, `PlacesView` and its map content, `ListsView`, `PlaceDetailView`, its
+  labels section, and `PlacePicturesSection`. Count `com.apple.SwiftUI` "Changed Body Properties" lines per view
+  per workload from the simulator's `log show`.
+- **The UI tests stay** as the correctness workloads. They aren't timed.
+- **No device trace from Jon in this effort.** If A′ still shows nothing of ours, stop and label the PR
+  `question-for-architect` again.
+
+**C — The picture reorder and removal crash**
+
+The picture UI workload crashes now and then in SwiftUI's collection update after a reorder or a removal,
+with `UICollectionView` reporting an invalid item count. Jon's gate drags the order and removes a picture, so this
+effort fixes it. The likely cause is ours. `PlacePicturesSection.moveImages` writes in a `Task`, so when `onMove`
+returns, the rows are still in the old order. The `@FetchAll` update lands in a later transaction, and a removal
+can overlap it.
+
+**Decisions pinned:**
+- **Reproduce it first.** Run the picture UI test repeatedly (`-test-iterations 10`, or a loop) until it crashes
+  on this branch's code, and keep that crash log for the PR.
+- **The rows reflect a move or removal in the same update as the gesture.** Make the write synchronous on the main
+  actor (`withErrorReporting { try database.write { … } }`, the SQLiteData idiom; one place's pictures are a few
+  rows). If the `@FetchAll` still delivers a later transaction, show a local order set synchronously in
+  `onMove`, and drop it once the fetch matches. Same for remove and make cover.
+- **Done when ten runs in a row pass,** and the PR says how many runs crashed before the fix.
+
 ## Device pass
 
 The completing PR adds this gate to `device-passes.md`:
@@ -63,5 +105,6 @@ responds at once. Tell the architect whether anything still feels slow, and wher
 
 ## Done when
 
-- The PR shows the before and after measurements for both workloads.
+- The PR shows A′'s before and after measurements for both workloads: step durations, hot frames, body counts.
+- C's picture test passes ten runs in a row.
 - The build is green through `quiet-run`, and SwiftLint is clean.
