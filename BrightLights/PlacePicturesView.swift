@@ -26,11 +26,7 @@ struct PlacePicturesSection: View {
     _images = FetchAll(PlaceImage.where { $0.placeID.eq(place.id) }.order(by: \.position))
   }
 
-  private var orderedImages: [PlaceImage] {
-    guard let localImageOrder else { return PlaceImageOrder.sorted(images) }
-    let imagesByID = Dictionary(uniqueKeysWithValues: images.map { ($0.id, $0) })
-    return localImageOrder.compactMap { imagesByID[$0] }
-  }
+  private var orderedImages: [PlaceImage] { PlaceImageOrder.displayed(images, localOrder: localImageOrder) }
 
   var body: some View {
     #if DEBUG
@@ -71,9 +67,7 @@ struct PlacePicturesSection: View {
       guard !items.isEmpty else { return }
       Task { await photosSelected(items) }
     }
-    .onChange(of: images.map(\.id)) { _, fetchedIDs in
-      if localImageOrder == fetchedIDs { localImageOrder = nil }
-    }
+    .onChange(of: images.map(\.id)) { localImageOrder = nil }
   }
 
   private var canFindPicture: Bool {
@@ -119,10 +113,7 @@ struct PlacePicturesSection: View {
 
   private func moveImages(from source: IndexSet, to destination: Int) {
     var order = orderedImages.map(\.id)
-    let moving = source.sorted().map { order[$0] }
-    for index in source.sorted(by: >) { order.remove(at: index) }
-    let insertion = max(0, min(order.count, destination - source.filter { $0 < destination }.count))
-    order.insert(contentsOf: moving, at: insertion)
+    order.move(fromOffsets: source, toOffset: destination)
     localImageOrder = order
     if PlacePictureControlOperations.move(
       placeID: place.id, from: source, to: destination, using: database
@@ -283,5 +274,29 @@ private struct PlaceImageRowView: View {
       Button("Remove", systemImage: "trash", role: .destructive, action: remove)
     }
     .swipeActions { Button("Remove", systemImage: "trash", role: .destructive, action: remove) }
+  }
+}
+
+/// The picture controls' writes, synchronous on the main actor so the rows and the fetch agree within the gesture.
+@MainActor
+enum PlacePictureControlOperations {
+  static func makeCover(_ id: UUID, using database: any DatabaseWriter) -> Bool {
+    withErrorReporting("Couldn't update pictures.") {
+      try database.write { db in try PlaceImageOperations.makeCover(id, in: db) }
+    } != nil
+  }
+
+  static func move(placeID: UUID, from offsets: IndexSet, to destination: Int, using database: any DatabaseWriter) -> Bool {
+    withErrorReporting("Couldn't update pictures.") {
+      try database.write { db in
+        try PlaceImageOperations.move(placeID: placeID, fromOffsets: offsets, toOffset: destination, in: db)
+      }
+    } != nil
+  }
+
+  static func remove(_ id: UUID, using database: any DatabaseWriter) -> Bool {
+    withErrorReporting("Couldn't update pictures.") {
+      try database.write { db in try PlaceImageOperations.remove(id, in: db) }
+    } != nil
   }
 }

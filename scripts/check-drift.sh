@@ -56,12 +56,12 @@ fi
 "${qr[@]}" xcodebuild -project BrightLights.xcodeproj -scheme BrightLights \
   -destination 'generic/platform=iOS Simulator' -onlyUsePackageVersionsFromResolvedFile build-for-testing
 "${qr[@]}" xcodebuild -project BrightLights.xcodeproj -scheme BrightLights \
-  -destination 'generic/platform=iOS Simulator' -onlyUsePackageVersionsFromResolvedFile build
+  -destination 'generic/platform=iOS Simulator' -onlyUsePackageVersionsFromResolvedFile -configuration Release build
 "${qr[@]}" xcodebuild -project BrightLights.xcodeproj -scheme BrightLights \
   -destination 'generic/platform=macOS' -onlyUsePackageVersionsFromResolvedFile \
   CODE_SIGNING_ALLOWED=NO build
 
-echo "check-drift.sh: registry, SwiftLint, BrightLightsLibrary and BrightLightsMCP tests, check-report fixture, app test bundle and iOS/macOS builds passed."
+echo "check-drift.sh: registry, SwiftLint, BrightLightsLibrary and BrightLightsMCP tests, check-report fixture, app test bundle, iOS Release and macOS builds passed."
 
 check_handoff="${JON_PLATFORM:-$HOME/code/jon-platform}/scripts/check-handoff"
 if [[ -x "$check_handoff" ]]; then

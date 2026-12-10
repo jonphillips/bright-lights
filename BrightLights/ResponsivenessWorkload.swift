@@ -1,10 +1,6 @@
 #if DEBUG
-import BrightLightsSchema
-import Dependencies
 import Foundation
 import OSLog
-import IssueReporting
-import SQLiteData
 
 enum ResponsivenessWorkload: String {
   case labels
@@ -40,29 +36,6 @@ enum ResponsivenessWorkload: String {
   static func elapsedMilliseconds(from start: ContinuousClock.Instant, to end: ContinuousClock.Instant) -> Int64 {
     let components = start.duration(to: end).components
     return components.seconds * 1_000 + components.attoseconds / 1_000_000_000_000_000
-  }
-}
-
-@MainActor
-enum PlacePictureControlOperations {
-  static func makeCover(_ id: UUID, using database: any DatabaseWriter) -> Bool {
-    withErrorReporting("Couldn't update pictures.") {
-      try database.write { db in try PlaceImageOperations.makeCover(id, in: db) }
-    } != nil
-  }
-
-  static func move(placeID: UUID, from offsets: IndexSet, to destination: Int, using database: any DatabaseWriter) -> Bool {
-    withErrorReporting("Couldn't update pictures.") {
-      try database.write { db in
-        try PlaceImageOperations.move(placeID: placeID, fromOffsets: offsets, toOffset: destination, in: db)
-      }
-    } != nil
-  }
-
-  static func remove(_ id: UUID, using database: any DatabaseWriter) -> Bool {
-    withErrorReporting("Couldn't update pictures.") {
-      try database.write { db in try PlaceImageOperations.remove(id, in: db) }
-    } != nil
   }
 }
 #endif
