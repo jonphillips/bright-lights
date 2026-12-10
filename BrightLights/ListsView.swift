@@ -315,8 +315,6 @@ private struct PlaceListDetailView: View {
   var scopedPlaces: [Place]? = nil
   var scopedTitle: String? = nil
   var scopedScore: PlaceListScore? = nil
-  private var cardModel: ListsModel { model }
-
   private var openDay: PlaceFilter.OpenDay? {
     openFilterRaw.isEmpty ? nil : PlaceFilter.OpenDay(storedValue: openFilterRaw)
   }
@@ -366,15 +364,15 @@ private struct PlaceListDetailView: View {
     }, set: { if $0 == nil { model.show(nil) } })) { list in
       NavigationStack { ListLabelingSheet(list: list, authorID: UUID(uuidString: currentPersonIDString)) }
     }
-    .sheet(item: Binding(get: { if case let .openPlace(place) = cardModel.destination { place } else { nil } },
-      set: { if $0 == nil { cardModel.show(nil) } })) { place in NavigationStack { PlaceDetailView(place: place) } }
-    .sheet(item: Binding(get: { if case let .been(place) = cardModel.destination { place } else { nil } },
-      set: { if $0 == nil { cardModel.show(nil) } })) { place in
+    .sheet(item: Binding(get: { if case let .openPlace(place) = model.destination { place } else { nil } },
+      set: { if $0 == nil { model.show(nil) } })) { place in NavigationStack { PlaceDetailView(place: place) } }
+    .sheet(item: Binding(get: { if case let .been(place) = model.destination { place } else { nil } },
+      set: { if $0 == nil { model.show(nil) } })) { place in
       BeenSheet(place: place) { verdict, day, meal in recordBeen(place, verdict: verdict, visitDay: day, meal: meal) }
     }
-    .alert("Couldn't update place", isPresented: Binding(get: { if case .error = cardModel.destination { true } else { false } }, set: { if !$0 { cardModel.show(nil) } })) {
-      Button("OK", role: .cancel) { cardModel.show(nil) }
-    } message: { if case let .error(message) = cardModel.destination { Text(message) } }
+    .alert("Couldn't update place", isPresented: Binding(get: { if case .error = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } })) {
+      Button("OK", role: .cancel) { model.show(nil) }
+    } message: { if case let .error(message) = model.destination { Text(message) } }
     .alert("Couldn't update place", isPresented: Binding(get: { if case .error = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } })) {
       Button("OK", role: .cancel) { model.show(nil) }
     } message: { if case let .error(message) = model.destination { Text(message) } }
@@ -404,14 +402,14 @@ private struct PlaceListDetailView: View {
         let covers = placeImageCovers
         ForEach(visibleRows) { row in
           PlaceListRow(row: row, cover: covers[row.place.id], openDay: openDay, today: dateNow,
-            onOpen: { cardModel.show(.card(row.place.id, .row)) }, onBeen: { beginBeen(row.place) })
+            onOpen: { model.show(.card(row.place.id, .row)) }, onBeen: { beginBeen(row.place) })
             .popover(item: cardDestination(for: row.place.id, anchor: .row)) { destination in
               card(for: destination, visibleRows: visibleRows)
             }
             .contentShape(Rectangle())
             .contextMenu {
-              Button("Open place") { cardModel.show(.openPlace(row.place)) }
-              Button("Log visit") { cardModel.show(.been(row.place)) }
+              Button("Open place") { model.show(.openPlace(row.place)) }
+              Button("Log visit") { model.show(.been(row.place)) }
             }
             .swipeActions(edge: .trailing) {
               if case .toTry = row.place.standing {
@@ -436,21 +434,21 @@ private struct PlaceListDetailView: View {
 
   private func mapPane(visibleRows: [PlaceDetailRow]) -> some View {
     PlaceListMapPane(visibleRows: visibleRows, today: dateNow, selectedPlaceID: selectedPinID,
-      camera: $mapCamera, onSelect: { cardModel.show(.card($0, .pin)) }, onDismiss: { cardModel.show(nil) }) { row in
+      camera: $mapCamera, onSelect: { model.show(.card($0, .pin)) }, onDismiss: { model.show(nil) }) { row in
         placeCard(row.place)
       }
   }
 
   private var selectedPinID: UUID? {
-    if case let .card(id, .pin) = cardModel.destination { id } else { nil }
+    if case let .card(id, .pin) = model.destination { id } else { nil }
   }
 
   private func cardDestination(for placeID: UUID, anchor: PlaceCardAnchor) -> Binding<ListsModel.Destination?> {
     Binding(get: {
-      if case let .card(id, currentAnchor) = cardModel.destination, id == placeID, currentAnchor == anchor {
-        cardModel.destination
+      if case let .card(id, currentAnchor) = model.destination, id == placeID, currentAnchor == anchor {
+        model.destination
       } else { nil }
-    }, set: { if $0 == nil { cardModel.show(nil) } })
+    }, set: { if $0 == nil { model.show(nil) } })
   }
 
   @ViewBuilder
@@ -460,7 +458,7 @@ private struct PlaceListDetailView: View {
         allLists.first(where: { $0.id == entry.listID }).map { PlaceCardListEntry(entry: entry, list: $0) }
       }
       PlaceCard(place: row.place, content: PlaceCardContent(place: row.place, entries: linked, listContext: list?.id, today: dateNow),
-        cover: placeImageCovers[id]) { cardModel.show(.openPlace(row.place)) }
+        cover: placeImageCovers[id]) { model.show(.openPlace(row.place)) }
     }
   }
 
@@ -469,16 +467,16 @@ private struct PlaceListDetailView: View {
       allLists.first(where: { $0.id == entry.listID }).map { PlaceCardListEntry(entry: entry, list: $0) }
     }
     return PlaceCard(place: place, content: PlaceCardContent(place: place, entries: linked, listContext: list?.id, today: dateNow),
-      cover: placeImageCovers[place.id]) { cardModel.show(.openPlace(place)) }
+      cover: placeImageCovers[place.id]) { model.show(.openPlace(place)) }
   }
 
   private func beginBeen(_ place: Place) {
     let authorID = UUID(uuidString: currentPersonIDString)
     Task {
       do {
-        try await cardModel.markBeen(placeID: place.id, authorID: authorID)
-        cardModel.show(.been(place))
-      } catch { cardModel.show(.error(error.localizedDescription)) }
+        try await model.markBeen(placeID: place.id, authorID: authorID)
+        model.show(.been(place))
+      } catch { model.show(.error(error.localizedDescription)) }
     }
   }
 
@@ -486,9 +484,9 @@ private struct PlaceListDetailView: View {
     let authorID = UUID(uuidString: currentPersonIDString)
     Task {
       do {
-        try await cardModel.recordBeen(placeID: place.id, verdict: verdict, visitDay: visitDay, meal: meal, authorID: authorID)
-        cardModel.show(nil)
-      } catch { cardModel.show(.error(error.localizedDescription)) }
+        try await model.recordBeen(placeID: place.id, verdict: verdict, visitDay: visitDay, meal: meal, authorID: authorID)
+        model.show(nil)
+      } catch { model.show(.error(error.localizedDescription)) }
     }
   }
 }

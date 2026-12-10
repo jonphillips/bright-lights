@@ -10,6 +10,13 @@ public enum PlaceLensBrowseMode: String, CaseIterable, Identifiable, Sendable {
   public var title: String { rawValue.capitalized }
 }
 
+public enum LensCardAnchor: Hashable, Sendable {
+  case pin
+  case shelf(UUID)
+  case remainder
+  case base
+}
+
 @MainActor
 @Observable
 public final class LensModel {
@@ -17,7 +24,7 @@ public final class LensModel {
     case newLens
     case rename(PlaceLens)
     case delete(PlaceLens)
-    case card(Place.ID, PlaceCardAnchor)
+    case card(Place.ID, LensCardAnchor)
     case been(Place)
     case openPlace(Place)
     case error(String)

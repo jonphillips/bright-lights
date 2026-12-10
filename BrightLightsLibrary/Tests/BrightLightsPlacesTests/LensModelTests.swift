@@ -36,6 +36,18 @@ struct LensModelTests {
     #expect(model.isEditing)
   }
 
+  @Test func placeCardDestinationIsScopedToItsShelf() {
+    let model = LensModel()
+    let placeID = UUID()
+    let firstShelfID = UUID()
+    let secondShelfID = UUID()
+
+    model.show(.card(placeID, .shelf(firstShelfID)))
+
+    #expect(model.destination == .card(placeID, .shelf(firstShelfID)))
+    #expect(model.destination != .card(placeID, .shelf(secondShelfID)))
+  }
+
   @Test func addingSuggestionAndRemovingBrokenShelfUseTheModel() async throws {
     let household = Household(id: UUID())
     let now = Date(timeIntervalSince1970: 1_800_000_000)

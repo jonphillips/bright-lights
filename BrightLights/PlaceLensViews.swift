@@ -51,6 +51,7 @@ struct PlaceLensGalleryCard: View {
 
 struct PlaceLensDetailView: View {
   @Environment(AppRouter.self) private var router
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @FetchAll private var lenses: [PlaceLens]
   @FetchAll private var shelves: [PlaceLensShelf]
   @FetchAll private var places: [Place]
@@ -167,36 +168,34 @@ struct PlaceLensDetailView: View {
       if case let .broken(problems) = evaluation.base {
         ContentUnavailableView("This lens’s base names a label or list that’s gone", systemImage: "exclamationmark.triangle", description: Text(problems.map(problemName).joined(separator: ", ")))
       } else if model.browseMode == .map {
-        lensMap(visible, evaluation: evaluation)
+        lensMap(visible, evaluation: evaluation, lens: lens)
       } else {
         List {
-          Section {
-            Text("\(evaluation.score.been) of \(evaluation.score.total) · \(evaluation.score.ourPlaces) our places · \(evaluation.score.notForUs) not for us")
-              .font(.subheadline.weight(.medium))
-            HStack {
-              Picker("Show", selection: $selectedFilter) { ForEach(ListPlaceFilter.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
-              Menu(openFilterRaw.isEmpty ? "Open" : "Open · \(openDay?.title ?? "")") {
-                Button("Any") { $openFilterRaw.withLock { $0 = "" } }
-                Button("Today") { $openFilterRaw.withLock { $0 = "today" } }
-                ForEach(PlaceFilter.OpenDay.weekdays, id: \.storedValue) { day in Button(day.title) { $openFilterRaw.withLock { $0 = day.storedValue } }
-                }
-              }.fixedSize()
-            }
-            Picker("Lens view", selection: $model.browseMode) {
-              ForEach(PlaceLensBrowseMode.allCases) { mode in Text(mode.title).tag(mode) }
-            }.pickerStyle(.segmented)
-          } header: { Text(baseTitle(lens)) }
+          Section { browseHeader(lens, evaluation) }
           if evaluation.shelves.isEmpty {
-            Section("Places") { ForEach(visible) { placeRow($0) } }
+            Section("Places") { ForEach(visible) { placeRow($0, anchor: .base) } }
           } else {
             ForEach(evaluation.shelves) { shelf in
               if case let .places(rows) = shelf.state {
                 let filteredRows = filtered(rows)
                 if !filteredRows.isEmpty {
                   Section {
-                    ForEach(filteredRows) { placeRow($0) }
-                    Button("See all", systemImage: "arrow.up.right") { selectShelf(.shelf(shelf.id)) }
-                  } header: { Text("\(shelf.title) · \(filteredRows.count)") }
+                    if horizontalSizeClass == .compact {
+                      ForEach(filteredRows.prefix(5)) { placeRow($0, anchor: .shelf(shelf.id)) }
+                      if filteredRows.count > 5 { seeAllButton(.shelf(shelf.id)) }
+                    } else {
+                      ScrollView(.horizontal) {
+                        HStack(alignment: .top, spacing: 12) {
+                          ForEach(filteredRows) { tile($0, anchor: .shelf(shelf.id)) }
+                        }
+                        .padding(.vertical, 4)
+                      }
+                      .listRowSeparator(.hidden)
+                    }
+                  } header: {
+                    shelfHeader(title: shelf.title, count: filteredRows.count,
+                      seeAll: horizontalSizeClass == .regular ? .shelf(shelf.id) : nil)
+                  }
                 }
               } else if case let .broken(problems) = shelf.state {
                 Section {
@@ -209,9 +208,22 @@ struct PlaceLensDetailView: View {
               let remainder = filtered(evaluation.remainder)
               if !remainder.isEmpty {
                 Section {
-                  ForEach(remainder) { placeRow($0) }
-                  Button("See all", systemImage: "arrow.up.right") { selectShelf(.remainder) }
-                } header: { Text("Everything else · \(remainder.count)") }
+                  if horizontalSizeClass == .compact {
+                    ForEach(remainder.prefix(5)) { placeRow($0, anchor: .remainder) }
+                    if remainder.count > 5 { seeAllButton(.remainder) }
+                  } else {
+                    ScrollView(.horizontal) {
+                      HStack(alignment: .top, spacing: 12) {
+                        ForEach(remainder) { tile($0, anchor: .remainder) }
+                      }
+                      .padding(.vertical, 4)
+                    }
+                    .listRowSeparator(.hidden)
+                  }
+                } header: {
+                  shelfHeader(title: "Everything else", count: remainder.count,
+                    seeAll: horizontalSizeClass == .regular ? .remainder : nil)
+                }
               }
             }
           }
@@ -220,9 +232,9 @@ struct PlaceLensDetailView: View {
     }
   }
 
-  private func lensMap(_ visiblePlaces: [Place], evaluation: PlaceLensEvaluation) -> some View {
-    let rows = visiblePlaces.map { PlaceDetailRow(id: $0.id, entry: nil, place: $0) }
-    return VStack(spacing: 8) {
+  private func browseHeader(_ lens: PlaceLens, _ evaluation: PlaceLensEvaluation) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text(baseTitle(lens)).font(.headline)
       Text("\(evaluation.score.been) of \(evaluation.score.total) · \(evaluation.score.ourPlaces) our places · \(evaluation.score.notForUs) not for us")
         .font(.subheadline.weight(.medium))
       HStack {
@@ -235,7 +247,27 @@ struct PlaceLensDetailView: View {
       }
       Picker("Lens view", selection: $model.browseMode) {
         ForEach(PlaceLensBrowseMode.allCases) { mode in Text(mode.title).tag(mode) }
-      }.pickerStyle(.segmented).padding(.horizontal)
+      }.pickerStyle(.segmented)
+    }
+  }
+
+  @ViewBuilder private func shelfHeader(title: String, count: Int, seeAll: LensShelfRoute?) -> some View {
+    HStack {
+      Text(title)
+      Text("\(count)").foregroundStyle(.secondary)
+      Spacer()
+      if let seeAll { seeAllButton(seeAll) }
+    }
+  }
+
+  private func seeAllButton(_ route: LensShelfRoute) -> some View {
+    Button("See all", systemImage: "arrow.up.right") { selectShelf(route) }
+  }
+
+  private func lensMap(_ visiblePlaces: [Place], evaluation: PlaceLensEvaluation, lens: PlaceLens) -> some View {
+    let rows = visiblePlaces.map { PlaceDetailRow(id: $0.id, entry: nil, place: $0) }
+    return VStack(spacing: 8) {
+      browseHeader(lens, evaluation)
       PlaceListMapPane(visibleRows: rows, today: dateNow, selectedPlaceID: selectedPinID,
         camera: $mapCamera, onSelect: { model.show(.card($0, .pin)) }, onDismiss: { model.show(nil) }) { row in
           placeCard(for: row.place)
@@ -350,11 +382,11 @@ struct PlaceLensDetailView: View {
     }
   }
 
-  private func placeRow(_ place: Place) -> some View {
+  private func placeRow(_ place: Place, anchor: LensCardAnchor) -> some View {
     let row = PlaceDetailRow(id: place.id, entry: nil, place: place)
     return PlaceListRow(row: row, cover: covers[place.id], openDay: openDay, today: dateNow,
-      onOpen: { model.show(.card(place.id, .row)) }, onBeen: { Task { await beginBeen(place) } })
-      .popover(item: cardDestination(for: place.id, anchor: .row)) { destination in placeCard(destination) }
+      onOpen: { model.show(.card(place.id, anchor)) }, onBeen: { Task { await beginBeen(place) } })
+      .popover(item: cardDestination(for: place.id, anchor: anchor)) { destination in placeCard(destination) }
       .swipeActions(edge: .trailing) {
         if case .toTry = place.standing {
           Button("Been", systemImage: "checkmark") { Task { await beginBeen(place) } }.tint(.green)
@@ -362,7 +394,30 @@ struct PlaceLensDetailView: View {
       }
   }
 
-  private func cardDestination(for placeID: UUID, anchor: PlaceCardAnchor) -> Binding<LensModel.Destination?> {
+  private func tile(_ place: Place, anchor: LensCardAnchor) -> some View {
+    Button { model.show(.card(place.id, anchor)) } label: {
+      VStack(alignment: .leading, spacing: 5) {
+        PlaceImageThumbnail(cover: covers[place.id], symbol: place.kind.symbol)
+          .frame(width: 150, height: 100)
+        Text(place.name).font(.caption).lineLimit(2).frame(width: 150, alignment: .leading)
+        Circle().fill(PlacePinTint.color(for: place, today: dateNow)).frame(width: 8, height: 8)
+          .accessibilityLabel(standingLabel(place.standing))
+      }
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .popover(item: cardDestination(for: place.id, anchor: anchor)) { destination in placeCard(destination) }
+  }
+
+  private func standingLabel(_ standing: PlaceStanding) -> String {
+    switch standing {
+    case .toTry: "Not yet tried"
+    case .tried: "Tried"
+    case .notForUs: "Not for us"
+    }
+  }
+
+  private func cardDestination(for placeID: UUID, anchor: LensCardAnchor) -> Binding<LensModel.Destination?> {
     Binding(get: {
       if case let .card(id, currentAnchor) = model.destination, id == placeID, currentAnchor == anchor { model.destination }
       else { nil }
