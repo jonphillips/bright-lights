@@ -113,7 +113,7 @@ public final class PlaceHoursEditorModel {
 
   public var saveDisabledReason: String? {
     if rules.contains(where: \.weekdays.isEmpty) { return "Choose at least one day for each rule." }
-    if rules.contains(where: \.needsTimes) { return "Choose a meal or turn Times on for each rule." }
+    if rules.contains(where: \.needsTimes) { return "Set both Opens and Closes, or turn Times off." }
     return nil
   }
 
@@ -217,18 +217,16 @@ public final class PlaceHoursEditorModel {
     rule.closingMinute = ((interval.close % (24 * 60)) + 24 * 60) % (24 * 60)
   }
 
+  /// Names the first other rule this one overlaps in time, on the first day the two share.
   public func overlapsCaption(for rule: PlaceHoursRule) -> String? {
     guard let interval = rule.interval else { return nil }
-    let overlaps = rules.filter { other in
-      guard other.id != rule.id, let otherInterval = other.interval,
-        !rule.weekdays.isDisjoint(with: other.weekdays), interval.overlaps(otherInterval)
-      else { return false }
-      return true
+    for other in rules where other.id != rule.id {
+      guard let otherInterval = other.interval, interval.overlaps(otherInterval),
+        let day = Weekday.allCases.first(where: { rule.weekdays.contains($0) && other.weekdays.contains($0) })
+      else { continue }
+      return "Overlaps \(other.meal?.label ?? "other hours") on \(day.shortLabel)."
     }
-    guard !overlaps.isEmpty else { return nil }
-    let label = overlaps.compactMap(\.meal?.label).first ?? "another rule"
-    let day = rule.weekdays.sorted { $0.rawValue < $1.rawValue }.first?.shortLabel ?? "day"
-    return "Overlaps \(label) on \(day)."
+    return nil
   }
 
   public func clearError() { errorMessage = nil }

@@ -55,64 +55,67 @@ struct PlaceHoursEditor: View {
     @Bindable var model = model
     Form {
       ForEach(model.rules) { rule in
+        // One control per row: a Form row holding a default-style Button fires it on a tap anywhere in the row.
         Section {
-          VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 5) {
-              Text("Days").font(.caption).foregroundStyle(.secondary)
-              HStack(spacing: 0) {
-                ForEach(Weekday.allCases, id: \.rawValue) { weekday in
-                  Button {
-                    model.setDay(weekday, in: rule.id, isSelected: !rule.weekdays.contains(weekday))
-                  } label: {
-                    Text(String(weekday.shortLabel.prefix(1)))
-                  }
-                  .buttonStyle(.bordered)
-                  .tint(rule.weekdays.contains(weekday) ? Color.accentColor : Color.secondary)
-                  .accessibilityLabel(weekday.label)
-                  .accessibilityAddTraits(rule.weekdays.contains(weekday) ? .isSelected : [])
+          StackedFormField(title: "Days") {
+            HStack(spacing: 0) {
+              ForEach(Weekday.allCases, id: \.rawValue) { weekday in
+                Button {
+                  model.setDay(weekday, in: rule.id, isSelected: !rule.weekdays.contains(weekday))
+                } label: {
+                  Text(String(weekday.shortLabel.prefix(1)))
+                }
+                .buttonStyle(.bordered)
+                .tint(rule.weekdays.contains(weekday) ? Color.accentColor : Color.secondary)
+                .accessibilityLabel(weekday.label)
+                .accessibilityAddTraits(rule.weekdays.contains(weekday) ? .isSelected : [])
+              }
+            }
+          }
+          StackedFormField(title: "Meal") {
+            Picker("Meal", selection: Binding<OpeningHoursKit.Meal?>(
+              get: { rule.meal }, set: { model.setMeal($0, for: rule.id) }
+            )) {
+              Text("None").tag(OpeningHoursKit.Meal?.none)
+              ForEach(OpeningHoursKit.Meal.allCases, id: \.rawValue) { meal in
+                Text(meal.label).tag(Optional(meal))
+              }
+            }
+            .labelsHidden()
+          }
+          Toggle("Times", isOn: Binding(
+            get: { rule.timesEnabled }, set: { model.setHasTimes($0, for: rule.id) }
+          ))
+          if rule.timesEnabled {
+            HStack {
+              StackedFormField(title: "Opens") {
+                DatePicker("Opens", selection: Binding(
+                  get: { model.timeDate(for: rule, isOpening: true) },
+                  set: { model.setTime($0, isOpening: true, for: rule.id) }
+                ), displayedComponents: .hourAndMinute)
+                .labelsHidden()
+              }
+              StackedFormField(title: "Closes") {
+                DatePicker("Closes", selection: Binding(
+                  get: { model.timeDate(for: rule, isOpening: false) },
+                  set: { model.setTime($0, isOpening: false, for: rule.id) }
+                ), displayedComponents: .hourAndMinute)
+                .labelsHidden()
+                if let close = rule.interval?.close, close >= 24 * 60 {
+                  Text("Next day").font(.caption).foregroundStyle(.secondary)
                 }
               }
             }
-            StackedFormField(title: "Meal") {
-              Picker("Meal", selection: Binding<OpeningHoursKit.Meal?>(
-                get: { rule.meal }, set: { model.setMeal($0, for: rule.id) }
-              )) {
-                Text("None").tag(OpeningHoursKit.Meal?.none)
-                ForEach(OpeningHoursKit.Meal.allCases, id: \.rawValue) { meal in
-                  Text(meal.label).tag(Optional(meal))
-                }
-              }
-              .labelsHidden()
-            }
-            Toggle("Times", isOn: Binding(
-              get: { rule.timesEnabled }, set: { model.setHasTimes($0, for: rule.id) }
-            ))
-            if rule.timesEnabled {
-              HStack {
-                StackedFormField(title: "Opens") {
-                  DatePicker("Opens", selection: Binding(
-                    get: { model.timeDate(for: rule, isOpening: true) },
-                    set: { model.setTime($0, isOpening: true, for: rule.id) }
-                  ), displayedComponents: .hourAndMinute)
-                  .labelsHidden()
-                }
-                StackedFormField(title: "Closes") {
-                  DatePicker("Closes", selection: Binding(
-                    get: { model.timeDate(for: rule, isOpening: false) },
-                    set: { model.setTime($0, isOpening: false, for: rule.id) }
-                  ), displayedComponents: .hourAndMinute)
-                  .labelsHidden()
-                }
-              }
-              if let close = rule.interval?.close, close >= 24 * 60 {
-                Text("Closes next day").font(.caption).foregroundStyle(.secondary)
-              }
-            }
-            if let caption = model.overlapsCaption(for: rule) {
-              Text(caption).font(.caption).foregroundStyle(.secondary)
-            }
+          }
+          if let caption = model.overlapsCaption(for: rule) {
+            Text(caption).font(.caption).foregroundStyle(.secondary)
+          }
+          HStack {
+            Button("Duplicate", systemImage: "plus.square.on.square") { model.duplicateRule(rule.id) }
+            Spacer()
             Button("Remove", systemImage: "minus.circle", role: .destructive) { model.removeRule(rule.id) }
           }
+          .buttonStyle(.borderless)
         } header: {
           Text(rule.meal?.label ?? "Hours")
             .contextMenu {

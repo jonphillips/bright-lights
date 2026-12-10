@@ -50,7 +50,7 @@ import Testing
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let oldOpen = try #require(WeeklyHoursParser.parse(["Tu 18:00-22:00", "Su closed"]))
     let changedOpen = try #require(WeeklyHoursParser.parse(["Tu 17:30-22:00", "Su 17:00-22:00"]))
-    #expect(WeeklyHoursChange.sentences(old: oldOpen, new: changedOpen) == [
+    #expect(WeeklyHoursChange.sentences(old: oldOpen, new: changedOpen, locale: Locale(identifier: "en_US")) == [
       "Tue opens 5:30 PM (was 6 PM)", "Sun now open, 5–10 PM"
     ])
     let old = PlaceHours(hours: oldOpen, source: .website, sourceURL: "https://cafe.example", readAt: now)
@@ -173,7 +173,7 @@ import Testing
   @Test func hoursSayWhenADayClosesAndWhenMoreThanTheOpeningMoved() throws {
     let old = try #require(WeeklyHoursParser.parse(["Mo 17:00-22:00", "Tu 18:00-22:00"]))
     let new = try #require(WeeklyHoursParser.parse(["Mo closed", "Tu 17:00-21:00"]))
-    #expect(WeeklyHoursChange.sentences(old: old, new: new) == [
+    #expect(WeeklyHoursChange.sentences(old: old, new: new, locale: Locale(identifier: "en_US")) == [
       "Now closed Mon", "Tue hours changed to 5–9 PM (was 6–10 PM)"
     ])
   }

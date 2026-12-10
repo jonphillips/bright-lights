@@ -31,13 +31,7 @@ public enum PlaceHoursText {
 
   private static func time(_ minute: Int, locale: Locale, calendar: Calendar) -> String {
     let wrapped = ((minute % (24 * 60)) + 24 * 60) % (24 * 60)
-    let calendar = calendar
-    var components = DateComponents()
-    components.year = 2001
-    components.month = 1
-    components.day = 1
-    components.hour = wrapped / 60
-    components.minute = wrapped % 60
+    let components = DateComponents(year: 2001, month: 1, day: 1, hour: wrapped / 60, minute: wrapped % 60)
     let date = calendar.date(from: components) ?? Date(timeIntervalSince1970: TimeInterval(wrapped * 60))
     let formatter = DateFormatter()
     formatter.locale = locale
@@ -52,9 +46,9 @@ public enum PlaceHoursText {
   }
 
   private static func period(in value: String, locale: Locale) -> String? {
-    let formatter = DateFormatter()
-    formatter.locale = locale
-    return [formatter.amSymbol, formatter.pmSymbol].first { !$0.isEmpty && value.localizedCaseInsensitiveContains($0) }
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.locale = locale
+    return [calendar.amSymbol, calendar.pmSymbol].first { !$0.isEmpty && value.localizedCaseInsensitiveContains($0) }
   }
 
   private static func withoutPeriod(_ value: String, locale: Locale) -> String {

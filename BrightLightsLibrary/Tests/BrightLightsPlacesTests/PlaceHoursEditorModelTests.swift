@@ -77,6 +77,35 @@ import Testing
     #expect(model.rules.contains { model.overlapsCaption(for: $0) != nil })
   }
 
+  @Test func overlapCaptionNamesTheOtherRuleAndADayTheyShare() {
+    var hours = WeeklyHours.unknown
+    let dinner = ServicePeriod(meal: .dinner, interval: OpenInterval(open: 17 * 60, close: 22 * 60))
+    for day in Weekday.allCases { hours[day] = .open([dinner]) }
+    hours[.tuesday] = .open([ServicePeriod(meal: .lunch, interval: OpenInterval(open: 12 * 60, close: 18 * 60)), dinner])
+    let model = PlaceHoursEditorModel(placeID: UUID(), hours: hours)
+    let dinnerRule = model.rules.first { $0.meal == .dinner }
+    let lunchRule = model.rules.first { $0.meal == .lunch }
+    #expect(dinnerRule.flatMap { model.overlapsCaption(for: $0) } == "Overlaps Lunch on Tue.")
+    #expect(lunchRule.flatMap { model.overlapsCaption(for: $0) } == "Overlaps Dinner on Tue.")
+  }
+
+  @Test func timesOnWithATimeMissingSaysWhichInputsAreMissing() {
+    let model = PlaceHoursEditorModel(placeID: UUID(), hours: nil)
+    model.addRule()
+    let ruleID = model.rules[0].id
+    model.setDay(.tuesday, in: ruleID, isSelected: true)
+    model.setHasTimes(true, for: ruleID)
+    #expect(model.saveDisabledReason == "Set both Opens and Closes, or turn Times off.")
+  }
+
+  @Test func everyDayUnknownHasNoRulesAndSavesNothing() {
+    let model = PlaceHoursEditorModel(placeID: UUID(), hours: nil)
+    #expect(model.rules.isEmpty)
+    #expect(model.uncoveredDays.count == 7)
+    #expect(model.uncoveredDays.values.allSatisfy { $0 == .unknown })
+    #expect(model.scheduleToSave() == nil)
+  }
+
   private func date(hour: Int) -> Date {
     var components = DateComponents()
     components.year = 2026
