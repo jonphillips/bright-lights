@@ -3,15 +3,15 @@
 *Architect, 2026-12-08. Arc: from browsing places only through a published list or the Places filters, to saved
 ways of looking at our places, such as "Chinese takeout" or "Funky shopping". A lens is a base query and ordered
 shelves. It sits beside the lists on the Lists screen with the same score ("been to 8 of 23"), and it's built on its
-own screen from counts, never by a model. Decision: [ADR-0015](../decisions/0015-place-lenses.md), after Yes Chef's
+own screen from counts, never by a model. Decision: [ADR-0015](../../decisions/0015-place-lenses.md), after Yes Chef's
 ADR-0050 Amendments 1 and 2. It follows M7, M9 and M10, all merged. The repo is public, so every fixture uses
 invented places, labels and lists.*
 
 ## Slice ledger
 
 - [x] **S1** — One place query
-- [ ] **S2** — Lenses on the Lists screen
-- [ ] **S3** — Any shelf, and Fix
+- [x] **S2** — Lenses on the Lists screen
+- [x] **S3** — Any shelf, and Fix
 
 Each slice is one dispatch, in this order.
 

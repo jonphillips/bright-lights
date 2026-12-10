@@ -27,6 +27,7 @@ public final class LensModel {
     case card(Place.ID, LensCardAnchor)
     case been(Place)
     case openPlace(Place)
+    case query(PlaceQuerySheetModel)
     case error(String)
     public var id: String {
       switch self {
@@ -36,6 +37,7 @@ public final class LensModel {
       case let .card(id, anchor): "card-\(id)-\(anchor)"
       case let .been(place): "been-\(place.id)"
       case let .openPlace(place): "place-\(place.id)"
+      case let .query(model): "query-\(model.id)"
       case .error: "error"
       }
     }
@@ -53,6 +55,35 @@ public final class LensModel {
   public func editButtonTapped() { isEditing = true }
   public func doneButtonTapped() { isEditing = false }
   public func newLensButtonTapped() { destination = .newLens }
+
+  @discardableResult
+  public func editBaseButtonTapped(_ lens: PlaceLens, places: [Place], context: PlaceQueryContext) -> Bool {
+    guard PlaceQuerySheetModel.isRepairable(lens.baseQuery) else { return false }
+    let editor = PlaceQuerySheetModel(target: .base(lens.id), rawQuery: lens.baseQuery, scope: places, context: context)
+    destination = .query(editor)
+    return true
+  }
+
+  @discardableResult
+  public func editShelfButtonTapped(_ shelf: PlaceLensShelf, evaluation: PlaceLensEvaluation,
+    context: PlaceQueryContext) -> Bool {
+    guard PlaceQuerySheetModel.isRepairable(shelf.query) else { return false }
+    let scope: [Place] = if case let .places(places) = evaluation.base { places } else { [] }
+    let editor = PlaceQuerySheetModel(target: .shelf(shelf.lensID, shelf.id), rawQuery: shelf.query,
+      title: shelf.title, scope: scope, context: context)
+    destination = .query(editor)
+    return true
+  }
+
+  @discardableResult
+  public func customShelfButtonTapped(_ lens: PlaceLens, evaluation: PlaceLensEvaluation,
+    context: PlaceQueryContext) -> Bool {
+    guard PlaceQuerySheetModel.isRepairable(lens.baseQuery) else { return false }
+    let scope: [Place] = if case let .places(places) = evaluation.base { places } else { [] }
+    let editor = PlaceQuerySheetModel(target: .customShelf(lens.id), scope: scope, context: context)
+    destination = .query(editor)
+    return true
+  }
 
   public func create(householdID: UUID, name: String, query: PlaceQuery) async throws -> PlaceLens {
     let now = dateNow, id = uuid(), encoded = try query.encode()
@@ -91,9 +122,19 @@ public final class LensModel {
     try await database.write { db in try PlaceLensOperations.setShowsRemainder(id, value, now: now, in: db) }
   }
 
-  public func addShelf(lensID: UUID, query: PlaceQuery) async throws {
+  public func addShelf(lensID: UUID, query: PlaceQuery, title: String? = nil) async throws {
     let now = dateNow, id = uuid(), encoded = try query.encode()
-    try await database.write { db in _ = try PlaceLensOperations.addShelf(id: id, lensID: lensID, query: encoded, now: now, in: db) }
+    try await database.write { db in _ = try PlaceLensOperations.addShelf(id: id, lensID: lensID, query: encoded, title: title, now: now, in: db) }
+  }
+
+  public func setBaseQuery(id: UUID, query: PlaceQuery) async throws {
+    let now = dateNow, encoded = try query.encode()
+    try await database.write { db in try PlaceLensOperations.setBaseQuery(id, query: encoded, now: now, in: db) }
+  }
+
+  public func setShelfQuery(id: UUID, query: PlaceQuery, title: String) async throws {
+    let now = dateNow, encoded = try query.encode()
+    try await database.write { db in try PlaceLensOperations.setShelfQuery(id, query: encoded, title: title, now: now, in: db) }
   }
 
   public func renameShelf(id: UUID, title: String) async throws {
