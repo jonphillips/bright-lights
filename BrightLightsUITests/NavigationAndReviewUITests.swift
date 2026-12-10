@@ -10,6 +10,7 @@ final class NavigationAndReviewUITests: XCTestCase {
   private let secondLensTitle = "Fictional Navigation Test Lens B"
   private let testListID = "00000000-0000-4000-8000-000000000096"
   private let testPlaceID = "00000000-0000-4000-8000-000000000097"
+  private let responsivenessPlaceID = "00000000-0000-4000-8000-000000000200"
 
   override func setUpWithError() throws {
     continueAfterFailure = false
@@ -165,6 +166,49 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts[secondLensTitle].waitForNonExistence(timeout: 10), app.debugDescription)
   }
 
+  func testResponsivenessAssignsFiveLabelsWithMapBehindDetail() {
+    let app = launchResponsivenessApp()
+    selectSidebar("Places", in: app)
+    openResponsivenessPlace(in: app)
+    let detail = app.descendants(matching: .any)["place-detail-sheet"]
+    for _ in 0..<3 { detail.swipeUp() }
+    let addLabel = app.buttons["Add label"]
+    XCTAssertTrue(addLabel.waitForExistence(timeout: 10))
+    addLabel.tap()
+    XCTAssertTrue(app.navigationBars["Labels"].waitForExistence(timeout: 10))
+
+    for number in 2...6 {
+      let label = app.buttons["Cuisine \(number)"]
+      XCTAssertTrue(label.waitForExistence(timeout: 10))
+      label.tap()
+    }
+    app.navigationBars["Labels"].buttons["Done"].tap()
+    XCTAssertTrue(addLabel.waitForExistence(timeout: 10))
+  }
+
+  func testResponsivenessEditsPicturesWithMapBehindDetail() {
+    let app = launchResponsivenessApp()
+    selectSidebar("Places", in: app)
+    openResponsivenessPlace(in: app)
+    let detail = app.descendants(matching: .any)["place-detail-sheet"]
+    for _ in 0..<4 { detail.swipeUp() }
+
+    let first = app.buttons["place-image-row-00000000-0000-4000-8000-000000002000"]
+    let second = app.buttons["place-image-row-00000000-0000-4000-8000-000000002001"]
+    let third = app.buttons["place-image-row-00000000-0000-4000-8000-000000002002"]
+    XCTAssertTrue(third.waitForExistence(timeout: 10))
+    second.tap()
+    XCTAssertTrue(app.staticTexts["Cover"].waitForExistence(timeout: 10))
+
+    third.press(forDuration: 1, thenDragTo: second)
+    XCTAssertTrue(second.waitForExistence(timeout: 10))
+    first.swipeLeft()
+    let remove = app.buttons["Remove"].firstMatch
+    XCTAssertTrue(remove.waitForExistence(timeout: 10))
+    remove.tap()
+    XCTAssertTrue(first.waitForNonExistence(timeout: 10))
+  }
+
   private func markPlaceLater(in app: XCUIApplication) {
     app.buttons["Been"].tap()
     XCTAssertTrue(app.buttons["Later"].waitForExistence(timeout: 10), app.debugDescription)
@@ -211,8 +255,29 @@ final class NavigationAndReviewUITests: XCTestCase {
     return app
   }
 
+  private func launchResponsivenessApp() -> XCUIApplication {
+    let app = XCUIApplication()
+    app.launchArguments = ["-BrightLightsResponsivenessUITest"]
+    app.launch()
+    return app
+  }
+
+  private func openResponsivenessPlace(in app: XCUIApplication) {
+    let placeRow = app.buttons.matching(
+      NSPredicate(format: "label BEGINSWITH %@", "Responsiveness Test Place,")
+    ).firstMatch
+    XCTAssertTrue(placeRow.waitForExistence(timeout: 10))
+    placeRow.tap()
+    let openPlace = app.buttons["Open place"]
+    XCTAssertTrue(openPlace.waitForExistence(timeout: 10))
+    openPlace.tap()
+    let sheet = app.descendants(matching: .any)["place-detail-sheet"]
+    XCTAssertTrue(sheet.waitForExistence(timeout: 10))
+    XCTAssertTrue(sheet.staticTexts["Responsiveness Test Place"].waitForExistence(timeout: 10))
+  }
+
   private func selectSidebar(_ title: String, in app: XCUIApplication) {
-    let item = app.staticTexts[title]
+    let item = app.collectionViews["Sidebar"].cells.containing(.staticText, identifier: title).firstMatch
     XCTAssertTrue(item.waitForExistence(timeout: 10), "Missing sidebar item: \(title)")
     item.tap()
   }

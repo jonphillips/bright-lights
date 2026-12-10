@@ -58,6 +58,16 @@ public enum PlaceImageOrder {
       return $0.id.uuidString < $1.id.uuidString
     }
   }
+
+  /// The order to show while a gesture's write catches up with the fetch: `localOrder` first, then any fetched
+  /// image it doesn't name (a picture added or synced meanwhile), so a stale local order never hides a row.
+  public static func displayed<Image: PlaceImageOrderable>(_ images: [Image], localOrder: [UUID]?) -> [Image] {
+    let fetched = sorted(images)
+    guard let localOrder else { return fetched }
+    let byID = Dictionary(uniqueKeysWithValues: fetched.map { ($0.id, $0) })
+    let named = Set(localOrder)
+    return localOrder.compactMap { byID[$0] } + fetched.filter { !named.contains($0.id) }
+  }
 }
 
 public enum PlaceImageOperations {

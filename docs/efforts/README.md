@@ -9,5 +9,4 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [responsiveness](responsiveness.md) | jon-platform `swift-style.md` | Ready |
 | [hours-by-rule](hours-by-rule.md) | ADR-0017 | Ready |

@@ -3,6 +3,7 @@ import BrightLightsSchema
 import Dependencies
 import MapKit
 import MapPlacesKit
+import IssueReporting
 import SQLiteData
 import Sharing
 import SwiftUI
@@ -20,7 +21,6 @@ struct PlacesView: View {
   @FetchAll private var placeListEntries: [PlaceListEntry]
   @FetchAll private var placeFacets: [PlaceFacet]
   @FetchAll private var placeLabels: [PlaceLabel]
-  @FetchAll private var placeLabelAssignments: [PlaceLabelAssignment]
   @FetchAll(PlaceImageCoverProjection.query) private var placeImageRows: [PlaceImageCoverRow]
   @FetchAll(SyncMetadata.where { $0.recordType.eq("households") }) private var metadata: [SyncMetadata]
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -43,6 +43,8 @@ struct PlacesView: View {
   @State private var compactPresentation: PlacePane = .list
   @State private var mapPressStartedAt: Date?
   @State private var mapPressStartLocation: CGPoint?
+  @State private var didOpenResponsivenessPlace = false
+  @State private var activeLabelAssignments: [PlaceLabelAssignment] = []
   @State private var errorMessage: String?
   @Shared(.appStorage("brightLightsPlaceKindFilter")) private var kindFilterRaw = PlaceFilter.Kind.all.rawValue
   @Shared(.appStorage("brightLightsPlaceMealFilter")) private var mealFilterRaw = PlaceFilter.MealChoice.any.rawValue
@@ -71,7 +73,7 @@ struct PlacesView: View {
   private var vocabulary: PlaceVocabulary {
     guard let household else { return .empty }
     return PlaceVocabulary.make(householdID: household.id, facets: placeFacets, labels: placeLabels,
-      assignments: placeLabelAssignments)
+      assignments: activeLabelAssignments)
   }
   private var selectedLabelIDs: Set<UUID> {
     Set(labelFilterRaw.split(separator: ",").compactMap { UUID(uuidString: String($0)) })
@@ -83,9 +85,17 @@ struct PlacesView: View {
       includesNotForUs: includesNotForUs, hidesOutOfSeason: hidesOutOfSeason,
       listChoice: listChoice, memberships: listMemberships, lists: placeLists, today: dateNow,
       selectedLabelIDs: selectedLabelIDs,
-      labelIDs: Dictionary(grouping: placeLabelAssignments, by: \.placeID).mapValues { Set($0.map(\.labelID)) },
+      labelIDs: Dictionary(grouping: activeLabelAssignments, by: \.placeID).mapValues { Set($0.map(\.labelID)) },
       vocabulary: vocabulary, open: openDay
     )
+  }
+  private var assignmentQueryLabelIDs: Set<UUID> {
+    guard !selectedLabelIDs.isEmpty, let household else { return [] }
+    let vocabulary = PlaceVocabulary.make(householdID: household.id, facets: placeFacets, labels: placeLabels,
+      assignments: [])
+    return Set(vocabulary.survivorIDs.compactMap { rawID, survivorID in
+      selectedLabelIDs.contains(survivorID) ? rawID : nil
+    })
   }
   private var listMemberships: [UUID: [PlaceListMembership]] {
     PlaceListMembershipProjection.make(lists: placeLists, entries: placeListEntries)
@@ -120,13 +130,9 @@ struct PlacesView: View {
   }
   private var isFoodSelected: Bool { kindFilter == .food }
   private var householdPlaces: [Place] { places.filter { $0.householdID == household?.id } }
-  private var filteredPlaces: [Place] { projection.filteredPlaces }
   private var openMapCardPlace: Place? {
     guard case let .card(id, .pin) = destination else { return nil }
     return householdPlaces.first { $0.id == id }
-  }
-  private var mapPlaces: [Place] {
-    PlaceMapPins.visiblePlaces(filteredPlaces: filteredPlaces, cardPlace: openMapCardPlace)
   }
   private var isMapItemDestination: Bool {
     if case .mapItem = destination { true }
@@ -143,6 +149,13 @@ struct PlacesView: View {
   }
 
   var body: some View {
+    #if DEBUG
+      let _ = ResponsivenessWorkload.current.map { _ in Self._logChanges() }
+    #endif
+    let projection = self.projection
+    let visibleMapPlaces = PlaceMapPins.visiblePlaces(
+      filteredPlaces: projection.filteredPlaces, cardPlace: openMapCardPlace
+    )
     VStack(spacing: 0) {
       if !chatInbox.entries.isEmpty || !chatInbox.recentRefreshes.isEmpty {
         Button {
@@ -171,13 +184,22 @@ struct PlacesView: View {
         .pickerStyle(.segmented)
         .padding(.horizontal)
         .padding(.vertical, 8)
-        if compactPresentation == .list { placeList } else { mapPane }
+        if compactPresentation == .list { placeList(projection: projection) }
+        else { instrumentedMapPane(places: visibleMapPlaces) }
       } else {
         HStack(spacing: 0) {
-          placeList.frame(minWidth: 320, idealWidth: 390, maxWidth: 480)
+          placeList(projection: projection).frame(minWidth: 320, idealWidth: 390, maxWidth: 480)
           Divider()
-          mapPane
+          instrumentedMapPane(places: visibleMapPlaces)
         }
+      }
+    }
+    .background {
+      if !assignmentQueryLabelIDs.isEmpty {
+        PlaceLabelAssignmentObserver(labelIDs: assignmentQueryLabelIDs) { assignments in
+          activeLabelAssignments = assignments
+        }
+        .frame(width: 0, height: 0)
       }
     }
     .navigationTitle("Places")
@@ -224,7 +246,8 @@ struct PlacesView: View {
     }
     .sheet(item: labelFilterDestination) { _ in
       NavigationStack {
-        PlaceLabelFilterSheet(vocabulary: vocabulary, selectedIDs: Binding(
+        PlaceLabelFilterSheetContent(householdID: household?.id, facets: placeFacets, labels: placeLabels,
+          selectedIDs: Binding(
           get: { selectedLabelIDs }, set: { value in
             $labelFilterRaw.withLock { $0 = value.sorted { $0.uuidString < $1.uuidString }.map(\.uuidString).joined(separator: ",") }
           }
@@ -261,6 +284,17 @@ struct PlacesView: View {
       }
     }
     .task { await chatInbox.prepare() }
+    #if DEBUG
+      .task(id: places.count) {
+        guard ResponsivenessWorkload.current != nil, ResponsivenessWorkload.mapBehindDetail,
+          !didOpenResponsivenessPlace,
+          let place = places.first(where: { $0.id == UUID(uuidString: "00000000-0000-4000-8000-000000000200")! })
+        else { return }
+        didOpenResponsivenessPlace = true
+        ResponsivenessWorkload.logger.info("Opening seeded detail for \(ResponsivenessWorkload.current?.rawValue ?? "unknown", privacy: .public)")
+        destination = .detail(place)
+      }
+    #endif
   }
 
   private func pasteChat() {
@@ -281,7 +315,7 @@ struct PlacesView: View {
     }
   }
 
-  private var placeList: some View {
+  private func placeList(projection: PlaceCheckSheet) -> some View {
     List {
       if household == nil {
         ContentUnavailableView("Places unavailable", systemImage: "mappin.and.ellipse")
@@ -446,7 +480,7 @@ struct PlacesView: View {
     .background(.bar)
   }
 
-  private var mapPane: some View {
+  private func mapPane(places: [Place]) -> some View {
     VStack(spacing: 0) {
       if let candidate = pendingMapPlace {
         let action = PlaceMapAction.resolve(candidate: candidate, savedPlaces: householdPlaces)
@@ -467,7 +501,7 @@ struct PlacesView: View {
       }
       MapReader { proxy in
         Map(position: $mapCamera, selection: $mapSelection) {
-          ForEach(mapPlaces) { place in
+          ForEach(places) { place in
             let coordinate = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
             if selectedPlaceID == place.id || openMapCardPlace?.id == place.id {
               Annotation(place.name, coordinate: coordinate, anchor: .bottom) {
@@ -550,12 +584,20 @@ struct PlacesView: View {
       }
     }
     .overlay {
-      if mapPlaces.isEmpty && household != nil {
+      if places.isEmpty && household != nil {
         ContentUnavailableView("No places on the map", systemImage: "map",
           description: Text("Adjust the filters or tap an Apple Maps place to add one."))
           .allowsHitTesting(false)
       }
     }
+  }
+
+  private func instrumentedMapPane(places: [Place]) -> some View {
+    #if DEBUG
+      ResponsiveMapPaneBody(enabled: ResponsivenessWorkload.current != nil) { mapPane(places: places) }
+    #else
+      mapPane(places: places)
+    #endif
   }
 
   private var pendingMapPlace: MapPlace? {
@@ -884,19 +926,41 @@ private struct AddPlaceView: View {
   }
 }
 
+private struct PlaceDetailLabels {
+  let vocabulary: PlaceVocabulary
+  let assignedIDs: Set<UUID>
+  let labeledFacets: [PlaceVocabulary.Facet]
+  let looseLabels: [PlaceVocabulary.Label]
+
+  init(place: Place, facets: [PlaceFacet], labels: [PlaceLabel], assignments: [PlaceLabelAssignment]) {
+    let vocabulary = PlaceVocabulary.make(
+      householdID: place.householdID, facets: facets, labels: labels, assignments: assignments
+    )
+    let assignedIDs = Set(assignments.filter { $0.placeID == place.id }
+      .compactMap { vocabulary.survivorIDs[$0.labelID] })
+    self.vocabulary = vocabulary
+    self.assignedIDs = assignedIDs
+    self.labeledFacets = vocabulary.facets.filter { facet in
+      facet.labels.contains(where: { assignedIDs.contains($0.id) })
+    }
+    self.looseLabels = vocabulary.looseLabels.filter { assignedIDs.contains($0.id) }
+  }
+}
+
 struct PlaceDetailView: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.openURL) private var openURL
   @Environment(AppRouter.self) private var router
   @Environment(PlaceLabelSuggestionsModel.self) private var labelSuggestionsModel
   @FetchOne var livePlace: Place?
-  @FetchAll(PlaceVisit.order(by: \.day)) private var allVisits: [PlaceVisit]
+  @FetchAll private var allVisits: [PlaceVisit]
   @FetchAll private var allLists: [PlaceList]
   @FetchAll private var allListEntries: [PlaceListEntry]
   @FetchAll private var allFacets: [PlaceFacet]
   @FetchAll private var allLabels: [PlaceLabel]
   @FetchAll private var allLabelAssignments: [PlaceLabelAssignment]
   @Dependency(\.defaultDatabase) private var database
+  @Dependency(\.continuousClock) private var clock
   @Dependency(\.date.now) private var dateNow
   @Dependency(\.uuid) private var uuid
   @Shared(.currentPersonID) private var currentPersonIDString
@@ -922,23 +986,13 @@ struct PlaceDetailView: View {
   @State private var errorMessage: String?
   @State private var isEditing = false
   @State private var editSnapshot: Place?
+  #if DEBUG
+  @State private var didStartResponsivenessWorkload = false
+  #endif
 
   let place: Place
   var onOpenList: ((UUID) -> Void)? = nil
-  private var visits: [PlaceVisit] { allVisits.filter { $0.placeID == place.id }.sorted { $0.day > $1.day } }
-  private var placeVocabulary: PlaceVocabulary {
-    PlaceVocabulary.make(householdID: place.householdID, facets: allFacets, labels: allLabels,
-      assignments: allLabelAssignments)
-  }
-  private var placeLabels: Set<UUID> {
-    Set(allLabelAssignments.filter { $0.placeID == place.id }.compactMap { placeVocabulary.survivorIDs[$0.labelID] })
-  }
-  private var labeledFacets: [PlaceVocabulary.Facet] {
-    placeVocabulary.facets.filter { facet in facet.labels.contains(where: { placeLabels.contains($0.id) }) }
-  }
-  private var loosePlaceLabels: [PlaceVocabulary.Label] {
-    placeVocabulary.looseLabels.filter { placeLabels.contains($0.id) }
-  }
+  private var visits: [PlaceVisit] { allVisits.sorted { $0.day > $1.day } }
   private var memberships: [PlaceListMembership] {
     PlaceListMembershipProjection.make(lists: allLists, entries: allListEntries)[place.id, default: []]
   }
@@ -955,12 +1009,12 @@ struct PlaceDetailView: View {
   private var currentStanding: PlaceStanding { currentPlace.standing }
   private var currentWhen: PlaceWhen { currentPlace.when }
 
-  private var placeForm: some View {
+  private func placeForm(labels: PlaceDetailLabels) -> some View {
     Form {
       PlacePicturesHeader(place: currentPlace)
       Section {
         Text(currentPlace.name).font(.title2.weight(.semibold))
-        Text(placeMetadata).font(.subheadline).foregroundStyle(.secondary)
+        Text(placeMetadata(labels: labels)).font(.subheadline).foregroundStyle(.secondary)
         HStack(spacing: 8) {
           placeAction("Log visit", systemImage: "checkmark.circle") { showingVisit = true }
           placeAction("Add to stay", systemImage: "calendar.badge.plus") { showingAddToStay = true }
@@ -993,7 +1047,7 @@ struct PlaceDetailView: View {
           }
         }
       }
-      labelsSection
+      labelsSection(labels: labels)
       if let placeNote = currentPlace.note, !placeNote.isEmpty {
         Section("Note") { Text(placeNote) }
       }
@@ -1060,36 +1114,50 @@ struct PlaceDetailView: View {
     }
   }
 
-  private var labelsSection: some View {
+  private func labelsSection(labels: PlaceDetailLabels) -> some View {
+    #if DEBUG
+      ResponsiveLabelsSectionBody(enabled: ResponsivenessWorkload.current != nil) { labelsSectionContent(labels: labels) }
+    #else
+      labelsSectionContent(labels: labels)
+    #endif
+  }
+
+  private func labelsSectionContent(labels: PlaceDetailLabels) -> some View {
     Section("Labels") {
       if labelSuggestionsModel.isSuggesting(placeID: place.id) {
         Text("Suggesting labels…").font(.caption).foregroundStyle(.secondary)
       }
       if !labelSuggestionsModel.suggestions(for: place.id).isEmpty {
-        ScrollView(.horizontal) { HStack { ForEach(labelSuggestionsModel.suggestions(for: place.id)) { suggestion in suggestionButtons(suggestion) } } }
+        ScrollView(.horizontal) {
+          HStack {
+            ForEach(labelSuggestionsModel.suggestions(for: place.id)) { suggestion in
+              suggestionButtons(suggestion, labels: labels)
+            }
+          }
+        }
         if labelSuggestionsModel.suggestions(for: place.id).contains(where: { if case .existing = $0.value { true } else { false } }) {
           Button("Accept all") { Task { await labelSuggestionsModel.acceptExisting(placeID: place.id, authorID: UUID(uuidString: currentPersonIDString)) } }
         }
       }
-      ForEach(labeledFacets) { facet in
+      ForEach(labels.labeledFacets) { facet in
         Button { labelPickerScope = facet.id; showingLabelPicker = true } label: {
-          LabeledContent(facet.name, value: facet.labels.filter { placeLabels.contains($0.id) }.map(\.name).formatted())
+          LabeledContent(facet.name, value: facet.labels.filter { labels.assignedIDs.contains($0.id) }.map(\.name).formatted())
         }.buttonStyle(.plain)
       }
-      if !loosePlaceLabels.isEmpty {
+      if !labels.looseLabels.isEmpty {
         Button { labelPickerScope = nil; showingLabelPicker = true } label: {
-          LabeledContent("Labels", value: loosePlaceLabels.map(\.name).formatted())
+          LabeledContent("Labels", value: labels.looseLabels.map(\.name).formatted())
         }.buttonStyle(.plain)
       }
       Button("Add label", systemImage: "plus") { labelPickerScope = nil; showingLabelPicker = true }
     }
   }
 
-  private var placeMetadata: String {
+  private func placeMetadata(labels: PlaceDetailLabels) -> String {
     var parts = [currentPlace.kind.rawValue.capitalized]
     if currentPlace.kind == .food { parts += Meal.allCases.filter(currentPlace.meals.values.contains).map(\.title) }
-    if let neighborhood = labeledFacets.first(where: { $0.name.localizedCaseInsensitiveCompare("Neighborhood") == .orderedSame })?
-      .labels.first(where: { placeLabels.contains($0.id) })?.name { parts.append(neighborhood) }
+    if let neighborhood = labels.labeledFacets.first(where: { $0.name.localizedCaseInsensitiveCompare("Neighborhood") == .orderedSame })?
+      .labels.first(where: { labels.assignedIDs.contains($0.id) })?.name { parts.append(neighborhood) }
     if let season = PlaceCardWords.season(PlaceSeason.resolve(currentWhen, today: dateNow, calendar: .newYork), today: dateNow) {
       parts.append(season)
     }
@@ -1137,6 +1205,12 @@ struct PlaceDetailView: View {
     self.place = place
     self.onOpenList = onOpenList
     _livePlace = FetchOne(wrappedValue: nil, Place.find(place.id))
+    _allVisits = FetchAll(PlaceVisit.where { $0.placeID.eq(place.id) }.order(by: \.day))
+    _allLists = FetchAll(PlaceList.where { $0.householdID.eq(place.householdID) })
+    _allListEntries = FetchAll(PlaceListEntry.where { $0.placeID.eq(place.id) })
+    _allFacets = FetchAll(PlaceFacet.where { $0.householdID.eq(place.householdID) })
+    _allLabels = FetchAll(PlaceLabel.where { $0.householdID.eq(place.householdID) })
+    _allLabelAssignments = FetchAll(PlaceLabelAssignment.where { $0.placeID.eq(place.id) })
     _name = State(initialValue: place.name)
     _kind = State(initialValue: place.kind)
     _meals = State(initialValue: place.meals.values)
@@ -1166,11 +1240,20 @@ struct PlaceDetailView: View {
   }
 
   var body: some View {
+    #if DEBUG
+      let _ = ResponsivenessWorkload.current.map { _ in Self._logChanges() }
+    #endif
+    let labels = PlaceDetailLabels(
+      place: place, facets: allFacets, labels: allLabels, assignments: allLabelAssignments
+    )
     Group {
       if isEditing { editForm }
-      else { placeForm }
+      else { placeForm(labels: labels) }
     }
       .task { await labelSuggestionsModel.load(placeID: place.id) }
+      #if DEBUG
+        .task { await runResponsivenessWorkloadIfRequested() }
+      #endif
       .environment(\.calendar, .newYork)
       .environment(\.timeZone, Calendar.newYork.timeZone)
       .toolbar {
@@ -1222,22 +1305,99 @@ struct PlaceDetailView: View {
     } message: { Text(labelSuggestionsModel.errorMessage ?? "") }
   }
 
-  private func suggestionTitle(_ suggestion: LabelSuggestion) -> String {
+  #if DEBUG
+  private func runResponsivenessWorkloadIfRequested() async {
+    guard let workload = ResponsivenessWorkload.current, !didStartResponsivenessWorkload else { return }
+    didStartResponsivenessWorkload = true
+    guard ResponsivenessWorkload.mapBehindDetail else { return }
+    let measurementClock = ContinuousClock()
+    ResponsivenessWorkload.logger.info("Starting \(workload.rawValue, privacy: .public) workload")
+    try? await clock.sleep(for: ResponsivenessWorkload.settleInterval)
+    guard !Task.isCancelled else { return }
+    if ResponsivenessWorkload.waitsForProfiler {
+      try? await clock.sleep(for: ResponsivenessWorkload.profilerAttachInterval)
+      guard !Task.isCancelled else { return }
+    }
+
+    switch workload {
+    case .labels:
+      let labelIDs = (701...705).map { value in
+        UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", value))!
+      }
+      let vocabulary = PlaceVocabulary.make(
+        householdID: place.householdID, facets: allFacets, labels: allLabels, assignments: allLabelAssignments
+      )
+      let model = LabelPickerModel(placeID: place.id, householdID: place.householdID)
+      let facetID = labelIDs.first.flatMap { id in allLabels.first(where: { $0.id == id })?.facetID }
+      for labelID in labelIDs {
+        let startedAt = measurementClock.now
+        let interval = ResponsivenessWorkload.beginInterval("label-assignment")
+        await model.toggle(labelID, facetID: facetID, vocabulary: vocabulary,
+          authorID: UUID(uuidString: currentPersonIDString), isAssigned: false)
+        ResponsivenessWorkload.endInterval("label-assignment", interval)
+        let duration = ResponsivenessWorkload.elapsedMilliseconds(from: startedAt, to: measurementClock.now)
+        ResponsivenessWorkload.logger.info(
+          "Completed label assignment \(labelID.uuidString, privacy: .public) in \(duration, privacy: .public) ms"
+        )
+        try? await clock.sleep(for: ResponsivenessWorkload.settleInterval)
+        guard !Task.isCancelled else { return }
+      }
+    case .pictures:
+      let imageIDs = (2000...2002).map { value in
+        UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", value))!
+      }
+      let coverStartedAt = measurementClock.now
+      let coverInterval = ResponsivenessWorkload.beginInterval("picture-make-cover")
+      let madeCover = PlacePictureControlOperations.makeCover(imageIDs[1], using: database)
+      ResponsivenessWorkload.endInterval("picture-make-cover", coverInterval)
+      let coverDuration = ResponsivenessWorkload.elapsedMilliseconds(from: coverStartedAt, to: measurementClock.now)
+      ResponsivenessWorkload.logger.info(
+        "Completed picture cover update: \(madeCover, privacy: .public) in \(coverDuration, privacy: .public) ms"
+      )
+      try? await clock.sleep(for: ResponsivenessWorkload.settleInterval)
+      guard !Task.isCancelled else { return }
+
+      let moveStartedAt = measurementClock.now
+      let moveInterval = ResponsivenessWorkload.beginInterval("picture-move")
+      let movedPicture = PlacePictureControlOperations.move(
+        placeID: place.id, from: IndexSet(integer: 2), to: 1, using: database
+      )
+      ResponsivenessWorkload.endInterval("picture-move", moveInterval)
+      let moveDuration = ResponsivenessWorkload.elapsedMilliseconds(from: moveStartedAt, to: measurementClock.now)
+      ResponsivenessWorkload.logger.info(
+        "Completed picture move: \(movedPicture, privacy: .public) in \(moveDuration, privacy: .public) ms"
+      )
+      try? await clock.sleep(for: ResponsivenessWorkload.settleInterval)
+      guard !Task.isCancelled else { return }
+
+      let removeStartedAt = measurementClock.now
+      let removeInterval = ResponsivenessWorkload.beginInterval("picture-remove")
+      let removedPicture = PlacePictureControlOperations.remove(imageIDs[0], using: database)
+      ResponsivenessWorkload.endInterval("picture-remove", removeInterval)
+      let removeDuration = ResponsivenessWorkload.elapsedMilliseconds(from: removeStartedAt, to: measurementClock.now)
+      ResponsivenessWorkload.logger.info(
+        "Completed picture removal: \(removedPicture, privacy: .public) in \(removeDuration, privacy: .public) ms"
+      )
+    }
+  }
+  #endif
+
+  private func suggestionTitle(_ suggestion: LabelSuggestion, labels: PlaceDetailLabels) -> String {
     switch suggestion.value {
     case let .existing(id):
-      return placeVocabulary.facets.flatMap(\.labels).first(where: { $0.id == id })?.name
-        ?? placeVocabulary.looseLabels.first(where: { $0.id == id })?.name ?? "Label"
+      return labels.vocabulary.facets.flatMap(\.labels).first(where: { $0.id == id })?.name
+        ?? labels.vocabulary.looseLabels.first(where: { $0.id == id })?.name ?? "Label"
     case let .new(name, _): return "New: \(name)"
     }
   }
 
   @ViewBuilder
-  private func suggestionButtons(_ suggestion: LabelSuggestion) -> some View {
-    Button(suggestionTitle(suggestion)) {
+  private func suggestionButtons(_ suggestion: LabelSuggestion, labels: PlaceDetailLabels) -> some View {
+    Button(suggestionTitle(suggestion, labels: labels)) {
       Task { await labelSuggestionsModel.accept(suggestion, placeID: place.id, authorID: UUID(uuidString: currentPersonIDString)) }
     }
     .buttonStyle(.bordered)
-    if case let .new(_, closest?) = suggestion.value, let name = labelName(closest) {
+    if case let .new(_, closest?) = suggestion.value, let name = labelName(closest, labels: labels) {
       Button("\(name)?") {
         let accepted = LabelSuggestion(facetID: suggestion.facetID, value: .existing(closest), source: suggestion.source)
         Task { await labelSuggestionsModel.accept(accepted, placeID: place.id, authorID: UUID(uuidString: currentPersonIDString)) }
@@ -1246,9 +1406,9 @@ struct PlaceDetailView: View {
     }
   }
 
-  private func labelName(_ id: UUID) -> String? {
-    placeVocabulary.facets.flatMap(\.labels).first(where: { $0.id == id })?.name
-      ?? placeVocabulary.looseLabels.first(where: { $0.id == id })?.name
+  private func labelName(_ id: UUID, labels: PlaceDetailLabels) -> String? {
+    labels.vocabulary.facets.flatMap(\.labels).first(where: { $0.id == id })?.name
+      ?? labels.vocabulary.looseLabels.first(where: { $0.id == id })?.name
   }
 
   private func save() {
@@ -1370,6 +1530,28 @@ struct PlaceDetailView: View {
       catch { errorMessage = error.localizedDescription } }
   }
 }
+
+#if DEBUG
+private struct ResponsiveMapPaneBody<Content: View>: View {
+  let enabled: Bool
+  @ViewBuilder var content: () -> Content
+
+  var body: some View {
+    let _ = enabled ? Self._logChanges() : ()
+    content()
+  }
+}
+
+private struct ResponsiveLabelsSectionBody<Content: View>: View {
+  let enabled: Bool
+  @ViewBuilder var content: () -> Content
+
+  var body: some View {
+    let _ = enabled ? Self._logChanges() : ()
+    content()
+  }
+}
+#endif
 
 private struct PlaceKindPicker: View {
   @Binding var selection: PlaceKind

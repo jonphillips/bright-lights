@@ -90,6 +90,9 @@ struct AppContainer: View {
   }
 
   var body: some View {
+    #if DEBUG
+      let _ = ResponsivenessWorkload.current.map { _ in Self._logChanges() }
+    #endif
     @Bindable var router = router
     let newBadgeCount = NewProjection(
       listings: listings, sources: sources, reactions: reactions,
@@ -129,8 +132,15 @@ struct AppContainer: View {
     .environment(labelSuggestionsModel)
     .environment(router)
     .onAppear {
+      #if DEBUG
+      if ResponsivenessWorkload.current != nil {
+        router.selection = .places
+      } else if let restored = AppScreen(rawValue: storedSelection) { router.selection = restored }
+      else { router.selection = defaultScreen }
+      #else
       if let restored = AppScreen(rawValue: storedSelection) { router.selection = restored }
       else { router.selection = defaultScreen }
+      #endif
     }
     .onChange(of: router.selection) { _, newValue in storedSelection = newValue?.rawValue ?? "" }
     .onChange(of: horizontalSizeClass, initial: true) { _, sizeClass in

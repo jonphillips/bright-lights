@@ -4,6 +4,38 @@ import SQLiteData
 import Sharing
 import SwiftUI
 
+struct PlaceLabelFilterSheetContent: View {
+  let householdID: UUID?
+  let facets: [PlaceFacet]
+  let labels: [PlaceLabel]
+  @Binding var selectedIDs: Set<UUID>
+  @FetchAll private var assignments: [PlaceLabelAssignment]
+
+  private var vocabulary: PlaceVocabulary {
+    guard let householdID else { return .empty }
+    return PlaceVocabulary.make(householdID: householdID, facets: facets, labels: labels, assignments: assignments)
+  }
+
+  var body: some View {
+    PlaceLabelFilterSheet(vocabulary: vocabulary, selectedIDs: $selectedIDs)
+  }
+}
+
+struct PlaceLabelAssignmentObserver: View {
+  let onChange: ([PlaceLabelAssignment]) -> Void
+  @FetchAll private var assignments: [PlaceLabelAssignment]
+
+  init(labelIDs: Set<UUID>, onChange: @escaping ([PlaceLabelAssignment]) -> Void) {
+    self.onChange = onChange
+    _assignments = FetchAll(PlaceLabelAssignment.where { $0.labelID.in(labelIDs) })
+  }
+
+  var body: some View {
+    Color.clear
+      .onChange(of: assignments, initial: true) { _, assignments in onChange(assignments) }
+  }
+}
+
 struct PlaceLabelFilterSheet: View {
   let vocabulary: PlaceVocabulary
   @Binding var selectedIDs: Set<UUID>
