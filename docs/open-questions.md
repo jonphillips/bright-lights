@@ -8,6 +8,11 @@
   stay once the next stay is entered, so it drops out without a reaction. Pass is wrong for it, since pass records
   a no. If these still linger, the candidate is a "Would go, but away" reaction that hides like pass and counts
   like a keep. Decide after a month of real stays.
+  - **Asked again 2026-12-10,** with "I also want it to go away." Same answer: keep it, or mark it Interested.
+    It leaves Coming up once the next stay is entered. One place it can still linger is the deadlines (on sale
+    soon, closing soon), which show any listing not passed or cleared, whatever the stays. If that's where it
+    nags, the fix is to drop picked listings that fall outside every stay from the deadlines, with no new
+    reaction. Jon says where it lingers, and that decides it.
 - **Editorial signal.** How does a critic's pick attach to a listing? For places, ADR-0011's lists answer it: a
   list Jon reads under his own subscription is imported from the in-app browser. Listings are still open.
 - **Booking windows, and menu and booking links** moved into M10, chat refresh and booking (ADR-0018, 2026-12-07):
@@ -54,6 +59,16 @@
 - **Lenses in a chat** (M8 plan, 2026-12-08). `find_places` runs on M8 S1's `PlaceQuery`, so a `lens` argument
   ("what's on our Chinese takeout lens near the Bell House?") and lenses in `list_lists` would be small. Decide after
   using S2's lenses in the app for a stay.
+- **A list's next edition** (Jon, 2026-12-10: "the Times will come out with a best restaurants of 2027"). ADR-0011
+  D1 identifies a list by its page URL, and its rejected "one list per edition" assumed the Times updates one page
+  monthly. If the 2027 list has its own URL (the Times' interactive URLs usually carry the year), importing it makes a second
+  list, which works today. Its places link to the same places, check marks carry over, and both lists keep their
+  own score. Two loose ends, to settle when it lands: both derive the short name "NYT 100", so rename the old one
+  ("NYT '26"); and the old edition still counts in On a list and in a tally across lists. The candidate is
+  **Retire list** (a nullable `retiredAt`, so it leaves the filters and the gallery's front but keeps its score),
+  a schema change that waits for a real second edition. The trap is the other case: if the Times reuses the same
+  URL, **Update list** reads a new edition as churn, with most entries leaving and arriving at once. Then the
+  review should offer **Import as a new list**. Check the URL the day it publishes.
 - **Lists due for a re-import.** The Times updates its list monthly. Should a list show in Capture's Due panel when
   its last import is over a month old, the way a manual source does? Decide after a few months of M5.
 - **After M3: may the model pre-select or clear?** ADR-0010 D1 keeps every decision a person's tap. Once S3's
