@@ -211,7 +211,11 @@ struct PlacesView: View {
     }
     .sheet(item: detailDestination, onDismiss: {
       if let id = pendingOpenListID { pendingOpenListID = nil; router.openList(id) }
-    }) { place in NavigationStack { PlaceDetailView(place: place, onOpenList: { pendingOpenListID = $0 }) } }
+    }) { place in
+      NavigationStack { PlaceDetailView(place: place, onOpenList: { pendingOpenListID = $0 }) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("place-detail-sheet")
+    }
     .confirmationDialog("Delete \(deletingPlace?.name ?? "place")?", isPresented: Binding(
       get: { deletingPlace != nil }, set: { if !$0 { deletingPlace = nil } }
     ), titleVisibility: .visible) {
@@ -1010,7 +1014,9 @@ struct PlaceDetailView: View {
                 dismiss()
                 Task { await Task.yield(); router.openList(id) }
               }
-            }.buttonStyle(.plain)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("place-list-badge-\(membership.list.id.uuidString)")
           }
         }
       }

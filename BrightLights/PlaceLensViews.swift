@@ -66,9 +66,7 @@ struct PlaceLensDetailView: View {
   @State private var shelfTitles: [UUID: String] = [:]
   @FocusState private var focusedShelfID: UUID?
   @State private var selectedFilter = ListPlaceFilter.all
-  @State private var deleteWasRequested = false
-  @State private var deleteDialogDidDismiss = false
-  @State private var deleteFinished = false
+  @State private var lensWasDeleted = false
   @State private var pendingOpenListID: UUID?
   @State private var mapCamera: MapCameraPosition = .region(MKCoordinateRegion(
     center: CLLocationCoordinate2D(latitude: 40.72, longitude: -73.96), span: MKCoordinateSpan(latitudeDelta: 0.22, longitudeDelta: 0.22)
@@ -109,10 +107,6 @@ struct PlaceLensDetailView: View {
       set: { value in
         if !value, case let .delete(lens) = model.destination {
           model.dismiss(.delete(lens))
-          if deleteWasRequested {
-            deleteDialogDidDismiss = true
-            finishDeleteIfReady()
-          }
         }
       })
   }
@@ -147,6 +141,9 @@ struct PlaceLensDetailView: View {
     }
     .navigationTitle(lens?.name ?? "Lens")
     .onChange(of: model.isEditing, initial: true) { _, editing in if editing { nameDraft = lens?.name ?? "" } }
+    .onChange(of: lensWasDeleted && model.destination == nil) { _, ready in
+      if ready { router.listsPath.removeAll() }
+    }
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
         Button(model.isEditing ? "Done" : "Edit", systemImage: model.isEditing ? "checkmark" : "pencil") {
@@ -164,6 +161,7 @@ struct PlaceLensDetailView: View {
           }
           if let lens { Button("Delete lens", systemImage: "trash", role: .destructive) { model.show(.delete(lens)) } }
         } label: { Image(systemName: "ellipsis.circle") }
+          .accessibilityIdentifier("lens-actions")
       }
     }
     .confirmationDialog("Delete this lens?", isPresented: deletePresented, titleVisibility: .visible) {
@@ -176,6 +174,8 @@ struct PlaceLensDetailView: View {
       if let id = pendingOpenListID { pendingOpenListID = nil; router.openList(id) }
     }) { place in
       NavigationStack { PlaceDetailView(place: place, onOpenList: { pendingOpenListID = $0 }) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("place-detail-sheet")
     }
     .sheet(item: beenBinding) { place in
       BeenSheet(place: place) { verdict, day, meal in Task { await recordBeen(place, verdict: verdict, visitDay: day, meal: meal) } }
@@ -583,23 +583,16 @@ struct PlaceLensDetailView: View {
     model.doneButtonTapped()
   }
   private func requestDeleteLens() {
-    deleteWasRequested = true
     Task {
       do {
         try await model.delete(id: lensID)
-        deleteFinished = true
-        finishDeleteIfReady()
+        lensWasDeleted = true
       } catch {
-        deleteWasRequested = false
         model.show(.error(error.localizedDescription))
       }
     }
   }
 
-  private func finishDeleteIfReady() {
-    guard deleteWasRequested, deleteDialogDidDismiss, deleteFinished else { return }
-    router.listsPath.removeAll()
-  }
   private func setRemainder(_ value: Bool) async { do { try await model.setShowsRemainder(id: lensID, value: value) } catch { model.show(.error(error.localizedDescription)) } }
   private func add(_ query: PlaceQuery) async { do { try await model.addShelf(lensID: lensID, query: query) } catch { model.show(.error(error.localizedDescription)) } }
   private func renameShelf(_ id: UUID, _ title: String) async { do { try await model.renameShelf(id: id, title: title) } catch { model.show(.error(error.localizedDescription)) } }

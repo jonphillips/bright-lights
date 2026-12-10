@@ -390,7 +390,11 @@ private struct PlaceListDetailView: View {
         if value == nil, case let .openPlace(place) = model.destination { model.dismiss(.openPlace(place)) }
       }), onDismiss: {
         if let id = pendingOpenListID { pendingOpenListID = nil; router.openList(id) }
-      }) { place in NavigationStack { PlaceDetailView(place: place, onOpenList: { pendingOpenListID = $0 }) } }
+      }) { place in
+        NavigationStack { PlaceDetailView(place: place, onOpenList: { pendingOpenListID = $0 }) }
+          .accessibilityElement(children: .contain)
+          .accessibilityIdentifier("place-detail-sheet")
+      }
     .sheet(item: Binding(get: { if case let .been(place) = model.destination { place } else { nil } },
       set: { value in
         if value == nil, case let .been(place) = model.destination { model.dismiss(.been(place)) }

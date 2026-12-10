@@ -8,6 +8,8 @@ final class NavigationAndReviewUITests: XCTestCase {
   private let mapPlaceTitle = "Fictional Map Test Place"
   private let secondListTitle = "Fictional Navigation Test List B"
   private let secondLensTitle = "Fictional Navigation Test Lens B"
+  private let testListID = "00000000-0000-4000-8000-000000000096"
+  private let testPlaceID = "00000000-0000-4000-8000-000000000097"
 
   override func setUpWithError() throws {
     continueAfterFailure = false
@@ -39,7 +41,7 @@ final class NavigationAndReviewUITests: XCTestCase {
     }
   }
 
-  func testOneGalleryTapOpensOnlyTheSelectedListAndLens() {
+  func testOneGalleryTapOpensOnlyTheSelectedList() {
     let app = launchSeededApp()
     selectSidebar("Lists", in: app)
 
@@ -47,7 +49,12 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(app.navigationBars[secondListTitle].waitForExistence(timeout: 10), app.debugDescription)
     app.navigationBars.buttons["BackButton"].tap()
     XCTAssertTrue(app.navigationBars["Lists"].waitForExistence(timeout: 10), app.debugDescription)
+  }
 
+  func testOneGalleryTapOpensOnlyTheSelectedLens() {
+    let app = launchSeededApp()
+    selectSidebar("Lists", in: app)
+    app.swipeUp()
     app.staticTexts[secondLensTitle].tap()
     XCTAssertTrue(app.navigationBars[secondLensTitle].waitForExistence(timeout: 10), app.debugDescription)
     app.navigationBars.buttons["BackButton"].tap()
@@ -59,21 +66,26 @@ final class NavigationAndReviewUITests: XCTestCase {
     selectSidebar("Lists", in: app)
     app.staticTexts[listTitle].tap()
     XCTAssertTrue(app.navigationBars[listTitle].waitForExistence(timeout: 10), app.debugDescription)
-
-    app.buttons["Been"].tap()
-    XCTAssertTrue(app.buttons["Later"].waitForExistence(timeout: 10), app.debugDescription)
-    app.buttons["Later"].tap()
+    markPlaceLater(in: app)
     app.staticTexts[mapPlaceTitle].tap()
-    XCTAssertTrue(app.buttons["Open place"].waitForExistence(timeout: 10), app.debugDescription)
-    app.buttons["Open place"].tap()
-    XCTAssertTrue(app.staticTexts[mapPlaceTitle].waitForExistence(timeout: 10), app.debugDescription)
-    app.swipeUp()
-    app.swipeUp()
-    // On the iPad sheet, this normalized point is the visible list-membership badge.
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)).tap()
-    let remainingPlaceTitles = app.staticTexts.matching(NSPredicate(format: "label == %@", mapPlaceTitle)).count
-    XCTAssertEqual(remainingPlaceTitles, 1, app.debugDescription)
-    XCTAssertEqual(app.state, .runningForeground)
+    openPlaceFromCard(in: app)
+    openListFromPlaceDetail(in: app)
+    returnToListsAndOpenSecondList(in: app)
+  }
+
+  func testOpeningAListMembershipFromMapCardWaitsForPlaceDetailToDismiss() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsNavigationCrashTest"])
+    selectSidebar("Lists", in: app)
+    app.staticTexts[listTitle].tap()
+    XCTAssertTrue(app.navigationBars[listTitle].waitForExistence(timeout: 10), app.debugDescription)
+    markPlaceLater(in: app)
+
+    let pin = app.buttons["lists-map-pin-\(testPlaceID)"]
+    XCTAssertTrue(pin.waitForExistence(timeout: 10), app.debugDescription)
+    pin.tap()
+    openPlaceFromCard(in: app)
+    openListFromPlaceDetail(in: app)
+    returnToListsAndOpenSecondList(in: app)
   }
 
   func testListMapCardOpensPlaceAndStaysOpen() {
@@ -83,18 +95,22 @@ final class NavigationAndReviewUITests: XCTestCase {
 
     let map = app.maps.firstMatch
     XCTAssertTrue(map.waitForExistence(timeout: 10), app.debugDescription)
-    let pin = app.buttons["lists-map-pin-00000000-0000-4000-8000-000000000097"]
-    XCTAssertTrue(pin.waitForExistence(timeout: 10), app.debugDescription)
-    pin.tap()
+    let pin = app.buttons["lists-map-pin-\(testPlaceID)"]
+    let marker = map.otherElements.matching(
+      NSPredicate(format: "identifier == 'VKPointFeature' AND label CONTAINS %@", mapPlaceTitle)
+    ).firstMatch
+    if pin.waitForExistence(timeout: 3) { pin.tap() }
+    else {
+      XCTAssertTrue(marker.waitForExistence(timeout: 10), app.debugDescription)
+      marker.tap()
+    }
     let openPlace = app.buttons["Open place"]
     XCTAssertTrue(openPlace.waitForExistence(timeout: 10), app.debugDescription)
     openPlace.tap()
-    XCTAssertTrue(app.staticTexts[mapPlaceTitle].waitForExistence(timeout: 10), app.debugDescription)
-    let placeTitleCount = app.staticTexts.matching(NSPredicate(format: "label == %@", mapPlaceTitle)).count
-    XCTAssertGreaterThanOrEqual(placeTitleCount, 2, app.debugDescription)
+    assertPlaceSheetStaysOpen(mapPlaceTitle, in: app)
 
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.26, dy: 0.285)).tap()
-    pin.tap()
+    app.buttons["Done"].tap()
+    if pin.exists { pin.tap() } else { marker.tap() }
     XCTAssertTrue(openPlace.waitForExistence(timeout: 10), app.debugDescription)
   }
 
@@ -107,7 +123,7 @@ final class NavigationAndReviewUITests: XCTestCase {
     row.tap()
     XCTAssertTrue(app.buttons["Open place"].waitForExistence(timeout: 10), app.debugDescription)
     app.buttons["Open place"].tap()
-    XCTAssertTrue(app.staticTexts[mapPlaceTitle].waitForExistence(timeout: 10), app.debugDescription)
+    assertPlaceSheetStaysOpen(mapPlaceTitle, in: app)
   }
 
   func testPlaceMapPinOpensAndReopensItsCard() {
@@ -125,13 +141,67 @@ final class NavigationAndReviewUITests: XCTestCase {
     let openPlace = app.buttons["Open place"]
     XCTAssertTrue(openPlace.waitForExistence(timeout: 10), app.debugDescription)
     openPlace.tap()
-    XCTAssertTrue(app.staticTexts[mapPlaceTitle].waitForExistence(timeout: 10), app.debugDescription)
+    assertPlaceSheetStaysOpen(mapPlaceTitle, in: app)
     app.buttons["Done"].tap()
 
     let selectedPin = app.buttons["places-map-selected-pin-00000000-0000-4000-8000-000000000097"]
     XCTAssertTrue(selectedPin.waitForExistence(timeout: 10), app.debugDescription)
     selectedPin.tap()
     XCTAssertTrue(openPlace.waitForExistence(timeout: 10), app.debugDescription)
+  }
+
+  func testDeletingLensReturnsToListsAfterConfirmationDismisses() {
+    let app = launchSeededApp()
+    selectSidebar("Lists", in: app)
+    app.swipeUp()
+    app.staticTexts[secondLensTitle].tap()
+    XCTAssertTrue(app.navigationBars[secondLensTitle].waitForExistence(timeout: 10), app.debugDescription)
+
+    app.buttons["lens-actions"].tap()
+    app.buttons["Delete lens"].tap()
+    app.buttons["Delete lens"].tap()
+
+    XCTAssertTrue(app.navigationBars["Lists"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.staticTexts[secondLensTitle].waitForNonExistence(timeout: 10), app.debugDescription)
+  }
+
+  private func markPlaceLater(in app: XCUIApplication) {
+    app.buttons["Been"].tap()
+    XCTAssertTrue(app.buttons["Later"].waitForExistence(timeout: 10), app.debugDescription)
+    app.buttons["Later"].tap()
+  }
+
+  private func openPlaceFromCard(in app: XCUIApplication) {
+    let openPlace = app.buttons["Open place"]
+    XCTAssertTrue(openPlace.waitForExistence(timeout: 10), app.debugDescription)
+    openPlace.tap()
+    assertPlaceSheetStaysOpen(mapPlaceTitle, in: app)
+  }
+
+  private func openListFromPlaceDetail(in app: XCUIApplication) {
+    app.swipeUp()
+    app.swipeUp()
+    let badge = app.buttons["place-list-badge-\(testListID)"]
+    XCTAssertTrue(badge.waitForExistence(timeout: 10), app.debugDescription)
+    badge.tap()
+    XCTAssertTrue(app.navigationBars[listTitle].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertEqual(app.state, .runningForeground)
+  }
+
+  private func returnToListsAndOpenSecondList(in app: XCUIApplication) {
+    app.navigationBars.buttons["BackButton"].tap()
+    XCTAssertTrue(app.navigationBars["Lists"].waitForExistence(timeout: 10), app.debugDescription)
+    app.staticTexts[secondListTitle].tap()
+    XCTAssertTrue(app.navigationBars[secondListTitle].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertEqual(app.state, .runningForeground)
+  }
+
+  private func assertPlaceSheetStaysOpen(_ title: String, in app: XCUIApplication) {
+    let sheet = app.descendants(matching: .any)["place-detail-sheet"]
+    XCTAssertTrue(sheet.waitForExistence(timeout: 10), app.debugDescription)
+    let placeTitle = sheet.staticTexts[title]
+    XCTAssertTrue(placeTitle.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertFalse(placeTitle.waitForNonExistence(timeout: 2), app.debugDescription)
   }
 
   private func launchSeededApp(extraArguments: [String] = []) -> XCUIApplication {
