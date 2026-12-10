@@ -8,7 +8,9 @@ enum ResponsivenessWorkload: String {
 
   static let argument = "-BrightLightsResponsivenessWorkload"
   static let mapBehindArgument = "-BrightLightsResponsivenessMapBehind"
+  static let profilerReadyArgument = "-BrightLightsResponsivenessProfilerReady"
   static let settleInterval: Duration = .seconds(1)
+  static let profilerAttachInterval: Duration = .seconds(8)
 
   static var current: Self? {
     let arguments = ProcessInfo.processInfo.arguments
@@ -18,6 +20,10 @@ enum ResponsivenessWorkload: String {
 
   static var mapBehindDetail: Bool {
     ProcessInfo.processInfo.arguments.contains(mapBehindArgument)
+  }
+
+  static var waitsForProfiler: Bool {
+    ProcessInfo.processInfo.arguments.contains(profilerReadyArgument)
   }
 
   static let signposter = OSSignposter(

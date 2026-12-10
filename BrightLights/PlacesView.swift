@@ -21,7 +21,6 @@ struct PlacesView: View {
   @FetchAll private var placeListEntries: [PlaceListEntry]
   @FetchAll private var placeFacets: [PlaceFacet]
   @FetchAll private var placeLabels: [PlaceLabel]
-  @FetchAll private var placeLabelAssignments: [PlaceLabelAssignment]
   @FetchAll(PlaceImageCoverProjection.query) private var placeImageRows: [PlaceImageCoverRow]
   @FetchAll(SyncMetadata.where { $0.recordType.eq("households") }) private var metadata: [SyncMetadata]
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -45,6 +44,7 @@ struct PlacesView: View {
   @State private var mapPressStartedAt: Date?
   @State private var mapPressStartLocation: CGPoint?
   @State private var didOpenResponsivenessPlace = false
+  @State private var activeLabelAssignments: [PlaceLabelAssignment] = []
   @State private var errorMessage: String?
   @Shared(.appStorage("brightLightsPlaceKindFilter")) private var kindFilterRaw = PlaceFilter.Kind.all.rawValue
   @Shared(.appStorage("brightLightsPlaceMealFilter")) private var mealFilterRaw = PlaceFilter.MealChoice.any.rawValue
@@ -73,7 +73,7 @@ struct PlacesView: View {
   private var vocabulary: PlaceVocabulary {
     guard let household else { return .empty }
     return PlaceVocabulary.make(householdID: household.id, facets: placeFacets, labels: placeLabels,
-      assignments: placeLabelAssignments)
+      assignments: activeLabelAssignments)
   }
   private var selectedLabelIDs: Set<UUID> {
     Set(labelFilterRaw.split(separator: ",").compactMap { UUID(uuidString: String($0)) })
@@ -85,9 +85,17 @@ struct PlacesView: View {
       includesNotForUs: includesNotForUs, hidesOutOfSeason: hidesOutOfSeason,
       listChoice: listChoice, memberships: listMemberships, lists: placeLists, today: dateNow,
       selectedLabelIDs: selectedLabelIDs,
-      labelIDs: Dictionary(grouping: placeLabelAssignments, by: \.placeID).mapValues { Set($0.map(\.labelID)) },
+      labelIDs: Dictionary(grouping: activeLabelAssignments, by: \.placeID).mapValues { Set($0.map(\.labelID)) },
       vocabulary: vocabulary, open: openDay
     )
+  }
+  private var assignmentQueryLabelIDs: Set<UUID> {
+    guard !selectedLabelIDs.isEmpty, let household else { return [] }
+    let vocabulary = PlaceVocabulary.make(householdID: household.id, facets: placeFacets, labels: placeLabels,
+      assignments: [])
+    return Set(vocabulary.survivorIDs.compactMap { rawID, survivorID in
+      selectedLabelIDs.contains(survivorID) ? rawID : nil
+    })
   }
   private var listMemberships: [UUID: [PlaceListMembership]] {
     PlaceListMembershipProjection.make(lists: placeLists, entries: placeListEntries)
@@ -186,6 +194,15 @@ struct PlacesView: View {
         }
       }
     }
+    .background {
+      if !assignmentQueryLabelIDs.isEmpty {
+        PlaceLabelAssignmentObserver(labelIDs: assignmentQueryLabelIDs) { assignments in
+          activeLabelAssignments = assignments
+        }
+        .frame(width: 0, height: 0)
+      }
+    }
+    .onChange(of: assignmentQueryLabelIDs) { _, _ in activeLabelAssignments = [] }
     .navigationTitle("Places")
     .sheet(isPresented: $showingChatInbox) {
       NavigationStack { ChatInboxListView(model: chatInbox) }
@@ -230,7 +247,8 @@ struct PlacesView: View {
     }
     .sheet(item: labelFilterDestination) { _ in
       NavigationStack {
-        PlaceLabelFilterSheet(vocabulary: vocabulary, selectedIDs: Binding(
+        PlaceLabelFilterSheetContent(householdID: household?.id, facets: placeFacets, labels: placeLabels,
+          selectedIDs: Binding(
           get: { selectedLabelIDs }, set: { value in
             $labelFilterRaw.withLock { $0 = value.sorted { $0.uuidString < $1.uuidString }.map(\.uuidString).joined(separator: ",") }
           }
@@ -1297,6 +1315,10 @@ struct PlaceDetailView: View {
     ResponsivenessWorkload.logger.info("Starting \(workload.rawValue, privacy: .public) workload")
     try? await clock.sleep(for: ResponsivenessWorkload.settleInterval)
     guard !Task.isCancelled else { return }
+    if ResponsivenessWorkload.waitsForProfiler {
+      try? await clock.sleep(for: ResponsivenessWorkload.profilerAttachInterval)
+      guard !Task.isCancelled else { return }
+    }
 
     switch workload {
     case .labels:
