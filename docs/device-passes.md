@@ -62,6 +62,12 @@ build fails its export check. Run 1.1, then redo sitting 2 from 2.5, since Place
 Lights isn't in the share sheet's row of apps, scroll to **More** and turn it on. The pin taps in 2.6, 2.12, 2.13 and
 4.4 wait for Device-pass round 3's build, which fixes them.
 
+**2026-12-10, on the M8 build.** **2.11 passed**: the Times' page read took the usual time, then the review said at
+once that nothing needed updating. In Lists, one tap on a list card pushed all four lists, a pin tap sometimes did
+nothing or opened Apple's callout, a card's **Open place** flashed the card and then the sheet, and moving around
+after checking a place crashed the app. Device-pass round 4 fixes those, so the Lists half of 2.12 and 2.13 waits for
+its build. Hand-editing hours (2.19) asks for 24-hour times, a day at a time; hours-by-rule replaces that editor.
+
 ### 1 · The builds (Mac and mini, about 20 minutes)
 
 **1.1** On your Mac, from clean `main`, run `testflight` → a build at 23d88ac or later processes (the last one, 113,
