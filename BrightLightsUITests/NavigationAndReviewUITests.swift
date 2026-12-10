@@ -277,7 +277,7 @@ final class NavigationAndReviewUITests: XCTestCase {
   }
 
   private func selectSidebar(_ title: String, in app: XCUIApplication) {
-    let item = app.staticTexts[title]
+    let item = app.collectionViews["Sidebar"].cells.containing(.staticText, identifier: title).firstMatch
     XCTAssertTrue(item.waitForExistence(timeout: 10), "Missing sidebar item: \(title)")
     item.tap()
   }

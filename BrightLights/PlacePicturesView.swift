@@ -2,6 +2,7 @@ import BrightLightsPlaces
 import BrightLightsSchema
 import Dependencies
 import ImagingKit
+import IssueReporting
 import PhotosUI
 import SQLiteData
 import SwiftUI
@@ -13,6 +14,7 @@ struct PlacePicturesSection: View {
   @Dependency(\.uuid) private var uuid
   @State private var isFindingPictures = false
   @State private var pictureMessage: String?
+  @State private var localImageOrder: [UUID]?
   @State private var skippedPhotoCount = 0
   @State private var pickedPhotos: [PhotosPickerItem] = []
   @State private var showingPhotosPicker = false
@@ -24,9 +26,16 @@ struct PlacePicturesSection: View {
     _images = FetchAll(PlaceImage.where { $0.placeID.eq(place.id) }.order(by: \.position))
   }
 
-  private var orderedImages: [PlaceImage] { PlaceImageOrder.sorted(images) }
+  private var orderedImages: [PlaceImage] {
+    guard let localImageOrder else { return PlaceImageOrder.sorted(images) }
+    let imagesByID = Dictionary(uniqueKeysWithValues: images.map { ($0.id, $0) })
+    return localImageOrder.compactMap { imagesByID[$0] }
+  }
 
   var body: some View {
+    #if DEBUG
+      let _ = ResponsivenessWorkload.current.map { _ in Self._logChanges() }
+    #endif
     Section {
       ForEach(Array(orderedImages.enumerated()), id: \.element.id) { index, image in
         PlaceImageRowView(image: image, source: sourceTitle(image), isCover: index == 0,
@@ -62,6 +71,9 @@ struct PlacePicturesSection: View {
       guard !items.isEmpty else { return }
       Task { await photosSelected(items) }
     }
+    .onChange(of: images.map(\.id)) { _, fetchedIDs in
+      if localImageOrder == fetchedIDs { localImageOrder = nil }
+    }
   }
 
   private var canFindPicture: Bool {
@@ -86,19 +98,40 @@ struct PlacePicturesSection: View {
   }
 
   private func makeCover(_ image: PlaceImage) {
-    Task { do { try await database.write { db in try PlaceImageOperations.makeCover(image.id, in: db) } }
-      catch { pictureMessage = error.localizedDescription } }
+    localImageOrder = [image.id] + orderedImages.map(\.id).filter { $0 != image.id }
+    if PlacePictureControlOperations.makeCover(image.id, using: database) {
+      pictureMessage = nil
+    } else {
+      localImageOrder = nil
+      pictureMessage = "Couldn't update pictures."
+    }
   }
 
   private func removeImage(_ image: PlaceImage) {
-    Task { do { try await database.write { db in try PlaceImageOperations.remove(image.id, in: db) } }
-      catch { pictureMessage = error.localizedDescription } }
+    localImageOrder = orderedImages.map(\.id).filter { $0 != image.id }
+    if PlacePictureControlOperations.remove(image.id, using: database) {
+      pictureMessage = nil
+    } else {
+      localImageOrder = nil
+      pictureMessage = "Couldn't update pictures."
+    }
   }
 
   private func moveImages(from source: IndexSet, to destination: Int) {
-    Task { do { try await database.write { db in
-      try PlaceImageOperations.move(placeID: place.id, fromOffsets: source, toOffset: destination, in: db)
-    } } catch { pictureMessage = error.localizedDescription } }
+    var order = orderedImages.map(\.id)
+    let moving = source.sorted().map { order[$0] }
+    for index in source.sorted(by: >) { order.remove(at: index) }
+    let insertion = max(0, min(order.count, destination - source.filter { $0 < destination }.count))
+    order.insert(contentsOf: moving, at: insertion)
+    localImageOrder = order
+    if PlacePictureControlOperations.move(
+      placeID: place.id, from: source, to: destination, using: database
+    ) {
+      pictureMessage = nil
+    } else {
+      localImageOrder = nil
+      pictureMessage = "Couldn't update pictures."
+    }
   }
 
   private func findPictures() {

@@ -31,6 +31,9 @@ struct ListsView: View {
   init(path: Binding<[ListsRoute]>) { _path = path }
 
   var body: some View {
+    #if DEBUG
+      let _ = ResponsivenessWorkload.current.map { _ in Self._logChanges() }
+    #endif
     galleryContent
     .navigationTitle("Lists")
     .toolbar { newLensToolbar }
