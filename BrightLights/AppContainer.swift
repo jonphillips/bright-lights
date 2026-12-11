@@ -8,6 +8,8 @@ import BrightLightsSchema
 import Sharing
 import BrightLightsTaste
 import BrightLightsPlaces
+import CalendarKit
+import CalendarKitEventKit
 
 enum AppScreen: String, CaseIterable, Identifiable {
   case whileHere
@@ -72,6 +74,7 @@ struct AppContainer: View {
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.syncStartGate) private var syncStartGate
   @Dependency(\.bookingCalendarClient) private var bookingCalendarClient
+  @Dependency(\.calendarWriter) private var calendarWriter
   @Dependency(\.date.now) private var dateNow
   @Shared(.appStorage("brightLightsBookingCalendar")) private var bookingCalendarID = ""
   @Shared(.appStorage("brightLightsBookingEventIdentifiers")) private var bookingEventIdentifiers = ""
@@ -167,8 +170,8 @@ struct AppContainer: View {
     var identifiers = (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
     let desired = bookingCalendarID.isEmpty ? [] : BookingCalendarPlan.desired(openings: bookingOpenings, now: dateNow)
     do {
-      try BookingCalendarReconciler(client: bookingCalendarClient).reconcile(
-        events: desired, calendarID: bookingCalendarID, now: dateNow, storedIdentifiers: &identifiers
+      try AppEventReconciler(writer: calendarWriter).reconcile(
+        desired: desired, calendarID: bookingCalendarID, now: dateNow, storedIdentifiers: &identifiers
       )
       if let data = try? JSONEncoder().encode(identifiers), let value = String(data: data, encoding: .utf8) {
         $bookingEventIdentifiers.withLock { $0 = value }

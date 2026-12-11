@@ -1,4 +1,5 @@
 import BookingWindowKit
+import CalendarKit
 import BrightLightsPlaces
 import BrightLightsSchema
 import Foundation
@@ -66,12 +67,15 @@ import Testing
     let opening = try #require(BookingOpening.all(places: [value.place], stays: [value.stay], planItems: [value.item], now: value.now).first)
     let event = try #require(BookingCalendarPlan.desired(openings: [opening], now: value.now).first)
     #expect(event.title == "Book Cafe Sample (for the 14th onward)")
-    #expect(event.endsAt.timeIntervalSince(event.startsAt) == 15 * 60)
+    #expect(event.end.timeIntervalSince(event.start) == 15 * 60)
     #expect(BookingCalendarPlan.earlyAlert == 30 * 60)
     #expect(event.url == URL(string: "https://reserve.example/cafe"))
-    #expect(event.notes.contains("30 days ahead at 9:00"))
-    #expect(event.notes.contains("Reservations open thirty days ahead."))
-    #expect(event.notes.contains("https://source.example/bookings"))
+    let notes = try #require(event.notes)
+    #expect(notes.contains("30 days ahead at 9:00"))
+    #expect(notes.contains("Reservations open thirty days ahead."))
+    #expect(notes.contains("https://source.example/bookings"))
+    #expect(notes.hasSuffix("\n\n\(BookingCalendarPlan.marker)"))
+    #expect(event.alarmOffsets == [-1_800, 0])
 
     let dayPinned = fixture(rule: .daysAhead(30, releaseTime: LocalTime(hour: 9, minute: 0)), meal: nil,
       day: Self.date("2027-03-14T00:00:00-05:00"))
@@ -87,58 +91,33 @@ import Testing
     #expect(opening.opensAt == Self.date("2027-02-12T00:00:00-05:00"))
   }
 
-  @Test func calendarReconciliationAddsUpdatesRemovesAndDoesNothingWhenInSync() throws {
+  @Test func aPreexistingBookItEventIsUpdatedInPlaceAfterMigration() throws {
     let value = fixture(rule: .daysAhead(30, releaseTime: LocalTime(hour: 9, minute: 0)), meal: nil, day: nil)
     let opening = try #require(BookingOpening.all(places: [value.place], stays: [value.stay], planItems: [value.item], now: value.now).first)
     let event = try #require(BookingCalendarPlan.desired(openings: [opening], now: value.now).first)
-    let added = BookingCalendarReconciliationPlan.make(
-      desired: [event], storedIdentifiers: [:], storedEvents: [:], calendarID: "home", now: value.now
-    )
-    #expect(added.mutations == [.create(openingID: event.openingID, event: event)])
+    let oldNotes = event.notes?.replacingOccurrences(of: "\n\n\(BookingCalendarPlan.marker)", with: "")
+    let existing = AppEventStored(identifier: "legacy-event", calendarID: "home", title: event.title,
+      start: event.start, end: event.end, url: event.url, notes: oldNotes)
+    let plan = AppEventPlan.make(
+      desired: [event], storedIdentifiers: [event.key: "legacy-event"],
+      observed: ["legacy-event": existing], calendarID: "home", now: value.now)
 
-    let stored = BookingCalendarStoredEvent(identifier: "event-1", calendarID: "home", title: "Old title",
-      startsAt: event.startsAt, endsAt: event.endsAt, url: event.url, notes: event.notes)
-    let updated = BookingCalendarReconciliationPlan.make(
-      desired: [event], storedIdentifiers: [event.openingID: "event-1"], storedEvents: ["event-1": stored],
-      calendarID: "home", now: value.now
-    )
-    #expect(updated.mutations == [.update(openingID: event.openingID, identifier: "event-1", event: event)])
-
-    let removed = BookingCalendarReconciliationPlan.make(
-      desired: [], storedIdentifiers: [event.openingID: "event-1"], storedEvents: ["event-1": stored],
-      calendarID: "home", now: value.now
-    )
-    #expect(removed.mutations == [.remove(openingID: event.openingID, identifier: "event-1")])
-    #expect(removed.identifiers[event.openingID] == nil)
-
-    let unchangedEvent = BookingCalendarStoredEvent(identifier: "event-1", calendarID: "home", title: event.title,
-      startsAt: event.startsAt, endsAt: event.endsAt, url: event.url, notes: event.notes)
-    let unchanged = BookingCalendarReconciliationPlan.make(
-      desired: [event], storedIdentifiers: [event.openingID: "event-1"], storedEvents: ["event-1": unchangedEvent],
-      calendarID: "home", now: value.now
-    )
-    #expect(unchanged.mutations.isEmpty)
+    #expect(plan.mutations == [.update(key: event.key, identifier: "legacy-event", event: event)])
+    #expect(plan.identifiers[event.key] == "legacy-event")
   }
 
-  @Test func reconciliationKeepsPassedEventUntrackedAndForgetsAPassedDeletion() throws {
+  @Test func passedEventIsNotRecreatedOrRemoved() throws {
     let value = fixture(rule: .daysAhead(30, releaseTime: nil), meal: nil, now: Self.date("2027-02-13T10:00:00-05:00"))
     let opening = try #require(BookingOpening.all(places: [value.place], stays: [value.stay], planItems: [value.item], now: value.now).first)
-    let pastEvent = BookingCalendarStoredEvent(identifier: "past-event", calendarID: "home", title: "Past",
-      startsAt: Self.date("2027-02-12T00:00:00-05:00"), endsAt: Self.date("2027-02-12T00:15:00-05:00"), url: nil, notes: nil)
-    let kept = BookingCalendarReconciliationPlan.make(
-      desired: [], storedIdentifiers: [opening.id: "past-event"], storedEvents: ["past-event": pastEvent],
-      calendarID: "home", now: value.now
-    )
-    #expect(kept.mutations.isEmpty)
-    #expect(kept.identifiers[opening.id] == nil)
-
-    let deleted = BookingCalendarReconciliationPlan.make(
-      desired: BookingCalendarPlan.desired(openings: [opening], now: value.now),
-      storedIdentifiers: [opening.id: "deleted-by-user"], storedEvents: [:], calendarID: "home", now: value.now
-    )
-    #expect(deleted.mutations.isEmpty)
-    #expect(deleted.identifiers[opening.id] == nil)
+    let existing = AppEventStored(identifier: "past-event", calendarID: "home", title: "Past",
+      start: Self.date("2027-02-12T00:00:00-05:00"), end: Self.date("2027-02-12T00:15:00-05:00"),
+      url: nil, notes: nil)
+    let plan = AppEventPlan.make(desired: [], storedIdentifiers: [opening.id: "past-event"],
+      observed: ["past-event": existing], calendarID: "home", now: value.now)
+    #expect(plan.mutations.isEmpty)
+    #expect(plan.identifiers[opening.id] == nil)
   }
+
   @Test func aPlaceZoneWestOfNewYorkKeepsThePinnedDay() throws {
     let value = fixture(rule: .daysAhead(30, releaseTime: LocalTime(hour: 9, minute: 0)), meal: nil,
       day: Self.date("2027-03-14T00:00:00-05:00"), timeZoneID: "America/Los_Angeles")
@@ -169,39 +148,6 @@ import Testing
     #expect(inLondon.contains("2:00"))
     #expect(inLondon.hasSuffix("New York)"))
   }
-
-  @Test func aHandDeletionIsRememberedOnlyForThatOpening() throws {
-    let value = fixture(rule: .daysAhead(30, releaseTime: LocalTime(hour: 9, minute: 0)), meal: nil, day: nil)
-    let opening = try #require(BookingOpening.all(places: [value.place], stays: [value.stay], planItems: [value.item], now: value.now).first)
-    let event = try #require(BookingCalendarPlan.desired(openings: [opening], now: value.now).first)
-    let marker = BookingCalendarReconciliationPlan.deletedMarker(event.startsAt)
-
-    let deleted = BookingCalendarReconciliationPlan.make(
-      desired: [event], storedIdentifiers: [event.openingID: "event-1"], storedEvents: [:], calendarID: "home", now: value.now
-    )
-    #expect(deleted.mutations.isEmpty)
-    #expect(deleted.identifiers[event.openingID] == marker)
-
-    let again = BookingCalendarReconciliationPlan.make(
-      desired: [event], storedIdentifiers: [event.openingID: marker], storedEvents: [:], calendarID: "home", now: value.now
-    )
-    #expect(again.mutations.isEmpty)
-    #expect(again.identifiers[event.openingID] == marker)
-
-    let moved = BookingCalendarEvent(openingID: event.openingID, title: event.title,
-      startsAt: event.startsAt.addingTimeInterval(86_400), endsAt: event.endsAt.addingTimeInterval(86_400),
-      url: event.url, notes: event.notes)
-    let recreated = BookingCalendarReconciliationPlan.make(
-      desired: [moved], storedIdentifiers: [event.openingID: marker], storedEvents: [:], calendarID: "home", now: value.now
-    )
-    #expect(recreated.mutations == [.create(openingID: event.openingID, event: moved)])
-
-    let unpinned = BookingCalendarReconciliationPlan.make(
-      desired: [], storedIdentifiers: [event.openingID: marker], storedEvents: [:], calendarID: "home", now: value.now
-    )
-    #expect(unpinned.identifiers.isEmpty)
-  }
-
 
   private func fixture(
     rule: BookingWindowRule, meal: Meal?, day: Date? = nil,

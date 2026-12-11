@@ -46,23 +46,10 @@ struct BookingCalendar: Equatable, Identifiable, Sendable {
   let title: String
 }
 
-struct BookingCalendarEventRecord: Equatable, Sendable {
-  let identifier: String
-  let calendarID: String
-  let title: String
-  let startsAt: Date
-  let endsAt: Date
-  let url: URL?
-  let notes: String?
-}
-
 struct BookingCalendarClient: Sendable {
   var access: @Sendable () -> RemindersAccess
   var requestAccess: @Sendable () async throws -> Bool
   var calendars: @Sendable () -> [BookingCalendar]
-  var event: @Sendable (_ identifier: String) -> BookingCalendarEventRecord?
-  var save: @Sendable (_ event: BookingCalendarEvent, _ calendarID: String, _ identifier: String?) throws -> String
-  var remove: @Sendable (_ identifier: String) throws -> Void
 }
 
 private final class BookingCalendarEventStore: @unchecked Sendable {
@@ -203,106 +190,18 @@ extension BookingCalendarClient: DependencyKey {
         #else
           []
         #endif
-      },
-      event: { identifier in
-        #if os(iOS)
-          guard let event = box.store.event(withIdentifier: identifier) else { return nil }
-          return BookingCalendarEventRecord(identifier: identifier, calendarID: event.calendar.calendarIdentifier,
-            title: event.title, startsAt: event.startDate,
-            endsAt: event.endDate, url: event.url, notes: event.notes)
-        #else
-          nil
-        #endif
-      },
-      save: { desired, calendarID, identifier in
-        #if os(iOS)
-          guard let calendar = box.store.calendar(withIdentifier: calendarID), calendar.allowsContentModifications else {
-            throw BookingCalendarClientError.calendarUnavailable
-          }
-          let event = identifier.flatMap { box.store.event(withIdentifier: $0) } ?? EKEvent(eventStore: box.store)
-          event.calendar = calendar
-          event.title = desired.title
-          event.startDate = desired.startsAt
-          event.endDate = desired.endsAt
-          event.url = desired.url
-          event.notes = desired.notes
-          event.alarms = [
-            EKAlarm(relativeOffset: -BookingCalendarPlan.earlyAlert),
-            EKAlarm(relativeOffset: 0)
-          ]
-          try box.store.save(event, span: .thisEvent, commit: true)
-          guard let savedIdentifier = event.eventIdentifier else { throw BookingCalendarClientError.missingIdentifier }
-          return savedIdentifier
-        #else
-          throw BookingCalendarClientError.unavailable
-        #endif
-      },
-      remove: { identifier in
-        #if os(iOS)
-          guard let event = box.store.event(withIdentifier: identifier) else { return }
-          try box.store.remove(event, span: .thisEvent, commit: true)
-        #else
-          throw BookingCalendarClientError.unavailable
-        #endif
       }
     )
   }
 
   static let testValue = BookingCalendarClient(
-    access: { .notDetermined }, requestAccess: { false }, calendars: { [] }, event: { _ in nil },
-    save: { _, _, _ in throw BookingCalendarClientError.unavailable }, remove: { _ in throw BookingCalendarClientError.unavailable }
-  )
-}
-
-enum BookingCalendarClientError: Error, LocalizedError {
-  case unavailable
-  case calendarUnavailable
-  case missingIdentifier
-
-  var errorDescription: String? {
-    switch self {
-    case .unavailable: "Calendar access is unavailable on this device."
-    case .calendarUnavailable: "The selected calendar is no longer writable. Choose another calendar."
-    case .missingIdentifier: "The calendar did not return an event identifier."
-    }
-  }
+    access: { .notDetermined }, requestAccess: { false }, calendars: { [] })
 }
 
 extension DependencyValues {
   var bookingCalendarClient: BookingCalendarClient {
     get { self[BookingCalendarClient.self] }
     set { self[BookingCalendarClient.self] = newValue }
-  }
-}
-
-struct BookingCalendarReconciler {
-  var client: BookingCalendarClient
-
-  func reconcile(events: [BookingCalendarEvent], calendarID: String, now: Date,
-    storedIdentifiers: inout [String: String]) throws {
-    var storedEvents: [String: BookingCalendarStoredEvent] = [:]
-    for identifier in Set(storedIdentifiers.values)
-    where BookingCalendarReconciliationPlan.deletedStart(identifier) == nil {
-      if let event = client.event(identifier) {
-        storedEvents[identifier] = BookingCalendarStoredEvent(identifier: identifier, calendarID: event.calendarID,
-          title: event.title, startsAt: event.startsAt, endsAt: event.endsAt, url: event.url, notes: event.notes)
-      }
-    }
-    let plan = BookingCalendarReconciliationPlan.make(
-      desired: events, storedIdentifiers: storedIdentifiers, storedEvents: storedEvents, calendarID: calendarID, now: now
-    )
-    storedIdentifiers = plan.identifiers
-    for mutation in plan.mutations {
-      switch mutation {
-      case let .create(openingID, event):
-        storedIdentifiers[openingID] = try client.save(event, calendarID, nil)
-      case let .update(openingID, identifier, event):
-        storedIdentifiers[openingID] = try client.save(event, calendarID, identifier)
-      case let .remove(openingID, identifier):
-        try client.remove(identifier)
-        storedIdentifiers.removeValue(forKey: openingID)
-      }
-    }
   }
 }
 

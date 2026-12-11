@@ -1,4 +1,5 @@
 import BookingWindowKit
+import CalendarKit
 import Foundation
 import BrightLightsSchema
 
@@ -132,132 +133,32 @@ public struct BookingOpening: Equatable, Identifiable, Sendable {
   }
 }
 
-public struct BookingCalendarEvent: Equatable, Identifiable, Sendable {
-  public let openingID: String
-  public let title: String
-  public let startsAt: Date
-  public let endsAt: Date
-  public let url: URL?
-  public let notes: String
-  public var id: String { openingID }
-
-  public init(openingID: String, title: String, startsAt: Date, endsAt: Date, url: URL?, notes: String) {
-    self.openingID = openingID
-    self.title = title
-    self.startsAt = startsAt
-    self.endsAt = endsAt
-    self.url = url
-    self.notes = notes
-  }
-}
-
-public struct BookingCalendarStoredEvent: Equatable, Sendable {
-  public let identifier: String
-  public let calendarID: String
-  public let title: String
-  public let startsAt: Date
-  public let endsAt: Date
-  public let url: URL?
-  public let notes: String?
-
-  public init(identifier: String, calendarID: String, title: String, startsAt: Date, endsAt: Date, url: URL?, notes: String?) {
-    self.identifier = identifier
-    self.calendarID = calendarID
-    self.title = title
-    self.startsAt = startsAt
-    self.endsAt = endsAt
-    self.url = url
-    self.notes = notes
-  }
-}
-
-public enum BookingCalendarMutation: Equatable, Sendable {
-  case create(openingID: String, event: BookingCalendarEvent)
-  case update(openingID: String, identifier: String, event: BookingCalendarEvent)
-  case remove(openingID: String, identifier: String)
-}
-
-public struct BookingCalendarReconciliationPlan: Equatable, Sendable {
-  public let mutations: [BookingCalendarMutation]
-  public let identifiers: [String: String]
-
-  public static func make(
-    desired events: [BookingCalendarEvent], storedIdentifiers: [String: String],
-    storedEvents: [String: BookingCalendarStoredEvent], calendarID: String, now: Date
-  ) -> Self {
-    let desiredByID = Dictionary(events.map { ($0.openingID, $0) }, uniquingKeysWith: { first, _ in first })
-    var identifiers = storedIdentifiers
-    var mutations: [BookingCalendarMutation] = []
-    for (openingID, identifier) in storedIdentifiers.sorted(by: { $0.key < $1.key }) {
-      if let deletedStart = deletedStart(identifier) {
-        // Jon deleted this opening's event: don't recreate it, unless the opening has since moved.
-        if desiredByID[openingID]?.startsAt != deletedStart { identifiers.removeValue(forKey: openingID) }
-        continue
-      }
-      guard let existing = storedEvents[identifier] else {
-        if let desired = desiredByID[openingID] {
-          identifiers[openingID] = deletedMarker(desired.startsAt)
-        } else {
-          identifiers.removeValue(forKey: openingID)
-        }
-        continue
-      }
-      guard let desired = desiredByID[openingID] else {
-        if existing.startsAt >= now {
-          mutations.append(.remove(openingID: openingID, identifier: identifier))
-        }
-        // A passed event stays on the calendar, but it's no longer tracked.
-        identifiers.removeValue(forKey: openingID)
-        continue
-      }
-      let changed = existing.calendarID != calendarID || existing.title != desired.title
-        || existing.startsAt != desired.startsAt || existing.endsAt != desired.endsAt
-        || existing.url != desired.url || existing.notes != desired.notes
-      if changed { mutations.append(.update(openingID: openingID, identifier: identifier, event: desired)) }
-    }
-    for event in events where identifiers[event.openingID] == nil {
-      mutations.append(.create(openingID: event.openingID, event: event))
-    }
-    return Self(mutations: mutations, identifiers: identifiers)
-  }
-
-  private static let deletedPrefix = "deleted@"
-
-  /// Records that Jon deleted the event for the opening at `start`.
-  public static func deletedMarker(_ start: Date) -> String {
-    "\(deletedPrefix)\(Int(start.timeIntervalSince1970))"
-  }
-
-  /// The opening start a deletion marker records, or nil when `identifier` names an event.
-  public static func deletedStart(_ identifier: String) -> Date? {
-    guard identifier.hasPrefix(deletedPrefix), let seconds = Int(identifier.dropFirst(deletedPrefix.count)) else { return nil }
-    return Date(timeIntervalSince1970: TimeInterval(seconds))
-  }
-}
-
 public enum BookingCalendarPlan {
   /// The event duration is 15 minutes: it gives the booking reminder a visible slot at opening time.
   public static let eventDuration: TimeInterval = 15 * 60
   /// The first alert is 30 minutes early, as pinned in M10 S4.
   public static let earlyAlert: TimeInterval = 30 * 60
+  /// Readers can recognize app-made events without sharing their identifiers.
+  public static let marker = "Added by Bright Lights"
 
-  public static func desired(openings: [BookingOpening], now: Date) -> [BookingCalendarEvent] {
+  public static func desired(openings: [BookingOpening], now: Date) -> [AppEvent] {
     openings.compactMap { opening in
       guard !opening.hasPassed, opening.opensAt >= now,
         let window = opening.place.facts.bookingWindow else { return nil }
       let target = opening.targetDescription
       let provenance = [window.rule.summary, window.quote, window.sourceURL].compactMap { $0 }.joined(separator: "\n")
-      return BookingCalendarEvent(
-        openingID: opening.id,
+      let notes = provenance.isEmpty ? marker : "\(provenance)\n\n\(marker)"
+      return AppEvent(
+        key: opening.id,
         title: "Book \(opening.place.name) (\(target))",
-        startsAt: opening.opensAt,
-        endsAt: opening.opensAt.addingTimeInterval(eventDuration),
+        start: opening.opensAt,
+        end: opening.opensAt.addingTimeInterval(eventDuration),
         url: opening.place.facts.bookingURL.flatMap(URL.init(string:)),
-        notes: provenance
+        notes: notes,
+        alarmOffsets: [-earlyAlert, 0]
       )
     }
   }
-
 }
 
 private extension BookingWindowRule {

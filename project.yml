@@ -35,6 +35,8 @@ packages:
     path: ../jon-platform/packages/CloudSyncKit
   ChatAccessKit:
     path: ../jon-platform/packages/ChatAccessKit
+  CalendarKit:
+    path: ../jon-platform/packages/CalendarKit
   swift-sharing:
     url: https://github.com/pointfreeco/swift-sharing
     from: 2.0.0
@@ -103,6 +105,10 @@ targets:
         product: CloudSyncKit
       - package: ChatAccessKit
         product: ChatAccessKit
+      - package: CalendarKit
+        product: CalendarKit
+      - package: CalendarKit
+        product: CalendarKitEventKit
       - package: swift-sharing
         product: Sharing
     settings:
