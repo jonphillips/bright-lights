@@ -203,6 +203,44 @@ private func seedResponsivenessUITestData(householdID: UUID, in db: Database) th
   }
   try Place.upsert { places.map(Place.Draft.init) }.execute(db)
 
+  let headerWidthPlaces = [
+    Place(id: UUID(uuidString: "00000000-0000-4000-8000-000000000510")!, householdID: householdID,
+      name: "Header Portrait Test Place", latitude: 40.72, longitude: -73.95, kind: .food,
+      createdAt: now, updatedAt: now),
+    Place(id: UUID(uuidString: "00000000-0000-4000-8000-000000000511")!, householdID: householdID,
+      name: "Header Wide Test Place", latitude: 40.72, longitude: -73.94, kind: .food,
+      createdAt: now, updatedAt: now),
+    Place(id: UUID(uuidString: "00000000-0000-4000-8000-000000000512")!, householdID: householdID,
+      name: "Header No Picture Test Place", latitude: 40.72, longitude: -73.93, kind: .food,
+      createdAt: now, updatedAt: now),
+  ]
+  try Place.upsert { headerWidthPlaces.map(Place.Draft.init) }.execute(db)
+
+  #if os(iOS)
+    // Test a tall and a wide image against the detail's fixed 180-point header.
+    let rendererFormat = UIGraphicsImageRendererFormat()
+    rendererFormat.scale = 1
+    let portraitSize = CGSize(width: 72, height: 180)
+    let portrait = UIGraphicsImageRenderer(size: portraitSize, format: rendererFormat).pngData { context in
+      UIColor.systemIndigo.setFill()
+      context.fill(CGRect(origin: .zero, size: portraitSize))
+    }
+    let wideSize = CGSize(width: 180, height: 72)
+    let wide = UIGraphicsImageRenderer(size: wideSize, format: rendererFormat).pngData { context in
+      UIColor.systemTeal.setFill()
+      context.fill(CGRect(origin: .zero, size: wideSize))
+    }
+    let portraitImage = PlaceImage(id: UUID(uuidString: "00000000-0000-4000-8000-000000000520")!,
+      placeID: headerWidthPlaces[0].id,
+      image: ProcessedImage(display: portrait, thumbnail: portrait, width: 72, height: 180),
+      sourceKind: .photos, position: 0, createdAt: now)
+    let wideImage = PlaceImage(id: UUID(uuidString: "00000000-0000-4000-8000-000000000521")!,
+      placeID: headerWidthPlaces[1].id,
+      image: ProcessedImage(display: wide, thumbnail: wide, width: 180, height: 72),
+      sourceKind: .photos, position: 0, createdAt: now)
+    try PlaceImage.upsert { [portraitImage, wideImage].map(PlaceImage.Draft.init) }.execute(db)
+  #endif
+
   let facetIDs = [
     UUID(uuidString: "00000000-0000-4000-8000-000000000600")!,
     UUID(uuidString: "00000000-0000-4000-8000-000000000601")!,
@@ -300,9 +338,12 @@ private func seedNavigationUITestData(householdID: UUID, includeCrashList: Bool,
     pageURL: "https://example.com/list", importedAt: now, createdAt: now, updatedAt: now
   )
   try PlaceList.upsert { PlaceList.Draft(list) }.execute(db)
+  // This invented blurb exceeds the old 520-point card so UI tests can prove actions stay above it.
   let entry = PlaceListEntry(
     id: PlaceListEntry.id(listID: listID, placeID: place.id), listID: listID, placeID: place.id,
-    rank: 1, nameAsListed: place.name, firstSeenOn: now, createdAt: now, updatedAt: now
+    rank: 1, nameAsListed: place.name,
+    blurb: String(repeating: "A fictional tasting note for a long card layout. ", count: 24),
+    firstSeenOn: now, createdAt: now, updatedAt: now
   )
   try PlaceListEntry.upsert { PlaceListEntry.Draft(entry) }.execute(db)
   var extraLists = [

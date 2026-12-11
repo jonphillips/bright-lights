@@ -110,6 +110,7 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(app.buttons["place-standing-menu"].exists, app.debugDescription)
     XCTAssertTrue(app.buttons["Log visit"].exists, app.debugDescription)
     XCTAssertTrue(app.buttons["Add to stay"].exists, app.debugDescription)
+    attachScreenshot("Place card with long list blurb", from: app)
 
     app.buttons["place-standing-menu"].tap()
     XCTAssertTrue(app.buttons["Someday"].waitForExistence(timeout: 5), app.debugDescription)
@@ -140,6 +141,10 @@ final class NavigationAndReviewUITests: XCTestCase {
     let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", mapPlaceTitle)).firstMatch
     XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
     row.tap()
+    XCTAssertTrue(app.buttons["place-standing-menu"].exists, app.debugDescription)
+    XCTAssertTrue(app.buttons["Log visit"].exists, app.debugDescription)
+    XCTAssertTrue(app.buttons["Add to stay"].exists, app.debugDescription)
+    attachScreenshot("Place card on list row", from: app)
     XCTAssertTrue(app.buttons["Details"].waitForExistence(timeout: 10), app.debugDescription)
     app.buttons["Details"].tap()
     assertPlaceSheetStaysOpen(mapPlaceTitle, in: app)
@@ -148,6 +153,7 @@ final class NavigationAndReviewUITests: XCTestCase {
   func testPlaceFiltersClearNarrowingChoicesAndKeepKindAndStanding() {
     let app = launchSeededApp()
     selectSidebar("Places", in: app)
+    attachScreenshot("Places filter bar", from: app)
 
     let food = app.buttons["place-filter-kind-food"]
     XCTAssertTrue(food.waitForExistence(timeout: 10), app.debugDescription)
@@ -190,6 +196,37 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
     row.tap()
     XCTAssertTrue(app.staticTexts[noteText].waitForExistence(timeout: 10), app.debugDescription)
+  }
+
+  func testPictureHeaderDoesNotChangeTheNoteRowWidth() {
+    let app = launchResponsivenessApp()
+    selectSidebar("Places", in: app)
+    let places = [
+      ("Header Portrait Test Place", true),
+      ("Header Wide Test Place", true),
+      ("Header No Picture Test Place", false),
+    ]
+    var noteWidths: [CGFloat] = []
+
+    for (index, place) in places.enumerated() {
+      let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", place.0)).firstMatch
+      XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+      row.tap()
+      let details = app.buttons["Details"]
+      XCTAssertTrue(details.waitForExistence(timeout: 10), app.debugDescription)
+      details.tap()
+      let note = app.descendants(matching: .any)["place-note-field"]
+      XCTAssertTrue(note.waitForExistence(timeout: 10), app.debugDescription)
+      noteWidths.append(note.frame.width)
+      XCTAssertEqual(app.descendants(matching: .any)["place-pictures-header"].exists, place.1,
+        "Unexpected picture header for \(place.0): \(app.debugDescription)")
+      if index == 0 { attachScreenshot("Place detail portrait header and note", from: app) }
+      app.navigationBars.buttons["Done"].tap()
+    }
+
+    XCTAssertEqual(noteWidths.count, 3)
+    XCTAssertEqual(noteWidths[0], noteWidths[1], accuracy: 1)
+    XCTAssertEqual(noteWidths[1], noteWidths[2], accuracy: 1)
   }
 
   func testPlaceMapPinOpensAndReopensItsCard() {
@@ -241,6 +278,7 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(addLabel.waitForExistence(timeout: 10))
     addLabel.tap()
     XCTAssertTrue(app.navigationBars["Labels"].waitForExistence(timeout: 10))
+    attachScreenshot("Labels picker on iPad", from: app)
 
     for number in 2...6 {
       let label = app.buttons["Cuisine \(number)"]
@@ -327,6 +365,13 @@ final class NavigationAndReviewUITests: XCTestCase {
     return app
   }
 
+  private func attachScreenshot(_ name: String, from app: XCUIApplication) {
+    let attachment = XCTAttachment(screenshot: app.screenshot())
+    attachment.name = name
+    attachment.lifetime = .keepAlways
+    XCTContext.runActivity(named: name) { activity in activity.add(attachment) }
+  }
+
   private var resetFilterArguments: [String] {
     ["-brightLightsPlaceKindFilter", "all", "-brightLightsPlaceMealFilter", "any",
       "-brightLightsPlaceOpenFilter", "", "-brightLightsPlaceStandingFilter", "everything",
@@ -350,8 +395,16 @@ final class NavigationAndReviewUITests: XCTestCase {
 
   private func selectSidebar(_ title: String, in app: XCUIApplication) {
     let item = app.collectionViews["Sidebar"].cells.containing(.staticText, identifier: title).firstMatch
-    XCTAssertTrue(item.waitForExistence(timeout: 10), "Missing sidebar item: \(title)")
-    item.tap()
+    if item.waitForExistence(timeout: 2) {
+      item.tap()
+      return
+    }
+    let more = app.buttons["More"]
+    XCTAssertTrue(more.waitForExistence(timeout: 5), "Missing sidebar or More tab for: \(title)")
+    more.tap()
+    let compactItem = app.tables.cells.containing(.staticText, identifier: title).firstMatch
+    XCTAssertTrue(compactItem.waitForExistence(timeout: 5), "Missing compact tab: \(title)")
+    compactItem.tap()
   }
 
   private func openSettingsAndRelaunch(in app: XCUIApplication) {

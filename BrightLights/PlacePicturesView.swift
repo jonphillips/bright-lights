@@ -216,6 +216,8 @@ struct PlacePicturesHeader: View {
         .frame(height: 180)
         .clipped()
         .listRowInsets(EdgeInsets())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("place-pictures-header")
       }
     }
   }
