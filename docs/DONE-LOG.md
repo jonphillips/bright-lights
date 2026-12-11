@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-11 — Places and Capture polish (`effort/places-and-capture-polish`)
+
+- **Result:** Separated place planning actions from information links, added neighborhood and alphabetical list filters, surfaced ready-to-review sources, and moved source setup into Settings.
+- **Verification:** Ran against d36f876 (pushed to origin/effort/places-and-capture-polish). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=108EE3FD-06DD-405D-889D-4E2F03C2B359 -onlyUsePackageVersionsFromResolvedFile -only-testing:BrightLightsUITests/NavigationAndReviewUITests/testPlaceFiltersClearNarrowingChoicesAndKeepKindAndStanding; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=108EE3FD-06DD-405D-889D-4E2F03C2B359 -onlyUsePackageVersionsFromResolvedFile -only-testing:BrightLightsUITests/NavigationAndReviewUITests/testCaptureCurrentSourceActionsOpenSettings test. Failed: none. The seven focused iPad simulator UI tests passed; 234 BrightLightsLibrary tests and 42 BrightLightsMCP tests passed.
+- **Owed:** places-and-capture-polish's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-11 — Labels settings (`effort/labels-settings`)
 
 - **Result:** Settings → Labels now has destination-specific prompts, a persistent Loose section with Add loose label, editable label detail pages, and working facet edit controls. The responsiveness fixture now uses the seeded facets.

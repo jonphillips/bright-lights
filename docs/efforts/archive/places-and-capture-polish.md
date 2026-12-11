@@ -6,8 +6,8 @@ filter chip with likely neighborhoods first, Capture shows which sources have ev
 replaces Sources in the sidebar and tab bar (Sources moves inside it), and Capture's `…` menu works and reaches the
 source's settings. No schema change.
 
-**Implements:** [ADR-0007](../decisions/0007-places-and-the-check-sheet.md), [ADR-0013](../decisions/0013-facets-and-labels.md),
-[ADR-0005](../decisions/0005-rounds-and-browser-capture.md); jon-platform `ui-and-platforms.md` § Controls.
+**Implements:** [ADR-0007](../../decisions/0007-places-and-the-check-sheet.md), [ADR-0013](../../decisions/0013-facets-and-labels.md),
+[ADR-0005](../../decisions/0005-rounds-and-browser-capture.md); jon-platform `ui-and-platforms.md` § Controls.
 Branch `effort/places-and-capture-polish`.
 
 ## What Jon saw (2026-12-11)
