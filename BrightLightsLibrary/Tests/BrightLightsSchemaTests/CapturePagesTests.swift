@@ -23,6 +23,7 @@ struct CapturePagesTests {
   @Test func trimsSiteNameAndFallsBackToURLPath() {
     let url = URL(string: "https://example.com/events/popular")!
     #expect(CapturePage.title(from: "Popular | Example", url: url) == "Popular")
+    #expect(CapturePage.title(from: "Recommended - Example", url: url) == "Recommended")
     #expect(CapturePage.title(from: "  | Example", url: url) == "/events/popular")
   }
 
@@ -38,6 +39,13 @@ struct CapturePagesTests {
     #expect(!CoveredListing.isCovered(listing, sources: [aggregator, manual]))
     var otherHousehold = venue; otherHousehold.householdID = UUID()
     #expect(!CoveredListing.isCovered(listing, sources: [aggregator, otherHousehold]))
+    var presenter = venue; presenter.type = "presenter"
+    #expect(!CoveredListing.isCovered(listing, sources: [aggregator, presenter]))
+    var lowercased = listing; lowercased.room = "  brooklyn steel "
+    #expect(CoveredListing.isCovered(lowercased, sources: [aggregator, venue]))
+    let otherVenue = source("Other Venue", type: "venue", household: household)
+    var venueListing = listing; venueListing.sourceID = otherVenue.id
+    #expect(!CoveredListing.isCovered(venueListing, sources: [otherVenue, venue]))
   }
 
   private func source(_ name: String, type: String, household: UUID, mode: SourceMode = .manual, retiredAt: Date? = nil) -> Source {

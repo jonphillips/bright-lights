@@ -64,7 +64,7 @@ final class BrowserModel {
   private(set) var capturePageWalkFinished = false
   private var captureWalkTask: Task<Void, Never>?
   private var captureWalkStopRequested = false
-  private var isWalkingCapture = false
+  private(set) var isWalkingCapture = false
   private var expectedWalkURL: URL?
   private(set) var listReadState: ListReadState = .idle
   private(set) var listImportPayload: ListImportPayload?
@@ -77,7 +77,6 @@ final class BrowserModel {
     if case .reading = listReadState { return true }
     return false
   }
-  var hasCapturePageWalk: Bool { !capturePageProgress.isEmpty }
   var listReadProgress: String? {
     guard case let .reading(_, _, progress, _) = listReadState else { return nil }
     return progress
@@ -93,6 +92,7 @@ final class BrowserModel {
 
   func open(_ source: Source) {
     cancelCaptureWalk()
+    dismissCaptureWalk()
     currentRoundsSource = source
     guard let url = URL(string: source.pageURL) else {
       navigationStarted(to: nil)
@@ -213,57 +213,59 @@ final class BrowserModel {
       if !Task.isCancelled && !capturePageProgress.isEmpty { capturePageWalkFinished = true }
     }
     for (index, item) in capturePageProgress.enumerated() {
-      guard !Task.isCancelled else { return }
+      guard !Task.isCancelled, !captureWalkStopRequested else { return }
       capturePageProgress[index].outcome = .reading
       do {
         guard let url = URL(string: item.page.url) else { throw WalkError.invalidURL }
         expectedWalkURL = url
         navigationStarted(to: url)
-        page.load(URLRequest(url: url))
-        await Task.yield()
-        while page.isLoading {
-          try Task.checkCancellation()
-          try await clock.sleep(for: .milliseconds(200))
-        }
-        try Task.checkCancellation()
+        for try await event in page.load(URLRequest(url: url)) where event == .finished { break }
+        try checkWalkContinues()
         try await scrollUntilSettled()
+        try checkWalkContinues()
         guard let html = await page.currentDOM(), !html.isEmpty else { throw WalkError.emptyPage }
-        do {
-          let report = try await captureEngine.capture(source: source, pageURL: url, html: html, in: database)
-          if report.listings.isEmpty && report.skippedCovered == 0 {
-            capturePageProgress[index].outcome = .failed("No listings on this page")
-          } else {
-            capturePageProgress[index].outcome = .captured(shows: report.listings.count,
-              new: report.newListings, skipped: report.skippedCovered, venues: report.skippedCoveredVenueNames)
-          }
-        } catch {
-          capturePageProgress[index].outcome = .failed(error.localizedDescription)
+        let report = try await captureEngine.capture(source: source, pageURL: url, html: html, in: database)
+        if report.listings.isEmpty && report.skippedCovered == 0 {
+          capturePageProgress[index].outcome = .failed("No listings on this page")
+        } else {
+          capturePageProgress[index].outcome = .captured(shows: report.listings.count,
+            new: report.newListings, skipped: report.skippedCovered, venues: report.skippedCoveredVenueNames)
         }
       } catch is CancellationError {
+        return
+      } catch WalkError.stopped {
+        capturePageProgress[index].outcome = .pending
         return
       } catch {
         capturePageProgress[index].outcome = .failed(error.localizedDescription)
       }
-      if captureWalkStopRequested { return }
       if index < capturePageProgress.count - 1 {
+        guard !captureWalkStopRequested else { return }
         try? await clock.sleep(for: .seconds(3))
-        if captureWalkStopRequested { return }
       }
     }
   }
 
+  /// Stop takes effect after the current step (load, one scroll, capture), not mid-step.
+  private func checkWalkContinues() throws {
+    try Task.checkCancellation()
+    if captureWalkStopRequested { throw WalkError.stopped }
+  }
+
   private func scrollUntilSettled() async throws {
-    var heights: [Int] = []
+    var heights = [try await documentHeight()]
     var scrolls = 0
     repeat {
-      try Task.checkCancellation()
+      try checkWalkContinues()
       _ = try await page.callJavaScript("window.scrollTo(0, document.body.scrollHeight)")
       scrolls += 1
       try await clock.sleep(for: .milliseconds(1500))
-      let rawHeight = try await page.callJavaScript("document.body.scrollHeight")
-      let height = (rawHeight as? NSNumber)?.intValue ?? 0
-      heights.append(height)
+      heights.append(try await documentHeight())
     } while !CapturePageWalk.shouldStop(heights: heights, scrolls: scrolls)
+  }
+
+  private func documentHeight() async throws -> Int {
+    (try await page.callJavaScript("document.body.scrollHeight") as? NSNumber)?.intValue ?? 0
   }
 
   func readCurrentPageAsList(purpose: ListReadPurpose) {
@@ -509,11 +511,13 @@ private enum ListReadError: LocalizedError {
 private enum WalkError: LocalizedError {
   case invalidURL
   case emptyPage
+  case stopped
 
   var errorDescription: String? {
     switch self {
     case .invalidURL: "The saved page URL is invalid."
     case .emptyPage: "The page has no readable content."
+    case .stopped: "Stopped."
     }
   }
 }

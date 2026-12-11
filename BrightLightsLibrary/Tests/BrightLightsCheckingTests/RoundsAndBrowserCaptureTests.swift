@@ -255,6 +255,40 @@ struct RoundsAndBrowserCaptureTests {
     #expect(!requested.listings.isEmpty)
   }
 
+  @Test func aggregatorCaptureSkipsListingsAtAVenueTheMiniReads() async throws {
+    let householdID = try await database.write { try Household.ensureDefault(in: $0, sharing: { _ in .private }).id }
+    let aggregator = Source(id: UUID(), householdID: householdID, registryID: "invented-aggregator",
+      name: "Invented Aggregator", type: "aggregator", priority: "core", area: "NYC", mode: .manual,
+      method: "browser", listingURL: "https://aggregator.example/shows",
+      registeredHosts: "[\"aggregator.example\"]", cadence: "weekly")
+    let venue = Source(id: UUID(), householdID: householdID, registryID: "invented-hall", name: "Invented Hall",
+      type: "venue", priority: "core", area: "NYC", mode: .automated, method: "structured_html",
+      listingURL: "https://hall.example/events", registeredHosts: "[\"hall.example\"]", cadence: "weekly")
+    try await database.write { db in
+      try Source.insert { Source.Draft(aggregator) }.execute(db)
+      try Source.insert { Source.Draft(venue) }.execute(db)
+    }
+    func show(_ slug: String, room: String) -> String {
+      #"{"title":"\#(slug)","performers":[],"room":"\#(room)","startsAt":"2030-03-12T20:00:00","opensAt":"","closesAt":"","eventURL":"https://aggregator.example/\#(slug)","ticketURL":"","onSaleDate":"","status":"listed"}"#
+    }
+    let output = #"{"listings":["# + [show("covered", room: "invented hall"), show("kept", room: "Elsewhere")]
+      .joined(separator: ",") + "]}"
+    let report = try await withDependencies {
+      $0.apiKeyStore = APIKeyStore(read: { _ in "test-key" }, write: { _, _ in })
+      $0.modelClient = StubModelClient.constant(output)
+    } operation: {
+      try await BrowserCapture().capture(source: aggregator,
+        pageURL: URL(string: aggregator.listingURL)!, html: "<main>Invented shows</main>", in: database)
+    }
+    #expect(report.listings.map(\.title) == ["kept"])
+    #expect(report.skippedCovered == 1)
+    #expect(report.skippedCoveredVenueNames == ["Invented Hall"])
+    let stored = try await database.read { db in
+      try Listing.where { $0.sourceID.eq(aggregator.id) }.fetchAll(db).map(\.title)
+    }
+    #expect(stored == ["kept"])
+  }
+
   @Test func feedSourceCapturesItsHTMLListingPageAsHTML() async throws {
     let fixtureURL = try #require(Bundle.module.url(forResource: "bowery-ballroom", withExtension: "html", subdirectory: "Fixtures"))
     let html = try String(contentsOf: fixtureURL, encoding: .utf8)

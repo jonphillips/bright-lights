@@ -1,8 +1,9 @@
 import Foundation
 
 public enum CapturePageWalk {
-  /// OMR returns 50 listings per batch; two unchanged post-scroll samples mean its
-  /// lazy loader has settled. Twelve scrolls bounds a stalled or unusually long page.
+  /// The walk reads `document.body.scrollHeight` once before the first scroll and once after each scroll, so
+  /// `heights` holds `scrolls + 1` samples. It stops when the height is unchanged twice in a row (the last three
+  /// samples match), or after twelve scrolls, which bounds a stalled or unusually long page.
   public static let maximumScrolls = 12
   public static let unchangedSamplesToStop = 2
 

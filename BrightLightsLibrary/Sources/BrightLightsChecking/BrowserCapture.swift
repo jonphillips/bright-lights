@@ -124,15 +124,12 @@ public actor BrowserCapture {
   ) async throws -> ([ExtractedListing], [String]) {
     guard source.type == "aggregator" else { return (listings, []) }
     let sources = try await database.read { db in try Source.fetchAll(db) }
-    let coveredVenues = sources.filter {
-      $0.retiredAt == nil && $0.householdID == source.householdID && $0.mode == .automated && $0.type == "venue"
-    }
-    let coveredVenueNames = Set(coveredVenues.map { PlaceNameNormalization.normalized($0.name) })
     var skippedNames = Set<String>()
     let filtered = listings.filter { listing in
-      guard let room = listing.room else { return true }
-      guard coveredVenueNames.contains(PlaceNameNormalization.normalized(room)) else { return true }
-      skippedNames.insert(coveredVenues.first(where: { PlaceNameNormalization.normalized($0.name) == PlaceNameNormalization.normalized(room) })?.name ?? room)
+      guard let venue = CoveredListing.coveringVenue(room: listing.room, aggregator: source, among: sources) else {
+        return true
+      }
+      skippedNames.insert(venue.name)
       return false
     }
     return (filtered, skippedNames.sorted())

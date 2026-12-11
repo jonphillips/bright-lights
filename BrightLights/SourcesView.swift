@@ -139,7 +139,9 @@ struct SourceDetailView: View {
           Text("Browse to a page in Capture and add it from the … menu.")
             .foregroundStyle(.secondary)
         } else {
-          ForEach(Array(source.capturePageList.enumerated()), id: \.offset) { index, page in
+          let pages = source.capturePageList
+          ForEach(pages) { page in
+            let index = pages.firstIndex(of: page) ?? 0
             Button {
               capturePageTitle = page.title
               renamingCapturePage = index

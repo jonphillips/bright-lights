@@ -340,18 +340,19 @@ struct CaptureScreen: View {
       return "\(report.sourceName) · \(report.listings.count) listings · nothing new\(skipped)"
     }
     if let source = matchedSource(for: model.page.url), !SourcePageMatcher.allowsPassiveCapture(source) {
-      return "\(source.name) · tap \(source.capturePageList.isEmpty ? "Capture" : "Capture all") to read this page"
+      let capturesAll = source.id == model.currentRoundsSource?.id && !source.capturePageList.isEmpty
+      return "\(source.name) · tap \(capturesAll ? "Capture all" : "Capture") to read this page"
     }
     return model.currentRoundsSource?.name ?? "Choose a source to begin the round"
   }
 
   private var captureWalkSummary: String {
-    let results = model.capturePageProgress.compactMap { progress -> (Int, Int, Int)? in
+    let results = model.capturePageProgress.compactMap { progress -> (shows: Int, new: Int)? in
       guard case let .captured(shows, new, _, _) = progress.outcome else { return nil }
-      return (shows, new, 0)
+      return (shows, new)
     }
-    let shows = results.reduce(0) { $0 + $1.0 }
-    let new = results.reduce(0) { $0 + $1.1 }
+    let shows = results.reduce(0) { $0 + $1.shows }
+    let new = results.reduce(0) { $0 + $1.new }
     return "\(model.capturePageProgress.count) pages · \(shows) shows · \(new) new"
   }
 
@@ -386,7 +387,7 @@ struct CaptureScreen: View {
           Task { await model.capture(page: page, sources: sources) }
         }
       }
-      .disabled(model.isReading || model.hasCapturePageWalk || page.url == nil)
+      .disabled(model.isReading || model.isWalkingCapture || page.url == nil)
       captureListButton(listAction, compact: compact)
       captureStep(currentNewCount > 0 ? "Review \(currentNewCount)" : "Review", systemImage: "checklist",
         compact: compact, prominent: reviewIsNext, complete: current != nil && model.report != nil && currentNewCount == 0,
@@ -421,7 +422,7 @@ struct CaptureScreen: View {
             Button("Capture this page", systemImage: "plus.circle") {
               Task { await model.capture(page: page, sources: sources, assignedSource: current) }
             }
-            .disabled(model.hasCapturePageWalk || model.isReading)
+            .disabled(model.isWalkingCapture || model.isReading)
           }
           if compact, !isSourceChecked(current) {
             Button("Done", systemImage: "checkmark.circle") { model.markChecked(current) }
