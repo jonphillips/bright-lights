@@ -40,37 +40,41 @@ struct PlaceActionRow: View {
   }
 
   var body: some View {
-    HStack(spacing: 8) {
-      Menu {
-        Section("Interest") {
-          standingButton("High priority", symbol: "exclamationmark.circle", value: .toTry(.high))
-          standingButton("To try", symbol: "bookmark", value: .toTry(.normal))
-          standingButton("Someday", symbol: "clock", value: .toTry(.someday))
-          standingButton("Not for us", symbol: "xmark.circle", value: .notForUs)
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 8) {
+        Menu {
+          Section("Interest") {
+            standingButton("High priority", symbol: "exclamationmark.circle", value: .toTry(.high))
+            standingButton("To try", symbol: "bookmark", value: .toTry(.normal))
+            standingButton("Someday", symbol: "clock", value: .toTry(.someday))
+            standingButton("Not for us", symbol: "xmark.circle", value: .notForUs)
+          }
+          Section("Evaluate") {
+            standingButton("Tried", symbol: "checkmark", value: .tried(nil))
+            standingButton("Our place", symbol: "heart", value: .tried(.ourPlace))
+            standingButton("Would return", symbol: "arrow.uturn.backward", value: .tried(.wouldReturn))
+            standingButton("Once was enough", symbol: "hand.thumbsdown", value: .tried(.onceWasEnough))
+          }
+        } label: {
+          HStack(spacing: 4) {
+            Image(systemName: standingSymbol)
+            Text(standingTitle).lineLimit(1)
+            Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+          }
+            // The chip keeps its full title; the icon buttons share what's left and scale their captions.
+            .fixedSize()
+            .font(.caption.weight(.medium))
+            .padding(.horizontal, 9).padding(.vertical, 7)
+            .background(.quaternary, in: Capsule())
         }
-        Section("Evaluate") {
-          standingButton("Tried", symbol: "checkmark", value: .tried(nil))
-          standingButton("Our place", symbol: "heart", value: .tried(.ourPlace))
-          standingButton("Would return", symbol: "arrow.uturn.backward", value: .tried(.wouldReturn))
-          standingButton("Once was enough", symbol: "hand.thumbsdown", value: .tried(.onceWasEnough))
-        }
-      } label: {
-        HStack(spacing: 4) {
-          Image(systemName: standingSymbol)
-          Text(standingTitle).lineLimit(1)
-          Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
-        }
-          // The chip keeps its full title; the icon buttons share what's left and scale their captions.
-          .fixedSize()
-          .font(.caption.weight(.medium))
-          .padding(.horizontal, 9).padding(.vertical, 7)
-          .background(.quaternary, in: Capsule())
+        .accessibilityIdentifier("place-standing-menu")
+        action("Add to stay", symbol: "calendar.badge.plus", action: onAddToStay)
+        action("Log visit", symbol: "checkmark.circle", action: onLogVisit)
       }
-      .accessibilityIdentifier("place-standing-menu")
-      action("Log visit", symbol: "checkmark.circle", action: onLogVisit)
-      action("Add to stay", symbol: "calendar.badge.plus", action: onAddToStay)
-      action("Maps", symbol: "map", action: onMaps)
-      if let onWebsite { action("Website", symbol: "safari", action: onWebsite) }
+      HStack(spacing: 16) {
+        link("Maps", symbol: "map", action: onMaps)
+        if let onWebsite { link("Website", symbol: "safari", action: onWebsite) }
+      }
     }
   }
 
@@ -90,6 +94,14 @@ struct PlaceActionRow: View {
       .frame(maxWidth: .infinity)
     }
     .buttonStyle(.plain)
+    .accessibilityLabel(title)
+  }
+
+  private func link(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Label(title, systemImage: symbol).font(.caption).foregroundStyle(.secondary)
+    }
+    .buttonStyle(.borderless)
     .accessibilityLabel(title)
   }
 }

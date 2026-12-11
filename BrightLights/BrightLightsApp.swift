@@ -334,10 +334,27 @@ private func seedNavigationUITestData(householdID: UUID, includeCrashList: Bool,
     mapItemIdentifier: "fictional-map-ui-test", kind: .food, createdAt: now, updatedAt: now
   )
   try Place.upsert { Place.Draft(place) }.execute(db)
+  if let neighborhoodFacet = try PlaceFacet.fetchAll(db).first(where: {
+    $0.householdID == householdID && $0.seedKey == .neighborhood
+  }) {
+    let label = PlaceLabel(id: UUID(uuidString: "00000000-0000-4000-8000-000000000103")!,
+      householdID: householdID, facetID: neighborhoodFacet.id, name: "Greenpoint", createdAt: now, updatedAt: now)
+    try PlaceLabel.upsert { PlaceLabel.Draft(label) }.execute(db)
+    let assignment = PlaceLabelAssignment(id: PlaceLabelAssignment.id(placeID: place.id, labelID: label.id),
+      placeID: place.id, labelID: label.id, createdAt: now)
+    try PlaceLabelAssignment.upsert { PlaceLabelAssignment.Draft(assignment) }.execute(db)
+  }
+  // A second invented place outside the fixture neighborhood, so the Neighborhood filter has something to hide.
+  let otherPlace = Place(
+    id: UUID(uuidString: "00000000-0000-4000-8000-000000000105")!, householdID: householdID,
+    name: "Fictional Other Test Place", latitude: 40.73, longitude: -73.95,
+    mapItemIdentifier: "fictional-other-ui-test", kind: .food, createdAt: now, updatedAt: now
+  )
+  try Place.upsert { Place.Draft(otherPlace) }.execute(db)
   let listID = UUID(uuidString: "00000000-0000-4000-8000-000000000096")!
   let list = PlaceList(
     id: listID, householdID: householdID, title: "Fictional Navigation Test List",
-    pageURL: "https://example.com/list", importedAt: now, createdAt: now, updatedAt: now
+    shortName: "Alpha", pageURL: "https://example.com/list", importedAt: now, createdAt: now, updatedAt: now
   )
   try PlaceList.upsert { PlaceList.Draft(list) }.execute(db)
   // This invented blurb exceeds the old 520-point card so UI tests can prove actions stay above it.
@@ -356,12 +373,20 @@ private func seedNavigationUITestData(householdID: UUID, includeCrashList: Bool,
     extraLists.append(("00000000-0000-4000-8000-000000000102", "Fictional Navigation Test List D"))
   }
   for (id, title) in extraLists {
+    let shortName = title.hasSuffix(" B") ? "Beta" : title.hasSuffix(" C") ? "Gamma" : "Delta"
     let extraList = PlaceList(
       id: UUID(uuidString: id)!, householdID: householdID, title: title,
-      pageURL: "https://example.com/\(id)", importedAt: now, createdAt: now, updatedAt: now
+      shortName: shortName, pageURL: "https://example.com/\(id)", importedAt: now, createdAt: now, updatedAt: now
     )
     try PlaceList.upsert { PlaceList.Draft(extraList) }.execute(db)
   }
+  let settingsSource = Source(
+    id: UUID(uuidString: "00000000-0000-4000-8000-000000000104")!, householdID: householdID,
+    registryID: "fictional-settings-ui-test", name: "Fictional Settings Test Source", type: "performance",
+    priority: "core", area: "Example", mode: .manual, method: "fixture",
+    listingURL: "https://example.com/source-settings", registeredHosts: "[]", cadence: "monthly", createdAt: now
+  )
+  try Source.upsert { Source.Draft(settingsSource) }.execute(db)
   let emptyQuery = try PlaceQuery().encode()
   for (id, title, position) in [
     ("00000000-0000-4000-8000-000000000100", "Fictional Navigation Test Lens A", 0),

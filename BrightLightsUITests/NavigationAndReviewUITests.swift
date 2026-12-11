@@ -6,6 +6,7 @@ final class NavigationAndReviewUITests: XCTestCase {
   private let listingTitle = "Fictional Navigation Test Listing"
   private let listTitle = "Fictional Navigation Test List"
   private let mapPlaceTitle = "Fictional Map Test Place"
+  private let otherPlaceTitle = "Fictional Other Test Place"
   private let secondListTitle = "Fictional Navigation Test List B"
   private let secondLensTitle = "Fictional Navigation Test Lens B"
   private let testListID = "00000000-0000-4000-8000-000000000096"
@@ -26,7 +27,7 @@ final class NavigationAndReviewUITests: XCTestCase {
       source.tap()
       XCTAssertTrue(app.staticTexts[listingTitle].waitForExistence(timeout: 10))
 
-      selectSidebar("Sources", in: app)
+      selectSidebar("Settings", in: app)
       openSettingsAndRelaunch(in: app)
     }
 
@@ -37,7 +38,7 @@ final class NavigationAndReviewUITests: XCTestCase {
       list.tap()
       XCTAssertTrue(app.navigationBars[listTitle].waitForExistence(timeout: 10))
 
-      selectSidebar("Sources", in: app)
+      selectSidebar("Settings", in: app)
       openSettingsAndRelaunch(in: app)
     }
   }
@@ -176,6 +177,91 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(app.buttons["place-filter-toggles-menu"].label.contains("Filters"), app.debugDescription)
     XCTAssertEqual(food.value as? String, "Selected", app.debugDescription)
     XCTAssertTrue(app.buttons["Everything"].isSelected, app.debugDescription)
+  }
+
+  func testNeighborhoodMenuFiltersPlacesWithoutCountingAsLabels() {
+    let app = launchSeededApp()
+    selectSidebar("Places", in: app)
+
+    let otherPlace = app.staticTexts[otherPlaceTitle]
+    XCTAssertTrue(otherPlace.waitForExistence(timeout: 10), app.debugDescription)
+    let neighborhood = app.buttons["place-filter-neighborhood-menu"]
+    XCTAssertTrue(neighborhood.waitForExistence(timeout: 10), app.debugDescription)
+    neighborhood.tap()
+    XCTAssertTrue(app.buttons["Greenpoint"].waitForExistence(timeout: 5), app.debugDescription)
+    app.buttons["Greenpoint"].tap()
+
+    XCTAssertTrue(app.staticTexts[mapPlaceTitle].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(otherPlace.waitForNonExistence(timeout: 10), app.debugDescription)
+    XCTAssertEqual(app.buttons["place-filter-labels"].label, "Labels", app.debugDescription)
+    XCTAssertTrue(app.buttons["place-filter-clear"].exists, app.debugDescription)
+
+    // The Labels sheet's Clear keeps the neighborhood choice.
+    app.buttons["place-filter-labels"].tap()
+    XCTAssertTrue(app.navigationBars["Labels"].waitForExistence(timeout: 10), app.debugDescription)
+    let sheetClear = app.buttons["label-filter-clear"]
+    for _ in 0..<8 where !sheetClear.exists { app.swipeUp() }
+    sheetClear.tap()
+    app.navigationBars["Labels"].buttons["Done"].tap()
+    XCTAssertTrue(app.navigationBars["Labels"].waitForNonExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(neighborhood.label.contains("Greenpoint"), app.debugDescription)
+    XCTAssertFalse(otherPlace.exists, app.debugDescription)
+
+    app.buttons["place-filter-clear"].tap()
+    XCTAssertFalse(app.buttons["place-filter-clear"].exists, app.debugDescription)
+    XCTAssertTrue(otherPlace.waitForExistence(timeout: 10), app.debugDescription)
+  }
+
+  func testListFilterSortsAlphabetically() {
+    let app = launchSeededApp()
+    selectSidebar("Places", in: app)
+    app.buttons["place-filter-list-menu"].tap()
+
+    let alpha = app.buttons["Alpha"]
+    let beta = app.buttons["Beta"]
+    let gamma = app.buttons["Gamma"]
+    XCTAssertTrue(alpha.waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertTrue(beta.exists, app.debugDescription)
+    XCTAssertTrue(gamma.exists, app.debugDescription)
+    XCTAssertLessThan(alpha.frame.minY, beta.frame.minY, app.debugDescription)
+    XCTAssertLessThan(beta.frame.minY, gamma.frame.minY, app.debugDescription)
+  }
+
+  func testSettingsContainsSources() {
+    let app = launchSeededApp()
+    selectSidebar("Settings", in: app)
+    XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), app.debugDescription)
+    app.buttons["Sources"].tap()
+    XCTAssertTrue(app.navigationBars["Sources"].waitForExistence(timeout: 10), app.debugDescription)
+  }
+
+  func testCaptureReadyToReviewRowOpensScreening() {
+    let app = launchSeededApp()
+    selectSidebar("Capture", in: app)
+    let source = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", sourceTitle)).element(boundBy: 1)
+    XCTAssertTrue(source.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.staticTexts["Ready to review"].exists, app.debugDescription)
+    XCTAssertTrue(app.staticTexts["1 to review"].exists, app.debugDescription)
+    source.tap()
+    XCTAssertTrue(app.staticTexts[listingTitle].waitForExistence(timeout: 10), app.debugDescription)
+  }
+
+  func testCaptureCurrentSourceActionsOpenSettings() {
+    let app = launchSeededApp()
+    selectSidebar("Capture", in: app)
+    XCTAssertFalse(app.buttons["Source actions"].exists, app.debugDescription)
+    let source = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fictional Settings Test Source")).element(boundBy: 1)
+    XCTAssertTrue(source.waitForExistence(timeout: 10), app.debugDescription)
+    source.tap()
+
+    let sourceActions = app.buttons["Source actions"]
+    XCTAssertTrue(sourceActions.waitForExistence(timeout: 10), app.debugDescription)
+    sourceActions.tap()
+    let settings = app.buttons["Fictional Settings Test Source settings"]
+    XCTAssertTrue(settings.waitForExistence(timeout: 5), app.debugDescription)
+    settings.tap()
+    XCTAssertTrue(app.navigationBars["Fictional Settings Test Source"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.buttons["Done"].exists, app.debugDescription)
   }
 
   func testDetailNoteSavesAndAppearsOnTheListCard() {
@@ -342,7 +428,8 @@ final class NavigationAndReviewUITests: XCTestCase {
     facetPicker.tap()
     app.buttons["Loose"].tap()
     attachScreenshot("Label detail after rename and move", from: app)
-    app.navigationBars.buttons.firstMatch.tap()
+    // Settings is a sidebar root now, so the bar's first button is the sidebar toggle, not Back.
+    app.navigationBars["Szechuan"].buttons["BackButton"].tap()
 
     for _ in 0..<3 { app.swipeUp() }
     let renamed = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Szechuan")).firstMatch
@@ -478,25 +565,22 @@ final class NavigationAndReviewUITests: XCTestCase {
   }
 
   private func openSettingsAndRelaunch(in app: XCUIApplication) {
-    let sources = app.navigationBars["Sources"]
-    XCTAssertTrue(sources.waitForExistence(timeout: 10), "Sources root not visible after selecting its sidebar row")
-    let settings = app.buttons["Sources.Settings"]
-    XCTAssertTrue(settings.waitForExistence(timeout: 10), app.debugDescription)
-    settings.tap()
-
-    let title = app.navigationBars["Settings"]
-    XCTAssertTrue(title.waitForExistence(timeout: 10))
+    let settings = app.navigationBars["Settings"]
+    XCTAssertTrue(settings.waitForExistence(timeout: 10), "Settings root not visible after selecting its sidebar row")
+    app.buttons["Sources"].tap()
+    XCTAssertTrue(app.navigationBars["Sources"].waitForExistence(timeout: 10))
     app.terminate()
     app.launch()
+    // Scene storage isn't saved when a test terminates the app, so only check that it relaunches.
     XCTAssertTrue(app.staticTexts["Events to Review"].waitForExistence(timeout: 10))
   }
 
   private func openLabelsSettings(in app: XCUIApplication) {
-    selectSidebar("Sources", in: app)
-    let settings = app.buttons["Sources.Settings"]
-    XCTAssertTrue(settings.waitForExistence(timeout: 10), app.debugDescription)
-    settings.tap()
+    selectSidebar("Settings", in: app)
     XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), app.debugDescription)
+    app.buttons["Sources"].tap()
+    XCTAssertTrue(app.navigationBars["Sources"].waitForExistence(timeout: 10), app.debugDescription)
+    app.navigationBars.buttons["BackButton"].tap()
     let labels = app.buttons["Labels"]
     XCTAssertTrue(labels.waitForExistence(timeout: 10), app.debugDescription)
     labels.tap()

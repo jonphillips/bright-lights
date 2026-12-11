@@ -18,6 +18,7 @@ struct SettingsView: View {
   @FetchAll private var people: [Person]
   @FetchAll(SyncMetadata.where { $0.recordType.eq("households") }) private var syncMetadata: [SyncMetadata]
   @FetchAll private var sources: [Source]
+  @FetchAll(Source.active.order(by: \.name)) private var activeSources: [Source]
   @FetchAll private var tasteRecords: [TasteRecord]
   @Dependency(\.defaultDatabase) private var db
   @Dependency(\.defaultSyncEngine) private var syncEngine
@@ -59,6 +60,19 @@ struct SettingsView: View {
 
   var body: some View {
     Form {
+      Section {
+        NavigationLink {
+          SourcesView()
+        } label: {
+          HStack {
+            Text("Sources")
+            Spacer()
+            if flaggedSourceCount > 0 {
+              Text("\(flaggedSourceCount) flagged").foregroundStyle(.secondary)
+            }
+          }
+        }
+      }
       Section("Sync") {
         LabeledContent("Build", value: "\(BuildStamp.fromMainBundle().displayValue) · \(BrightLightsSyncPolicy.environmentName)")
         LabeledContent("Status", value: syncStatusSummary)
@@ -242,6 +256,8 @@ struct SettingsView: View {
     }
 #endif
   }
+
+  private var flaggedSourceCount: Int { activeSources.filter { $0.flaggedAt != nil }.count }
 
   @Shared(.currentPersonID) private var currentPersonIDString
   private var currentPersonID: UUID? { UUID(uuidString: currentPersonIDString) }

@@ -9,7 +9,7 @@ than doubled. One new synced column.
 **Implements:** [ADR-0005](../decisions/0005-rounds-and-browser-capture.md) (rounds and browser capture);
 [ADR-0003](../decisions/0003-the-mac-checks-the-sources.md) (what the mini reads); jon-platform
 `persistence-and-sync.md` (adding a synced column). Branch `effort/capture-pages`. Queued after
-[places-and-capture-polish](places-and-capture-polish.md), whose Capture `…` menu and source-settings sheet this
+[places-and-capture-polish](archive/places-and-capture-polish.md), whose Capture `…` menu and source-settings sheet this
 builds on.
 
 ## What Jon saw (2026-12-11)

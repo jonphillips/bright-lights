@@ -61,12 +61,12 @@ struct AppRouterTests {
 
     router.selection = .new
     router.newPath = [sourceID]
-    router.selection = .sources
+    router.selection = .settings
     #expect(router.newPath.isEmpty)
 
     router.selection = .lists
     router.listsPath = [.list(listID)]
-    router.selection = .sources
+    router.selection = .settings
     #expect(router.listsPath.isEmpty)
   }
 
@@ -77,13 +77,19 @@ struct AppRouterTests {
 
     router.selection = .new
     router.newPath = [sourceID]
-    router.selection = .sources
+    router.selection = .settings
     #expect(router.newPath == [sourceID])
 
     router.selection = .lists
     router.listsPath = [.list(listID)]
-    router.selection = .sources
+    router.selection = .settings
     #expect(router.listsPath == [.list(listID)])
+  }
+
+  @Test func storedSourcesSelectionRestoresAsSettings() {
+    #expect(AppScreen.restoring("sources") == .settings)
+    #expect(AppScreen.restoring("settings") == .settings)
+    #expect(AppScreen.restoring("unknown") == nil)
   }
 
   @Test func openingSourceCollapsesSidebarOnRegularWidth() {
