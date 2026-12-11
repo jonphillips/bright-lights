@@ -88,6 +88,11 @@ Branch `effort/labels-settings`.
 - UI test: on that page choose Facet → Loose → back → it shows under Loose.
 - UI test: `+` → the prompt is titled "New facet".
 - Model tests for anything new in `LabelsSettingsModel`. Every fixture is invented: the repo is public.
+- **Fix the UI-test fixture first.** `seedResponsivenessUITestData` (`BrightLightsApp.swift`) upserts its own
+  "Cuisine" and "Neighborhood" facets with no `seedKey`, beside the vocabulary the app seeds, so the label picker
+  and Labels settings show each facet twice (one empty). Hang the fixture labels on the seeded facets (look them up
+  by `seedKey`) instead of creating new ones. The app itself can't make the duplicate: `createFacet` returns the
+  existing facet for a taken name.
 
 ## Device pass
 
