@@ -22,6 +22,7 @@
 - [M8 — Lenses](milestones/archive/M8-lenses.md)
 - [M9 — Opening hours](milestones/archive/M9-opening-hours.md) (runs before M7 S3 and M8)
 - [M10 — Chat refresh and booking](milestones/archive/M10-chat-refresh-and-booking.md)
+- [M11 — The calendar and stays](milestones/M11-calendar-and-stays.md)
 - [Chat Access setup](chat-access-setup.md)
 - [Product brainstorm](BRAINSTORM.md)
 - [Event source survey](sources/SURVEY.md)

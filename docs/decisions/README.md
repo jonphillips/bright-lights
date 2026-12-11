@@ -23,5 +23,6 @@ jon-platform `docs/adr/`.
 | [0016](0016-map-search-and-the-share-sheet.md) | Search on the map, our places first; places from the share sheet; the store moves into an app group | proposed |
 | [0017](0017-opening-hours.md) | Opening hours: `WeeklyHours` on a place, read from its website by the Mac at night, a hand edit wins, filtered by what's open; the Mac reads structured hours only (Amendment 1) | proposed |
 | [0018](0018-chat-refreshes-places.md) | Chat refreshes places: a chat reads which places are due and stages hours, status, price, ratings and booking rules with sources; Jon accepts a diff, flags first, in one tap, and can undo it; booking openings go on a calendar | proposed |
+| [0019](0019-the-calendar-and-stays.md) | The calendar and stays: one chosen calendar read live, nothing stored; a stay's days show it; matches and flights offer changes, and only a tap makes them; reading and writing lifted to jon-platform `CalendarKit` | proposed |
 
 Status changes to **accepted** when Jon merges the plan PR that proposes it.

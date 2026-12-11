@@ -1,6 +1,6 @@
 # Bright Lights — Product Brief
 
-*Last updated: 2026-11-20. Grew out of [BRAINSTORM.md](BRAINSTORM.md); the facts about sources come from
+*Last updated: 2026-12-11. Grew out of [BRAINSTORM.md](BRAINSTORM.md); the facts about sources come from
 [sources/SURVEY.md](sources/SURVEY.md).*
 
 ## What it is
@@ -58,7 +58,11 @@ Sources seeded from the survey; automated checks on the Mac; the extraction engi
 - **Editorial picks** attached to listings (The New Yorker Goings On RSS first).
 - **Getting home:** travel-time estimates from the apartment.
 - **Chat access** through jon-platform's `MCPServerKit` / `ChatAccessKit`: chat staging is M7 (ADR-0014).
-- **Calendar constraints** from the shared Apple Calendar (Galavant ADR-0034).
+- **The calendar and stays (M11):** a stay's days show what's on one chosen calendar, read live. Matches offer to
+  mark a listing booked or put a place on a day, and flights offer stays. Only a tap changes anything
+  ([ADR-0019](decisions/0019-the-calendar-and-stays.md)).
+- **A stay recap:** shows seen, places tried and what was new, list progress and regulars, at the end of each stay.
+  Fuller Wrapped-style recaps, and a Beli-style ranking, are ideas in [open-questions.md](open-questions.md).
 - **Inviting Wendy**, TestFlight, and the CloudKit Production schema.
 - **Share sheet:** a place from Apple Maps, a contact card or a web page, and search on the map
   ([ADR-0016](decisions/0016-map-search-and-the-share-sheet.md)). Listings from a shared page stay deferred.
