@@ -17,10 +17,10 @@ enum AppScreen: String, CaseIterable, Identifiable {
   case new
   case capture
   case stays
-  case sources
+  case settings
 
-  static var sidebarOrder: [Self] { [.whileHere, .comingUp, .places, .lists, .new, .capture, .stays, .sources] }
-  static var tabOrder: [Self] { [.whileHere, .comingUp, .new, .capture, .stays, .sources, .places, .lists] }
+  static var sidebarOrder: [Self] { [.whileHere, .comingUp, .places, .lists, .new, .capture, .stays, .settings] }
+  static var tabOrder: [Self] { [.whileHere, .comingUp, .new, .capture, .stays, .settings, .places, .lists] }
   var id: Self { self }
   var title: String {
     switch self {
@@ -31,7 +31,7 @@ enum AppScreen: String, CaseIterable, Identifiable {
     case .new: "Events to Review"
     case .capture: "Capture"
     case .stays: "Stays"
-    case .sources: "Sources"
+    case .settings: "Settings"
     }
   }
   var symbol: String {
@@ -43,8 +43,12 @@ enum AppScreen: String, CaseIterable, Identifiable {
     case .new: "tray.full"
     case .capture: "safari"
     case .stays: "house"
-    case .sources: "building.2"
+    case .settings: "gear"
     }
+  }
+
+  static func restoring(_ rawValue: String) -> Self? {
+    rawValue == "sources" ? .settings : Self(rawValue: rawValue)
   }
 }
 
@@ -135,10 +139,10 @@ struct AppContainer: View {
       #if DEBUG
       if ResponsivenessWorkload.current != nil {
         router.selection = .places
-      } else if let restored = AppScreen(rawValue: storedSelection) { router.selection = restored }
+      } else if let restored = AppScreen.restoring(storedSelection) { router.selection = restored }
       else { router.selection = defaultScreen }
       #else
-      if let restored = AppScreen(rawValue: storedSelection) { router.selection = restored }
+      if let restored = AppScreen.restoring(storedSelection) { router.selection = restored }
       else { router.selection = defaultScreen }
       #endif
     }
@@ -209,7 +213,7 @@ struct AppContainer: View {
     case .new: NewScreen(path: $router.newPath)
     case .capture: CaptureScreen()
     case .stays: StaysView()
-    case .sources: SourcesView()
+    case .settings: SettingsView()
     }
   }
 

@@ -21,6 +21,7 @@ struct PlacesView: View {
   @FetchAll private var placeListEntries: [PlaceListEntry]
   @FetchAll private var placeFacets: [PlaceFacet]
   @FetchAll private var placeLabels: [PlaceLabel]
+  @FetchAll private var allLabelAssignments: [PlaceLabelAssignment]
   @FetchAll(PlaceImageCoverProjection.query) private var placeImageRows: [PlaceImageCoverRow]
   @FetchAll(SyncMetadata.where { $0.recordType.eq("households") }) private var metadata: [SyncMetadata]
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -77,6 +78,21 @@ struct PlacesView: View {
   }
   private var selectedLabelIDs: Set<UUID> {
     Set(labelFilterRaw.split(separator: ",").compactMap { UUID(uuidString: String($0)) })
+  }
+  private var neighborhoodFacetIDs: Set<UUID> {
+    Set(placeFacets.filter { $0.seedKey == .neighborhood }.map(\.id))
+  }
+  private var neighborhoodLabelIDs: Set<UUID> {
+    Set(placeLabels.filter { $0.facetID.map(neighborhoodFacetIDs.contains) == true }.map(\.id))
+  }
+  private var neighborhoodLabels: [PlaceLabel] {
+    let placeIDs = Set(householdPlaces.map(\.id))
+    let assignedIDs = Set(allLabelAssignments.filter { placeIDs.contains($0.placeID) }.map(\.labelID))
+    return placeLabels.filter { neighborhoodLabelIDs.contains($0.id) && assignedIDs.contains($0.id) }
+  }
+  private var neighborhoodOrder: NeighborhoodLabelOrder { NeighborhoodFilter.order(neighborhoodLabels) }
+  private var chosenNeighborhoodLabels: [PlaceLabel] {
+    placeLabels.filter { neighborhoodLabelIDs.contains($0.id) && selectedLabelIDs.contains($0.id) }
   }
 
   private var placeFilter: PlaceFilter {
@@ -240,7 +256,8 @@ struct PlacesView: View {
     }
     .sheet(item: labelFilterDestination) { _ in
       NavigationStack {
-        PlaceLabelFilterSheetContent(householdID: household?.id, facets: placeFacets, labels: placeLabels,
+        PlaceLabelFilterSheetContent(householdID: household?.id, facets: placeFacets,
+          labels: placeLabels.filter { !neighborhoodLabelIDs.contains($0.id) },
           selectedIDs: Binding(
           get: { selectedLabelIDs }, set: { value in
             $labelFilterRaw.withLock { $0 = value.sorted { $0.uuidString < $1.uuidString }.map(\.uuidString).joined(separator: ",") }
@@ -434,7 +451,8 @@ struct PlacesView: View {
               if listChoice == .onAnyList { Label("On any list", systemImage: "checkmark") } else { Text("On any list") }
             }
             if !placeLists.isEmpty { Divider() }
-            ForEach(uniquePlaceLists.sorted(by: PlaceList.order)) { list in
+            ForEach(uniquePlaceLists.sorted { PlaceListShortName.value(for: $0).localizedStandardCompare(
+              PlaceListShortName.value(for: $1)) == .orderedAscending }) { list in
               Button { setListFilter(.list(list.id)) } label: {
                 let title = PlaceListShortName.value(for: list)
                 if case let .list(id) = listChoice, id == list.id { Label(title, systemImage: "checkmark") } else { Text(title) }
@@ -444,8 +462,27 @@ struct PlacesView: View {
             PlaceFilterMenuLabel(title: PlaceFilter.ChipTitle.list(listChoice, lists: uniquePlaceLists), selected: listChoice != .anyPlace)
           }
           .accessibilityIdentifier("place-filter-list-menu")
-          PlaceFilterChip(title: PlaceFilter.ChipTitle.labels(count: selectedLabelIDs.count), symbol: "tag",
-            isSelected: !selectedLabelIDs.isEmpty) { destination = .labelFilter }
+          if !neighborhoodLabels.isEmpty {
+            Menu {
+              Button { selectNeighborhood(nil) } label: {
+                if chosenNeighborhoodLabels.isEmpty { Label("Any", systemImage: "checkmark") } else { Text("Any") }
+              }
+              Divider()
+              ForEach(neighborhoodOrder.likely) { label in neighborhoodChoice(label) }
+              if !neighborhoodOrder.more.isEmpty {
+                Menu("More") {
+                  ForEach(neighborhoodOrder.more) { label in neighborhoodChoice(label) }
+                }
+              }
+            } label: {
+              PlaceFilterMenuLabel(title: NeighborhoodFilter.selectedName(chosenNeighborhoodLabels) ?? "Neighborhood",
+                selected: !chosenNeighborhoodLabels.isEmpty, symbol: "mappin.and.ellipse")
+            }
+            .accessibilityIdentifier("place-filter-neighborhood-menu")
+          }
+          let nonNeighborhoodIDs = selectedLabelIDs.subtracting(neighborhoodLabelIDs)
+          PlaceFilterChip(title: PlaceFilter.ChipTitle.labels(count: nonNeighborhoodIDs.count), symbol: "tag",
+            isSelected: !nonNeighborhoodIDs.isEmpty) { destination = .labelFilter }
             .accessibilityIdentifier("place-filter-labels")
           Menu {
             Toggle("Not for us", isOn: Binding(get: { includesNotForUs }, set: { newValue in $includesNotForUs.withLock { $0 = newValue } }))
@@ -459,7 +496,7 @@ struct PlacesView: View {
           }
           .accessibilityIdentifier("place-filter-toggles-menu")
           if hasNarrowingFilters {
-            PlaceFilterChip(title: "Clear", symbol: "xmark", isSelected: false, action: clearNarrowingFilters)
+            PlaceFilterChip(title: "Clear", symbol: "xmark", isSelected: false, outlined: true, action: clearNarrowingFilters)
               .accessibilityIdentifier("place-filter-clear")
           }
         }
@@ -470,6 +507,19 @@ struct PlacesView: View {
     .padding(.vertical, 10)
     .background(.bar)
     .overlay(alignment: .bottom) { Divider() }
+  }
+
+  @ViewBuilder private func neighborhoodChoice(_ label: PlaceLabel) -> some View {
+    Button { selectNeighborhood(label.id) } label: {
+      if chosenNeighborhoodLabels.contains(where: { $0.id == label.id }) {
+        Label(label.name, systemImage: "checkmark")
+      } else { Text(label.name) }
+    }
+  }
+
+  private func selectNeighborhood(_ labelID: UUID?) {
+    let selected = NeighborhoodFilter.selecting(labelID, neighborhoodIDs: neighborhoodLabelIDs, from: selectedLabelIDs)
+    $labelFilterRaw.withLock { $0 = selected.sorted { $0.uuidString < $1.uuidString }.map(\.uuidString).joined(separator: ",") }
   }
 
   private var hasNarrowingFilters: Bool {
@@ -851,6 +901,7 @@ private struct PlaceFilterChip: View {
   let title: String
   var symbol: String? = nil
   let isSelected: Bool
+  var outlined = false
   let action: () -> Void
 
   var body: some View {
@@ -863,6 +914,7 @@ private struct PlaceFilterChip: View {
       .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
       .padding(.horizontal, 11).padding(.vertical, 7)
       .background(isSelected ? Color.accentColor.opacity(0.2) : Color.primary.opacity(0.08), in: Capsule())
+      .overlay { if outlined { Capsule().strokeBorder(Color.red.opacity(0.5), lineWidth: 1) } }
     }
     .buttonStyle(.plain)
     .accessibilityValue(isSelected ? "Selected" : "Not selected")

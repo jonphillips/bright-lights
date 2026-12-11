@@ -29,6 +29,7 @@ struct CaptureScreen: View {
   @State private var flaggingSource: Source?
   @State private var passiveCaptureTask: Task<Void, Never>?
   @State private var screenRoute: CaptureScreenRoute?
+  @State private var settingsSource: Source?
 
   private var projection: RoundsProjection { RoundsProjection(sources: sources, stays: stays, now: .now) }
   private var screenSheet: Binding<CaptureScreenRoute?> {
@@ -55,7 +56,8 @@ struct CaptureScreen: View {
         )
       },
       home: { _ in
-        RoundsList(onSelect: router.selectSource)
+        RoundsList(newProjection: newProjection, onSelect: router.selectSource,
+          onReview: { openScreen($0, from: newProjection) })
       }
     )
     .navigationTitle("Capture")
@@ -112,7 +114,8 @@ struct CaptureScreen: View {
           )
             .id(route.id)
         } else {
-          RoundsList(onSelect: router.selectSource)
+          RoundsList(newProjection: newProjection, onSelect: router.selectSource,
+            onReview: { openScreen($0, from: newProjection) })
         }
       }
         .inspectorColumnWidth(min: 300, ideal: 360, max: 440)
@@ -201,6 +204,12 @@ struct CaptureScreen: View {
           onDone: finishScreen, onCancel: { screenRoute = nil }
         )
           .id(route.id)
+      }
+    }
+    .sheet(item: $settingsSource) { source in
+      NavigationStack {
+        SourceDetailView(source: source)
+          .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { settingsSource = nil } } }
       }
     }
     .alert("Couldn't mark source as checked", isPresented: Binding(
@@ -344,24 +353,39 @@ struct CaptureScreen: View {
       .lineLimit(1).fixedSize(horizontal: true, vertical: false)
       .tint(nextIsNext ? .accentColor : nil)
       .accessibilityLabel(next.map { "Next: \($0.name)" } ?? "Round done")
-      Menu {
-        if compact, let current, !isSourceChecked(current) {
-          Button("Done", systemImage: "checkmark.circle") { model.markChecked(current) }
-        }
-        ForEach(sourcesForActions(page.url)) { source in
-          if let url = startPageURL(page.url, for: source) {
-            Button("Use as start page for \(source.name)") { sourceFixes.setStartPage(url.absoluteString, for: source) }
+      if let current {
+        Menu {
+          Button("\(current.name) settings", systemImage: "gear") { settingsSource = current }
+          if compact, !isSourceChecked(current) {
+            Button("Done", systemImage: "checkmark.circle") { model.markChecked(current) }
           }
-          if source.flaggedAt == nil {
-            Button("Flag \(source.name)…") { flaggingSource = source; flagNote = ""; showingFlagPrompt = true }
-          } else {
-            Button("Unflag \(source.name)") { sourceFixes.unflag(source) }
-          }
+          let candidates = sourcesForActions(page.url).filter { $0.id != current.id }
+          if !candidates.isEmpty { Divider() }
+          ForEach(candidates) { source in sourceActionItems(source, page: page) }
+        } label: {
+          Image(systemName: "ellipsis.circle").accessibilityLabel("Source actions")
         }
-      } label: {
-        Image(systemName: "ellipsis.circle").accessibilityLabel("Source actions")
+        .buttonStyle(.plain)
+      } else if !sourcesForActions(page.url).isEmpty {
+        Menu {
+          ForEach(sourcesForActions(page.url)) { source in sourceActionItems(source, page: page) }
+        } label: {
+          Image(systemName: "ellipsis.circle").accessibilityLabel("Source actions")
+        }
+        .buttonStyle(.plain)
       }
-      .buttonStyle(.plain)
+    }
+  }
+
+  @ViewBuilder
+  private func sourceActionItems(_ source: Source, page: WebPage) -> some View {
+    if let url = startPageURL(page.url, for: source) {
+      Button("Use as start page for \(source.name)") { sourceFixes.setStartPage(url.absoluteString, for: source) }
+    }
+    if source.flaggedAt == nil {
+      Button("Flag \(source.name)…") { flaggingSource = source; flagNote = ""; showingFlagPrompt = true }
+    } else {
+      Button("Unflag \(source.name)") { sourceFixes.unflag(source) }
     }
   }
 

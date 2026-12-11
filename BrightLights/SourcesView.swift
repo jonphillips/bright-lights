@@ -6,8 +6,6 @@ import Sharing
 
 struct SourcesView: View {
   @FetchAll(Source.active.order(by: \.name)) private var sources
-  @State private var showingSettings = false
-
   var body: some View {
     List {
       let flagged = sources.filter { $0.flaggedAt != nil }
@@ -37,13 +35,6 @@ struct SourcesView: View {
       }
     }
     .navigationTitle("Sources")
-    .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        Button { showingSettings = true } label: { Label("Settings", systemImage: "gear") }
-          .accessibilityIdentifier("Sources.Settings")
-      }
-    }
-    .sheet(isPresented: $showingSettings) { NavigationStack { SettingsView() } }
   }
 }
 
@@ -71,7 +62,7 @@ private struct SourceRow: View {
   }
 }
 
-private struct SourceDetailView: View {
+struct SourceDetailView: View {
   @Environment(AppRouter.self) private var router
   @Environment(SourceFixesModel.self) private var sourceFixes
   let source: Source
