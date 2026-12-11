@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-11 — M11 · S2 — The calendar on a stay's days (`m11/s2-the-calendar-on-a-stay-s-days`)
+
+- **Result:** Added a device-local read-calendar choice and projected calendar events onto stay days and While we're here. Unique listing and place matches now offer ordinary app actions, while dismissals and calendar events remain device-local.
+- **Verification:** Ran against 9c4a1e2 (pushed to origin/m11/s2-the-calendar-on-a-stay-s-days). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -skipMacroValidation CODE_SIGNING_ALLOWED=NO build; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. BrightLightsLibrary tests, iOS and macOS builds, and strict SwiftLint passed; the package run reported one known issue.
+- **Owed:** M11 S2's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-11 — M11 · S1 — CalendarKit, and Book-it on it (`m11/s1-calendarkit-and-book-it-on-it`)
 
 - **Result:** Moved Book-it event reconciliation onto CalendarKit, preserving the device-local identifier map so existing events update in place. Booking events carry the Added by Bright Lights marker and both alerts; the app now consumes CalendarKit from jon-platform main.
