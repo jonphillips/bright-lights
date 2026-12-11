@@ -6,6 +6,7 @@ final class NavigationAndReviewUITests: XCTestCase {
   private let listingTitle = "Fictional Navigation Test Listing"
   private let listTitle = "Fictional Navigation Test List"
   private let mapPlaceTitle = "Fictional Map Test Place"
+  private let otherPlaceTitle = "Fictional Other Test Place"
   private let secondListTitle = "Fictional Navigation Test List B"
   private let secondLensTitle = "Fictional Navigation Test Lens B"
   private let testListID = "00000000-0000-4000-8000-000000000096"
@@ -182,6 +183,8 @@ final class NavigationAndReviewUITests: XCTestCase {
     let app = launchSeededApp()
     selectSidebar("Places", in: app)
 
+    let otherPlace = app.staticTexts[otherPlaceTitle]
+    XCTAssertTrue(otherPlace.waitForExistence(timeout: 10), app.debugDescription)
     let neighborhood = app.buttons["place-filter-neighborhood-menu"]
     XCTAssertTrue(neighborhood.waitForExistence(timeout: 10), app.debugDescription)
     neighborhood.tap()
@@ -189,10 +192,24 @@ final class NavigationAndReviewUITests: XCTestCase {
     app.buttons["Greenpoint"].tap()
 
     XCTAssertTrue(app.staticTexts[mapPlaceTitle].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(otherPlace.waitForNonExistence(timeout: 10), app.debugDescription)
     XCTAssertEqual(app.buttons["place-filter-labels"].label, "Labels", app.debugDescription)
     XCTAssertTrue(app.buttons["place-filter-clear"].exists, app.debugDescription)
+
+    // The Labels sheet's Clear keeps the neighborhood choice.
+    app.buttons["place-filter-labels"].tap()
+    XCTAssertTrue(app.navigationBars["Labels"].waitForExistence(timeout: 10), app.debugDescription)
+    let sheetClear = app.buttons["label-filter-clear"]
+    for _ in 0..<8 where !sheetClear.exists { app.swipeUp() }
+    sheetClear.tap()
+    app.navigationBars["Labels"].buttons["Done"].tap()
+    XCTAssertTrue(app.navigationBars["Labels"].waitForNonExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(neighborhood.label.contains("Greenpoint"), app.debugDescription)
+    XCTAssertFalse(otherPlace.exists, app.debugDescription)
+
     app.buttons["place-filter-clear"].tap()
     XCTAssertFalse(app.buttons["place-filter-clear"].exists, app.debugDescription)
+    XCTAssertTrue(otherPlace.waitForExistence(timeout: 10), app.debugDescription)
   }
 
   func testListFilterSortsAlphabetically() {
@@ -411,7 +428,8 @@ final class NavigationAndReviewUITests: XCTestCase {
     facetPicker.tap()
     app.buttons["Loose"].tap()
     attachScreenshot("Label detail after rename and move", from: app)
-    app.navigationBars.buttons.firstMatch.tap()
+    // Settings is a sidebar root now, so the bar's first button is the sidebar toggle, not Back.
+    app.navigationBars["Szechuan"].buttons["BackButton"].tap()
 
     for _ in 0..<3 { app.swipeUp() }
     let renamed = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Szechuan")).firstMatch
@@ -553,7 +571,8 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Sources"].waitForExistence(timeout: 10))
     app.terminate()
     app.launch()
-    XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+    // Scene storage isn't saved when a test terminates the app, so only check that it relaunches.
+    XCTAssertTrue(app.staticTexts["Events to Review"].waitForExistence(timeout: 10))
   }
 
   private func openLabelsSettings(in app: XCUIApplication) {

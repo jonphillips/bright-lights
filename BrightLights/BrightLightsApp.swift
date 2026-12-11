@@ -344,6 +344,13 @@ private func seedNavigationUITestData(householdID: UUID, includeCrashList: Bool,
       placeID: place.id, labelID: label.id, createdAt: now)
     try PlaceLabelAssignment.upsert { PlaceLabelAssignment.Draft(assignment) }.execute(db)
   }
+  // A second invented place outside the fixture neighborhood, so the Neighborhood filter has something to hide.
+  let otherPlace = Place(
+    id: UUID(uuidString: "00000000-0000-4000-8000-000000000105")!, householdID: householdID,
+    name: "Fictional Other Test Place", latitude: 40.73, longitude: -73.95,
+    mapItemIdentifier: "fictional-other-ui-test", kind: .food, createdAt: now, updatedAt: now
+  )
+  try Place.upsert { Place.Draft(otherPlace) }.execute(db)
   let listID = UUID(uuidString: "00000000-0000-4000-8000-000000000096")!
   let list = PlaceList(
     id: listID, householdID: householdID, title: "Fictional Navigation Test List",

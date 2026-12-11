@@ -256,11 +256,14 @@ struct PlacesView: View {
     }
     .sheet(item: labelFilterDestination) { _ in
       NavigationStack {
-        PlaceLabelFilterSheetContent(householdID: household?.id, facets: placeFacets,
+        // Neighborhood has its own chip, so the sheet neither lists it nor clears it.
+        PlaceLabelFilterSheetContent(householdID: household?.id,
+          facets: placeFacets.filter { $0.seedKey != .neighborhood },
           labels: placeLabels.filter { !neighborhoodLabelIDs.contains($0.id) },
           selectedIDs: Binding(
-          get: { selectedLabelIDs }, set: { value in
-            $labelFilterRaw.withLock { $0 = value.sorted { $0.uuidString < $1.uuidString }.map(\.uuidString).joined(separator: ",") }
+          get: { selectedLabelIDs.subtracting(neighborhoodLabelIDs) }, set: { value in
+            let kept = value.subtracting(neighborhoodLabelIDs).union(selectedLabelIDs.intersection(neighborhoodLabelIDs))
+            $labelFilterRaw.withLock { $0 = kept.sorted { $0.uuidString < $1.uuidString }.map(\.uuidString).joined(separator: ",") }
           }
         ))
       }

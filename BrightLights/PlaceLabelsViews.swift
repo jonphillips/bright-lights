@@ -59,6 +59,7 @@ struct PlaceLabelFilterSheet: View {
       }
       Section {
         Button("Clear") { selectedIDs = [] }
+          .accessibilityIdentifier("label-filter-clear")
       }
     }
     .navigationTitle("Labels")
