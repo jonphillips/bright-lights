@@ -146,6 +146,8 @@ public struct CapturePage: Codable, Equatable, Identifiable, Sendable {
         return host == registeredHost || host.hasSuffix(".\(registeredHost)")
       })
     else { return nil }
+    components.scheme = scheme
+    components.host = host
     components.fragment = nil
     guard let url = components.url else { return nil }
     return CapturePage(title: title(from: "", url: url), url: url.absoluteString)

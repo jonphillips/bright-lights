@@ -38,6 +38,7 @@ struct CapturePagesTests {
     #expect(CapturePage.page(fromTypedURL: "https://another-example.com/shows", for: registeredSource) == nil)
     #expect(CapturePage.page(fromTypedURL: "ftp://example.com/shows", for: registeredSource) == nil)
     #expect(CapturePage.page(fromTypedURL: "not a URL", for: registeredSource) == nil)
+    #expect(CapturePage.page(fromTypedURL: "Https://Events.Example.com/shows", for: registeredSource)?.url == "https://events.example.com/shows")
   }
 
   @Test func coverageRequiresActiveAutomatedVenueInSameHousehold() {

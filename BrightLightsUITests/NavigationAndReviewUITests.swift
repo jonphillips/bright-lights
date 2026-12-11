@@ -298,6 +298,17 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(added.waitForExistence(timeout: 10), app.debugDescription)
 
     app.buttons["Add a URL…"].tap()
+    let secondURLField = app.alerts["Add a URL…"].textFields["URL"]
+    XCTAssertTrue(secondURLField.waitForExistence(timeout: 5), app.debugDescription)
+    secondURLField.tap()
+    secondURLField.typeText("https://example.com/shows/fictional-later")
+    app.alerts.buttons["Add"].tap()
+    let later = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "/shows/fictional-later")).firstMatch
+    XCTAssertTrue(later.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(added.exists, app.debugDescription)
+    XCTAssertLessThan(added.frame.minY, later.frame.minY, app.debugDescription)
+
+    app.buttons["Add a URL…"].tap()
     let invalidURLField = app.alerts["Add a URL…"].textFields["URL"]
     XCTAssertTrue(invalidURLField.waitForExistence(timeout: 5), app.debugDescription)
     invalidURLField.tap()
@@ -324,9 +335,13 @@ final class NavigationAndReviewUITests: XCTestCase {
     let app = launchSeededApp()
     selectSidebar("Capture", in: app)
     XCTAssertFalse(app.buttons["Source actions"].exists, app.debugDescription)
-    let source = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fictional Settings Test Source")).firstMatch
+    // Capture's row, not Settings → Sources' row for the same source, which stays in the hierarchy.
+    let source = app.buttons.matching(NSPredicate(
+      format: "label BEGINSWITH %@ AND label CONTAINS %@", "Fictional Settings Test Source", "listings"
+    )).firstMatch
     XCTAssertTrue(source.waitForExistence(timeout: 10), app.debugDescription)
-    source.tap()
+    // The row is last in the list and its lower half sits under the Capture bar; tap its top.
+    source.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
 
     let settings = app.buttons["Fictional Settings Test Source settings"]
     XCTAssertTrue(settings.waitForExistence(timeout: 5), app.debugDescription)
@@ -341,10 +356,15 @@ final class NavigationAndReviewUITests: XCTestCase {
   func testCaptureSourceWithoutPagesShowsCapture() {
     let app = launchSeededApp()
     selectSidebar("Capture", in: app)
-    let source = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", sourceTitle)).firstMatch
-    XCTAssertTrue(source.waitForExistence(timeout: 10), app.debugDescription)
-    source.tap()
-    XCTAssertTrue(app.buttons["Capture"].waitForExistence(timeout: 10), app.debugDescription)
+    // Next opens the first due source, which has no capture pages (the fictional one with pages sorts last).
+    let next = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Next: ")).firstMatch
+    XCTAssertTrue(next.waitForExistence(timeout: 10), app.debugDescription)
+    next.tap()
+    let gear = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", " settings")).firstMatch
+    XCTAssertTrue(gear.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "MultiCapture")).firstMatch.exists, app.debugDescription)
+    let captureStep = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier == %@", "Capture", "plus.circle")).firstMatch
+    XCTAssertTrue(captureStep.exists, app.debugDescription)
   }
 
   func testDetailNoteSavesAndAppearsOnTheListCard() {

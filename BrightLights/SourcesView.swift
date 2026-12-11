@@ -183,8 +183,6 @@ struct SourceDetailView: View {
           capturePageURLIssue = nil
           showingAddCapturePageURL = true
         }
-        Text("MultiCapture opens these pages in order, scrolls each until no more shows load, and reads them. Review then covers them all. For a list split over numbered pages, add each page.")
-          .font(.footnote).foregroundStyle(.secondary)
       } header: {
         HStack {
           Text("Capture pages")
@@ -193,6 +191,8 @@ struct SourceDetailView: View {
           EditButton()
           #endif
         }
+      } footer: {
+        Text("MultiCapture opens these pages in order, scrolls each until no more shows load, and reads them. Review then covers them all. For a list split over numbered pages, add each page.")
       }
       Section("Fixes") {
         if let startPageURL = source.startPageURL {
@@ -229,6 +229,11 @@ struct SourceDetailView: View {
     }
     .alert("Add a URL…", isPresented: $showingAddCapturePageURL) {
       TextField("URL", text: $capturePageURL)
+        #if os(iOS)
+        .keyboardType(.URL)
+        .textInputAutocapitalization(.never)
+        #endif
+        .autocorrectionDisabled()
       Button("Add") { addCapturePageFromTypedURL() }
       Button("Cancel", role: .cancel) {}
     } message: {
@@ -254,6 +259,7 @@ struct SourceDetailView: View {
   }
 
   private func addCapturePageFromTypedURL() {
+    let source = currentSources.first ?? self.source
     guard let page = CapturePage.page(fromTypedURL: capturePageURL, for: source) else {
       let hosts = (try? JSONDecoder().decode([String].self, from: Data(source.registeredHosts.utf8))) ?? []
       capturePageURLIssue = "Use a page on \(hosts.joined(separator: ", "))."

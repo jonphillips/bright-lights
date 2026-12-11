@@ -390,9 +390,8 @@ struct CaptureScreen: View {
         }
       }
       .disabled(model.isReading || model.isWalkingCapture || page.url == nil)
-      .accessibilityLabel(current?.capturePageList.isEmpty == false
-        ? "MultiCapture, \(current?.capturePageList.count ?? 0) pages"
-        : (model.isReading ? "Reading…" : "Capture"))
+      .accessibilityLabel(model.isReading ? "Reading…" : (current?.capturePageList.isEmpty == false
+        ? "MultiCapture, \(current?.capturePageList.count ?? 0) pages" : "Capture"))
       .contextMenu {
         if let current, !current.capturePageList.isEmpty, page.url != nil {
           Button("Capture this page only", systemImage: "plus.circle") {
