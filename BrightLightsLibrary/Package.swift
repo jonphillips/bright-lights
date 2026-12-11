@@ -67,6 +67,7 @@ let package = Package(
         .product(name: "OpeningHoursKit", package: "OpeningHoursKit"),
         .product(name: "BookingWindowKit", package: "BookingWindowKit"),
         .product(name: "CalendarKit", package: "CalendarKit"),
+        .product(name: "CalendarKitEventKit", package: "CalendarKit"),
         .product(name: "ChatAccessKit", package: "ChatAccessKit")
       ],
       exclude: ["Resources/README.md"],
@@ -136,6 +137,7 @@ let package = Package(
         .product(name: "PageImagesKit", package: "PageImagesKit"),
         .product(name: "ChatAccessKit", package: "ChatAccessKit"),
         .product(name: "CalendarKit", package: "CalendarKit"),
+        .product(name: "CalendarKitEventKit", package: "CalendarKit"),
         .product(name: "DependenciesTestSupport", package: "swift-dependencies"),
         .product(name: "CustomDump", package: "swift-custom-dump")
       ]

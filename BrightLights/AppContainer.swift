@@ -73,7 +73,7 @@ struct AppContainer: View {
   @Dependency(\.defaultSyncEngine) private var syncEngine
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.syncStartGate) private var syncStartGate
-  @Dependency(\.bookingCalendarClient) private var bookingCalendarClient
+  @Dependency(\.calendarReader) private var calendarReader
   @Dependency(\.calendarWriter) private var calendarWriter
   @Dependency(\.date.now) private var dateNow
   @Shared(.appStorage("brightLightsBookingCalendar")) private var bookingCalendarID = ""
@@ -165,7 +165,7 @@ struct AppContainer: View {
 
   @MainActor
   private func reconcileBookingCalendar() {
-    guard bookingCalendarClient.access() == .authorized else { return }
+    guard calendarReader.hasFullAccess() else { return }
     let data = bookingEventIdentifiers.data(using: .utf8) ?? Data()
     var identifiers = (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
     let desired = bookingCalendarID.isEmpty ? [] : BookingCalendarPlan.desired(openings: bookingOpenings, now: dateNow)
@@ -326,6 +326,7 @@ private enum ComingUpDeadline: Identifiable {
 private struct WhatsOnScreen: View {
   let mode: WhatsOnMode
   @Binding var filter: WhatsOnFilter
+  @Environment(\.scenePhase) private var scenePhase
   @FetchAll private var listings: [Listing]
   @FetchAll(Listing.canonical.where { $0.closesAt.isNot(nil) }) private var runs: [Listing]
   @FetchAll(Source.active.order(by: \.name)) private var sources
@@ -335,10 +336,16 @@ private struct WhatsOnScreen: View {
   @FetchAll private var reactions: [Reaction]
   @FetchAll(Person.order(by: \.createdAt)) private var people: [Person]
   @Shared(.currentPersonID) private var currentPersonIDString
+  @Shared(.appStorage("brightLightsReadCalendar")) private var readCalendarID = ""
+  @Dependency(\.calendarReader) private var calendarReader
+  @Dependency(\.calendarTintClient) private var calendarTintClient
   @State private var showEverything = false
   @State private var showingPassed = false
   @State private var showingReactionError = false
   @State private var reactionError = ""
+  @State private var calendarRead: CalendarRead = .unavailable(.noCalendarChosen)
+  @State private var calendarTintHex: String?
+  @State private var selectedCalendarEvent: CalendarObservedEvent?
 
   init(mode: WhatsOnMode, filter: Binding<WhatsOnFilter>) {
     self.mode = mode
@@ -394,6 +401,13 @@ private struct WhatsOnScreen: View {
     .alert("Couldn't save reaction", isPresented: $showingReactionError) {
       Button("OK", role: .cancel) {}
     } message: { Text(reactionError) }
+    .task(id: readCalendarID) { await readWhileHereCalendar() }
+    .onChange(of: scenePhase) { _, phase in
+      if phase == .active { Task { await readWhileHereCalendar() } }
+    }
+    #if os(iOS)
+      .sheet(item: $selectedCalendarEvent) { event in CalendarEventDetail(event: event) }
+    #endif
   }
 
   private var passedItems: [WhatsOnItem] { projection.passedItems }
@@ -417,10 +431,40 @@ private struct WhatsOnScreen: View {
   @ViewBuilder
   private var whileHereContent: some View {
     if let group = projection.whileHere {
+      let calendarProjection = whileHereCalendarProjection
+      let today = Calendar.newYork.startOfDay(for: .now)
       List {
         if !group.running.isEmpty { itemSection("Running", items: group.running) }
         ForEach(group.days) { day in
-          itemSection(dayTitle(day.date), items: projection.filtered(day.items, by: filter))
+          let calendarDay = day.date == today ? calendarProjection?.days.first(where: { $0.date == today }) : nil
+          Section(dayTitle(day.date)) {
+            if let calendarDay {
+              ForEach(calendarDay.events.filter { $0.matchedListingID == nil }) { row in
+                Button { selectedCalendarEvent = row.event } label: {
+                  HStack(spacing: 8) {
+                    Image(systemName: "calendar").foregroundStyle(Color(hexRGB: calendarTintHex) ?? .secondary)
+                    VStack(alignment: .leading, spacing: 3) {
+                      Text(row.event.title)
+                      if !row.isAllDay, let start = row.start {
+                        Text(start.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: Calendar.newYork.timeZone)))
+                          .font(.caption).foregroundStyle(.secondary)
+                      } else {
+                        Text("All day").font(.caption).foregroundStyle(.secondary)
+                      }
+                    }
+                  }
+                }
+                .buttonStyle(.plain)
+              }
+            }
+            #if os(iOS)
+              if day.date == today, calendarDay == nil, case let .unavailable(reason) = calendarRead {
+                Text(calendarMessage(reason)).font(.subheadline).foregroundStyle(.secondary)
+              }
+            #endif
+            let matchedListingIDs = Set(calendarDay?.events.compactMap(\.matchedListingID) ?? [])
+            itemRows(projection.filtered(day.items, by: filter), calendarMatchedListingIDs: matchedListingIDs)
+          }
         }
         passedSection
         if let extraDay = group.extraDay {
@@ -435,6 +479,44 @@ private struct WhatsOnScreen: View {
       } actions: {
         NavigationLink("Add stay", destination: StaysView(showEditorOnAppear: true))
       }
+    }
+  }
+
+  private var whileHereCalendarProjection: StayCalendarProjection? {
+    guard let stay = projection.currentStay else { return nil }
+    let plan = StayPlanProjection(
+      stay: stay, stays: stays, places: places, planItems: stayPlanItems, visits: [], listings: allListings,
+      sources: sources, reactions: reactions, now: .now, calendar: .newYork
+    )
+    return StayCalendarProjection(
+      read: calendarRead, stay: stay, plan: plan, places: places, listings: allListings,
+      sources: sources, reactions: reactions, dismissed: [], calendar: .newYork
+    )
+  }
+
+  private func readWhileHereCalendar() async {
+    #if os(iOS)
+    guard mode == .whileHere else { return }
+    guard !readCalendarID.isEmpty else {
+      calendarRead = .unavailable(.noCalendarChosen); calendarTintHex = nil; return
+    }
+    guard let stay = projection.currentStay else { calendarRead = .unavailable(.noCalendarChosen); return }
+    let range = stay.dayRange(calendar: .newYork)
+    let count = Calendar.newYork.dateComponents([.day], from: range.lowerBound, to: range.upperBound).day.map { $0 + 1 } ?? 1
+    let span = CalendarDaySpan(start: CalendarCivilDate(stay.arrivesOn, calendar: .newYork), dayCount: count)
+    guard let span else { calendarRead = .unavailable(.failed("The requested calendar span is invalid.")); return }
+    calendarTintHex = calendarTintClient.colorHex(readCalendarID)
+    calendarRead = calendarReader.read(span: span, calendarID: readCalendarID, in: Calendar.newYork.timeZone)
+    #else
+    calendarRead = .unavailable(.noCalendarChosen)
+    #endif
+  }
+
+  private func calendarMessage(_ reason: CalendarUnavailable) -> String {
+    switch reason {
+    case .noCalendarChosen, .calendarMissing: "Choose a calendar in Settings to see it here"
+    case .noAccess: "Allow calendar access in Settings"
+    case .failed: "Can't read the calendar right now"
     }
   }
 
@@ -509,14 +591,17 @@ private struct WhatsOnScreen: View {
     Section(title) { itemRows(items) }
   }
 
-  private func itemRows(_ items: [WhatsOnItem]) -> some View {
+  private func itemRows(_ items: [WhatsOnItem], calendarMatchedListingIDs: Set<UUID> = []) -> some View {
     ForEach(projection.filtered(items, by: filter)) { item in
       NavigationLink { ListingDetailView(item: item) } label: {
-        ListingRow(
-          item: item,
-          authorName: item.reaction.flatMap { reaction in people.first { $0.id == reaction.authorID }?.displayName },
-          isCurrentPerson: item.reaction?.authorID == UUID(uuidString: currentPersonIDString)
-        )
+        HStack(spacing: 8) {
+          if calendarMatchedListingIDs.contains(item.id) { Image(systemName: "calendar").foregroundStyle(.secondary) }
+          ListingRow(
+            item: item,
+            authorName: item.reaction.flatMap { reaction in people.first { $0.id == reaction.authorID }?.displayName },
+            isCurrentPerson: item.reaction?.authorID == UUID(uuidString: currentPersonIDString)
+          )
+        }
       }
         .contextMenu { reactionActions(for: item) }
         .swipeActions(edge: .trailing) {

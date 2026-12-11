@@ -60,7 +60,7 @@ targets:
         CFBundleDisplayName: Bright Lights
         BrightLightsAppGroupID: $(BRIGHT_LIGHTS_APP_GROUP)
         NSRemindersFullAccessUsageDescription: Show errands from your chosen shared Reminders list in each stay plan.
-        NSCalendarsFullAccessUsageDescription: Add and update booking opening events on the calendar you choose.
+        NSCalendarsFullAccessUsageDescription: Read events from the calendar you choose and add booking opening events.
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # HTTPS only, no custom crypto: exempt. Answers App Store Connect's export

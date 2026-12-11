@@ -2,6 +2,7 @@ import BrightLightsChecking
 import BrightLightsPlaces
 import BrightLightsSchema
 import BrightLightsTaste
+import CalendarKitEventKit
 import CloudKit
 import CloudSyncKit
 import Dependencies
@@ -410,7 +411,8 @@ struct SettingsView: View {
 
   #if os(iOS)
   private var bookingRemindersSection: some View {
-    Section("Booking reminders") {
+    Section("Calendar") {
+      ReadCalendarSettingsRow()
       BookingCalendarSettingsRow()
     }
   }
@@ -420,8 +422,8 @@ struct SettingsView: View {
 #if os(iOS)
 private struct BookingCalendarSettingsRow: View {
   @Shared(.appStorage("brightLightsBookingCalendar")) private var calendarID = ""
-  @Dependency(\.bookingCalendarClient) private var client
-  @State private var calendars: [BookingCalendar] = []
+  @Dependency(\.calendarReader) private var client
+  @State private var calendars: [CalendarSource] = []
   @State private var isChoosingCalendar = false
   @State private var errorMessage: String?
 
@@ -437,7 +439,7 @@ private struct BookingCalendarSettingsRow: View {
       ))
       if !calendarID.isEmpty {
         Button {
-          calendars = client.calendars()
+          calendars = client.calendars().sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
           isChoosingCalendar = true
         } label: {
           LabeledContent("Calendar", value: selectedCalendarName ?? "Choose a calendar")
@@ -470,13 +472,86 @@ private struct BookingCalendarSettingsRow: View {
   @MainActor
   private func enable() async {
     do {
-      guard try await client.requestAccess() else {
-        errorMessage = "Allow full calendar access in Settings to add booking reminders."
+      guard try await client.requestFullAccess() else {
+          errorMessage = "Allow full calendar access in Settings to add booking reminders."
         return
       }
-      calendars = client.calendars()
+      calendars = client.calendars().sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
       guard !calendars.isEmpty else {
         errorMessage = "No writable calendars are available."
+        return
+      }
+      isChoosingCalendar = true
+    } catch { errorMessage = error.localizedDescription }
+  }
+
+  private func setCalendarID(_ value: String) {
+    $calendarID.withLock { $0 = value }
+  }
+}
+
+private struct ReadCalendarSettingsRow: View {
+  @Shared(.appStorage("brightLightsReadCalendar")) private var calendarID = ""
+  @Dependency(\.calendarReader) private var reader
+  @State private var calendars: [CalendarSource] = []
+  @State private var isChoosingCalendar = false
+  @State private var errorMessage: String?
+
+  private var selectedCalendarName: String? { calendars.first { $0.id == calendarID }?.title }
+
+  var body: some View {
+    Group {
+      Toggle("Read from", isOn: Binding(
+        get: { !calendarID.isEmpty }, set: { enabled in
+          if enabled { Task { await enable() } }
+          else { setCalendarID("") }
+        }
+      ))
+      if !calendarID.isEmpty {
+        Button {
+          calendars = reader.calendars().sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+          isChoosingCalendar = true
+        } label: {
+          LabeledContent("Calendar", value: selectedCalendarName ?? "Choose a calendar")
+        }
+      }
+    }
+    .sheet(isPresented: $isChoosingCalendar) {
+      NavigationStack {
+        List {
+          Button("Off") { setCalendarID(""); isChoosingCalendar = false }
+          ForEach(calendars) { calendar in
+            Button {
+              setCalendarID(calendar.id)
+              isChoosingCalendar = false
+            } label: {
+              HStack {
+                Text(calendar.title)
+                Spacer()
+                if calendar.id == calendarID { Image(systemName: "checkmark") }
+              }
+            }
+          }
+        }
+        .navigationTitle("Read from")
+        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { isChoosingCalendar = false } } }
+      }
+    }
+    .alert("Calendar access", isPresented: Binding(
+      get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
+    )) { Button("OK", role: .cancel) { errorMessage = nil } } message: { Text(errorMessage ?? "") }
+  }
+
+  @MainActor
+  private func enable() async {
+    do {
+      guard try await reader.requestFullAccess() else {
+        errorMessage = "Allow full calendar access in Settings to read events."
+        return
+      }
+      calendars = reader.calendars().sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+      guard !calendars.isEmpty else {
+        errorMessage = "No calendars are available."
         return
       }
       isChoosingCalendar = true
