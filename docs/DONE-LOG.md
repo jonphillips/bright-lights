@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-11 — M11 · S1 — CalendarKit, and Book-it on it (`m11/s1-calendarkit-and-book-it-on-it`)
+
+- **Result:** Moved Book-it event reconciliation onto CalendarKit, preserving the device-local identifier map so existing events update in place. Booking events carry the Added by Bright Lights marker and both alerts; the app now consumes CalendarKit from jon-platform main.
+- **Verification:** Ran against 6542db2 (pushed to origin/m11/s1-calendarkit-and-book-it-on-it). Passed: scripts/check-drift.sh (BrightLightsLibrary 496 tests across its suites, BrightLightsMCP 15 tests, SwiftLint 0 violations, iOS test build, iOS Release build, macOS build and check-report fixture). One 152-test suite reported a known issue; SwiftPM also reported a duplicate sqlite-data package identity warning and existing sqlite-data deprecation warnings. Failed: none.
+- **Owed:** M11 S1's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-11 — MultiCapture (`effort/multicapture`)
 
 - **Result:** MultiCapture now names the multi-page step, and source settings own page management with current-page and validated URL additions. A gear opens settings for the active source; long-press offers one-page capture.

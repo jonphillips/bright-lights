@@ -9,7 +9,7 @@ The repo is public, so every fixture uses invented events, places and venues.*
 
 ## Slice ledger
 
-- [ ] **S1** — `CalendarKit`, and Book-it on it
+- [x] **S1** — `CalendarKit`, and Book-it on it
 - [ ] **S2** — The calendar on a stay's days
 - [ ] **S3** — Stays from the calendar
 
