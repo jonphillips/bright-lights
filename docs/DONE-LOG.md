@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-10 — Place surfaces (`effort/place-surfaces`)
+
+- **Result:** Unified the Places filter chips, made place cards fit their content and carry standing, visit, stay, maps, and website actions, and added a shared action row plus always-visible inline note editing to place detail. Constrained the picture header to a fixed height and added chip-title and UI coverage.
+- **Verification:** Ran against 0b5f24f (NOT pushed: no upstream branch). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=108EE3FD-06DD-405D-889D-4E2F03C2B359 -only-testing:BrightLightsUITests/NavigationAndReviewUITests/testListMapCardOpensPlaceAndStaysOpen -only-testing:BrightLightsUITests/NavigationAndReviewUITests/; swiftlint lint --strict; swift test --package-path BrightLightsLibrary; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=108EE3FD-06DD-405D-889D-4E2F03C2B359 -only-testing:BrightLightsUITests/NavigationAndReviewUITests/testPlaceFiltersClearNarrowingChoicesAndKeepKindAndStanding -only-testing:BrightLightsUITests/Navig. Failed: none. The focused iPad UI tests (card actions, note persistence, and Clear) passed; BrightLightsLibrary tests passed; SwiftLint found zero violations. The full 11-test UI suite had five failures: simulator automation/launch errors, a lens fixture lookup, and one picture-row assertion. The TestFlight iPad/iPhone device pass remains owed.
+- **Owed:** place-surfaces's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-10 — Device passes: run sheet 1.1–2.16 (`plan/place-surfaces`)
 
 - **Result:** Jon reported sitting 1 and steps 2.1–2.16 of the run sheet passing on the iPad. Four gates cleared and
