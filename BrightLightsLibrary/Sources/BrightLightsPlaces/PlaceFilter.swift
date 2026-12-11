@@ -3,6 +3,25 @@ import Foundation
 import OpeningHoursKit
 
 public struct PlaceFilter: Equatable, Sendable {
+  public enum ChipTitle {
+    public static func meal(_ choice: MealChoice) -> String { choice == .any ? "Meal" : choice.title }
+    public static func open(_ day: OpenDay?) -> String {
+      guard let day else { return "Open" }
+      return day == .today ? "Open today" : "Open \(day.title)"
+    }
+    public static func list(_ choice: ListChoice, lists: [PlaceList]) -> String {
+      switch choice {
+      case .anyPlace: "List"
+      case .onAnyList: "On any list"
+      case let .list(id): lists.first(where: { $0.id == id }).map(PlaceListShortName.value(for:)) ?? "List"
+      }
+    }
+    public static func labels(count: Int) -> String { count == 0 ? "Labels" : "Labels \(count)" }
+    public static func filters(includesNotForUs: Bool, hidesOutOfSeason: Bool) -> String {
+      let count = [includesNotForUs, hidesOutOfSeason].filter { $0 }.count
+      return count == 0 ? "Filters" : "Filters \(count)"
+    }
+  }
   public enum OpenDay: Equatable, Sendable {
     case today
     case weekday(Weekday)
@@ -82,8 +101,6 @@ public struct PlaceFilter: Equatable, Sendable {
     case breakfast
     case lateNight
 
-    public static var visibleCases: [Self] { [.any, .lunch, .dinner] }
-    public static var moreCases: [Self] { [.breakfast, .lateNight] }
     public var meal: BrightLightsSchema.Meal? { self == .any ? nil : BrightLightsSchema.Meal(rawValue: rawValue) }
     public var title: String { self == .any ? "Any meal" : meal?.title ?? rawValue.capitalized }
   }
