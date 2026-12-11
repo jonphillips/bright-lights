@@ -288,7 +288,8 @@ struct CaptureScreen: View {
     newProjection: NewProjection,
     currentNewCount: Int
   ) -> some View {
-    let current = model.currentRoundsSource
+    // The live row, not the copy taken when the source opened: capture pages added here must show at once.
+    let current = model.currentRoundsSource.map { opened in sources.first { $0.id == opened.id } ?? opened }
     let next = projection.next(after: current?.id)
     let isChecked = current.map(isSourceChecked) ?? false
     let nextStep = RoundsProjection.nextStep(
@@ -418,6 +419,7 @@ struct CaptureScreen: View {
       if let current {
         Menu {
           Button("\(current.name) settings", systemImage: "gear") { settingsSource = current }
+          addCapturePageButton(for: current, page: page)
           if !current.capturePageList.isEmpty, page.url != nil {
             Button("Capture this page", systemImage: "plus.circle") {
               Task { await model.capture(page: page, sources: sources, assignedSource: current) }
@@ -447,13 +449,7 @@ struct CaptureScreen: View {
 
   @ViewBuilder
   private func sourceActionItems(_ source: Source, page: WebPage) -> some View {
-    if let url = page.url,
-      SourcePageMatcher.source(for: url, among: [source], currentSource: model.currentRoundsSource)?.id == source.id,
-      !source.capturePageList.contains(where: { canonicalPageURL($0.url) == canonicalPageURL(url.absoluteString) }) {
-      Button("Add this page to \(source.name)'s capture pages", systemImage: "plus.rectangle.on.rectangle") {
-        sourceFixes.addCapturePage(url: url, pageTitle: page.title, to: source)
-      }
-    }
+    addCapturePageButton(for: source, page: page)
     if let url = startPageURL(page.url, for: source) {
       Button("Use as start page for \(source.name)") { sourceFixes.setStartPage(url.absoluteString, for: source) }
     }
@@ -461,6 +457,18 @@ struct CaptureScreen: View {
       Button("Flag \(source.name)…") { flaggingSource = source; flagNote = ""; showingFlagPrompt = true }
     } else {
       Button("Unflag \(source.name)") { sourceFixes.unflag(source) }
+    }
+  }
+
+  /// Offered for the current rounds source (its own menu section) and for other matching sources alike.
+  @ViewBuilder
+  private func addCapturePageButton(for source: Source, page: WebPage) -> some View {
+    if let url = page.url,
+      SourcePageMatcher.source(for: url, among: [source], currentSource: model.currentRoundsSource)?.id == source.id,
+      !source.capturePageList.contains(where: { canonicalPageURL($0.url) == canonicalPageURL(url.absoluteString) }) {
+      Button("Add this page to \(source.name)'s capture pages", systemImage: "plus.rectangle.on.rectangle") {
+        sourceFixes.addCapturePage(url: url, pageTitle: page.title, to: source)
+      }
     }
   }
 
