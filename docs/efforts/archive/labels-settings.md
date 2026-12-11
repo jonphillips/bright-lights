@@ -4,7 +4,7 @@
 that say what they're adding, a way to add a loose label, a visible Edit that does something, and a tap on a label
 that opens a page for renaming it, moving it, merging it or deleting it. No schema change.
 
-**Implements:** [ADR-0013](../decisions/0013-facets-and-labels.md) D7; jon-platform `ui-and-platforms.md` § Controls.
+**Implements:** [ADR-0013](../../decisions/0013-facets-and-labels.md) D7; jon-platform `ui-and-platforms.md` § Controls.
 Branch `effort/labels-settings`.
 
 ## What Jon saw (2026-12-10, Settings → Labels)

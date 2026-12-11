@@ -359,6 +359,19 @@ struct LabelModelsTests {
     await model.mergeLabel(source.id, into: target.id)
     #expect(try await database.read { db in try PlaceLabel.find(source.id).fetchOne(db) } == nil)
   }
+
+  @Test func namePromptNamesEachDestinationAndAction() {
+    let facetID = UUID()
+    #expect(LabelsSettingsModel.namePrompt(for: .createFacet) == .init(title: "New facet", buttonTitle: "Add"))
+    #expect(LabelsSettingsModel.namePrompt(for: .renameFacet(facetID)) == .init(title: "Rename facet", buttonTitle: "Rename"))
+    #expect(LabelsSettingsModel.namePrompt(for: .createLabel(facetID: facetID), facetName: "Cuisine")
+      == .init(title: "New label in Cuisine", buttonTitle: "Add"))
+    #expect(LabelsSettingsModel.namePrompt(for: .createLabel(facetID: nil))
+      == .init(title: "New loose label", buttonTitle: "Add"))
+    #expect(LabelsSettingsModel.namePrompt(for: .renameLabel(facetID)) == .init(title: "Rename label", buttonTitle: "Rename"))
+    #expect(LabelsSettingsModel.namePrompt(for: .createLabel(facetID: facetID)) == nil)
+    #expect(LabelsSettingsModel.namePrompt(for: .deleteLabel(facetID)) == nil)
+  }
 }
 
 private actor ModelRequestRecorder {

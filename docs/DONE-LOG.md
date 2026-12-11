@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-11 — Labels settings (`effort/labels-settings`)
+
+- **Result:** Settings → Labels now has destination-specific prompts, a persistent Loose section with Add loose label, editable label detail pages, and working facet edit controls. The responsiveness fixture now uses the seeded facets.
+- **Verification:** Ran against d28289b (NOT pushed: no upstream branch). Passed: swift test --package-path BrightLightsLibrary; swiftlint lint --strict; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=6AA56476-0FDA-4A61-A76B-C0697F27D0BC -skipMacroValidation -derivedDataPath ./.build/DerivedData -clonedSourcePackagesDirPath ./.build/SourcePackages -only-testing:BrightLightsUITests/NavigationAndR. Failed: none. 480 BrightLightsLibrary tests passed; the iPhone 17 Labels settings UI test passed; app and UI test targets built; SwiftLint found 0 violations.
+- **Owed:** labels-settings's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-10 — Place surfaces (`effort/place-surfaces`)
 
 - **Result:** Unified the Places filter chips, made place cards fit their content and carry standing, visit, stay, maps, and website actions, and added a shared action row plus always-visible inline note editing to place detail. Constrained the picture header to a fixed height and added chip-title and UI coverage.
