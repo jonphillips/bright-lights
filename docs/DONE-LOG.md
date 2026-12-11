@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-11 — Capture pages (`effort/capture-pages`)
+
+- **Result:** Stores ordered capture pages per source, walks them sequentially for capture and review, and filters listings for venues already read by the mini.
+- **Verification:** Ran against 8d370c9 (pushed to origin/effort/capture-pages). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=8D8E89D5-D730-43DB-A3E7-BF9A583E0BE8 -onlyUsePackageVersionsFromResolvedFile -only-testing:BrightLightsUITests/NavigationAndReviewUITests/testCapturePagesInSourceSettingsCanBeRenamedAndDeleted test; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. The source settings UI test passed on iPad Simulator; the Development schema proposal passed cktool validation and awaits Jon’s import.
+- **Owed:** capture-pages's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-11 — Places and Capture polish (`effort/places-and-capture-polish`)
 
 - **Result:** Separated place planning actions from information links, added neighborhood and alphabetical list filters, surfaced ready-to-review sources, and moved source setup into Settings.
