@@ -316,13 +316,13 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "takeout")).firstMatch
       .waitForExistence(timeout: 10), app.debugDescription)
 
-    for _ in 0..<3 { app.swipeDown() }
-    let labelRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Neighborhood 1")).firstMatch
+    for _ in 0..<3 { app.swipeUp() }
+    let labelRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Sichuan")).firstMatch
     XCTAssertTrue(labelRow.waitForExistence(timeout: 10), app.debugDescription)
     let originalRowLabel = labelRow.label
     let originalCount = originalRowLabel.components(separatedBy: ",").last?.trimmingCharacters(in: .whitespaces)
     labelRow.tap()
-    XCTAssertTrue(app.navigationBars["Neighborhood 1"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.navigationBars["Sichuan"].waitForExistence(timeout: 10), app.debugDescription)
     attachScreenshot("Label detail before rename", from: app)
 
     let name = app.textFields["label-detail-name"]
@@ -334,7 +334,7 @@ final class NavigationAndReviewUITests: XCTestCase {
     selectAll.tap()
     name.typeText("Szechuan")
     app.keyboards.buttons["Return"].tap()
-    XCTAssertTrue(app.navigationBars["Neighborhood 1"].waitForNonExistence(timeout: 2), app.debugDescription)
+    XCTAssertTrue(app.navigationBars["Sichuan"].waitForNonExistence(timeout: 2), app.debugDescription)
     XCTAssertTrue(app.navigationBars["Szechuan"].waitForExistence(timeout: 10), app.debugDescription)
 
     let facetPicker = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Facet")).firstMatch
