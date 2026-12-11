@@ -85,8 +85,22 @@
   - **Progress by neighborhood** ("tried 11 of 27 in Williamsburg"). Needs a neighborhood per place, maybe from the
     Apple Maps address.
   - **Getting home** from places as well as listings, and **places in chat access**.
-- **Stays.** Entered by hand at first. Calendar ingestion (Galavant ADR-0034) comes later. But suggesting when to
-  go needs home commitments as a constraint, so it may pull calendar reading earlier.
+- **Stays.** M11 reads one chosen calendar into stays (ADR-0019). Suggesting when to go still needs commitments
+  at home as a constraint; it can read them through the same `CalendarKit` reader.
+- **Recaps, past the first one** (Jon, 2026-12-11: "à la Spotify Wrapped or Beli reports"). The stay recap effort
+  is the placeholder. Ideas for later:
+  - **A quarter or a year:** top venue, neighborhood and cuisine; the mix of what we saw ("40% stand-up"); the
+    busiest stay; places we keep going back to against one-and-done.
+  - **Neighborhoods as a map that fills in**, a first visit unlocking each.
+  - **Caught it in time:** a seasonal place seen before it closed; a table booked the minute booking opened.
+  - **How picky we were:** cleared, kept, went.
+  - **Shared as an image**, with place pictures.
+- **Ranking what we've tried, Beli-style** (Jon, 2026-12-11: "something we want to do"). Quick "this one or that
+  one?" picks build a ranked list. Jon's conditions: **don't rank a smashburger against Le Bernardin**, so
+  comparisons stay within a kind (a cuisine, a price level, casual against special occasion, or a kind we define);
+  and **Jon and Wendy could each rank and compare**, which is fun. That second part is a real decision: PRODUCT
+  says no voting or private items, and ADR-0007 gives a place one shared standing, so per-person rankings need an
+  ADR. The picks would also be good taste data for M3.
 - **Window scoring.** Is it computed in the app from predicted scores per listing, or does a chat model reason over
   the candidates through MCP tools? The survey's listing horizons decide how far ahead it can work at all.
 - **Per-page hashes for the model ration (S3 review, PR #8).** The Stand reads 9 pages and New York Comedy Club 8,
