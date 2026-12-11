@@ -289,6 +289,71 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(addLabel.waitForExistence(timeout: 10))
   }
 
+  func testLabelsSettingsAddsLooseLabelAndOpensEditableLabelPage() {
+    let app = launchResponsivenessApp()
+    openLabelsSettings(in: app)
+    XCTAssertTrue(app.buttons["Add facet"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.buttons["Edit"].exists, app.debugDescription)
+    attachScreenshot("Labels before edits on iPhone", from: app)
+
+    app.buttons["Add facet"].tap()
+    let facetPrompt = app.alerts["New facet"]
+    XCTAssertTrue(facetPrompt.waitForExistence(timeout: 10), app.debugDescription)
+    facetPrompt.buttons["Cancel"].tap()
+    app.buttons["Edit"].tap()
+    XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10), app.debugDescription)
+    app.buttons["Done"].tap()
+
+    for _ in 0..<3 { app.swipeUp() }
+    let addLooseLabel = app.buttons["Add loose label"]
+    XCTAssertTrue(addLooseLabel.waitForExistence(timeout: 10), app.debugDescription)
+    addLooseLabel.tap()
+    let loosePrompt = app.alerts["New loose label"]
+    XCTAssertTrue(loosePrompt.waitForExistence(timeout: 10), app.debugDescription)
+    loosePrompt.textFields.firstMatch.tap()
+    loosePrompt.textFields.firstMatch.typeText("takeout")
+    loosePrompt.buttons["Add"].tap()
+    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "takeout")).firstMatch
+      .waitForExistence(timeout: 10), app.debugDescription)
+
+    for _ in 0..<3 { app.swipeDown() }
+    let labelRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Neighborhood 1")).firstMatch
+    XCTAssertTrue(labelRow.waitForExistence(timeout: 10), app.debugDescription)
+    let originalRowLabel = labelRow.label
+    let originalCount = originalRowLabel.components(separatedBy: ",").last?.trimmingCharacters(in: .whitespaces)
+    labelRow.tap()
+    XCTAssertTrue(app.navigationBars["Neighborhood 1"].waitForExistence(timeout: 10), app.debugDescription)
+    attachScreenshot("Label detail before rename", from: app)
+
+    let name = app.textFields["label-detail-name"]
+    XCTAssertTrue(name.waitForExistence(timeout: 10), app.debugDescription)
+    name.tap()
+    name.press(forDuration: 1)
+    let selectAll = app.menuItems["Select All"]
+    XCTAssertTrue(selectAll.waitForExistence(timeout: 5), app.debugDescription)
+    selectAll.tap()
+    name.typeText("Szechuan")
+    app.keyboards.buttons["Return"].tap()
+    XCTAssertTrue(app.navigationBars["Neighborhood 1"].waitForNonExistence(timeout: 2), app.debugDescription)
+    XCTAssertTrue(app.navigationBars["Szechuan"].waitForExistence(timeout: 10), app.debugDescription)
+
+    let facetPicker = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Facet")).firstMatch
+    XCTAssertTrue(facetPicker.waitForExistence(timeout: 10), app.debugDescription)
+    facetPicker.tap()
+    app.buttons["Loose"].tap()
+    attachScreenshot("Label detail after rename and move", from: app)
+    app.navigationBars.buttons.firstMatch.tap()
+
+    for _ in 0..<3 { app.swipeUp() }
+    let renamed = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Szechuan")).firstMatch
+    XCTAssertTrue(renamed.waitForExistence(timeout: 10), app.debugDescription)
+    if let originalCount, !originalCount.isEmpty {
+      XCTAssertTrue(renamed.label.contains(originalCount), "Place count changed: \(originalRowLabel) → \(renamed.label)")
+    }
+    attachScreenshot("Labels after edits on iPhone", from: app)
+    XCTAssertTrue(app.staticTexts["takeout"].exists, app.debugDescription)
+  }
+
   func testResponsivenessEditsPicturesWithMapBehindDetail() {
     let app = launchResponsivenessApp()
     selectSidebar("Places", in: app)
@@ -419,5 +484,17 @@ final class NavigationAndReviewUITests: XCTestCase {
     app.terminate()
     app.launch()
     XCTAssertTrue(app.staticTexts["Events to Review"].waitForExistence(timeout: 10))
+  }
+
+  private func openLabelsSettings(in app: XCUIApplication) {
+    selectSidebar("Sources", in: app)
+    let settings = app.buttons["Sources.Settings"]
+    XCTAssertTrue(settings.waitForExistence(timeout: 10), app.debugDescription)
+    settings.tap()
+    XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), app.debugDescription)
+    let labels = app.buttons["Labels"]
+    XCTAssertTrue(labels.waitForExistence(timeout: 10), app.debugDescription)
+    labels.tap()
+    XCTAssertTrue(app.navigationBars["Labels"].waitForExistence(timeout: 10), app.debugDescription)
   }
 }

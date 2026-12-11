@@ -241,19 +241,21 @@ private func seedResponsivenessUITestData(householdID: UUID, in db: Database) th
     try PlaceImage.upsert { [portraitImage, wideImage].map(PlaceImage.Draft.init) }.execute(db)
   #endif
 
-  let facetIDs = [
-    UUID(uuidString: "00000000-0000-4000-8000-000000000600")!,
-    UUID(uuidString: "00000000-0000-4000-8000-000000000601")!,
-  ]
-  let facets = ["Cuisine", "Neighborhood"].enumerated().map { index, name in
-    PlaceFacet(id: facetIDs[index], householdID: householdID, name: name, position: index,
-      createdAt: now, updatedAt: now)
-  }
-  try PlaceFacet.upsert { facets.map(PlaceFacet.Draft.init) }.execute(db)
+  let seededFacets = try PlaceFacet.fetchAll(db).filter { $0.householdID == householdID }
+  guard let cuisineFacet = seededFacets.first(where: { $0.seedKey == .cuisine }),
+    let neighborhoodFacet = seededFacets.first(where: { $0.seedKey == .neighborhood }) else { return }
+  let facetIDs = [cuisineFacet.id, neighborhoodFacet.id]
   var labels: [PlaceLabel] = []
   for index in 0..<12 {
     let labelID = UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", 700 + index))!
-    let labelName = index < 6 ? "Cuisine \(index + 1)" : "Neighborhood \(index - 5)"
+    let labelName: String
+    if index == 0 {
+      labelName = "Sichuan"
+    } else if index < 6 {
+      labelName = "Cuisine \(index + 1)"
+    } else {
+      labelName = "Neighborhood \(index - 5)"
+    }
     labels.append(PlaceLabel(id: labelID, householdID: householdID, facetID: facetIDs[index / 6],
       name: labelName, createdAt: now, updatedAt: now))
   }

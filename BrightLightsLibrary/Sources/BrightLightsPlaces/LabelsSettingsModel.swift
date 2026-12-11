@@ -7,16 +7,37 @@ import SQLiteData
 @MainActor
 @Observable
 public final class LabelsSettingsModel {
+  public struct NamePrompt: Equatable {
+    public let title: String
+    public let buttonTitle: String
+
+    public init(title: String, buttonTitle: String) {
+      self.title = title
+      self.buttonTitle = buttonTitle
+    }
+  }
+
   public enum Destination: Equatable {
     case createFacet
     case renameFacet(UUID)
     case deleteFacet(UUID)
     case createLabel(facetID: UUID?)
     case renameLabel(UUID)
-    case mergeLabel(UUID)
-    case moveLabel(UUID)
     case deleteLabel(UUID)
     case nameTaken(source: UUID, target: UUID)
+  }
+
+  public static func namePrompt(for destination: Destination, facetName: String? = nil) -> NamePrompt? {
+    switch destination {
+    case .createFacet: return NamePrompt(title: "New facet", buttonTitle: "Add")
+    case .renameFacet: return NamePrompt(title: "Rename facet", buttonTitle: "Rename")
+    case .createLabel(facetID: nil): return NamePrompt(title: "New loose label", buttonTitle: "Add")
+    case .createLabel(facetID: _):
+      guard let facetName else { return nil }
+      return NamePrompt(title: "New label in \(facetName)", buttonTitle: "Add")
+    case .renameLabel: return NamePrompt(title: "Rename label", buttonTitle: "Rename")
+    default: return nil
+    }
   }
 
   @ObservationIgnored @Dependency(\.defaultDatabase) private var database
