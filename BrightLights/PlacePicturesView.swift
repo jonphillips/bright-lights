@@ -203,19 +203,24 @@ struct PlacePicturesHeader: View {
   private var orderedImages: [PlaceImage] { PlaceImageOrder.sorted(images) }
 
   var body: some View {
-    if !orderedImages.isEmpty {
-      Section {
-        TabView {
-          ForEach(orderedImages) { image in
-            PlaceImagePage(image: image, source: sourceTitle(image))
+    Section {
+      Group {
+        if orderedImages.isEmpty {
+          Rectangle().fill(.clear)
+        } else {
+          TabView {
+            ForEach(orderedImages) { image in
+              PlaceImagePage(image: image, source: sourceTitle(image))
+            }
           }
+          #if os(iOS)
+            .tabViewStyle(.page)
+          #endif
         }
-        #if os(iOS)
-          .tabViewStyle(.page)
-        #endif
-        .frame(height: 160)
-        .listRowInsets(EdgeInsets())
       }
+      .frame(height: 180)
+      .clipped()
+      .listRowInsets(EdgeInsets())
     }
   }
 
@@ -236,11 +241,20 @@ private struct PlaceImagePage: View {
   let source: String
 
   var body: some View {
-    VStack(spacing: 8) {
-      if let display = BrightLightsImage.image(data: image.display) {
-        display.resizable().scaledToFit().frame(maxHeight: 250)
+    GeometryReader { geometry in
+      ZStack(alignment: .bottom) {
+        Rectangle().fill(.quaternary)
+        if let display = BrightLightsImage.image(data: image.display) {
+          display.resizable().scaledToFill()
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .clipped()
+        }
+        Text(source).font(.caption).foregroundStyle(.primary)
+          .padding(.horizontal, 9).padding(.vertical, 5)
+          .background(.regularMaterial, in: Capsule())
+          .padding(10)
       }
-      Text(source).font(.caption).foregroundStyle(.secondary)
+      .frame(width: geometry.size.width, height: geometry.size.height)
     }
   }
 }

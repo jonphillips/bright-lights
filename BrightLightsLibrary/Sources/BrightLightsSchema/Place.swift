@@ -428,7 +428,7 @@ public enum PlaceOperations {
 
   public static func updateDetails(
     name: String, kind: PlaceKind, meals: Meals, address: String?, websiteURL: String?, note: String?, when: PlaceWhen,
-    basedOn original: Place, updatedAt: Date, for placeID: UUID, in db: Database
+    basedOn original: Place, authorID: UUID? = nil, updatedAt: Date, for placeID: UUID, in db: Database
   ) throws {
     guard let current = try Place.find(placeID).fetchOne(db) else { return }
     try Place.find(placeID).update {
@@ -438,6 +438,7 @@ public enum PlaceOperations {
       $0.address = #bind(address == original.address ? current.address : address)
       $0.websiteURL = #bind(websiteURL == original.websiteURL ? current.websiteURL : websiteURL)
       $0.note = #bind(note == original.note ? current.note : note)
+      if let authorID { $0.authorID = #bind(authorID) }
       if when != original.when {
         $0.whenKind = #bind(when.kind)
         $0.seasonStart = #bind(when.seasonStart)

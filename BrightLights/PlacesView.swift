@@ -104,13 +104,6 @@ struct PlacesView: View {
   private var listChoice: PlaceFilter.ListChoice {
     PlaceFilter.ListChoice(storedValue: listFilterRaw, lists: uniquePlaceLists)
   }
-  private var listFilterTitle: String {
-    switch listChoice {
-    case .anyPlace: "On a list"
-    case .onAnyList: "On any list"
-    case let .list(id): uniquePlaceLists.first(where: { $0.id == id }).map(PlaceListShortName.value(for:)) ?? "On a list"
-    }
-  }
   private var kindFilter: PlaceFilter.Kind {
     get { PlaceFilter.Kind(rawValue: kindFilterRaw) ?? .all }
     nonmutating set { $kindFilterRaw.withLock { $0 = newValue.rawValue } }
@@ -123,7 +116,6 @@ struct PlacesView: View {
     get { openFilterRaw.isEmpty ? nil : PlaceFilter.OpenDay(storedValue: openFilterRaw) }
     nonmutating set { $openFilterRaw.withLock { $0 = newValue?.storedValue ?? "" } }
   }
-  private var openFilterTitle: String { openDay.map { "Open · \($0.title)" } ?? "Open" }
   private var standingFilter: PlaceFilter.Standing {
     get { PlaceFilter.Standing(rawValue: standingFilterRaw) ?? .everything }
     nonmutating set { $standingFilterRaw.withLock { $0 = newValue.rawValue } }
@@ -217,12 +209,14 @@ struct PlacesView: View {
     }
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
+        Button("Add place", systemImage: "plus") { destination = .search }
+          .disabled(household == nil)
+      }
+      ToolbarItem {
         Menu {
-          Button("Add place", systemImage: "plus") { destination = .search }
-            .disabled(household == nil)
           Button("From Chat", systemImage: "bubble.left.and.text.bubble.right") { showingChatInbox = true }
           Button("Paste from Chat", systemImage: "doc.on.clipboard") { pasteChat() }
-        } label: { Label("Places", systemImage: "ellipsis.circle") }
+        } label: { Image(systemName: "ellipsis") }
       }
     }
     .sheet(item: searchDestination) { _ in
@@ -390,94 +384,105 @@ struct PlacesView: View {
       ScrollView(.horizontal) {
         HStack(spacing: 8) {
           ForEach(PlaceFilter.Kind.allCases, id: \.self) { filter in
-            PlaceKindFilterButton(filter: filter, isSelected: kindFilter == filter) {
+            PlaceFilterChip(title: filter.title, symbol: filter.placeKind?.symbol, isSelected: kindFilter == filter) {
               kindFilter = filter
             }
+            .accessibilityIdentifier("place-filter-kind-\(filter.rawValue)")
+            .accessibilityValue(kindFilter == filter ? "Selected" : "Not selected")
           }
         }
         .padding(.horizontal)
       }
       .scrollIndicators(.hidden)
-      HStack(spacing: 10) {
-        Picker("Standing", selection: Binding(get: { standingFilter }, set: { standingFilter = $0 })) {
-          ForEach(PlaceFilter.Standing.allCases, id: \.self) { filter in Text(filter.title).tag(filter) }
-        }
-        .pickerStyle(.segmented)
-        if isFoodSelected {
+      ScrollView(.horizontal) {
+        HStack(spacing: 8) {
+          Picker("Standing", selection: Binding(get: { standingFilter }, set: { standingFilter = $0 })) {
+            ForEach(PlaceFilter.Standing.allCases, id: \.self) { filter in Text(filter.title).tag(filter) }
+          }
+          .pickerStyle(.segmented)
+          .fixedSize()
+          .accessibilityIdentifier("place-standing-filter")
+          if isFoodSelected {
+            Menu {
+              ForEach(PlaceFilter.MealChoice.allCases, id: \.self) { filter in
+                Button { mealFilter = filter } label: {
+                  if mealFilter == filter { Label(filter.title, systemImage: "checkmark") } else { Text(filter.title) }
+                }
+                .accessibilityIdentifier("place-filter-meal-choice-\(filter.rawValue)")
+              }
+            } label: {
+              PlaceFilterMenuLabel(title: PlaceFilter.ChipTitle.meal(mealFilter), selected: mealFilter != .any)
+            }
+            .accessibilityIdentifier("place-filter-meal-menu")
+          }
           Menu {
-            ForEach(PlaceFilter.MealChoice.visibleCases, id: \.self) { filter in
-              Button {
-                mealFilter = filter
-              } label: {
-                if mealFilter == filter { Label(filter.title, systemImage: "checkmark") }
-                else { Text(filter.title) }
+            Button { openDay = nil } label: { if openDay == nil { Label("Any", systemImage: "checkmark") } else { Text("Any") } }
+            Button { openDay = .today } label: { if openDay == .today { Label("Today", systemImage: "checkmark") } else { Text("Today") } }
+            Divider()
+            ForEach(PlaceFilter.OpenDay.weekdays, id: \.storedValue) { day in
+              Button { openDay = day } label: { if openDay == day { Label(day.title, systemImage: "checkmark") } else { Text(day.title) } }
+            }
+          } label: {
+            PlaceFilterMenuLabel(title: PlaceFilter.ChipTitle.open(openDay), selected: openDay != nil)
+          }
+          .accessibilityIdentifier("place-filter-open-menu")
+          Menu {
+            Button { setListFilter(.anyPlace) } label: {
+              if listChoice == .anyPlace { Label("Any place", systemImage: "checkmark") } else { Text("Any place") }
+            }
+            Button { setListFilter(.onAnyList) } label: {
+              if listChoice == .onAnyList { Label("On any list", systemImage: "checkmark") } else { Text("On any list") }
+            }
+            if !placeLists.isEmpty { Divider() }
+            ForEach(uniquePlaceLists.sorted(by: PlaceList.order)) { list in
+              Button { setListFilter(.list(list.id)) } label: {
+                let title = PlaceListShortName.value(for: list)
+                if case let .list(id) = listChoice, id == list.id { Label(title, systemImage: "checkmark") } else { Text(title) }
               }
             }
           } label: {
-            Label(mealFilter.title, systemImage: "chevron.down")
-              .font(.subheadline.weight(.medium))
-              .padding(.horizontal, 10).padding(.vertical, 7)
-              .background(.quaternary, in: Capsule())
+            PlaceFilterMenuLabel(title: PlaceFilter.ChipTitle.list(listChoice, lists: uniquePlaceLists), selected: listChoice != .anyPlace)
           }
-          Menu("More") {
-            ForEach(PlaceFilter.MealChoice.moreCases, id: \.self) { filter in
-              Button {
-                mealFilter = filter
-              } label: {
-                if mealFilter == filter { Label(filter.title, systemImage: "checkmark") }
-                else { Text(filter.title) }
-              }
-            }
-            Divider()
-            Toggle("Not for us", isOn: Binding(
-              get: { includesNotForUs }, set: { newValue in $includesNotForUs.withLock { $0 = newValue } }
-            ))
-            Toggle("Hide out of season", isOn: Binding(
-              get: { hidesOutOfSeason }, set: { newValue in $hidesOutOfSeason.withLock { $0 = newValue } }
-            ))
+          .accessibilityIdentifier("place-filter-list-menu")
+          PlaceFilterChip(title: PlaceFilter.ChipTitle.labels(count: selectedLabelIDs.count), symbol: "tag",
+            isSelected: !selectedLabelIDs.isEmpty) { destination = .labelFilter }
+            .accessibilityIdentifier("place-filter-labels")
+          Menu {
+            Toggle("Not for us", isOn: Binding(get: { includesNotForUs }, set: { newValue in $includesNotForUs.withLock { $0 = newValue } }))
+              .accessibilityIdentifier("place-filter-not-for-us")
+            Toggle("Hide out of season", isOn: Binding(get: { hidesOutOfSeason }, set: { newValue in $hidesOutOfSeason.withLock { $0 = newValue } }))
+              .accessibilityIdentifier("place-filter-hide-out-of-season")
+          } label: {
+            PlaceFilterMenuLabel(title: PlaceFilter.ChipTitle.filters(includesNotForUs: includesNotForUs,
+              hidesOutOfSeason: hidesOutOfSeason), selected: includesNotForUs || hidesOutOfSeason,
+              symbol: "line.3.horizontal.decrease")
           }
-          .fixedSize()
-        } else {
-          Menu("More") {
-            Toggle("Not for us", isOn: Binding(
-              get: { includesNotForUs }, set: { newValue in $includesNotForUs.withLock { $0 = newValue } }
-            ))
-            Toggle("Hide out of season", isOn: Binding(
-              get: { hidesOutOfSeason }, set: { newValue in $hidesOutOfSeason.withLock { $0 = newValue } }
-            ))
-          }
-            .fixedSize()
-        }
-        Menu(openFilterTitle) {
-          Button("Any") { openDay = nil }
-          Button("Today") { openDay = .today }
-          Divider()
-          ForEach(PlaceFilter.OpenDay.weekdays, id: \.storedValue) { day in
-            Button(day.title) { openDay = day }
+          .accessibilityIdentifier("place-filter-toggles-menu")
+          if hasNarrowingFilters {
+            PlaceFilterChip(title: "Clear", symbol: "xmark", isSelected: false, action: clearNarrowingFilters)
+              .accessibilityIdentifier("place-filter-clear")
           }
         }
-        .fixedSize()
-        Menu(listFilterTitle) {
-          Button("Any place") { setListFilter(.anyPlace) }
-          Button("On any list") { setListFilter(.onAnyList) }
-          if !placeLists.isEmpty { Divider() }
-          ForEach(placeLists.sorted(by: PlaceList.order)) { list in
-            Button(PlaceListShortName.value(for: list)) { setListFilter(.list(list.id)) }
-          }
-        }
-        .fixedSize()
-        Button {
-          destination = .labelFilter
-        } label: {
-          Label(selectedLabelIDs.isEmpty ? "Labels" : "Labels · \(selectedLabelIDs.count)", systemImage: "tag")
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
       }
-      .padding(.horizontal)
+      .scrollIndicators(.hidden)
+      .padding(.horizontal, horizontalSizeClass == .regular ? 16 : 12)
     }
     .padding(.vertical, 10)
     .background(.bar)
+    .overlay(alignment: .bottom) { Divider() }
+  }
+
+  private var hasNarrowingFilters: Bool {
+    mealFilter != .any || openDay != nil || listChoice != .anyPlace || !selectedLabelIDs.isEmpty || includesNotForUs || hidesOutOfSeason
+  }
+
+  private func clearNarrowingFilters() {
+    mealFilter = .any
+    openDay = nil
+    setListFilter(.anyPlace)
+    $labelFilterRaw.withLock { $0 = "" }
+    $includesNotForUs.withLock { $0 = false }
+    $hidesOutOfSeason.withLock { $0 = false }
   }
 
   private func mapPane(places: [Place]) -> some View {
@@ -842,18 +847,43 @@ private enum PlaceDestination: Identifiable {
   }
 }
 
-private struct PlaceKindFilterButton: View {
-  let filter: PlaceFilter.Kind
+private struct PlaceFilterChip: View {
+  let title: String
+  var symbol: String? = nil
   let isSelected: Bool
   let action: () -> Void
 
   var body: some View {
     Button(action: action) {
-      Text(filter.title)
+      HStack(spacing: 6) {
+        if let symbol { Image(systemName: symbol) }
+        Text(title)
+      }
+      .font(.subheadline.weight(isSelected ? .semibold : .regular))
+      .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
+      .padding(.horizontal, 11).padding(.vertical, 7)
+      .background(isSelected ? Color.accentColor.opacity(0.2) : Color.primary.opacity(0.08), in: Capsule())
     }
-    .buttonStyle(.bordered)
-    .tint(isSelected ? Color.accentColor : Color.secondary)
-    .controlSize(.small)
+    .buttonStyle(.plain)
+    .accessibilityValue(isSelected ? "Selected" : "Not selected")
+  }
+}
+
+private struct PlaceFilterMenuLabel: View {
+  let title: String
+  let selected: Bool
+  var symbol: String? = nil
+
+  var body: some View {
+    HStack(spacing: 6) {
+      if let symbol { Image(systemName: symbol) }
+      Text(title)
+      Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+    }
+    .font(.subheadline.weight(selected ? .semibold : .regular))
+    .foregroundStyle(selected ? Color.accentColor : Color.primary)
+    .padding(.horizontal, 11).padding(.vertical, 7)
+    .background(selected ? Color.accentColor.opacity(0.2) : Color.primary.opacity(0.08), in: Capsule())
   }
 }
 
@@ -970,6 +1000,9 @@ struct PlaceDetailView: View {
   @State private var address: String
   @State private var websiteURL: String
   @State private var note: String
+  @State private var detailNote: String
+  @State private var lastSubmittedDetailNote: String
+  @FocusState private var noteFocused: Bool
   @State private var whenKind: PlaceWhenKind
   @State private var fromMonthDay: MonthDay
   @State private var toMonthDay: MonthDay
@@ -1006,7 +1039,6 @@ struct PlaceDetailView: View {
   }
 
   private var currentPlace: Place { livePlace ?? place }
-  private var currentStanding: PlaceStanding { currentPlace.standing }
   private var currentWhen: PlaceWhen { currentPlace.when }
 
   private func placeForm(labels: PlaceDetailLabels) -> some View {
@@ -1015,42 +1047,22 @@ struct PlaceDetailView: View {
       Section {
         Text(currentPlace.name).font(.title2.weight(.semibold))
         Text(placeMetadata(labels: labels)).font(.subheadline).foregroundStyle(.secondary)
-        HStack(spacing: 8) {
-          placeAction("Log visit", systemImage: "checkmark.circle") { showingVisit = true }
-          placeAction("Add to stay", systemImage: "calendar.badge.plus") { showingAddToStay = true }
-          placeAction("Maps", systemImage: "map") { if let mapsURL { openURL(mapsURL) } }
-          if let url = currentPlace.websiteURL.flatMap(URL.init(string:)) {
-            placeAction("Website", systemImage: "safari") { openURL(url) }
-          }
-        }
+        PlaceActionRow(place: currentPlace, onSetStanding: applyStanding, onLogVisit: { showingVisit = true },
+          onAddToStay: { showingAddToStay = true }, onMaps: { if let mapsURL { openURL(mapsURL) } },
+          onWebsite: currentPlace.websiteURL.flatMap(URL.init(string:)).map { url in { openURL(url) } })
+      }
+      Section("Note") {
+        TextField("Add a note", text: $detailNote, axis: .vertical)
+          .lineLimit(2...6)
+          .focused($noteFocused)
+          .submitLabel(.done)
+          .onSubmit(saveDetailNote)
+          .accessibilityIdentifier("place-note-field")
       }
       PlaceBusinessStatusBanner(place: currentPlace, removeFact: removeFact)
       PlaceHoursDetailSection(place: currentPlace) { confirmingHoursReset = true }
       PlaceFactsDetailSections(place: currentPlace, removeFact: removeFact, editBooking: { showingBookingEditor = true })
-      Section("Interest") {
-        ScrollView(.horizontal) {
-          HStack(spacing: 8) {
-            standingChip("High priority", symbol: "exclamationmark.circle", value: .toTry(.high))
-            standingChip("To try", symbol: "bookmark", value: .toTry(.normal))
-            standingChip("Someday", symbol: "clock", value: .toTry(.someday))
-            standingChip("Not for us", symbol: "xmark.circle", value: .notForUs)
-          }
-        }
-      }
-      Section("Evaluate") {
-        ScrollView(.horizontal) {
-          HStack(spacing: 8) {
-            standingChip("Tried", symbol: "checkmark", value: .tried(nil))
-            standingChip("Our place", symbol: "heart", value: .tried(.ourPlace))
-            standingChip("Would return", symbol: "arrow.uturn.backward", value: .tried(.wouldReturn))
-            standingChip("Once was enough", symbol: "hand.thumbsdown", value: .tried(.onceWasEnough))
-          }
-        }
-      }
       labelsSection(labels: labels)
-      if let placeNote = currentPlace.note, !placeNote.isEmpty {
-        Section("Note") { Text(placeNote) }
-      }
       if !visits.isEmpty {
         Section("Visits") {
           ForEach(visits) { visit in visitRow(visit) }
@@ -1093,7 +1105,6 @@ struct PlaceDetailView: View {
             ))
           }
         }
-        TextField("Note", text: $note, axis: .vertical).lineLimit(2...6)
       }
       Section("When") {
         Text(whenStatus).font(.caption).foregroundStyle(.secondary)
@@ -1175,23 +1186,6 @@ struct PlaceDetailView: View {
     }
   }
 
-  private func placeAction(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
-    Button(action: action) { VStack(spacing: 4) { Image(systemName: systemImage); Text(title).font(.caption).lineLimit(1).minimumScaleFactor(0.75) } }
-      .buttonStyle(.bordered).frame(maxWidth: .infinity)
-  }
-
-  private func standingChip(_ title: String, symbol: String, value: PlaceStanding) -> some View {
-    let selected = currentStanding == value
-    return Button { applyStanding(value) } label: {
-      Label(title, systemImage: selected ? "checkmark.circle.fill" : symbol)
-        .lineLimit(1)
-        .fixedSize(horizontal: true, vertical: false)
-        .fontWeight(selected ? .semibold : .regular)
-        .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(selected ? Color.accentColor.opacity(0.2) : Color.clear, in: Capsule())
-    }.buttonStyle(.plain).foregroundStyle(selected ? Color.accentColor : Color.primary)
-  }
-
   @ViewBuilder
   private func visitRow(_ visit: PlaceVisit) -> some View {
     VStack(alignment: .leading) {
@@ -1217,6 +1211,8 @@ struct PlaceDetailView: View {
     _address = State(initialValue: place.address ?? "")
     _websiteURL = State(initialValue: place.websiteURL ?? "")
     _note = State(initialValue: place.note ?? "")
+    _detailNote = State(initialValue: place.note ?? "")
+    _lastSubmittedDetailNote = State(initialValue: place.note ?? "")
     switch place.when {
     case .always:
       _whenKind = State(initialValue: .always)
@@ -1265,6 +1261,7 @@ struct PlaceDetailView: View {
           ToolbarItem(placement: .primaryAction) { Button("Edit", action: beginEditing) }
         }
       }
+      .onChange(of: noteFocused) { _, focused in if !focused { saveDetailNote() } }
     .sheet(isPresented: $showingVisit) {
       NavigationStack {
         if let livePlace {
@@ -1431,11 +1428,13 @@ struct PlaceDetailView: View {
         to: StayRules.normalized(max(onceStart, onceEnd), calendar: .newYork)
       )
     }
+    let authorID = UUID(uuidString: currentPersonIDString)
     Task { do {
       try await database.write { db in
         try PlaceOperations.updateDetails(
           name: updatedName, kind: updatedKind, meals: updatedMeals, address: updatedAddress,
-          websiteURL: updatedWebsiteURL, note: updatedNote, when: updatedWhen, basedOn: basedOn, updatedAt: now,
+          websiteURL: updatedWebsiteURL, note: updatedNote, when: updatedWhen, basedOn: basedOn,
+          authorID: authorID, updatedAt: now,
           for: placeID, in: db
         )
       }
@@ -1455,6 +1454,27 @@ struct PlaceDetailView: View {
     let placeID = place.id
     Task { do { try await database.write { db in try PlaceOperations.setStanding(value, authorID: authorID, now: now, for: placeID, in: db) } }
       catch { errorMessage = error.localizedDescription } }
+  }
+
+  private func saveDetailNote() {
+    let updatedNote = detailNote.isEmpty ? nil : detailNote
+    guard updatedNote != currentPlace.note, updatedNote != lastSubmittedDetailNote else { return }
+    lastSubmittedDetailNote = updatedNote ?? ""
+    let original = currentPlace
+    let updatedAt = dateNow
+    let authorID = UUID(uuidString: currentPersonIDString)
+    Task {
+      do {
+        try await database.write { db in
+          try PlaceOperations.updateDetails(name: original.name, kind: original.kind, meals: original.meals,
+            address: original.address, websiteURL: original.websiteURL, note: updatedNote, when: original.when,
+            basedOn: original, authorID: authorID, updatedAt: updatedAt, for: original.id, in: db)
+        }
+      } catch {
+        lastSubmittedDetailNote = currentPlace.note ?? ""
+        errorMessage = error.localizedDescription
+      }
+    }
   }
 
   private func cancelEditing() {

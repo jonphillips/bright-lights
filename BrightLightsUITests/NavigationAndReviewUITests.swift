@@ -105,8 +105,26 @@ final class NavigationAndReviewUITests: XCTestCase {
       XCTAssertTrue(marker.waitForExistence(timeout: 10), app.debugDescription)
       marker.tap()
     }
-    let openPlace = app.buttons["Open place"]
+    let openPlace = app.buttons["Details"]
     XCTAssertTrue(openPlace.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.buttons["place-standing-menu"].exists, app.debugDescription)
+    XCTAssertTrue(app.buttons["Log visit"].exists, app.debugDescription)
+    XCTAssertTrue(app.buttons["Add to stay"].exists, app.debugDescription)
+
+    app.buttons["place-standing-menu"].tap()
+    XCTAssertTrue(app.buttons["Someday"].waitForExistence(timeout: 5), app.debugDescription)
+    app.buttons["Someday"].tap()
+    XCTAssertTrue(app.buttons["place-standing-menu"].label.contains("Someday"), app.debugDescription)
+
+    app.buttons["Log visit"].tap()
+    XCTAssertTrue(app.navigationBars["Log visit"].waitForExistence(timeout: 10), app.debugDescription)
+    app.buttons["Cancel"].tap()
+    XCTAssertTrue(app.buttons["Add to stay"].waitForExistence(timeout: 10), app.debugDescription)
+    app.buttons["Add to stay"].tap()
+    XCTAssertTrue(app.navigationBars["Add to stay"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.staticTexts["No stays planned"].waitForExistence(timeout: 10), app.debugDescription)
+    app.buttons["Cancel"].tap()
+
     openPlace.tap()
     assertPlaceSheetStaysOpen(mapPlaceTitle, in: app)
 
@@ -122,9 +140,56 @@ final class NavigationAndReviewUITests: XCTestCase {
     let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", mapPlaceTitle)).firstMatch
     XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
     row.tap()
-    XCTAssertTrue(app.buttons["Open place"].waitForExistence(timeout: 10), app.debugDescription)
-    app.buttons["Open place"].tap()
+    XCTAssertTrue(app.buttons["Details"].waitForExistence(timeout: 10), app.debugDescription)
+    app.buttons["Details"].tap()
     assertPlaceSheetStaysOpen(mapPlaceTitle, in: app)
+  }
+
+  func testPlaceFiltersClearNarrowingChoicesAndKeepKindAndStanding() {
+    let app = launchSeededApp()
+    selectSidebar("Places", in: app)
+
+    let food = app.buttons["place-filter-kind-food"]
+    XCTAssertTrue(food.waitForExistence(timeout: 10), app.debugDescription)
+    food.tap()
+    app.buttons["Everything"].tap()
+    app.buttons["place-filter-meal-menu"].tap()
+    app.buttons["place-filter-meal-choice-lunch"].tap()
+    app.buttons["place-filter-open-menu"].tap()
+    app.buttons["Today"].tap()
+    app.buttons["place-filter-toggles-menu"].tap()
+    app.descendants(matching: .any)["place-filter-not-for-us"].tap()
+
+    let clear = app.buttons["place-filter-clear"]
+    XCTAssertTrue(clear.waitForExistence(timeout: 5), app.debugDescription)
+    clear.tap()
+
+    XCTAssertFalse(app.buttons["place-filter-clear"].exists, app.debugDescription)
+    XCTAssertTrue(app.buttons["place-filter-meal-menu"].label.contains("Meal"), app.debugDescription)
+    XCTAssertTrue(app.buttons["place-filter-open-menu"].label == "Open", app.debugDescription)
+    XCTAssertTrue(app.buttons["place-filter-toggles-menu"].label.contains("Filters"), app.debugDescription)
+    XCTAssertEqual(food.value as? String, "Selected", app.debugDescription)
+    XCTAssertTrue(app.buttons["Everything"].isSelected, app.debugDescription)
+  }
+
+  func testDetailNoteSavesAndAppearsOnTheListCard() {
+    let app = launchResponsivenessApp()
+    selectSidebar("Places", in: app)
+    openResponsivenessPlace(in: app)
+
+    let noteText = "A fictional note from the UI test"
+    let note = app.descendants(matching: .any)["place-note-field"]
+    XCTAssertTrue(note.waitForExistence(timeout: 10), app.debugDescription)
+    note.tap()
+    note.typeText(noteText)
+    app.navigationBars.buttons["Done"].tap()
+
+    selectSidebar("Lists", in: app)
+    app.staticTexts["Responsiveness Test List 1"].tap()
+    let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Responsiveness Test Place")).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    row.tap()
+    XCTAssertTrue(app.staticTexts[noteText].waitForExistence(timeout: 10), app.debugDescription)
   }
 
   func testPlaceMapPinOpensAndReopensItsCard() {
@@ -139,7 +204,7 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(pin.waitForExistence(timeout: 10), app.debugDescription)
     pin.tap()
 
-    let openPlace = app.buttons["Open place"]
+    let openPlace = app.buttons["Details"]
     XCTAssertTrue(openPlace.waitForExistence(timeout: 10), app.debugDescription)
     openPlace.tap()
     assertPlaceSheetStaysOpen(mapPlaceTitle, in: app)
@@ -216,7 +281,7 @@ final class NavigationAndReviewUITests: XCTestCase {
   }
 
   private func openPlaceFromCard(in app: XCUIApplication) {
-    let openPlace = app.buttons["Open place"]
+    let openPlace = app.buttons["Details"]
     XCTAssertTrue(openPlace.waitForExistence(timeout: 10), app.debugDescription)
     openPlace.tap()
     assertPlaceSheetStaysOpen(mapPlaceTitle, in: app)
@@ -250,16 +315,23 @@ final class NavigationAndReviewUITests: XCTestCase {
 
   private func launchSeededApp(extraArguments: [String] = []) -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments = ["-BrightLightsNavigationUITest"] + extraArguments
+    app.launchArguments = ["-BrightLightsNavigationUITest"] + resetFilterArguments + extraArguments
     app.launch()
     return app
   }
 
   private func launchResponsivenessApp() -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments = ["-BrightLightsResponsivenessUITest"]
+    app.launchArguments = ["-BrightLightsResponsivenessUITest"] + resetFilterArguments
     app.launch()
     return app
+  }
+
+  private var resetFilterArguments: [String] {
+    ["-brightLightsPlaceKindFilter", "all", "-brightLightsPlaceMealFilter", "any",
+      "-brightLightsPlaceOpenFilter", "", "-brightLightsPlaceStandingFilter", "everything",
+      "-brightLightsShowNotForUsPlaces", "NO", "-brightLightsHideOutOfSeason", "NO",
+      "-brightLightsPlaceListFilter", "", "-brightLightsPlaceLabelFilter", ""]
   }
 
   private func openResponsivenessPlace(in app: XCUIApplication) {
@@ -268,7 +340,7 @@ final class NavigationAndReviewUITests: XCTestCase {
     ).firstMatch
     XCTAssertTrue(placeRow.waitForExistence(timeout: 10))
     placeRow.tap()
-    let openPlace = app.buttons["Open place"]
+    let openPlace = app.buttons["Details"]
     XCTAssertTrue(openPlace.waitForExistence(timeout: 10))
     openPlace.tap()
     let sheet = app.descendants(matching: .any)["place-detail-sheet"]
