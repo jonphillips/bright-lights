@@ -5,8 +5,8 @@ becomes a gear that opens the source's settings. The Capture step reads **MultiC
 Settings holds the whole page list: add the page you're on, add a URL, rename, reorder, delete, and a line saying
 what MultiCapture does. No schema change.
 
-**Implements:** [ADR-0005](../decisions/0005-rounds-and-browser-capture.md) (rounds and browser capture). Branch
-`effort/multicapture`. Builds on [capture-pages](archive/capture-pages.md) and PR #149, which makes Capture read
+**Implements:** [ADR-0005](../../decisions/0005-rounds-and-browser-capture.md) (rounds and browser capture). Branch
+`effort/multicapture`. Builds on [capture-pages](capture-pages.md) and PR #149, which makes Capture read
 the current source's live row. If #149 hasn't merged when this is dispatched, fold its change in.
 
 ## What Jon said (2026-12-11)

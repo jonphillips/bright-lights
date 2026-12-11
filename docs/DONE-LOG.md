@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-11 — MultiCapture (`effort/multicapture`)
+
+- **Result:** MultiCapture now names the multi-page step, and source settings own page management with current-page and validated URL additions. A gear opens settings for the active source; long-press offers one-page capture.
+- **Verification:** Ran against 3dde6fa (pushed to origin/effort/multicapture). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. The typed-URL unit suite and iPad UI coverage passed, including URL add/reject, current-page addition, the MultiCapture step, empty-page Capture, and existing rename/delete. Full check-drift passed: strict SwiftLint, library and MCP tests, report fixture, iOS test-bundle build, iOS Release, and macOS builds.
+- **Owed:** multicapture's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-11 — Capture pages (`effort/capture-pages`)
 
 - **Result:** Stores ordered capture pages per source, walks them sequentially for capture and review, and filters listings for venues already read by the mini.
