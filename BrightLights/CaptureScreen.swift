@@ -237,7 +237,7 @@ struct CaptureScreen: View {
     }
     .sheet(item: $settingsSource) { source in
       NavigationStack {
-        SourceDetailView(source: source)
+        SourceDetailView(source: source, currentPage: capturePage(for: model.page, source: source))
           .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { settingsSource = nil } } }
       }
     }
@@ -341,8 +341,9 @@ struct CaptureScreen: View {
       return "\(report.sourceName) · \(report.listings.count) listings · nothing new\(skipped)"
     }
     if let source = matchedSource(for: model.page.url), !SourcePageMatcher.allowsPassiveCapture(source) {
-      let capturesAll = source.id == model.currentRoundsSource?.id && !source.capturePageList.isEmpty
-      return "\(source.name) · tap \(capturesAll ? "Capture all" : "Capture") to read this page"
+      let pageCount = source.id == model.currentRoundsSource?.id ? source.capturePageList.count : 0
+      if pageCount > 0 { return "\(source.name) · tap MultiCapture to read its \(pageCount) pages" }
+      return "\(source.name) · tap Capture to read this page"
     }
     return model.currentRoundsSource?.name ?? "Choose a source to begin the round"
   }
@@ -380,7 +381,7 @@ struct CaptureScreen: View {
     compact: Bool, includeNextName: Bool
   ) -> some View {
     HStack(spacing: 6) {
-      captureStep(model.isReading ? "Reading…" : (current?.capturePageList.isEmpty == false ? "Capture all \(current?.capturePageList.count ?? 0)" : "Capture"), systemImage: model.isReading ? "hourglass" : (current?.capturePageList.isEmpty == false ? "square.stack.3d.down.right" : "plus.circle"), compact: compact,
+      captureStep(model.isReading ? "Reading…" : (current?.capturePageList.isEmpty == false ? "MultiCapture" : "Capture"), systemImage: model.isReading ? "hourglass" : (current?.capturePageList.isEmpty == false ? "square.stack.3d.down.right" : "plus.circle"), compact: compact,
         prominent: false, complete: model.report != nil && !model.isReading) {
         if let current, !current.capturePageList.isEmpty {
           model.captureAll(source: current)
@@ -389,6 +390,16 @@ struct CaptureScreen: View {
         }
       }
       .disabled(model.isReading || model.isWalkingCapture || page.url == nil)
+      .accessibilityLabel(model.isReading ? "Reading…" : (current?.capturePageList.isEmpty == false
+        ? "MultiCapture, \(current?.capturePageList.count ?? 0) pages" : "Capture"))
+      .contextMenu {
+        if let current, !current.capturePageList.isEmpty, page.url != nil {
+          Button("Capture this page only", systemImage: "plus.circle") {
+            Task { await model.capture(page: page, sources: sources, assignedSource: current) }
+          }
+          .disabled(model.isWalkingCapture || model.isReading)
+        }
+      }
       captureListButton(listAction, compact: compact)
       captureStep(currentNewCount > 0 ? "Review \(currentNewCount)" : "Review", systemImage: "checklist",
         compact: compact, prominent: reviewIsNext, complete: current != nil && model.report != nil && currentNewCount == 0,
@@ -417,25 +428,13 @@ struct CaptureScreen: View {
       .tint(nextIsNext ? .accentColor : nil)
       .accessibilityLabel(next.map { "Next: \($0.name)" } ?? "Round done")
       if let current {
-        Menu {
-          Button("\(current.name) settings", systemImage: "gear") { settingsSource = current }
-          addCapturePageButton(for: current, page: page)
-          if !current.capturePageList.isEmpty, page.url != nil {
-            Button("Capture this page", systemImage: "plus.circle") {
-              Task { await model.capture(page: page, sources: sources, assignedSource: current) }
-            }
-            .disabled(model.isWalkingCapture || model.isReading)
-          }
-          if compact, !isSourceChecked(current) {
-            Button("Done", systemImage: "checkmark.circle") { model.markChecked(current) }
-          }
-          let candidates = sourcesForActions(page.url).filter { $0.id != current.id }
-          if !candidates.isEmpty { Divider() }
-          ForEach(candidates) { source in sourceActionItems(source, page: page) }
+        Button {
+          settingsSource = current
         } label: {
-          Image(systemName: "ellipsis.circle").accessibilityLabel("Source actions")
+          Image(systemName: "gearshape")
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("\(current.name) settings")
       } else if !sourcesForActions(page.url).isEmpty {
         Menu {
           ForEach(sourcesForActions(page.url)) { source in sourceActionItems(source, page: page) }
@@ -449,7 +448,6 @@ struct CaptureScreen: View {
 
   @ViewBuilder
   private func sourceActionItems(_ source: Source, page: WebPage) -> some View {
-    addCapturePageButton(for: source, page: page)
     if let url = startPageURL(page.url, for: source) {
       Button("Use as start page for \(source.name)") { sourceFixes.setStartPage(url.absoluteString, for: source) }
     }
@@ -457,18 +455,6 @@ struct CaptureScreen: View {
       Button("Flag \(source.name)…") { flaggingSource = source; flagNote = ""; showingFlagPrompt = true }
     } else {
       Button("Unflag \(source.name)") { sourceFixes.unflag(source) }
-    }
-  }
-
-  /// Offered for the current rounds source (its own menu section) and for other matching sources alike.
-  @ViewBuilder
-  private func addCapturePageButton(for source: Source, page: WebPage) -> some View {
-    if let url = page.url,
-      SourcePageMatcher.source(for: url, among: [source], currentSource: model.currentRoundsSource)?.id == source.id,
-      !source.capturePageList.contains(where: { canonicalPageURL($0.url) == canonicalPageURL(url.absoluteString) }) {
-      Button("Add this page to \(source.name)'s capture pages", systemImage: "plus.rectangle.on.rectangle") {
-        sourceFixes.addCapturePage(url: url, pageTitle: page.title, to: source)
-      }
     }
   }
 
@@ -555,10 +541,13 @@ struct CaptureScreen: View {
     return SourcePageMatcher.source(for: url, among: sources, currentSource: model.currentRoundsSource)
   }
 
-  private func canonicalPageURL(_ value: String) -> String? {
-    guard var components = URLComponents(string: value) else { return nil }
+  private func capturePage(for page: WebPage, source: Source) -> CapturePage? {
+    guard let url = page.url,
+      SourcePageMatcher.source(for: url, among: [source], currentSource: model.currentRoundsSource)?.id == source.id,
+      var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
     components.fragment = nil
-    return components.url?.absoluteString
+    guard let cleanURL = components.url else { return nil }
+    return CapturePage(title: CapturePage.title(from: page.title, url: cleanURL), url: cleanURL.absoluteString)
   }
 
   private func startPageURL(_ pageURL: URL?, for source: Source) -> URL? {

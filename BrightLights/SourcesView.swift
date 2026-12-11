@@ -73,8 +73,14 @@ struct SourceDetailView: View {
   @State private var flagNote = ""
   @State private var renamingCapturePage: Int?
   @State private var capturePageTitle = ""
-  init(source: Source) {
+  @State private var showingAddCapturePageURL = false
+  @State private var showingCapturePageURLIssue = false
+  @State private var capturePageURL = ""
+  @State private var capturePageURLIssue: String?
+  let currentPage: CapturePage?
+  init(source: Source, currentPage: CapturePage? = nil) {
     self.source = source
+    self.currentPage = currentPage
     self._currentSources = FetchAll(Source.where { $0.id.eq(source.id) })
     self._listings = FetchAll(
       Listing.canonical.where { $0.sourceID.eq(source.id) }.order(by: \.startsAt)
@@ -136,7 +142,7 @@ struct SourceDetailView: View {
       }
       Section {
         if source.capturePageList.isEmpty {
-          Text("Browse to a page in Capture and add it from the … menu.")
+          Text("No pages yet. Add one, and Capture becomes MultiCapture.")
             .foregroundStyle(.secondary)
         } else {
           let pages = source.capturePageList
@@ -161,6 +167,22 @@ struct SourceDetailView: View {
             sourceFixes.updateCapturePages(CapturePage.moving(source.capturePageList, from: offsets, to: destination), for: source)
           }
         }
+        if let currentPage,
+          !source.capturePageList.contains(where: { canonicalPageURL($0.url) == canonicalPageURL(currentPage.url) }) {
+          Button {
+            sourceFixes.updateCapturePages(CapturePage.adding(currentPage, to: source.capturePageList), for: source)
+          } label: {
+            VStack(alignment: .leading) {
+              Text("Add the page you're on")
+              Text(currentPage.title).font(.caption).foregroundStyle(.secondary)
+            }
+          }
+        }
+        Button("Add a URL…") {
+          capturePageURL = ""
+          capturePageURLIssue = nil
+          showingAddCapturePageURL = true
+        }
       } header: {
         HStack {
           Text("Capture pages")
@@ -169,6 +191,8 @@ struct SourceDetailView: View {
           EditButton()
           #endif
         }
+      } footer: {
+        Text("MultiCapture opens these pages in order, scrolls each until no more shows load, and reads them. Review then covers them all. For a list split over numbered pages, add each page.")
       }
       Section("Fixes") {
         if let startPageURL = source.startPageURL {
@@ -203,6 +227,23 @@ struct SourceDetailView: View {
       }
       Button("Cancel", role: .cancel) { renamingCapturePage = nil }
     }
+    .alert("Add a URL…", isPresented: $showingAddCapturePageURL) {
+      TextField("URL", text: $capturePageURL)
+        #if os(iOS)
+        .keyboardType(.URL)
+        .textInputAutocapitalization(.never)
+        #endif
+        .autocorrectionDisabled()
+      Button("Add") { addCapturePageFromTypedURL() }
+      Button("Cancel", role: .cancel) {}
+    } message: {
+      Text("Add a page on a registered host for this source.")
+    }
+    .alert("Couldn't add capture page", isPresented: $showingCapturePageURLIssue) {
+      Button("OK", role: .cancel) { capturePageURLIssue = nil }
+    } message: {
+      Text(capturePageURLIssue ?? "")
+    }
     .onChange(of: flagNote) { _, value in
       if value.count > 200 { flagNote = String(value.prefix(200)) }
     }
@@ -215,6 +256,23 @@ struct SourceDetailView: View {
 
   private var clearedListings: [Listing] {
     ClearedListingRows.make(listings: listings, reactions: reactions, now: .now)
+  }
+
+  private func addCapturePageFromTypedURL() {
+    let source = currentSources.first ?? self.source
+    guard let page = CapturePage.page(fromTypedURL: capturePageURL, for: source) else {
+      let hosts = (try? JSONDecoder().decode([String].self, from: Data(source.registeredHosts.utf8))) ?? []
+      capturePageURLIssue = "Use a page on \(hosts.joined(separator: ", "))."
+      showingCapturePageURLIssue = true
+      return
+    }
+    sourceFixes.updateCapturePages(CapturePage.adding(page, to: source.capturePageList), for: source)
+  }
+
+  private func canonicalPageURL(_ value: String) -> String? {
+    guard var components = URLComponents(string: value) else { return nil }
+    components.fragment = nil
+    return components.url?.absoluteString
   }
 }
 
