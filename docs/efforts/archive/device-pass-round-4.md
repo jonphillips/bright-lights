@@ -116,7 +116,7 @@ you've saved → Open place → the place opens once and stays. Repeat the list 
 ## Not in this effort
 
 - Sluggishness while labeling and editing pictures: [responsiveness](responsiveness.md), next in the queue.
-- Hand-editing hours: [hours-by-rule](../hours-by-rule.md), after that.
+- Hand-editing hours: [hours-by-rule](hours-by-rule.md), after that.
 
 ## Done when
 

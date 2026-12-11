@@ -5,7 +5,7 @@ times, instead of seven days of 24-hour text fields. Times show and are picked i
 ("5:30 PM"), everywhere hours appear. A rule can be just a meal ("Dinner, Tue–Sat") when the times aren't
 known. No schema change: rules are only how the editor shows `WeeklyHours`.
 
-**Implements:** [ADR-0017](../decisions/0017-opening-hours.md) (the editor exists for corrections), and
+**Implements:** [ADR-0017](../../decisions/0017-opening-hours.md) (the editor exists for corrections), and
 jon-platform `swiftui-forms.md`. Branch `effort/hours-by-rule`.
 
 ## What Jon asked (2026-12-10)

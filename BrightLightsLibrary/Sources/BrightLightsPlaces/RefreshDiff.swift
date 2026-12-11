@@ -189,13 +189,13 @@ public enum WeeklyHoursChange {
     Weekday.allCases.contains { isOpen(old[$0]) && new[$0].isClosed }
   }
 
-  public static func sentences(old: WeeklyHours?, new: WeeklyHours) -> [String] {
-    let details = daySentences(old: old, new: new)
+  public static func sentences(old: WeeklyHours?, new: WeeklyHours, locale: Locale = .current) -> [String] {
+    let details = daySentences(old: old, new: new, locale: locale)
     let changedDays = Weekday.allCases.filter { (old ?? .unknown)[$0] != new[$0] }.count
     return changedDays >= 3 ? ["Hours changed on \(changedDays) days"] : details
   }
 
-  public static func daySentences(old: WeeklyHours?, new: WeeklyHours) -> [String] {
+  public static func daySentences(old: WeeklyHours?, new: WeeklyHours, locale: Locale = .current) -> [String] {
     let baseline = old ?? .unknown
     let changed = Weekday.allCases.filter { baseline[$0] != new[$0] }
     guard !changed.isEmpty else { return [] }
@@ -206,13 +206,13 @@ public enum WeeklyHoursChange {
       case .unknown: return "Hours for \(day.shortLabel)"
       case .closed: return isOpen(baseline[day]) ? "Now closed \(day.shortLabel)" : "Closed \(day.shortLabel)"
       case let .open(periods):
-        let hours = periods.map(\.display).joined(separator: ", ")
+        let hours = periods.map { PlaceHoursText.display($0, locale: locale) }.joined(separator: ", ")
         if baseline[day].isClosed { return "\(day.shortLabel) now open\(hours.isEmpty ? "" : ", \(hours)")" }
         if case let .open(oldPeriods) = baseline[day], openingTimeChangedOnly(old: oldPeriods, new: periods),
           let oldOpen = oldPeriods.first?.interval?.open, let newOpen = periods.first?.interval?.open {
-          return "\(day.shortLabel) opens \(clock(newOpen)) (was \(clock(oldOpen)))"
+          return "\(day.shortLabel) opens \(PlaceHoursText.displayTime(newOpen, locale: locale)) (was \(PlaceHoursText.displayTime(oldOpen, locale: locale)))"
         }
-        return "\(day.shortLabel) hours changed to \(hours) (was \(baseline[day].display))"
+        return "\(day.shortLabel) hours changed to \(hours) (was \(PlaceHoursText.display(baseline[day], locale: locale)))"
       }
     } + groupedNewlyKnown
   }
@@ -223,11 +223,6 @@ public enum WeeklyHoursChange {
     var restored = new
     restored[0].interval?.open = oldFirst.open
     return restored == old
-  }
-
-  private static func clock(_ minute: Int) -> String {
-    let normalized = ((minute % (24 * 60)) + 24 * 60) % (24 * 60)
-    return String(format: "%02d:%02d", normalized / 60, normalized % 60)
   }
 
   private static func isOpen(_ hours: DayHours) -> Bool {
