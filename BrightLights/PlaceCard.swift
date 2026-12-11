@@ -57,9 +57,11 @@ struct PlaceActionRow: View {
       } label: {
         HStack(spacing: 4) {
           Image(systemName: standingSymbol)
-          Text(standingTitle).lineLimit(1).minimumScaleFactor(0.8)
+          Text(standingTitle).lineLimit(1)
           Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
         }
+          // The chip keeps its full title; the icon buttons share what's left and scale their captions.
+          .fixedSize()
           .font(.caption.weight(.medium))
           .padding(.horizontal, 9).padding(.vertical, 7)
           .background(.quaternary, in: Capsule())
