@@ -134,6 +134,23 @@ public struct CapturePage: Codable, Equatable, Identifiable, Sendable {
     return pages + [page]
   }
 
+  public static func page(fromTypedURL value: String, for source: Source) -> CapturePage? {
+    let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard var components = URLComponents(string: value),
+      let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https",
+      let host = components.host?.lowercased(),
+      let data = source.registeredHosts.data(using: .utf8),
+      let registeredHosts = try? JSONDecoder().decode([String].self, from: data),
+      registeredHosts.contains(where: { registeredHost in
+        let registeredHost = registeredHost.lowercased()
+        return host == registeredHost || host.hasSuffix(".\(registeredHost)")
+      })
+    else { return nil }
+    components.fragment = nil
+    guard let url = components.url else { return nil }
+    return CapturePage(title: title(from: "", url: url), url: url.absoluteString)
+  }
+
   public static func removing(at offsets: IndexSet, from pages: [CapturePage]) -> [CapturePage] {
     pages.enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
   }

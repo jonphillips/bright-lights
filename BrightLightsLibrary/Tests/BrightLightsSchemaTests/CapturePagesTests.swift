@@ -27,6 +27,19 @@ struct CapturePagesTests {
     #expect(CapturePage.title(from: "  | Example", url: url) == "/events/popular")
   }
 
+  @Test func typedURLRequiresARegisteredHostAndHTTPAndRemovesFragment() {
+    let source = source("Fixture", type: "performance", household: UUID())
+    var registeredSource = source
+    registeredSource.registeredHosts = "[\"example.com\"]"
+
+    #expect(CapturePage.page(fromTypedURL: "  https://example.com/shows/popular#top  ", for: registeredSource) ==
+      CapturePage(title: "/shows/popular", url: "https://example.com/shows/popular"))
+    #expect(CapturePage.page(fromTypedURL: "https://events.example.com/shows", for: registeredSource)?.url == "https://events.example.com/shows")
+    #expect(CapturePage.page(fromTypedURL: "https://another-example.com/shows", for: registeredSource) == nil)
+    #expect(CapturePage.page(fromTypedURL: "ftp://example.com/shows", for: registeredSource) == nil)
+    #expect(CapturePage.page(fromTypedURL: "not a URL", for: registeredSource) == nil)
+  }
+
   @Test func coverageRequiresActiveAutomatedVenueInSameHousehold() {
     let household = UUID()
     let aggregator = source("OMR", type: "aggregator", household: household)

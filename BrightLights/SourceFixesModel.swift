@@ -46,24 +46,6 @@ final class SourceFixesModel {
     }
   }
 
-  func addCapturePage(url: URL, pageTitle: String, to source: Source) {
-    var cleaned = URLComponents(url: url, resolvingAgainstBaseURL: false)
-    cleaned?.fragment = nil
-    guard let cleanedURL = cleaned?.url else { return }
-    let page = CapturePage(title: CapturePage.title(from: pageTitle, url: cleanedURL), url: cleanedURL.absoluteString)
-    let pages = CapturePage.adding(page, to: source.capturePageList)
-    guard pages != source.capturePageList else { return }
-    let encoded = CapturePage.encode(pages)
-    Task {
-      do {
-        try await database.write { db in
-          try Source.find(source.id).update { $0.capturePages = #bind(encoded) }.execute(db)
-        }
-        confirmationMessage = "Added to \(source.name) · \(pages.count) pages"
-      } catch { errorMessage = error.localizedDescription }
-    }
-  }
-
   func clearConfirmation() {
     confirmationMessage = nil
   }
