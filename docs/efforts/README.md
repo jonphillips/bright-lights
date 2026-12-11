@@ -10,3 +10,4 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 | Brief | Implements | Status |
 | --- | --- | --- |
 | [Places and Capture polish](places-and-capture-polish.md) | ADR-0007, ADR-0013, ADR-0005 | Ready |
+| [Capture pages](capture-pages.md) | ADR-0005, ADR-0003 | Ready |
