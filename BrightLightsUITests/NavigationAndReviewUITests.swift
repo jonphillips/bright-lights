@@ -351,7 +351,12 @@ final class NavigationAndReviewUITests: XCTestCase {
       XCTAssertTrue(renamed.label.contains(originalCount), "Place count changed: \(originalRowLabel) → \(renamed.label)")
     }
     attachScreenshot("Labels after edits on iPhone", from: app)
-    XCTAssertTrue(app.staticTexts["takeout"].exists, app.debugDescription)
+    let looseHeader = app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Loose")).firstMatch
+    XCTAssertTrue(looseHeader.waitForExistence(timeout: 10), app.debugDescription)
+    let takeout = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "takeout")).firstMatch
+    XCTAssertTrue(takeout.exists, app.debugDescription)
+    XCTAssertGreaterThan(takeout.frame.minY, looseHeader.frame.minY, "takeout isn't under Loose")
+    XCTAssertGreaterThan(renamed.frame.minY, looseHeader.frame.minY, "Szechuan isn't under Loose")
   }
 
   func testResponsivenessEditsPicturesWithMapBehindDetail() {

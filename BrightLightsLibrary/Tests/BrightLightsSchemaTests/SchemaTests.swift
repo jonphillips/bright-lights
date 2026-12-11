@@ -627,6 +627,30 @@ struct SchemaTests {
     }
   }
 
+  @Test func looseLabelsDeduplicateAndRaiseNameClashes() async throws {
+    let household = Household(id: UUID())
+    let now = Date(timeIntervalSince1970: 10)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      let facet = try PlaceLabelOperations.createFacet(name: "Mood", householdID: household.id, now: now, id: UUID(), in: db)
+      let loose = try PlaceLabelOperations.createLabel(name: "Takeout", facetID: nil, householdID: household.id,
+        now: now, id: { UUID() }, in: db)
+      #expect(try PlaceLabelOperations.createLabel(name: "takeout", facetID: nil, householdID: household.id,
+        now: now, id: { UUID() }, in: db).id == loose.id)
+      let other = try PlaceLabelOperations.createLabel(name: "Date night", facetID: nil, householdID: household.id,
+        now: now, id: { UUID() }, in: db)
+      #expect(throws: PlaceLabelError.nameTaken(loose.id)) {
+        try PlaceLabelOperations.rename(other.id, to: "TAKEOUT", now: now, in: db)
+      }
+      let faceted = try PlaceLabelOperations.createLabel(name: "Takeout", facetID: facet.id, householdID: household.id,
+        now: now, id: { UUID() }, in: db)
+      #expect(throws: PlaceLabelError.nameTaken(loose.id)) {
+        try PlaceLabelOperations.move(faceted.id, toFacet: nil, now: now, in: db)
+      }
+      #expect(try PlaceLabel.where { $0.householdID.eq(household.id) }.fetchAll(db).filter { $0.facetID == nil }.count == 2)
+    }
+  }
+
   @Test func defaultHouseholdSeedsStableFacets() async throws {
     try await database.write { db in
       let household = try Household.ensureDefault(in: db, sharing: { _ in .private }, now: Date(timeIntervalSince1970: 10), ids: { UUID() })

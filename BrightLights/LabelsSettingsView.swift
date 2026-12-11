@@ -391,11 +391,13 @@ private struct LabelDetailView: View {
   var body: some View {
     List {
       Section {
-        Text("Name").accessibilityHidden(true)
-        TextField("Name", text: $nameDraft)
-          .focused($nameIsFocused)
-          .onSubmit(saveName)
-          .accessibilityIdentifier("label-detail-name")
+        LabeledContent("Name") {
+          TextField("Name", text: $nameDraft)
+            .multilineTextAlignment(.trailing)
+            .focused($nameIsFocused)
+            .onSubmit(saveName)
+            .accessibilityIdentifier("label-detail-name")
+        }
         Picker("Facet", selection: Binding(get: { selectedFacet }, set: { selectedFacet = $0 })) {
           ForEach(householdFacets) { facet in Text(facet.name).tag(Optional(facet.id)) }
           Text("Loose").tag(nil as UUID?)
@@ -412,14 +414,10 @@ private struct LabelDetailView: View {
       Section {
         Menu("Merge into…") {
           ForEach(vocabulary.facets) { facet in
-            let targets = facet.labels
+            let targets = facet.labels.filter { $0.id != labelID }
             if !targets.isEmpty {
               Section(facet.name) {
-                ForEach(targets) { target in
-                  if target.id != labelID {
-                    Button(target.name) { merge(into: target.id) }
-                  }
-                }
+                ForEach(targets) { target in Button(target.name) { merge(into: target.id) } }
               }
             }
           }

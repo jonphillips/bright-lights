@@ -144,7 +144,7 @@ public enum PlaceLabelOperations {
     id: () -> UUID, in db: Database) throws -> PlaceLabel {
     let normalized = PlaceLabel.normalized(name)
     guard !normalized.isEmpty else { throw PlaceLabelError.emptyName }
-    let existing = try PlaceLabel.where { $0.householdID.eq(householdID) && $0.facetID.eq(facetID) }.fetchAll(db)
+    let existing = try PlaceLabel.where { $0.householdID.eq(householdID) && $0.facetID.is(facetID) }.fetchAll(db)
       .first { PlaceLabel.normalized($0.name) == normalized }
     if let existing { return existing }
     let derived = PlaceLabel.id(householdID: householdID, facetID: facetID, normalizedName: normalized)
@@ -185,7 +185,7 @@ public enum PlaceLabelOperations {
     guard let current = try PlaceLabel.find(id).fetchOne(db) else { throw PlaceLabelError.missingLabel }
     let normalized = PlaceLabel.normalized(name)
     guard !normalized.isEmpty else { throw PlaceLabelError.emptyName }
-    if let other = try PlaceLabel.where({ $0.householdID.eq(current.householdID) && $0.facetID.eq(current.facetID) }).fetchAll(db)
+    if let other = try PlaceLabel.where({ $0.householdID.eq(current.householdID) && $0.facetID.is(current.facetID) }).fetchAll(db)
       .first(where: { $0.id != id && PlaceLabel.normalized($0.name) == normalized }) { throw PlaceLabelError.nameTaken(other.id) }
     let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
     try PlaceLabel.where { $0.id.eq(id) }.update { $0.name = #bind(trimmedName); $0.updatedAt = #bind(now) }.execute(db)
@@ -214,7 +214,7 @@ public enum PlaceLabelOperations {
 
   public static func move(_ id: UUID, toFacet facetID: UUID?, now: Date, in db: Database) throws {
     guard let label = try PlaceLabel.find(id).fetchOne(db) else { throw PlaceLabelError.missingLabel }
-    if let other = try PlaceLabel.where({ $0.householdID.eq(label.householdID) && $0.facetID.eq(facetID) }).fetchAll(db)
+    if let other = try PlaceLabel.where({ $0.householdID.eq(label.householdID) && $0.facetID.is(facetID) }).fetchAll(db)
       .first(where: { $0.id != id && PlaceLabel.normalized($0.name) == PlaceLabel.normalized(label.name) }) { throw PlaceLabelError.nameTaken(other.id) }
     try PlaceLabel.where { $0.id.eq(id) }.update { $0.facetID = #bind(facetID); $0.updatedAt = #bind(now) }.execute(db)
   }
