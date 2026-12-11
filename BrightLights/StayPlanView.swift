@@ -28,7 +28,6 @@ struct StayPlanView: View {
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.date.now) private var dateNow
   @Dependency(\.calendarReader) private var calendarReader
-  @Dependency(\.calendarTintClient) private var calendarTintClient
   @Shared(.currentPersonID) private var currentPersonIDString
   @Shared(.appStorage("brightLightsReadCalendar")) private var readCalendarID = ""
   @Shared(.appStorage("brightLightsCalendarDismissals")) private var dismissalData = "{}"
@@ -267,7 +266,7 @@ struct StayPlanView: View {
       guard !readCalendarID.isEmpty else {
         calendarRead = .unavailable(.noCalendarChosen); calendarTintHex = nil; return
       }
-      calendarTintHex = calendarTintClient.colorHex(readCalendarID)
+      calendarTintHex = calendarReader.calendars().first { $0.id == readCalendarID }?.colorHex
       let start = CalendarCivilDate(stay.arrivesOn, calendar: .newYork)
       let range = stay.dayRange(calendar: .newYork)
       let count = Calendar.newYork.dateComponents([.day], from: range.lowerBound, to: range.upperBound).day.map { $0 + 1 } ?? 1

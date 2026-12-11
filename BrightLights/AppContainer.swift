@@ -338,7 +338,6 @@ private struct WhatsOnScreen: View {
   @Shared(.currentPersonID) private var currentPersonIDString
   @Shared(.appStorage("brightLightsReadCalendar")) private var readCalendarID = ""
   @Dependency(\.calendarReader) private var calendarReader
-  @Dependency(\.calendarTintClient) private var calendarTintClient
   @State private var showEverything = false
   @State private var showingPassed = false
   @State private var showingReactionError = false
@@ -505,7 +504,7 @@ private struct WhatsOnScreen: View {
     let count = Calendar.newYork.dateComponents([.day], from: range.lowerBound, to: range.upperBound).day.map { $0 + 1 } ?? 1
     let span = CalendarDaySpan(start: CalendarCivilDate(stay.arrivesOn, calendar: .newYork), dayCount: count)
     guard let span else { calendarRead = .unavailable(.failed("The requested calendar span is invalid.")); return }
-    calendarTintHex = calendarTintClient.colorHex(readCalendarID)
+    calendarTintHex = calendarReader.calendars().first { $0.id == readCalendarID }?.colorHex
     calendarRead = calendarReader.read(span: span, calendarID: readCalendarID, in: Calendar.newYork.timeZone)
     #else
     calendarRead = .unavailable(.noCalendarChosen)

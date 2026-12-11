@@ -420,6 +420,12 @@ struct SettingsView: View {
 }
 
 #if os(iOS)
+enum BookingReminderCalendarChoices {
+  static func writable(from calendars: [CalendarSource]) -> [CalendarSource] {
+    calendars.filter(\.allowsContentModifications)
+  }
+}
+
 private struct BookingCalendarSettingsRow: View {
   @Shared(.appStorage("brightLightsBookingCalendar")) private var calendarID = ""
   @Dependency(\.calendarReader) private var client
@@ -439,7 +445,8 @@ private struct BookingCalendarSettingsRow: View {
       ))
       if !calendarID.isEmpty {
         Button {
-          calendars = client.calendars().sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+          calendars = BookingReminderCalendarChoices.writable(from: client.calendars())
+            .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
           isChoosingCalendar = true
         } label: {
           LabeledContent("Calendar", value: selectedCalendarName ?? "Choose a calendar")
@@ -476,7 +483,8 @@ private struct BookingCalendarSettingsRow: View {
           errorMessage = "Allow full calendar access in Settings to add booking reminders."
         return
       }
-      calendars = client.calendars().sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+      calendars = BookingReminderCalendarChoices.writable(from: client.calendars())
+        .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
       guard !calendars.isEmpty else {
         errorMessage = "No writable calendars are available."
         return
