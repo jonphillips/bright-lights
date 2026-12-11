@@ -9,4 +9,3 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [Capture pages](capture-pages.md) | ADR-0005, ADR-0003 | Ready |

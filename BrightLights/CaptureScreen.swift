@@ -62,7 +62,36 @@ struct CaptureScreen: View {
     )
     .navigationTitle("Capture")
     .overlay {
-      if model.isReadingList, let progress = model.listReadProgress {
+      if !model.capturePageProgress.isEmpty {
+        VStack(alignment: .leading, spacing: 10) {
+          if model.capturePageWalkFinished {
+            Text(captureWalkSummary).font(.headline)
+          } else {
+            HStack {
+              Text("Capture all pages").font(.headline)
+              Spacer()
+              Button("Stop") { model.stopCaptureWalk() }
+            }
+          }
+          ForEach(model.capturePageProgress) { progress in
+            HStack(alignment: .top, spacing: 8) {
+              Text(progress.page.title).lineLimit(1)
+              Spacer(minLength: 8)
+              Text(capturePageOutcome(progress.outcome)).foregroundStyle(.secondary).lineLimit(2)
+            }
+            .font(.caption)
+          }
+          if model.capturePageWalkFinished {
+            Button("Dismiss") { model.dismissCaptureWalk() }.font(.caption)
+          }
+          Spacer()
+        }
+        .padding(16)
+        .frame(maxWidth: 440, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .padding(.top, 20)
+        .transition(.opacity)
+      } else if model.isReadingList, let progress = model.listReadProgress {
         VStack {
           ProgressView(progress)
             .padding(16)
@@ -301,13 +330,42 @@ struct CaptureScreen: View {
     if let message = sourceFixes.confirmationMessage { return message }
     if let error = model.captureError { return error }
     if model.isReading { return "Reading…" }
+    if model.capturePageWalkFinished { return captureWalkSummary }
     if let report = model.report {
-      if report.listings.isEmpty { return "\(report.sourceName) · no listings on this page" }
-      if currentNewCount > 0 { return "\(report.sourceName) · \(report.listings.count) listings · \(currentNewCount) new to review" }
+      let skipped = report.skippedCovered > 0
+        ? " · \(report.skippedCovered) skipped: the mini reads \(report.skippedCoveredVenueNames.joined(separator: ", "))" : ""
+      if report.listings.isEmpty { return "\(report.sourceName) · no listings on this page\(skipped)" }
+      if currentNewCount > 0 { return "\(report.sourceName) · \(report.listings.count) listings · \(currentNewCount) new to review\(skipped)" }
       if isSourceChecked { return "\(report.sourceName) · done" }
-      return "\(report.sourceName) · \(report.listings.count) listings · nothing new"
+      return "\(report.sourceName) · \(report.listings.count) listings · nothing new\(skipped)"
+    }
+    if let source = matchedSource(for: model.page.url), !SourcePageMatcher.allowsPassiveCapture(source) {
+      let capturesAll = source.id == model.currentRoundsSource?.id && !source.capturePageList.isEmpty
+      return "\(source.name) · tap \(capturesAll ? "Capture all" : "Capture") to read this page"
     }
     return model.currentRoundsSource?.name ?? "Choose a source to begin the round"
+  }
+
+  private var captureWalkSummary: String {
+    let results = model.capturePageProgress.compactMap { progress -> (shows: Int, new: Int)? in
+      guard case let .captured(shows, new, _, _) = progress.outcome else { return nil }
+      return (shows, new)
+    }
+    let shows = results.reduce(0) { $0 + $1.shows }
+    let new = results.reduce(0) { $0 + $1.new }
+    return "\(model.capturePageProgress.count) pages · \(shows) shows · \(new) new"
+  }
+
+  private func capturePageOutcome(_ outcome: CapturePageOutcome) -> String {
+    switch outcome {
+    case .pending: return "Waiting"
+    case .reading: return "Reading…"
+    case let .captured(shows, new, skipped, venues):
+      var text = "✓ \(shows) shows · \(new) new"
+      if skipped > 0 { text += " · \(skipped) skipped: the mini reads \(venues.joined(separator: ", "))" }
+      return text
+    case let .failed(reason): return "✗ \(reason)"
+    }
   }
 
   private func captureSteps(
@@ -321,11 +379,15 @@ struct CaptureScreen: View {
     compact: Bool, includeNextName: Bool
   ) -> some View {
     HStack(spacing: 6) {
-      captureStep(model.isReading ? "Reading…" : "Capture", systemImage: model.isReading ? "hourglass" : "plus.circle", compact: compact,
+      captureStep(model.isReading ? "Reading…" : (current?.capturePageList.isEmpty == false ? "Capture all \(current?.capturePageList.count ?? 0)" : "Capture"), systemImage: model.isReading ? "hourglass" : (current?.capturePageList.isEmpty == false ? "square.stack.3d.down.right" : "plus.circle"), compact: compact,
         prominent: false, complete: model.report != nil && !model.isReading) {
-        Task { await model.capture(page: page, sources: sources) }
+        if let current, !current.capturePageList.isEmpty {
+          model.captureAll(source: current)
+        } else {
+          Task { await model.capture(page: page, sources: sources) }
+        }
       }
-      .disabled(model.isReading || page.url == nil)
+      .disabled(model.isReading || model.isWalkingCapture || page.url == nil)
       captureListButton(listAction, compact: compact)
       captureStep(currentNewCount > 0 ? "Review \(currentNewCount)" : "Review", systemImage: "checklist",
         compact: compact, prominent: reviewIsNext, complete: current != nil && model.report != nil && currentNewCount == 0,
@@ -356,6 +418,12 @@ struct CaptureScreen: View {
       if let current {
         Menu {
           Button("\(current.name) settings", systemImage: "gear") { settingsSource = current }
+          if !current.capturePageList.isEmpty, page.url != nil {
+            Button("Capture this page", systemImage: "plus.circle") {
+              Task { await model.capture(page: page, sources: sources, assignedSource: current) }
+            }
+            .disabled(model.isWalkingCapture || model.isReading)
+          }
           if compact, !isSourceChecked(current) {
             Button("Done", systemImage: "checkmark.circle") { model.markChecked(current) }
           }
@@ -379,6 +447,13 @@ struct CaptureScreen: View {
 
   @ViewBuilder
   private func sourceActionItems(_ source: Source, page: WebPage) -> some View {
+    if let url = page.url,
+      SourcePageMatcher.source(for: url, among: [source], currentSource: model.currentRoundsSource)?.id == source.id,
+      !source.capturePageList.contains(where: { canonicalPageURL($0.url) == canonicalPageURL(url.absoluteString) }) {
+      Button("Add this page to \(source.name)'s capture pages", systemImage: "plus.rectangle.on.rectangle") {
+        sourceFixes.addCapturePage(url: url, pageTitle: page.title, to: source)
+      }
+    }
     if let url = startPageURL(page.url, for: source) {
       Button("Use as start page for \(source.name)") { sourceFixes.setStartPage(url.absoluteString, for: source) }
     }
@@ -465,6 +540,17 @@ struct CaptureScreen: View {
     if let current = model.currentRoundsSource,
       SourcePageMatcher.canUseAsStartPage(url, for: current) { return [current] }
     return SourcePageMatcher.candidates(for: url, among: sources)
+  }
+
+  private func matchedSource(for url: URL?) -> Source? {
+    guard let url else { return nil }
+    return SourcePageMatcher.source(for: url, among: sources, currentSource: model.currentRoundsSource)
+  }
+
+  private func canonicalPageURL(_ value: String) -> String? {
+    guard var components = URLComponents(string: value) else { return nil }
+    components.fragment = nil
+    return components.url?.absoluteString
   }
 
   private func startPageURL(_ pageURL: URL?, for source: Source) -> URL? {

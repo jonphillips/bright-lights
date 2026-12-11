@@ -235,6 +235,42 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Sources"].waitForExistence(timeout: 10), app.debugDescription)
   }
 
+  func testCapturePagesInSourceSettingsCanBeRenamedAndDeleted() {
+    let app = launchSeededApp()
+    selectSidebar("Settings", in: app)
+    app.buttons["Sources"].tap()
+    XCTAssertTrue(app.navigationBars["Sources"].waitForExistence(timeout: 10), app.debugDescription)
+    let source = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fictional Settings Test Source")).firstMatch
+    for _ in 0..<8 where !source.exists { app.swipeUp() }
+    XCTAssertTrue(source.waitForExistence(timeout: 10), app.debugDescription)
+    source.tap()
+    XCTAssertTrue(app.navigationBars["Fictional Settings Test Source"].waitForExistence(timeout: 10), app.debugDescription)
+
+    let recommended = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fictional Recommended Page")).firstMatch
+    let popular = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fictional Popular Page")).firstMatch
+    for _ in 0..<12 where !recommended.exists { app.swipeUp() }
+    XCTAssertTrue(recommended.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(popular.exists, app.debugDescription)
+    XCTAssertLessThan(recommended.frame.minY, popular.frame.minY, app.debugDescription)
+
+    recommended.tap()
+    let title = app.alerts["Rename capture page"].textFields["Title"]
+    XCTAssertTrue(title.waitForExistence(timeout: 5), app.debugDescription)
+    title.tap()
+    let currentTitle = title.value as? String ?? ""
+    title.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: currentTitle.count))
+    title.typeText("Fictional Renamed Page")
+    app.alerts.buttons["Save"].tap()
+    let renamed = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fictional Renamed Page")).firstMatch
+    XCTAssertTrue(renamed.waitForExistence(timeout: 10), app.debugDescription)
+
+    popular.swipeLeft()
+    let delete = app.buttons["Delete"].firstMatch
+    XCTAssertTrue(delete.waitForExistence(timeout: 5), app.debugDescription)
+    delete.tap()
+    XCTAssertTrue(popular.waitForNonExistence(timeout: 10), app.debugDescription)
+  }
+
   func testCaptureReadyToReviewRowOpensScreening() {
     let app = launchSeededApp()
     selectSidebar("Capture", in: app)

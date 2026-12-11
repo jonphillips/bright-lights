@@ -16,11 +16,16 @@ public struct BrowserCaptureReport: Sendable, Equatable {
   public var warnings: [String]
   public var rung: ExtractionRung?
   public var modelCalls: Int
+  public var skippedCovered: Int
+  public var skippedCoveredVenueNames: [String]
 
   public init(sourceID: UUID, sourceName: String, listings: [ExtractedListing], rowsWritten: Int, newListings: Int,
-    warnings: [String], rung: ExtractionRung?, modelCalls: Int) {
+    warnings: [String], rung: ExtractionRung?, modelCalls: Int, skippedCovered: Int = 0,
+    skippedCoveredVenueNames: [String] = []) {
     self.sourceID = sourceID; self.sourceName = sourceName; self.listings = listings; self.rowsWritten = rowsWritten
     self.newListings = newListings; self.warnings = warnings; self.rung = rung; self.modelCalls = modelCalls
+    self.skippedCovered = skippedCovered
+    self.skippedCoveredVenueNames = skippedCoveredVenueNames
   }
 }
 
@@ -60,8 +65,10 @@ public actor BrowserCapture {
     }
     let result = try await engine.extract(document, sourceURL: pageURL, source: descriptor, now: now)
     try Task.checkCancellation()
-    let unique = Dictionary(result.listings.map { ($0.stableKey, $0) }, uniquingKeysWith: { first, _ in first })
+    let extracted = Dictionary(result.listings.map { ($0.stableKey, $0) }, uniquingKeysWith: { first, _ in first })
       .values.sorted { $0.stableKey < $1.stableKey }
+    let (unique, skippedCoveredVenueNames) = try await filterCoveredListings(extracted, source: source, in: database)
+    let skippedCovered = extracted.count - unique.count
     let wasKnown = try await database.read { db in
       Set(try Listing.where { $0.sourceID.eq(source.id) }.fetchAll(db).map(\.stableKey))
     }
@@ -95,7 +102,8 @@ public actor BrowserCapture {
       .max { $0.rawValue < $1.rawValue }
     let report = BrowserCaptureReport(sourceID: source.id, sourceName: source.name, listings: unique,
       rowsWritten: writes, newListings: newCount, warnings: result.warnings,
-      rung: rung, modelCalls: usedModel ? 1 : 0)
+      rung: rung, modelCalls: usedModel ? 1 : 0, skippedCovered: skippedCovered,
+      skippedCoveredVenueNames: skippedCoveredVenueNames)
     cache[cacheKey] = report
     Logger(subsystem: "com.jonphillips.BrightLights", category: "BrowserCapture")
       .info("source=\(source.id.uuidString, privacy: .public) page=\(pageURL.absoluteString, privacy: .private) listings=\(unique.count, privacy: .public) new=\(newCount, privacy: .public) rung=\(rung?.rawValue ?? "none", privacy: .public) modelCalls=\(report.modelCalls, privacy: .public)")
@@ -109,5 +117,21 @@ public actor BrowserCapture {
     pageComponents.fragment = nil
     feedComponents.fragment = nil
     return pageComponents == feedComponents
+  }
+
+  private func filterCoveredListings(_ listings: [ExtractedListing], source: Source,
+    in database: any DatabaseWriter
+  ) async throws -> ([ExtractedListing], [String]) {
+    guard source.type == "aggregator" else { return (listings, []) }
+    let sources = try await database.read { db in try Source.fetchAll(db) }
+    var skippedNames = Set<String>()
+    let filtered = listings.filter { listing in
+      guard let venue = CoveredListing.coveringVenue(room: listing.room, aggregator: source, among: sources) else {
+        return true
+      }
+      skippedNames.insert(venue.name)
+      return false
+    }
+    return (filtered, skippedNames.sorted())
   }
 }

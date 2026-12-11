@@ -18,7 +18,8 @@ public struct NewProjection: Sendable {
     let activeIDs = Set(activeSources.map(\.id))
     let sourcesByID = Dictionary(activeSources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     let reactedIDs = Set(reactions.map(\.listingID))
-    let unscreened = listings.filter { listing in
+    let uncoveredListings = CoveredListing.uncovered(listings, sources: activeSources)
+    let unscreened = uncoveredListings.filter { listing in
       guard let source = sourcesByID[listing.sourceID] else { return false }
       let tasteRecordID = TasteRecord.id(
         householdID: source.householdID, sourceRegistryID: source.registryID, stableKey: listing.stableKey

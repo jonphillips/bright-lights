@@ -1,6 +1,5 @@
-# Next Up — Capture pages
+# Next Up — nothing dispatched
 
-**Slices:** effort `capture-pages`
-**Briefs:** [docs/efforts/capture-pages.md](efforts/capture-pages.md)
-**Done when:** per the brief
+Nothing dispatched.
+
 **Owed:** see [device-passes.md](device-passes.md)

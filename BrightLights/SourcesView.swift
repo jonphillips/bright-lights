@@ -71,6 +71,8 @@ struct SourceDetailView: View {
   @FetchAll private var reactions: [Reaction]
   @State private var showingFlagPrompt = false
   @State private var flagNote = ""
+  @State private var renamingCapturePage: Int?
+  @State private var capturePageTitle = ""
   init(source: Source) {
     self.source = source
     self._currentSources = FetchAll(Source.where { $0.id.eq(source.id) })
@@ -132,6 +134,42 @@ struct SourceDetailView: View {
           Link(destination: url) { LabeledContent("Registry page", value: source.listingURL) }
         }
       }
+      Section {
+        if source.capturePageList.isEmpty {
+          Text("Browse to a page in Capture and add it from the … menu.")
+            .foregroundStyle(.secondary)
+        } else {
+          let pages = source.capturePageList
+          ForEach(pages) { page in
+            let index = pages.firstIndex(of: page) ?? 0
+            Button {
+              capturePageTitle = page.title
+              renamingCapturePage = index
+            } label: {
+              VStack(alignment: .leading) {
+                Text(page.title).foregroundStyle(.primary)
+                Text(URL(string: page.url)?.path ?? page.url).font(.caption).foregroundStyle(.secondary)
+              }
+            }
+            .swipeActions {
+              Button("Delete", systemImage: "trash", role: .destructive) {
+                sourceFixes.updateCapturePages(CapturePage.removing(at: IndexSet(integer: index), from: source.capturePageList), for: source)
+              }
+            }
+          }
+          .onMove { offsets, destination in
+            sourceFixes.updateCapturePages(CapturePage.moving(source.capturePageList, from: offsets, to: destination), for: source)
+          }
+        }
+      } header: {
+        HStack {
+          Text("Capture pages")
+          Spacer()
+          #if os(iOS)
+          EditButton()
+          #endif
+        }
+      }
       Section("Fixes") {
         if let startPageURL = source.startPageURL {
           LabeledContent("Start page", value: startPageURL)
@@ -153,6 +191,18 @@ struct SourceDetailView: View {
       Button("Flag") { sourceFixes.flag(source, note: flagNote) }
       Button("Cancel", role: .cancel) {}
     } message: { Text("Add a short note about what isn't working.") }
+    .alert("Rename capture page", isPresented: Binding(
+      get: { renamingCapturePage != nil }, set: { if !$0 { renamingCapturePage = nil } }
+    )) {
+      TextField("Title", text: $capturePageTitle)
+      Button("Save") {
+        if let index = renamingCapturePage {
+          sourceFixes.updateCapturePages(CapturePage.renaming(at: index, to: capturePageTitle.trimmingCharacters(in: .whitespacesAndNewlines), in: source.capturePageList), for: source)
+        }
+        renamingCapturePage = nil
+      }
+      Button("Cancel", role: .cancel) { renamingCapturePage = nil }
+    }
     .onChange(of: flagNote) { _, value in
       if value.count > 200 { flagNote = String(value.prefix(200)) }
     }
