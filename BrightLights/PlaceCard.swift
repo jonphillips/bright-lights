@@ -55,8 +55,11 @@ struct PlaceActionRow: View {
           standingButton("Once was enough", symbol: "hand.thumbsdown", value: .tried(.onceWasEnough))
         }
       } label: {
-        Label(standingTitle, systemImage: standingSymbol)
-          .labelStyle(.titleAndIcon).lineLimit(1).minimumScaleFactor(0.8)
+        HStack(spacing: 4) {
+          Image(systemName: standingSymbol)
+          Text(standingTitle).lineLimit(1).minimumScaleFactor(0.8)
+          Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+        }
           .font(.caption.weight(.medium))
           .padding(.horizontal, 9).padding(.vertical, 7)
           .background(.quaternary, in: Capsule())

@@ -1262,6 +1262,11 @@ struct PlaceDetailView: View {
         }
       }
       .onChange(of: noteFocused) { _, focused in if !focused { saveDetailNote() } }
+      .onChange(of: currentPlace.note) { _, saved in
+        guard !noteFocused, detailNote == lastSubmittedDetailNote else { return }
+        detailNote = saved ?? ""
+        lastSubmittedDetailNote = saved ?? ""
+      }
     .sheet(isPresented: $showingVisit) {
       NavigationStack {
         if let livePlace {
@@ -1457,8 +1462,11 @@ struct PlaceDetailView: View {
   }
 
   private func saveDetailNote() {
+    // Only the user's own edit writes: a note that changed elsewhere since the field loaded is never overwritten
+    // by an untouched field losing focus.
+    guard detailNote != lastSubmittedDetailNote else { return }
     let updatedNote = detailNote.isEmpty ? nil : detailNote
-    guard updatedNote != currentPlace.note, updatedNote != lastSubmittedDetailNote else { return }
+    guard updatedNote != currentPlace.note else { lastSubmittedDetailNote = detailNote; return }
     lastSubmittedDetailNote = updatedNote ?? ""
     let original = currentPlace
     let updatedAt = dateNow

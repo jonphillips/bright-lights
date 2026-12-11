@@ -101,8 +101,6 @@ public struct PlaceFilter: Equatable, Sendable {
     case breakfast
     case lateNight
 
-    public static var visibleCases: [Self] { [.any, .lunch, .dinner] }
-    public static var moreCases: [Self] { [.breakfast, .lateNight] }
     public var meal: BrightLightsSchema.Meal? { self == .any ? nil : BrightLightsSchema.Meal(rawValue: rawValue) }
     public var title: String { self == .any ? "Any meal" : meal?.title ?? rawValue.capitalized }
   }

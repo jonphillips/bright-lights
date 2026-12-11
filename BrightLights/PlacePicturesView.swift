@@ -203,24 +203,20 @@ struct PlacePicturesHeader: View {
   private var orderedImages: [PlaceImage] { PlaceImageOrder.sorted(images) }
 
   var body: some View {
-    Section {
-      Group {
-        if orderedImages.isEmpty {
-          Rectangle().fill(.clear)
-        } else {
-          TabView {
-            ForEach(orderedImages) { image in
-              PlaceImagePage(image: image, source: sourceTitle(image))
-            }
+    if !orderedImages.isEmpty {
+      Section {
+        TabView {
+          ForEach(orderedImages) { image in
+            PlaceImagePage(image: image, source: sourceTitle(image))
           }
-          #if os(iOS)
-            .tabViewStyle(.page)
-          #endif
         }
+        #if os(iOS)
+          .tabViewStyle(.page)
+        #endif
+        .frame(height: 180)
+        .clipped()
+        .listRowInsets(EdgeInsets())
       }
-      .frame(height: 180)
-      .clipped()
-      .listRowInsets(EdgeInsets())
     }
   }
 
