@@ -22,6 +22,7 @@ public enum BrightLightsDatabaseMigrations {
     registerPlaceDossierV16(on: &migrator)
     registerListingEventURLV17(on: &migrator)
     registerPlaceLensesV18(on: &migrator)
+    registerCapturePagesV19(on: &migrator)
     return migrator
   }
 
@@ -324,6 +325,12 @@ public enum BrightLightsDatabaseMigrations {
         CREATE INDEX "index_placeLenses_on_householdID" ON "placeLenses"("householdID");
         CREATE INDEX "index_placeLensShelves_on_lensID" ON "placeLensShelves"("lensID");
         """)
+    }
+  }
+
+  private static func registerCapturePagesV19(on migrator: inout DatabaseMigrator) {
+    migrator.registerMigration("Add capture pages v19") { db in
+      try db.execute(sql: "ALTER TABLE \"sources\" ADD COLUMN \"capturePages\" TEXT")
     }
   }
 }

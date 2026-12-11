@@ -44,6 +44,7 @@ public struct Source: Identifiable, Equatable, Sendable {
   public var retiredAt: Date?
   public var lastContentHash: String?
   public var lastCheckNote: String?
+  public var capturePages: String?
   public var createdAt: Date
 
   public init(
@@ -54,7 +55,8 @@ public struct Source: Identifiable, Equatable, Sendable {
     excludedHosts: String = "[]", cadence: String, lastCheckedAt: Date? = nil,
     lastCheckOutcome: SourceCheckOutcome = .never, lastListingCount: Int? = nil,
     consecutiveFailures: Int = 0, pagination: String? = nil, retiredAt: Date? = nil,
-    lastContentHash: String? = nil, lastCheckNote: String? = nil, createdAt: Date = .now
+    lastContentHash: String? = nil, lastCheckNote: String? = nil, capturePages: String? = nil,
+    createdAt: Date = .now
   ) {
     self.id = id; self.householdID = householdID; self.registryID = registryID
     self.name = name; self.type = type; self.priority = priority; self.area = area
@@ -66,6 +68,7 @@ public struct Source: Identifiable, Equatable, Sendable {
     self.lastListingCount = lastListingCount; self.consecutiveFailures = consecutiveFailures
     self.pagination = pagination; self.retiredAt = retiredAt
     self.lastContentHash = lastContentHash; self.lastCheckNote = lastCheckNote
+    self.capturePages = capturePages
     self.createdAt = createdAt
   }
 
@@ -77,6 +80,7 @@ public struct Source: Identifiable, Equatable, Sendable {
 
 public extension Source {
   var pageURL: String { startPageURL ?? listingURL }
+  var capturePageList: [CapturePage] { CapturePage.decode(capturePages) }
 
   var extractionDescriptor: SourceDescriptor {
     func strings(_ value: String) -> [String] {
@@ -105,6 +109,63 @@ public extension Source {
             || (candidate.createdAt.eq(source.createdAt) && candidate.id.lt(source.id)))
       }.exists()
     }
+  }
+}
+
+public struct CapturePage: Codable, Equatable, Identifiable, Sendable {
+  public var title: String
+  public var url: String
+  public var id: String { url }
+
+  public init(title: String, url: String) { self.title = title; self.url = url }
+
+  public static func decode(_ value: String?) -> [CapturePage] {
+    guard let value else { return [] }
+    return (try? JSONDecoder().decode([CapturePage].self, from: Data(value.utf8))) ?? []
+  }
+
+  public static func encode(_ pages: [CapturePage]) -> String? {
+    guard !pages.isEmpty, let data = try? JSONEncoder().encode(pages) else { return nil }
+    return String(data: data, encoding: .utf8)
+  }
+
+  public static func adding(_ page: CapturePage, to pages: [CapturePage]) -> [CapturePage] {
+    guard let key = canonicalURL(page.url), !pages.contains(where: { canonicalURL($0.url) == key }) else { return pages }
+    return pages + [page]
+  }
+
+  public static func removing(at offsets: IndexSet, from pages: [CapturePage]) -> [CapturePage] {
+    pages.enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
+  }
+
+  public static func renaming(at index: Int, to title: String, in pages: [CapturePage]) -> [CapturePage] {
+    guard pages.indices.contains(index) else { return pages }
+    var result = pages
+    result[index].title = title
+    return result
+  }
+
+  public static func moving(_ pages: [CapturePage], from source: IndexSet, to destination: Int) -> [CapturePage] {
+    var result = pages
+    let moving = source.sorted().compactMap { result.indices.contains($0) ? result[$0] : nil }
+    for index in source.sorted(by: >) where result.indices.contains(index) { result.remove(at: index) }
+    let removedBeforeDestination = source.filter { $0 < destination }.count
+    let insertion = min(max(0, destination - removedBeforeDestination), result.count)
+    result.insert(contentsOf: moving, at: insertion)
+    return result
+  }
+
+  public static func title(from pageTitle: String, url: URL) -> String {
+    let trimmed = pageTitle.components(separatedBy: " | ").first
+      .flatMap { $0.components(separatedBy: " - ").first }?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    if !trimmed.isEmpty { return trimmed }
+    return url.path.isEmpty ? url.absoluteString : url.path
+  }
+
+  private static func canonicalURL(_ value: String) -> String? {
+    guard var components = URLComponents(string: value) else { return nil }
+    components.fragment = nil
+    return components.url?.absoluteString
   }
 }
 

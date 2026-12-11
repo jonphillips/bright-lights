@@ -27,6 +27,16 @@ enum ListPhotoRunState {
   case finished(ListPhotoSummary)
 }
 
+enum CapturePageOutcome: Equatable {
+  case pending, reading, captured(shows: Int, new: Int, skipped: Int, venues: [String]), failed(String)
+}
+
+struct CapturePageProgress: Identifiable, Equatable {
+  let page: CapturePage
+  var outcome: CapturePageOutcome
+  var id: String { page.url }
+}
+
 struct ListImportPayload: Sendable {
   var id: UUID
   var extraction: ListExtractionResult
@@ -50,6 +60,12 @@ final class BrowserModel {
   var captureError: String?
   var errorMessage: String?
   var isReading = false
+  private(set) var capturePageProgress: [CapturePageProgress] = []
+  private(set) var capturePageWalkFinished = false
+  private var captureWalkTask: Task<Void, Never>?
+  private var captureWalkStopRequested = false
+  private var isWalkingCapture = false
+  private var expectedWalkURL: URL?
   private(set) var listReadState: ListReadState = .idle
   private(set) var listImportPayload: ListImportPayload?
   private(set) var listPhotoRunState: ListPhotoRunState = .idle
@@ -61,6 +77,7 @@ final class BrowserModel {
     if case .reading = listReadState { return true }
     return false
   }
+  var hasCapturePageWalk: Bool { !capturePageProgress.isEmpty }
   var listReadProgress: String? {
     guard case let .reading(_, _, progress, _) = listReadState else { return nil }
     return progress
@@ -75,6 +92,7 @@ final class BrowserModel {
   }
 
   func open(_ source: Source) {
+    cancelCaptureWalk()
     currentRoundsSource = source
     guard let url = URL(string: source.pageURL) else {
       navigationStarted(to: nil)
@@ -85,6 +103,7 @@ final class BrowserModel {
   }
 
   func open(_ url: URL) {
+    cancelCaptureWalk()
     currentRoundsSource = nil
     navigationStarted(to: url)
     page.load(URLRequest(url: url))
@@ -135,6 +154,11 @@ final class BrowserModel {
   }
 
   func navigationStarted(to url: URL?) {
+    if isWalkingCapture {
+      guard Self.documentURL(url) == Self.documentURL(expectedWalkURL) else { cancelCaptureWalk(); return }
+    } else {
+      cancelCaptureWalk()
+    }
     report = nil
     captureError = nil
     switch listReadState {
@@ -149,6 +173,97 @@ final class BrowserModel {
       break
     }
     if case .idle = listReadState { listImportPayload = nil }
+  }
+
+  func captureAll(source: Source) {
+    guard !source.capturePageList.isEmpty, captureWalkTask == nil else { return }
+    capturePageProgress = source.capturePageList.map { CapturePageProgress(page: $0, outcome: .pending) }
+    capturePageWalkFinished = false
+    captureWalkStopRequested = false
+    captureWalkTask = Task { @MainActor [weak self] in
+      guard let self else { return }
+      await self.runCaptureWalk(source: source)
+    }
+  }
+
+  func stopCaptureWalk() { captureWalkStopRequested = true }
+
+  func dismissCaptureWalk() {
+    guard capturePageWalkFinished else { return }
+    capturePageProgress = []
+    capturePageWalkFinished = false
+  }
+
+  private func cancelCaptureWalk() {
+    guard !capturePageWalkFinished else { return }
+    captureWalkTask?.cancel()
+    captureWalkTask = nil
+    captureWalkStopRequested = false
+    isWalkingCapture = false
+    capturePageProgress = []
+    capturePageWalkFinished = false
+    expectedWalkURL = nil
+  }
+
+  private func runCaptureWalk(source: Source) async {
+    isWalkingCapture = true
+    defer {
+      isWalkingCapture = false
+      captureWalkTask = nil
+      if !Task.isCancelled && !capturePageProgress.isEmpty { capturePageWalkFinished = true }
+    }
+    for (index, item) in capturePageProgress.enumerated() {
+      guard !Task.isCancelled else { return }
+      capturePageProgress[index].outcome = .reading
+      do {
+        guard let url = URL(string: item.page.url) else { throw WalkError.invalidURL }
+        expectedWalkURL = url
+        navigationStarted(to: url)
+        page.load(URLRequest(url: url))
+        await Task.yield()
+        while page.isLoading {
+          try Task.checkCancellation()
+          try await clock.sleep(for: .milliseconds(200))
+        }
+        try Task.checkCancellation()
+        try await scrollUntilSettled()
+        guard let html = await page.currentDOM(), !html.isEmpty else { throw WalkError.emptyPage }
+        do {
+          let report = try await captureEngine.capture(source: source, pageURL: url, html: html, in: database)
+          if report.listings.isEmpty && report.skippedCovered == 0 {
+            capturePageProgress[index].outcome = .failed("No listings on this page")
+          } else {
+            capturePageProgress[index].outcome = .captured(shows: report.listings.count,
+              new: report.newListings, skipped: report.skippedCovered, venues: report.skippedCoveredVenueNames)
+          }
+        } catch {
+          capturePageProgress[index].outcome = .failed(error.localizedDescription)
+        }
+      } catch is CancellationError {
+        return
+      } catch {
+        capturePageProgress[index].outcome = .failed(error.localizedDescription)
+      }
+      if captureWalkStopRequested { return }
+      if index < capturePageProgress.count - 1 {
+        try? await clock.sleep(for: .seconds(3))
+        if captureWalkStopRequested { return }
+      }
+    }
+  }
+
+  private func scrollUntilSettled() async throws {
+    var heights: [Int] = []
+    var scrolls = 0
+    repeat {
+      try Task.checkCancellation()
+      _ = try await page.callJavaScript("window.scrollTo(0, document.body.scrollHeight)")
+      scrolls += 1
+      try await clock.sleep(for: .milliseconds(1500))
+      let rawHeight = try await page.callJavaScript("document.body.scrollHeight")
+      let height = (rawHeight as? NSNumber)?.intValue ?? 0
+      heights.append(height)
+    } while !CapturePageWalk.shouldStop(heights: heights, scrolls: scrolls)
   }
 
   func readCurrentPageAsList(purpose: ListReadPurpose) {
@@ -389,4 +504,16 @@ final class BrowserModel {
 private enum ListReadError: LocalizedError {
   case emptyPage
   var errorDescription: String? { "The current page has no readable content." }
+}
+
+private enum WalkError: LocalizedError {
+  case invalidURL
+  case emptyPage
+
+  var errorDescription: String? {
+    switch self {
+    case .invalidURL: "The saved page URL is invalid."
+    case .emptyPage: "The page has no readable content."
+    }
+  }
 }

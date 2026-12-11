@@ -30,6 +30,22 @@ struct WhatsOnProjectionTests {
     #expect(StayRules.departureDate(tentative.departure, arrival: tentative.arrivesOn, calendar: ny) == date(2027, 3, 12))
   }
 
+  @Test func coveredAggregatorVenueIsHiddenFromWhatsOn() {
+    let now = date(2027, 3, 10, 12)
+    let household = UUID()
+    let aggregator = Source(id: UUID(), householdID: household, registryID: "omr", name: "OMR", type: "aggregator",
+      priority: "core", area: "NYC", mode: .manual, method: "browser", listingURL: "https://example.com",
+      registeredHosts: "[]", cadence: "weekly")
+    let venue = Source(id: UUID(), householdID: household, registryID: "steel", name: "Brooklyn Steel", type: "venue",
+      priority: "core", area: "NYC", mode: .automated, method: "feed", listingURL: "https://steel.example",
+      registeredHosts: "[]", cadence: "weekly")
+    var covered = listing("Covered", start: date(2027, 3, 12), sourceID: aggregator.id)
+    covered.room = "Brooklyn Steel"
+    let projection = WhatsOnProjection(listings: [covered], sources: [aggregator, venue], stays: [], reactions: [], now: now, calendar: ny)
+    #expect(projection.showEverythingByWeek.isEmpty)
+    #expect(projection.deadlines.onSale.isEmpty)
+  }
+
   @Test func earliestOverlappingCurrentStayWinsAndNextStayIsSelected() {
     let now = date(2027, 3, 11, 12)
     let later = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 3, 10), departure: .booked(date(2027, 3, 12)))

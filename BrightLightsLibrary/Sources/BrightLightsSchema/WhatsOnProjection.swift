@@ -93,7 +93,7 @@ public struct WhatsOnProjection: Sendable {
     let next = sortedStays.first { $0.arrivesOn > today }
     currentStay = current
     nextStay = next
-    let allItems = Self.items(listings: listings, sources: sources, reactions: reactions)
+    let allItems = Self.items(listings: CoveredListing.uncovered(listings, sources: sources), sources: sources, reactions: reactions)
     let visible = Self.visibleItems(allItems, now: now, calendar: calendar)
     passedItems = allItems.filter { $0.reaction?.kind == .pass && Self.isOn($0.listing, at: now, calendar: calendar) }
     whileHere = Self.whileHereGroup(visible, stay: current, now: now, today: today, calendar: calendar)

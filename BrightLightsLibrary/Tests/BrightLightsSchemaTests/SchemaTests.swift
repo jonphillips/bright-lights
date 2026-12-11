@@ -2424,6 +2424,38 @@ struct SchemaTests {
     }
   }
 
+  @Test func capturePagesMigrationAddsNullableColumnToV18Sources() async throws {
+    let legacyDatabase = try SQLiteData.defaultDatabase(configuration: Configuration())
+    let migrator = BrightLightsDatabaseMigrations.makeMigrator()
+    let sourceID = UUID()
+    let householdID = UUID()
+    try migrator.migrate(legacyDatabase, upTo: "Add place lenses v18")
+    try await legacyDatabase.write { db in
+      try db.execute(sql: """
+        INSERT INTO households (id, name, createdAt)
+        VALUES ('\(householdID.uuidString)', 'Household', '2026-12-01 00:00:00');
+        INSERT INTO sources (
+          id, householdID, registryID, name, type, priority, area, mode, method, listingURL,
+          registeredHosts, excludedHosts, cadence, lastCheckOutcome, consecutiveFailures, createdAt
+        ) VALUES (
+          '\(sourceID.uuidString)', '\(householdID.uuidString)', 'legacy', 'Legacy source', 'venue', 'core', 'NYC', 'manual', 'manual',
+          'https://example.com/events', '[]', '[]', 'weekly', 'never', 0, '2026-12-01 00:00:00'
+        );
+        """)
+    }
+    try migrator.migrate(legacyDatabase)
+    let migrated = try await legacyDatabase.read { db in
+      try Source.fetchAll(db)
+    }
+    #expect(migrated.count == 1)
+    #expect(migrated.first?.capturePages == nil)
+    #expect(migrated.first?.capturePageList == [])
+    try await legacyDatabase.read { db in
+      let columns = Set(try db.columns(in: "sources").map(\.name))
+      #expect(columns.contains("capturePages"))
+    }
+  }
+
   @Test func listingEventURLMigrationKeepsV16ListingsReadable() async throws {
     let legacyDatabase = try SQLiteData.defaultDatabase(configuration: Configuration())
     let migrator = BrightLightsDatabaseMigrations.makeMigrator()

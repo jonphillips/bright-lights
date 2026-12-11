@@ -384,7 +384,11 @@ private func seedNavigationUITestData(householdID: UUID, includeCrashList: Bool,
     id: UUID(uuidString: "00000000-0000-4000-8000-000000000104")!, householdID: householdID,
     registryID: "fictional-settings-ui-test", name: "Fictional Settings Test Source", type: "performance",
     priority: "core", area: "Example", mode: .manual, method: "fixture",
-    listingURL: "https://example.com/source-settings", registeredHosts: "[]", cadence: "monthly", createdAt: now
+    listingURL: "https://example.com/source-settings", registeredHosts: "[]", cadence: "monthly",
+    capturePages: CapturePage.encode([
+      CapturePage(title: "Fictional Recommended Page", url: "https://example.com/recommended"),
+      CapturePage(title: "Fictional Popular Page", url: "https://example.com/popular"),
+    ]), createdAt: now
   )
   try Source.upsert { Source.Draft(settingsSource) }.execute(db)
   let emptyQuery = try PlaceQuery().encode()
