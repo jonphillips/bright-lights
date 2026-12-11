@@ -69,7 +69,7 @@ its build. Hand-editing hours (2.19) asks for 24-hour times, a day at a time; ho
 
 **2026-12-10, sitting 1 and 2.1–2.16 passed.** That clears install-mac-app, M3 S1, list-ratings-text and Labels
 for a whole list, whose lines are gone above. Every other gate in those steps also names a later step, so start the
-next sitting at 2.17. 1.4 still wants its answer: did the stay reach the mini within a minute without **Check now**?
+next sitting at 2.17. In 1.4 the stay reached the mini within a minute without **Check now**.
 
 ### 1 · The builds (Mac and mini, about 20 minutes)
 

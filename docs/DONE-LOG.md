@@ -8,7 +8,7 @@ History, newest first. The PR that completes a dispatch adds its entry naming it
 - **Result:** Jon reported sitting 1 and steps 2.1–2.16 of the run sheet passing on the iPad. Four gates cleared and
   left `device-passes.md`: install-mac-app (1.2), M3 S1 (2.3), list-ratings-text (2.11, 2.14, 2.16) and Labels for a
   whole list (2.15, 2.16). The other gates those steps serve still name steps from 2.17 on.
-- **Owed:** 1.4's answer (whether the new stay reached the mini within a minute), for M2 S1.
+- **1.4 (M2 S1):** a stay added on the iPad reached the mini within a minute without **Check now**.
 
 ## 2026-12-10 — Hours by rule (`effort/hours-by-rule`)
 
