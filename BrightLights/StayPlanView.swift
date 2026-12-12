@@ -1,10 +1,18 @@
 import BrightLightsSchema
+import BrightLightsPlaces
 import Dependencies
+import CalendarKit
+import CalendarKitEventKit
+import EventKit
 import SQLiteData
 import Sharing
 import SwiftUI
 #if os(iOS)
+  import EventKitUI
   import UIKit
+#endif
+#if os(macOS)
+  import AppKit
 #endif
 
 struct StayPlanView: View {
@@ -19,12 +27,18 @@ struct StayPlanView: View {
   @FetchAll private var reactions: [Reaction]
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.date.now) private var dateNow
+  @Dependency(\.calendarReader) private var calendarReader
   @Shared(.currentPersonID) private var currentPersonIDString
+  @Shared(.appStorage("brightLightsReadCalendar")) private var readCalendarID = ""
+  @Shared(.appStorage("brightLightsCalendarDismissals")) private var dismissalData = "{}"
   @State private var errandsModel = StayErrandsModel()
   @State private var editingPin: StayPlanPlace?
   @State private var visitingPlace: StayPlanPlace?
   @State private var showingMoveConfirmation = false
   @State private var errorMessage: String?
+  @State private var calendarRead: CalendarRead = .unavailable(.noCalendarChosen)
+  @State private var calendarTintHex: String?
+  @State private var selectedCalendarEvent: CalendarObservedEvent?
 
   init(stay: Stay) { initialStay = stay }
 
@@ -43,26 +57,73 @@ struct StayPlanView: View {
     )
   }
 
+  private func makeCalendarProjection(_ plan: StayPlanProjection) -> StayCalendarProjection {
+    StayCalendarProjection(
+      read: calendarRead, stay: stay, plan: plan, places: places, listings: listings, sources: sources,
+      reactions: reactions, dismissed: Set(readDismissals().keys), calendar: .newYork
+    )
+  }
+
   var body: some View {
     let projection = makeProjection()
+    let calendarProjection = makeCalendarProjection(projection)
+    let matchedPlaceIDs = Set(calendarProjection.days.flatMap(\.events).compactMap(\.matchedPlaceID))
+    let matchedListingIDs = Set(calendarProjection.days.flatMap(\.events).compactMap(\.matchedListingID))
     List {
       ForEach(projection.days) { day in
         let dayErrands = errandsModel.errands(on: day.date, during: stay, among: stays, now: dateNow)
+        let calendarDay = calendarProjection.days.first { $0.date == day.date }
+        let timeline = StayCalendarProjection.timelineRows(
+          calendarEvents: calendarDay?.events ?? [], bookings: day.bookings, places: day.places,
+          on: day.date, calendar: .newYork
+        )
+        let unmealedPlaces = day.places.filter { $0.item.meal == nil }
         Section(dayTitle(day.date)) {
-          ForEach(dayErrands) { errand in errandRow(errand) }
-          ForEach(day.bookings) { item in
-            NavigationLink { ListingDetailView(item: item) } label: {
-              VStack(alignment: .leading, spacing: 3) {
-                Text(item.listing.title).font(.headline)
-                Text("\(ListingDisplay.newYorkDateTime(item.listing.startsAt)) · \(item.sourceName)")
-                  .font(.subheadline).foregroundStyle(.secondary)
+          #if os(iOS)
+            if day.id == projection.days.first?.id, let unavailable = calendarProjection.unavailable {
+              Text(StayCalendarProjection.unavailableMessage(for: unavailable))
+                .font(.subheadline).foregroundStyle(.secondary)
+            }
+          #endif
+          ForEach(timeline) { item in
+            switch item {
+            case let .calendar(row):
+              CalendarEventRow(
+                row: row, tintHex: calendarTintHex, places: places,
+                openEvent: { openCalendarEvent(row.event) }, markBooked: markBooked,
+                pinPlace: { id, day, meal in
+                  if let place = places.first(where: { $0.id == id }) { pin(place, day: day, meal: meal) }
+                }, dismiss: { dismiss(row.event) }
+              )
+            case let .booking(item):
+              NavigationLink { ListingDetailView(item: item) } label: {
+                HStack {
+                  if matchedListingIDs.contains(item.listing.id) {
+                    Image(systemName: "calendar").foregroundStyle(.secondary)
+                  }
+                  VStack(alignment: .leading, spacing: 3) {
+                    Text(item.listing.title).font(.headline)
+                    Text("\(ListingDisplay.newYorkDateTime(item.listing.startsAt)) · \(item.sourceName)")
+                      .font(.subheadline).foregroundStyle(.secondary)
+                  }
+                }
               }
+            case let .place(planned):
+              placeRow(planned, calendarMatchedPlaceIDs: matchedPlaceIDs)
             }
           }
-          ForEach(day.places) { planned in placeRow(planned) }
-          if day.bookings.isEmpty && day.places.isEmpty && dayErrands.isEmpty {
-            Text("Nothing planned").font(.subheadline).foregroundStyle(.secondary)
-          }
+          ForEach(dayErrands) { errand in errandRow(errand) }
+          ForEach(unmealedPlaces) { planned in placeRow(planned, calendarMatchedPlaceIDs: matchedPlaceIDs) }
+          #if os(iOS)
+            if calendarProjection.unavailable == nil, calendarDay?.events.isEmpty != false,
+              day.bookings.isEmpty && day.places.isEmpty && dayErrands.isEmpty {
+              Text("Nothing planned").font(.subheadline).foregroundStyle(.secondary)
+            }
+          #else
+            if calendarDay?.events.isEmpty != false, day.bookings.isEmpty && day.places.isEmpty && dayErrands.isEmpty {
+              Text("Nothing planned").font(.subheadline).foregroundStyle(.secondary)
+            }
+          #endif
         }
       }
       Section {
@@ -71,7 +132,7 @@ struct StayPlanView: View {
         if projection.thisStay.isEmpty && undatedErrands.isEmpty {
           Text("No places pinned yet").foregroundStyle(.secondary)
         } else {
-          ForEach(projection.thisStay) { planned in placeRow(planned) }
+          ForEach(projection.thisStay) { planned in placeRow(planned, calendarMatchedPlaceIDs: matchedPlaceIDs) }
         }
         if errandsModel.access != .unavailable {
           if errandsModel.shouldOfferSetup {
@@ -124,9 +185,14 @@ struct StayPlanView: View {
     }
     .navigationTitle("Plan · \(stayTitle(stay))")
     .task(id: errandsModel.selectedListID) { await errandsModel.task() }
+    .task(id: readCalendarID) { await readStayCalendar() }
     .onChange(of: scenePhase) { _, phase in
-      if phase == .active { Task { await errandsModel.task() } }
+      if phase == .active { Task { await errandsModel.task(); await readStayCalendar() } }
     }
+    .onChange(of: stay.id) { Task { await readStayCalendar() } }
+    #if os(iOS)
+      .sheet(item: $selectedCalendarEvent) { event in CalendarEventDetail(event: event) }
+    #endif
     .sheet(item: $errandsModel.destination) { destination in
       switch destination {
       case .remindersListPicker:
@@ -170,6 +236,73 @@ struct StayPlanView: View {
     } message: { Text(errandsModel.errorMessage ?? errorMessage ?? "") }
   }
 
+  private func readStayCalendar() async {
+    #if os(iOS)
+      guard !readCalendarID.isEmpty else {
+        calendarRead = .unavailable(.noCalendarChosen); calendarTintHex = nil; return
+      }
+      calendarTintHex = calendarReader.calendars().first { $0.id == readCalendarID }?.colorHex
+      let start = CalendarCivilDate(stay.arrivesOn, calendar: .newYork)
+      let range = stay.dayRange(calendar: .newYork)
+      let count = Calendar.newYork.dateComponents([.day], from: range.lowerBound, to: range.upperBound).day.map { $0 + 1 } ?? 1
+      guard let span = CalendarDaySpan(start: start, dayCount: count) else {
+        calendarRead = .unavailable(.failed("The requested calendar span is invalid.")); return
+      }
+      calendarRead = calendarReader.read(span: span, calendarID: readCalendarID, in: Calendar.newYork.timeZone)
+      pruneDismissals()
+    #else
+      calendarRead = .unavailable(.noCalendarChosen)
+    #endif
+  }
+
+  private func readDismissals() -> [String: Date] {
+    guard let data = dismissalData.data(using: .utf8),
+      let values = try? JSONDecoder().decode([String: Date].self, from: data) else { return [:] }
+    return values
+  }
+
+  private func saveDismissals(_ values: [String: Date]) {
+    guard let data = try? JSONEncoder().encode(values), let value = String(data: data, encoding: .utf8) else { return }
+    $dismissalData.withLock { $0 = value }
+  }
+
+  private func dismiss(_ event: CalendarObservedEvent) {
+    var values = readDismissals()
+    values[StayCalendarProjection.dismissalKey(for: event)] = dateNow
+    saveDismissals(values)
+  }
+
+  private func pruneDismissals() {
+    let cutoff = Calendar.newYork.date(byAdding: .day, value: -120, to: dateNow) ?? .distantPast
+    let values = readDismissals().filter { $0.value >= cutoff }
+    saveDismissals(values)
+  }
+
+  private func markBooked(_ listingID: UUID) {
+    guard listings.contains(where: { $0.id == listingID }) else { return }
+    let reaction = Reaction(
+      id: UUID(), listingID: listingID, kind: .booked,
+      note: reactions.first(where: { $0.listingID == listingID })?.note,
+      authorID: UUID(uuidString: currentPersonIDString), updatedAt: dateNow
+    )
+    Task {
+      do { try await database.write { db in try Reaction.upsertForListing(reaction, in: db) } }
+      catch { errorMessage = error.localizedDescription }
+    }
+  }
+
+  private func openCalendarEvent(_ event: CalendarObservedEvent) {
+    #if os(iOS)
+      selectedCalendarEvent = event
+    #elseif os(macOS)
+      let start = event.temporal.startDate(in: Calendar.newYork.timeZone)
+        .date(in: Calendar.newYork.timeZone) ?? event.startDate
+      if let url = URL(string: "calshow:\(Int(start.timeIntervalSinceReferenceDate))") {
+        NSWorkspace.shared.open(url)
+      }
+    #endif
+  }
+
   @ViewBuilder
   private func errandRow(_ errand: StayErrand) -> some View {
     HStack(spacing: 10) {
@@ -202,11 +335,16 @@ struct StayPlanView: View {
   }
 
   @ViewBuilder
-  private func placeRow(_ planned: StayPlanPlace) -> some View {
+  private func placeRow(_ planned: StayPlanPlace, calendarMatchedPlaceIDs: Set<UUID> = []) -> some View {
     HStack(spacing: 10) {
       NavigationLink { PlaceDetailView(place: planned.place) } label: {
         VStack(alignment: .leading, spacing: 3) {
-          Text(planned.place.name)
+          HStack {
+            if calendarMatchedPlaceIDs.contains(planned.place.id) {
+              Image(systemName: "calendar").foregroundStyle(.secondary)
+            }
+            Text(planned.place.name)
+          }
           if let meal = planned.item.meal {
             Text(meal.title).font(.caption).foregroundStyle(.secondary)
           }
@@ -299,6 +437,24 @@ struct StayPlanView: View {
     return nyWeekdayDate(date)
   }
 }
+
+#if os(iOS)
+struct CalendarEventDetail: UIViewControllerRepresentable {
+  let event: CalendarObservedEvent
+
+  func makeUIViewController(context: Context) -> UINavigationController {
+    let store = EKEventStore()
+    let nativeEvent = store.event(withIdentifier: event.eventIdentifier ?? event.id)
+    let controller = EKEventViewController()
+    controller.event = nativeEvent
+    controller.allowsEditing = false
+    controller.allowsCalendarPreview = false
+    return UINavigationController(rootViewController: controller)
+  }
+
+  func updateUIViewController(_ controller: UINavigationController, context: Context) {}
+}
+#endif
 
 struct RemindersListPicker: View {
   let lists: [RemindersList]

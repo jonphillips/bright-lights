@@ -41,21 +41,6 @@ struct RemindersClient: Sendable {
   var add: @Sendable (_ title: String, _ dueDate: Date?, _ listID: String) async throws -> Void
 }
 
-struct BookingCalendar: Equatable, Identifiable, Sendable {
-  let id: String
-  let title: String
-}
-
-struct BookingCalendarClient: Sendable {
-  var access: @Sendable () -> RemindersAccess
-  var requestAccess: @Sendable () async throws -> Bool
-  var calendars: @Sendable () -> [BookingCalendar]
-}
-
-private final class BookingCalendarEventStore: @unchecked Sendable {
-  let store = EKEventStore()
-}
-
 private final class RemindersEventStore: @unchecked Sendable {
   let store = EKEventStore()
 }
@@ -156,53 +141,6 @@ extension RemindersClient: DependencyKey {
     complete: { _ in unimplemented("RemindersClient.complete") },
     add: { _, _, _ in unimplemented("RemindersClient.add") }
   )
-}
-
-extension BookingCalendarClient: DependencyKey {
-  static var liveValue: BookingCalendarClient {
-    let box = BookingCalendarEventStore()
-    return BookingCalendarClient(
-      access: {
-        #if os(iOS)
-          switch EKEventStore.authorizationStatus(for: .event) {
-          case .fullAccess, .authorized: .authorized
-          case .notDetermined: .notDetermined
-          case .denied, .restricted, .writeOnly: .denied
-          @unknown default: .denied
-          }
-        #else
-          .unavailable
-        #endif
-      },
-      requestAccess: {
-        #if os(iOS)
-          try await box.store.requestFullAccessToEvents()
-        #else
-          false
-        #endif
-      },
-      calendars: {
-        #if os(iOS)
-          box.store.calendars(for: .event)
-            .filter(\.allowsContentModifications)
-            .map { BookingCalendar(id: $0.calendarIdentifier, title: $0.title) }
-            .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-        #else
-          []
-        #endif
-      }
-    )
-  }
-
-  static let testValue = BookingCalendarClient(
-    access: { .notDetermined }, requestAccess: { false }, calendars: { [] })
-}
-
-extension DependencyValues {
-  var bookingCalendarClient: BookingCalendarClient {
-    get { self[BookingCalendarClient.self] }
-    set { self[BookingCalendarClient.self] = newValue }
-  }
 }
 
 extension DependencyValues {
