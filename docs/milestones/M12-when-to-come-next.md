@@ -65,11 +65,12 @@ stretch at either end; nothing standing out. Reasons text for each shape.
 
 - Tests pass, the builds are green through `quiet-run`, and SwiftLint is clean.
 
-### S1 device pass
+### S1 device pass (feel)
 
-On TestFlight on the iPad, open Stays: up to three weeks show with reasons you recognize, or the Nothing stands out
-line. Open one: every item opens its detail. Add this stay: the editor opens with those dates, tentative. Tell the
-architect whether the weeks feel right and what's missing from the reasons.
+(feel) TestFlight, iPad. Stays → When to come next shows up to three weeks with reasons you recognize, or the Nothing
+stands out line → tap a week → every item opens its detail → Add this stay → the editor opens with those dates,
+tentative. Tell the architect whether the weeks feel right and what's missing from the reasons. It lapses after 21
+days like any feel gate; the weights are pinned in tests, so what it checks is taste, which daily use reports.
 
 ## S2 — The calendar rules weeks out
 
@@ -115,6 +116,8 @@ Branch `m12/s2-calendar-rules-weeks-out`.
 
 ### S2 device pass
 
-On TestFlight on the iPad, with the shared calendar chosen: open Stays. The weeks you're busy at home don't show as
-candidates; open "weeks ruled out" and check each one's reason. Tell the architect about any home commitment that
-didn't rule its week out (it may live on another calendar) and any New York event that wrongly did.
+A risk gate: fixtures can't know how real home commitments are written, and a misread hides a week. TestFlight, iPad,
+shared calendar chosen. Stays → a week you're busy at home isn't a candidate → tap "weeks ruled out" → it's listed with
+the event that ruled it out → a week with only New York events (a flight, a Resy table) isn't listed. Tell the
+architect any home commitment that didn't rule its week out, with its title (it may live on another calendar), and any
+New York event that wrongly did.

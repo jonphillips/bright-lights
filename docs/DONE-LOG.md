@@ -3,6 +3,28 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-12 — Device passes: the triage applied (`plan/m12-when-to-come-next`)
+
+- **Why:** 48 gates owed, over jon-platform's 20 that hold new work back (`agent-collaboration.md` § Device gates). Applied
+  the [2026-12-12 triage](https://github.com/jonphillips/jon-platform/blob/main/docs/reviews/2026-12-12-device-pass-triage.md)
+  in the plan PR that queues M12. 10 gates remain.
+- **Passed, on the files (architect):** device-pass-fixes: `check-report --days 1` and `--days 8` over 7 nights show
+  Gotham (116 listings), Union Hall (12) and The Greene Space (4) reading, no robots.txt notes, no source failing,
+  dropping or empty, and no UCB checks. M9 S2: the reports carry the hours counts every night since 2026-12-08. M2 S1:
+  the cutover held (sitting 1's step 1.4 passed on 2026-12-10, and Production has run since); its identity check is in
+  with-Wendy. Build 161 (8efccea) reached TestFlight through `testflight`'s schema gate, so `sources.capturePages` is
+  in Production.
+- **Folded:** the sync steps of M2 S2, M3 S2, M4 S2, M4 S5, M4 S6, M5 S3, M6 S2a, M6 S3, M8 S2, M9 S1 and M10 S1
+  into **with-Wendy**; the chat halves of M7 S2, M7 S3, M7 S4, M9 S3, M10 S2 and list-convergence into
+  **chat-sitting**, with the inbox checks the architect's. M3 S3 keeps only its two-week reading; share-extension
+  only the sync after a share; M10 S3 only Undo keeping a hand edit; capture-pages only Brooklyn Steel gone.
+- **Replaced by device-pass-round-4:** M4 S3, M4 S4, M5 S4, M6 S2b, M6 S2c, M6 S2d, M6 S4, Device-pass round 2,
+  device-pass-round-3, and the map-search effort line.
+- **Lapsed (feel; daily use covers them, and Jon reports what looks wrong):** device-pass-round-4, responsiveness,
+  hours-by-rule, place-surfaces, labels-settings, places-and-capture-polish, multicapture, capture-list-button, M8 S3,
+  stay-recap, and the non-sync steps of every folded gate.
+- **Run sheet:** the six sittings of 2026-12-08 gave way to a short run order for the 10.
+
 ## 2026-12-12 — A stay recap (`effort/stay-recap`)
 
 - **Result:** Added a query-only StayRecap for shows, place visits, new neighborhoods and cuisines, list progress, regulars, and interested shows that got away. Ended stays show the recap above Didn’t get to, current stays show completed days so far, and stay rows show the headline.
