@@ -181,13 +181,11 @@ struct StaysView: View {
   }
 
   private func readDismissals() -> [String: Date] {
-    guard let data = dismissalData.data(using: .utf8),
-      let values = try? JSONDecoder().decode([String: Date].self, from: data) else { return [:] }
-    return values
+    StayCalendarProjection.readDismissals(from: dismissalData)
   }
 
   private func saveDismissals(_ values: [String: Date]) {
-    guard let data = try? JSONEncoder().encode(values), let value = String(data: data, encoding: .utf8) else { return }
+    guard let value = StayCalendarProjection.encodedDismissals(values) else { return }
     $dismissalData.withLock { $0 = value }
   }
 
@@ -198,8 +196,7 @@ struct StaysView: View {
   }
 
   private func pruneDismissals() {
-    let cutoff = Calendar.newYork.date(byAdding: .day, value: -120, to: dateNow) ?? .distantPast
-    saveDismissals(readDismissals().filter { $0.value >= cutoff })
+    saveDismissals(StayCalendarProjection.prunedDismissals(readDismissals(), now: dateNow, calendar: .newYork))
   }
 
   private func stayRow(_ stay: Stay) -> some View {

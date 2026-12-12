@@ -83,14 +83,18 @@ public enum StayCalendarSuggestions {
     let routes = Set(airportRoutes(in: routeText))
     guard routes.count == 1 else { return nil }
     let flightMarker = narrative.range(of: "flight", options: .caseInsensitive) != nil || narrative.contains("✈")
-    let flightNumbers = matches("(?<![A-Z0-9])[A-Z0-9]{2}\\s?\\d{1,4}(?!\\d)", in: narrative.uppercased())
+    let flightNumbers = matches("(?<![A-Z0-9])[A-Z0-9]{2}\\s?\\d{1,4}(?!\\d)", in: narrative)
+      .filter { number in
+        let digits = number.filter(\.isNumber)
+        return !(digits.count == 4 && (digits.hasPrefix("19") || digits.hasPrefix("20")))
+      }
     guard flightMarker || flightNumbers.count == 1 else { return nil }
     return routes.first
   }
 
   private static func airportRoutes(in text: String) -> [FlightRoute] {
-    let pattern = "(?<![A-Z])([A-Z]{3})\\s*(?:TO|→|-)\\s*([A-Z]{3})(?![A-Z])"
-    return capturePairs(pattern, in: text.uppercased()).compactMap { pair in
+    let pattern = "(?<![A-Z])([A-Z]{3})\\s*(?:(?i:to)|→|-)\\s*([A-Z]{3})(?![A-Z])"
+    return capturePairs(pattern, in: text).compactMap { pair in
       guard pair.count == 2 else { return nil }
       return FlightRoute(origin: pair[0], destination: pair[1])
     }
@@ -98,7 +102,7 @@ public enum StayCalendarSuggestions {
 
   private static func staySpan(for event: CalendarObservedEvent, calendar: Calendar) -> (arrival: Date, departure: Date)? {
     guard case let .allDay(start, endExclusive) = event.temporal,
-      let dayOffset = endExclusive.dayNumber(since: start), dayOffset - 1 >= 2,
+      let dayOffset = endExclusive.dayNumber(since: start), dayOffset >= 3,
       containsNewYorkName(event.title),
       let arrival = start.date(in: calendar.timeZone),
       let departure = endExclusive.date(in: calendar.timeZone)
