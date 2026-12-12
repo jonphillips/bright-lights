@@ -209,21 +209,18 @@ struct StaysView: View {
   }
 
   private func stayRow(_ stay: Stay) -> some View {
-    let end = stay.dayRange(calendar: .newYork).upperBound
-    let today = Calendar.newYork.startOfDay(for: dateNow)
-    let ended = end < today
-    let through = ended ? nil : Calendar.newYork.date(byAdding: .day, value: -1, to: today)
-    let recap = StayRecap.make(
+    let ended = stay.dayRange(calendar: .newYork).upperBound < Calendar.newYork.startOfDay(for: dateNow)
+    let recap = ended ? StayRecap.make(
       stay: stay, listings: listings, reactions: reactions, visits: visits, places: places,
       facets: facets, labels: labels, assignments: labelAssignments, lists: placeLists, entries: listEntries,
-      through: ended ? nil : through, calendar: .newYork
-    )
+      calendar: .newYork
+    ) : nil
     return NavigationLink { StayPlanView(stay: stay) } label: {
       VStack(alignment: .leading, spacing: 4) {
         Text(stayTitle(stay)).font(.headline)
         Text(stay.departureKind == .booked ? "Booked" : stay.departureKind == .tentative ? "Tentative" : "Open departure")
           .font(.subheadline).foregroundStyle(.secondary)
-        if !recap.isEmpty { Text(recap.headline).font(.caption).foregroundStyle(.secondary) }
+        if let recap, !recap.isEmpty { Text(recap.headline).font(.caption).foregroundStyle(.secondary) }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(Rectangle())

@@ -92,4 +92,50 @@ import Testing
     #expect(empty.isEmpty)
     #expect(empty.headline.isEmpty)
   }
+
+  @Test func listProgressIgnoresLaterStaysAndPlacesNotTried() {
+    let householdID = UUID()
+    let stay = Stay(id: UUID(), householdID: householdID, arrivesOn: date(2, hour: 0), departure: .booked(date(5, hour: 0)))
+    let before = Place(id: UUID(), householdID: householdID, name: "Before", latitude: 40.7, longitude: -73.9, standing: .tried(nil))
+    let during = Place(id: UUID(), householdID: householdID, name: "During", latitude: 40.7, longitude: -73.9, standing: .tried(nil))
+    let disliked = Place(id: UUID(), householdID: householdID, name: "Disliked", latitude: 40.7, longitude: -73.9, standing: .notForUs)
+    let later = Place(id: UUID(), householdID: householdID, name: "Later", latitude: 40.7, longitude: -73.9, standing: .tried(nil))
+    let list = PlaceList(id: UUID(), householdID: householdID, title: "Invented 50", pageURL: "https://example.test/fifty", importedAt: date(1), createdAt: date(1), updatedAt: date(1))
+    let entries = [before, during, disliked, later].enumerated().map { index, place in
+      PlaceListEntry(id: UUID(), listID: list.id, placeID: place.id, rank: index + 1, nameAsListed: place.name, firstSeenOn: date(1), createdAt: date(1), updatedAt: date(1))
+    }
+    let result = StayRecap.make(
+      stay: stay, listings: [], reactions: [],
+      visits: [PlaceVisit(id: UUID(), placeID: before.id, day: date(1)), PlaceVisit(id: UUID(), placeID: during.id, day: date(3)),
+        PlaceVisit(id: UUID(), placeID: disliked.id, day: date(3)), PlaceVisit(id: UUID(), placeID: later.id, day: date(20))],
+      places: [before, during, disliked, later], facets: [], labels: [], assignments: [], lists: [list], entries: entries,
+      calendar: calendar
+    )
+
+    #expect(result.listProgress.map(\.before) == [1])
+    #expect(result.listProgress.map(\.after) == [2])
+  }
+
+  @Test func readsTheLatestReactionForAListing() {
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2, hour: 0), departure: .open)
+    let show = Listing(id: UUID(), sourceID: UUID(), stableKey: "show", title: "Show", startsAt: date(9), rung: .model, capturedBy: .mac)
+    let afterOpenDeparture = Listing(id: UUID(), sourceID: show.sourceID, stableKey: "late", title: "Late", startsAt: date(10), rung: .model, capturedBy: .mac)
+    let result = StayRecap.make(
+      stay: stay, listings: [show, afterOpenDeparture],
+      reactions: [Reaction(id: UUID(), listingID: show.id, kind: .went, updatedAt: date(9)),
+        Reaction(id: UUID(), listingID: show.id, kind: .interested, updatedAt: date(1)),
+        Reaction(id: UUID(), listingID: afterOpenDeparture.id, kind: .went, updatedAt: date(10))],
+      visits: [], places: [], facets: [], labels: [], assignments: [], lists: [], entries: [], calendar: calendar
+    )
+
+    #expect(result.shows.map(\.listing.id) == [show.id])
+    #expect(result.gotAway.isEmpty)
+
+    let onlyGotAway = StayRecap.make(
+      stay: stay, listings: [show], reactions: [Reaction(id: UUID(), listingID: show.id, kind: .interested)],
+      visits: [], places: [], facets: [], labels: [], assignments: [], lists: [], entries: [], calendar: calendar
+    )
+    #expect(onlyGotAway.gotAway.map(\.listing.id) == [show.id])
+    #expect(onlyGotAway.isEmpty)
+  }
 }

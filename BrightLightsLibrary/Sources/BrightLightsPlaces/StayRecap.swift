@@ -44,10 +44,8 @@ public struct StayRecap: Equatable, Sendable {
   public var showCount: Int { shows.count }
   public var placeCount: Int { places.count }
   public var newPlaceCount: Int { places.filter(\.isNew).count }
-  public var isEmpty: Bool {
-    shows.isEmpty && places.isEmpty && newNeighborhoods.isEmpty && newCuisines.isEmpty
-      && listProgress.isEmpty && gotAway.isEmpty
-  }
+  /// No shows and no visits: the recap is left out, even when a listing got away.
+  public var isEmpty: Bool { shows.isEmpty && places.isEmpty }
 
   public var headline: String {
     var parts: [String] = []
@@ -78,7 +76,8 @@ public struct StayRecap: Equatable, Sendable {
     let during = visits.filter { let day = calendar.startOfDay(for: $0.day); return start <= day && day <= end }
     let before = visits.filter { calendar.startOfDay(for: $0.day) < start }
     let placesByID = Dictionary(places.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-    let reactionByListing = Dictionary(reactions.map { ($0.listingID, $0.kind) }, uniquingKeysWith: { _, latest in latest })
+    let reactionByListing = Dictionary(grouping: reactions, by: \.listingID)
+      .compactMapValues { WhatsOnProjection.latestReaction(in: $0)?.kind }
     let shows = listings.filter { listing in
       let day = calendar.startOfDay(for: listing.startsAt)
       return start <= day && day <= end && reactionByListing[listing.id] == .went
@@ -102,14 +101,16 @@ public struct StayRecap: Equatable, Sendable {
       facets: facets, labels: labels, assignments: assignments)
     let cuisines = newLabels(for: .cuisine, visitedIDs: visitedIDs, priorVisits: before,
       facets: facets, labels: labels, assignments: assignments)
+    let visitedByEnd = Set(visits.filter { calendar.startOfDay(for: $0.day) <= end }.map(\.placeID))
     let listProgress = listProgress(lists: lists, entries: entries, places: places,
-      visitedIDs: visitedIDs, priorCounts: beforeCounts)
+      visitedIDs: visitedIDs, priorCounts: beforeCounts,
+      firstVisitedLater: Set(visits.map(\.placeID)).subtracting(visitedByEnd))
     let gotAway = listings.filter { listing in
       let day = calendar.startOfDay(for: listing.startsAt)
       return start <= day && day <= end && reactionByListing[listing.id] == .interested
     }.sorted { $0.startsAt == $1.startsAt ? $0.id.uuidString < $1.id.uuidString : $0.startsAt < $1.startsAt }
       .map(GotAway.init(listing:))
-    return Self(shows: shows.map { $0 }, places: placeSummaries,
+    return Self(shows: shows, places: placeSummaries,
       newNeighborhoods: neighborhoods, newCuisines: cuisines,
       listProgress: listProgress, gotAway: gotAway)
   }
@@ -133,16 +134,20 @@ public struct StayRecap: Equatable, Sendable {
       .sorted { PlaceLabel.normalized($0) < PlaceLabel.normalized($1) }.map(LabelSummary.init(name:))
   }
 
+  /// Tried is today's standing, as the list screen counts it, less places first visited after the recap's end,
+  /// so an older stay's numbers don't move when a later stay tries more of the list.
   private static func listProgress(
-    lists: [PlaceList], entries: [PlaceListEntry], places: [Place], visitedIDs: Set<UUID>, priorCounts: [UUID: Int]
+    lists: [PlaceList], entries: [PlaceListEntry], places: [Place], visitedIDs: Set<UUID>, priorCounts: [UUID: Int],
+    firstVisitedLater: Set<UUID>
   ) -> [ListProgress] {
     let triedIDs = Set(places.filter { if case .tried = $0.standing { true } else { false } }.map(\.id))
+      .subtracting(firstVisitedLater)
     let placeIDsByList = Dictionary(grouping: entries.filter { $0.leftOn == nil }, by: \.listID)
       .mapValues { Set($0.map(\.placeID)) }
     return lists.compactMap { list in
       guard let memberIDs = placeIDsByList[list.id], !memberIDs.isDisjoint(with: visitedIDs) else { return nil }
       let after = memberIDs.intersection(triedIDs).count
-      let newlyTried = visitedIDs.intersection(memberIDs).filter { priorCounts[$0, default: 0] == 0 }.count
+      let newlyTried = visitedIDs.intersection(memberIDs).intersection(triedIDs).filter { priorCounts[$0, default: 0] == 0 }.count
       return ListProgress(list: list, before: max(0, after - newlyTried), after: after)
     }.sorted { PlaceList.order($0.list, $1.list) }
   }
