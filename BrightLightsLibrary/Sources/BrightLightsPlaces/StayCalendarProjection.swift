@@ -27,6 +27,20 @@ public struct StayCalendarProjection: Sendable {
     case pinPlace(UUID, day: Date, meal: Meal?)
   }
 
+  public enum TimelineRow: Identifiable, Sendable {
+    case calendar(Row)
+    case booking(WhatsOnItem)
+    case place(StayPlanPlace)
+
+    public var id: String {
+      switch self {
+      case let .calendar(row): "calendar|\(row.id)"
+      case let .booking(item): "booking|\(item.listing.id.uuidString)"
+      case let .place(item): "place|\(item.id.uuidString)"
+      }
+    }
+  }
+
   public let days: [Day]
   public let unavailable: CalendarUnavailable?
 
@@ -142,11 +156,12 @@ public struct StayCalendarProjection: Sendable {
       } ?? false
       return byName || byCoordinate
     }
-    guard listingCandidates.count + placeCandidates.count == 1 else { return (nil, nil, nil) }
+    guard listingCandidates.count <= 1 else { return (nil, nil, nil) }
     if let listing = listingCandidates.first {
       if latestReactionIsBooked(listing.id, in: plan) { return (listing.id, nil, nil) }
       return (listing.id, nil, .markBooked(listing.id))
     }
+    guard placeCandidates.count <= 1 else { return (nil, nil, nil) }
     guard let place = placeCandidates.first else { return (nil, nil, nil) }
     if plan.days.first(where: { $0.date == day })?.places.contains(where: { $0.place.id == place.id }) == true {
       return (nil, place.id, nil)
@@ -167,13 +182,64 @@ public struct StayCalendarProjection: Sendable {
     return .lateNight
   }
 
+  /// Merges timed calendar events, bookings, and meal-pinned places for one day.
+  /// All-day rows lead; callers append errands and places without a meal afterward.
+  public static func timelineRows(
+    calendarEvents: [Row], bookings: [WhatsOnItem], places: [StayPlanPlace], on day: Date,
+    calendar: Calendar
+  ) -> [TimelineRow] {
+    struct Positioned {
+      let row: TimelineRow
+      let date: Date
+      let rank: Int
+      let tieBreak: String
+    }
+
+    let calendarRows = calendarEvents.map { row in
+      Positioned(row: .calendar(row), date: row.start ?? .distantPast, rank: 0, tieBreak: row.event.title)
+    }
+    let bookingRows = bookings.map { item in
+      Positioned(row: .booking(item), date: item.listing.startsAt, rank: 1, tieBreak: item.listing.title)
+    }
+    let placeRows = places.compactMap { item -> Positioned? in
+      guard let meal = item.item.meal else { return nil }
+      // The stay plan anchors meal rows at their windows: breakfast 00:00, lunch 11:00, dinner 15:00, late night 22:00.
+      let hour: Int
+      switch meal {
+      case .breakfast: hour = 0
+      case .lunch: hour = 11
+      case .dinner: hour = 15
+      case .lateNight: hour = 22
+      }
+      guard let date = calendar.date(byAdding: .hour, value: hour, to: calendar.startOfDay(for: day)) else {
+        return nil
+      }
+      return Positioned(row: .place(item), date: date, rank: 2, tieBreak: item.place.name)
+    }
+
+    return (calendarRows + bookingRows + placeRows).sorted {
+      if $0.date != $1.date { return $0.date < $1.date }
+      if $0.rank != $1.rank { return $0.rank < $1.rank }
+      let comparison = $0.tieBreak.localizedStandardCompare($1.tieBreak)
+      return comparison == .orderedSame ? $0.row.id < $1.row.id : comparison == .orderedAscending
+    }.map(\.row)
+  }
+
+  public static func unavailableMessage(for reason: CalendarUnavailable) -> String {
+    switch reason {
+    case .noCalendarChosen, .calendarMissing: "Choose a calendar in Settings to see it here"
+    case .noAccess: "Allow calendar access in Settings"
+    case .failed: "Can't read the calendar right now"
+    }
+  }
+
   private static func firstPerformer(_ encoded: String) -> String? {
     (try? JSONDecoder().decode([String].self, from: Data(encoded.utf8)))?.first
   }
 
   private static func normalized(_ text: String) -> String {
     let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-    let words = folded.unicodeScalars.map { CharacterSet.punctuationCharacters.contains($0) ? " " : String($0) }
+    let words = folded.unicodeScalars.map { CharacterSet.punctuationCharacters.contains($0) ? "" : String($0) }
       .joined().split(whereSeparator: \.isWhitespace).map(String.init)
     let withoutThe = words.first == "the" ? words.dropFirst() : words[...]
     return withoutThe.joined(separator: " ")

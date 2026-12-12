@@ -209,8 +209,8 @@ struct AppContainer: View {
   @ViewBuilder
   private func destination(for screen: AppScreen) -> some View {
     switch screen {
-    case .whileHere: WhatsOnScreen(mode: .whileHere, filter: $filter)
-    case .comingUp: WhatsOnScreen(mode: .comingUp, filter: $filter)
+    case .whileHere: WhatsOnScreen(mode: .whileHere, filter: $filter, now: dateNow)
+    case .comingUp: WhatsOnScreen(mode: .comingUp, filter: $filter, now: dateNow)
     case .places: PlacesView()
     case .lists: ListsView(path: $router.listsPath)
     case .new: NewScreen(path: $router.newPath)
@@ -338,6 +338,7 @@ private struct WhatsOnScreen: View {
   @Shared(.currentPersonID) private var currentPersonIDString
   @Shared(.appStorage("brightLightsReadCalendar")) private var readCalendarID = ""
   @Dependency(\.calendarReader) private var calendarReader
+  @Dependency(\.date.now) private var dateNow
   @State private var showEverything = false
   @State private var showingPassed = false
   @State private var showingReactionError = false
@@ -346,17 +347,17 @@ private struct WhatsOnScreen: View {
   @State private var calendarTintHex: String?
   @State private var selectedCalendarEvent: CalendarObservedEvent?
 
-  init(mode: WhatsOnMode, filter: Binding<WhatsOnFilter>) {
+  init(mode: WhatsOnMode, filter: Binding<WhatsOnFilter>, now: Date) {
     self.mode = mode
     _filter = filter
     let calendar = Calendar.newYork
-    let start = calendar.startOfDay(for: .now)
+    let start = calendar.startOfDay(for: now)
     let end = calendar.date(byAdding: .day, value: 60, to: start)!
     _listings = FetchAll(Listing.canonical.where { $0.startsAt.gte(start) && $0.startsAt.lt(end) }.order(by: \.startsAt))
   }
 
   private var projection: WhatsOnProjection {
-    WhatsOnProjection(listings: allListings, sources: sources, stays: stays, reactions: reactions, places: places, now: .now, calendar: .current)
+    WhatsOnProjection(listings: allListings, sources: sources, stays: stays, reactions: reactions, places: places, now: dateNow, calendar: .current)
   }
 
   private var bookingOpenings: [BookingOpening] {
@@ -431,34 +432,25 @@ private struct WhatsOnScreen: View {
   private var whileHereContent: some View {
     if let group = projection.whileHere {
       let calendarProjection = whileHereCalendarProjection
-      let today = Calendar.newYork.startOfDay(for: .now)
+      let today = Calendar.newYork.startOfDay(for: dateNow)
       List {
         if !group.running.isEmpty { itemSection("Running", items: group.running) }
         ForEach(group.days) { day in
           let calendarDay = day.date == today ? calendarProjection?.days.first(where: { $0.date == today }) : nil
           Section(dayTitle(day.date)) {
             if let calendarDay {
-              ForEach(calendarDay.events.filter { $0.matchedListingID == nil }) { row in
-                Button { selectedCalendarEvent = row.event } label: {
-                  HStack(spacing: 8) {
-                    Image(systemName: "calendar").foregroundStyle(Color(hexRGB: calendarTintHex) ?? .secondary)
-                    VStack(alignment: .leading, spacing: 3) {
-                      Text(row.event.title)
-                      if !row.isAllDay, let start = row.start {
-                        Text(start.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: Calendar.newYork.timeZone)))
-                          .font(.caption).foregroundStyle(.secondary)
-                      } else {
-                        Text("All day").font(.caption).foregroundStyle(.secondary)
-                      }
-                    }
-                  }
-                }
-                .buttonStyle(.plain)
+              let unmatchedEvents = calendarDay.events.filter { $0.matchedListingID == nil }
+              ForEach(unmatchedEvents) { row in
+                CalendarEventRow(
+                  row: row, tintHex: calendarTintHex, places: places,
+                  openEvent: { selectedCalendarEvent = row.event }
+                )
               }
             }
             #if os(iOS)
               if day.date == today, calendarDay == nil, case let .unavailable(reason) = calendarRead {
-                Text(calendarMessage(reason)).font(.subheadline).foregroundStyle(.secondary)
+                Text(StayCalendarProjection.unavailableMessage(for: reason))
+                  .font(.subheadline).foregroundStyle(.secondary)
               }
             #endif
             let matchedListingIDs = Set(calendarDay?.events.compactMap(\.matchedListingID) ?? [])
@@ -485,7 +477,7 @@ private struct WhatsOnScreen: View {
     guard let stay = projection.currentStay else { return nil }
     let plan = StayPlanProjection(
       stay: stay, stays: stays, places: places, planItems: stayPlanItems, visits: [], listings: allListings,
-      sources: sources, reactions: reactions, now: .now, calendar: .newYork
+      sources: sources, reactions: reactions, now: dateNow, calendar: .newYork
     )
     return StayCalendarProjection(
       read: calendarRead, stay: stay, plan: plan, places: places, listings: allListings,
@@ -509,14 +501,6 @@ private struct WhatsOnScreen: View {
     #else
     calendarRead = .unavailable(.noCalendarChosen)
     #endif
-  }
-
-  private func calendarMessage(_ reason: CalendarUnavailable) -> String {
-    switch reason {
-    case .noCalendarChosen, .calendarMissing: "Choose a calendar in Settings to see it here"
-    case .noAccess: "Allow calendar access in Settings"
-    case .failed: "Can't read the calendar right now"
-    }
   }
 
   private var comingUpContent: some View {

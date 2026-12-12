@@ -1,5 +1,5 @@
-import BrightLightsPlaces
-import BrightLightsSchema
+@testable import BrightLightsPlaces
+@testable import BrightLightsSchema
 import CalendarKit
 import CalendarKitEventKit
 import Foundation
@@ -20,6 +20,13 @@ import Testing
     Stay(id: UUID(), householdID: UUID(), arrivesOn: date(1), departure: .booked(date(4)))
   }
 
+  private func source(_ id: UUID, _ name: String) -> Source {
+    Source(
+      id: id, householdID: UUID(), registryID: id.uuidString, name: name, type: "venue", priority: "",
+      area: "", mode: .manual, method: "", listingURL: "https://example.com", registeredHosts: "[]", cadence: ""
+    )
+  }
+
   private func event(
     _ id: String, _ title: String, start: Date, end: Date? = nil, location: String? = nil,
     notes: String? = nil, latitude: Double? = nil, longitude: Double? = nil
@@ -33,14 +40,14 @@ import Testing
 
   private func projection(
     _ read: CalendarRead, stay: Stay, places: [Place] = [], listings: [Listing] = [],
-    reactions: [Reaction] = [], planItems: [StayPlanItem] = [], dismissed: Set<String> = []
+    reactions: [Reaction] = [], planItems: [StayPlanItem] = [], dismissed: Set<String> = [], sources: [Source] = []
   ) -> StayCalendarProjection {
     let plan = StayPlanProjection(
       stay: stay, stays: [stay], places: places, planItems: planItems, visits: [], listings: listings,
-      sources: [], reactions: reactions, now: date(1), calendar: ny
+      sources: sources, reactions: reactions, now: date(1), calendar: ny
     )
     return StayCalendarProjection(
-      read: read, stay: stay, plan: plan, places: places, listings: listings, sources: [],
+      read: read, stay: stay, plan: plan, places: places, listings: listings, sources: sources,
       reactions: reactions, dismissed: dismissed, calendar: ny
     )
   }
@@ -100,6 +107,48 @@ import Testing
     let result = projection(.events([observed]), stay: currentStay, listings: [listing], reactions: [kept])
 
     #expect(result.days[1].events.first?.offer == .markBooked(listing.id))
+  }
+
+  @Test func listingMatchesVenueRoomAndFirstPerformerAndTakesPrecedenceOverPlace() {
+    let currentStay = stay()
+    let sourceID = UUID()
+    let venue = source(sourceID, "St. Ann's Warehouse")
+    let listing = Listing(
+      id: UUID(), sourceID: sourceID, stableKey: "show", title: "A little concert",
+      performers: "[\"Sufjan Stevens\", \"Guest\"]", room: "Main Room", startsAt: date(2, 20),
+      rung: .model, capturedBy: .mac
+    )
+    let kept = Reaction(id: UUID(), listingID: listing.id, kind: .kept)
+    let lilia = Place(id: UUID(), householdID: currentStay.householdID, name: "Lilia", latitude: 40.7, longitude: -73.95)
+    let sourceName = event("venue", "Show", start: date(2, 20), location: "St Anns Warehouse")
+    let room = event("room", "Show", start: date(2, 20), location: "Main Room")
+    let performer = event("performer", "Sufjan Stevens live", start: date(2, 20))
+    let atVenuePlace = event("both", "Show at Lilia", start: date(2, 20), location: "St Anns Warehouse")
+
+    let sourceMatched = projection(.events([sourceName]), stay: currentStay, listings: [listing], reactions: [kept], sources: [venue])
+    let roomMatched = projection(.events([room]), stay: currentStay, listings: [listing], reactions: [kept])
+    let performerMatched = projection(.events([performer]), stay: currentStay, listings: [listing], reactions: [kept])
+    let listingWins = projection(
+      .events([atVenuePlace]), stay: currentStay, places: [lilia], listings: [listing], reactions: [kept], sources: [venue]
+    )
+
+    #expect(sourceMatched.days[1].events.first?.matchedListingID == listing.id)
+    #expect(roomMatched.days[1].events.first?.matchedListingID == listing.id)
+    #expect(performerMatched.days[1].events.first?.matchedListingID == listing.id)
+    #expect(listingWins.days[1].events.first?.offer == .markBooked(listing.id))
+    #expect(listingWins.days[1].events.first?.matchedPlaceID == nil)
+  }
+
+  @Test func punctuationIsRemovedWhenMatchingPlaceName() {
+    let currentStay = stay()
+    let warehouse = Place(
+      id: UUID(), householdID: currentStay.householdID, name: "St. Ann's Warehouse", latitude: 40.7, longitude: -73.95
+    )
+    let observed = event("warehouse", "St Anns Warehouse", start: date(2, 20))
+
+    let result = projection(.events([observed]), stay: currentStay, places: [warehouse])
+
+    #expect(result.days[1].events.first?.offer == .pinPlace(warehouse.id, day: date(2), meal: .dinner))
   }
 
   @Test func placeNameAndCoordinatesOfferPinWithMealAndAmbiguitySuppressesOffers() {
@@ -184,5 +233,39 @@ import Testing
       #expect(result.unavailable == reason)
       #expect(result.days.isEmpty)
     }
+    #expect(StayCalendarProjection.unavailableMessage(for: .noCalendarChosen) == "Choose a calendar in Settings to see it here")
+    #expect(StayCalendarProjection.unavailableMessage(for: .calendarMissing) == "Choose a calendar in Settings to see it here")
+    #expect(StayCalendarProjection.unavailableMessage(for: .noAccess) == "Allow calendar access in Settings")
+    #expect(StayCalendarProjection.unavailableMessage(for: .failed("offline")) == "Can't read the calendar right now")
+  }
+
+  @Test func timelineMergesCalendarBookingsAndMealPlacesAndKeepsAllDayFirst() {
+    let stay = stay()
+    let sourceID = UUID()
+    let lilia = Place(id: UUID(), householdID: stay.householdID, name: "Lilia", latitude: 0, longitude: 0)
+    let lunch = StayPlanPlace(
+      item: StayPlanItem(id: UUID(), stayID: stay.id, placeID: lilia.id, day: date(2), meal: .lunch),
+      place: lilia, day: date(2), visit: nil
+    )
+    let listing = Listing(id: UUID(), sourceID: sourceID, stableKey: "show", title: "Jazz", startsAt: date(2, 11), rung: .model, capturedBy: .mac)
+    let booking = WhatsOnItem(listing: listing, sourceName: "Room", reaction: nil, badge: nil)
+    let allDayEvent = CalendarObservedEvent(
+      id: "all-day", title: "Conference", temporal: .allDay(
+        start: CalendarCivilDate(year: 2027, month: 2, day: 2)!,
+        endExclusive: CalendarCivilDate(year: 2027, month: 2, day: 3)!
+      ), calendarTitle: "Shared"
+    )
+    let timedEvent = event("timed", "Lunch", start: date(2, 11))
+    let allDayRow = StayCalendarProjection.Row(event: allDayEvent, start: nil, isAllDay: true, matchedListingID: nil, matchedPlaceID: nil, offer: nil)
+    let timedRow = StayCalendarProjection.Row(event: timedEvent, start: date(2, 11), isAllDay: false, matchedListingID: nil, matchedPlaceID: nil, offer: nil)
+
+    let timeline = StayCalendarProjection.timelineRows(
+      calendarEvents: [timedRow, allDayRow], bookings: [booking], places: [lunch], on: date(2), calendar: ny
+    )
+
+    #expect(timeline.map { $0.id } == [
+      "calendar|\(allDayRow.id)", "calendar|\(timedRow.id)",
+      "booking|\(listing.id.uuidString)", "place|\(lunch.id.uuidString)"
+    ])
   }
 }

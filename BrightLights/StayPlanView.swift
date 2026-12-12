@@ -73,31 +73,47 @@ struct StayPlanView: View {
       ForEach(projection.days) { day in
         let dayErrands = errandsModel.errands(on: day.date, during: stay, among: stays, now: dateNow)
         let calendarDay = calendarProjection.days.first { $0.date == day.date }
+        let timeline = StayCalendarProjection.timelineRows(
+          calendarEvents: calendarDay?.events ?? [], bookings: day.bookings, places: day.places,
+          on: day.date, calendar: .newYork
+        )
+        let unmealedPlaces = day.places.filter { $0.item.meal == nil }
         Section(dayTitle(day.date)) {
           #if os(iOS)
             if day.id == projection.days.first?.id, let unavailable = calendarProjection.unavailable {
-              Text(unavailableCalendarMessage(unavailable)).font(.subheadline).foregroundStyle(.secondary)
+              Text(StayCalendarProjection.unavailableMessage(for: unavailable))
+                .font(.subheadline).foregroundStyle(.secondary)
             }
           #endif
-          if let calendarDay {
-            ForEach(calendarDay.events) { row in calendarEventRow(row) }
-          }
-          ForEach(dayErrands) { errand in errandRow(errand) }
-          ForEach(day.bookings) { item in
-            NavigationLink { ListingDetailView(item: item) } label: {
-              VStack(alignment: .leading, spacing: 3) {
+          ForEach(timeline) { item in
+            switch item {
+            case let .calendar(row):
+              CalendarEventRow(
+                row: row, tintHex: calendarTintHex, places: places,
+                openEvent: { openCalendarEvent(row.event) }, markBooked: markBooked,
+                pinPlace: { id, day, meal in
+                  if let place = places.first(where: { $0.id == id }) { pin(place, day: day, meal: meal) }
+                }, dismiss: { dismiss(row.event) }
+              )
+            case let .booking(item):
+              NavigationLink { ListingDetailView(item: item) } label: {
                 HStack {
-                  if matchedListingIDs.contains(item.id) {
+                  if matchedListingIDs.contains(item.listing.id) {
                     Image(systemName: "calendar").foregroundStyle(.secondary)
                   }
-                  Text(item.listing.title).font(.headline)
+                  VStack(alignment: .leading, spacing: 3) {
+                    Text(item.listing.title).font(.headline)
+                    Text("\(ListingDisplay.newYorkDateTime(item.listing.startsAt)) · \(item.sourceName)")
+                      .font(.subheadline).foregroundStyle(.secondary)
+                  }
                 }
-                Text("\(ListingDisplay.newYorkDateTime(item.listing.startsAt)) · \(item.sourceName)")
-                  .font(.subheadline).foregroundStyle(.secondary)
               }
+            case let .place(planned):
+              placeRow(planned, calendarMatchedPlaceIDs: matchedPlaceIDs)
             }
           }
-          ForEach(day.places) { planned in placeRow(planned, calendarMatchedPlaceIDs: matchedPlaceIDs) }
+          ForEach(dayErrands) { errand in errandRow(errand) }
+          ForEach(unmealedPlaces) { planned in placeRow(planned, calendarMatchedPlaceIDs: matchedPlaceIDs) }
           #if os(iOS)
             if calendarProjection.unavailable == nil, calendarDay?.events.isEmpty != false,
               day.bookings.isEmpty && day.places.isEmpty && dayErrands.isEmpty {
@@ -220,47 +236,6 @@ struct StayPlanView: View {
     } message: { Text(errandsModel.errorMessage ?? errorMessage ?? "") }
   }
 
-  @ViewBuilder
-  private func calendarEventRow(_ row: StayCalendarProjection.Row) -> some View {
-    HStack(spacing: 10) {
-      Button { openCalendarEvent(row.event) } label: {
-        HStack(alignment: .top, spacing: 8) {
-          Image(systemName: "calendar").foregroundStyle(Color(hexRGB: calendarTintHex) ?? .secondary)
-          VStack(alignment: .leading, spacing: 3) {
-            Text(row.event.title)
-            if !row.isAllDay, let start = row.start {
-              Text(start.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: Calendar.newYork.timeZone)))
-                .font(.caption).foregroundStyle(.secondary)
-            } else {
-              Text("All day").font(.caption).foregroundStyle(.secondary)
-            }
-            if let location = row.event.location, !location.isEmpty {
-              Text(location).font(.caption).foregroundStyle(.secondary)
-            }
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-        }
-      }
-      .buttonStyle(.plain)
-      if let offer = row.offer {
-        switch offer {
-        case let .markBooked(listingID):
-          Button("Mark booked") { markBooked(listingID) }.buttonStyle(.bordered)
-        case let .pinPlace(placeID, day, meal):
-          if let place = places.first(where: { $0.id == placeID }) {
-            Button("Put \(place.name) on \(day.formatted(Date.FormatStyle(date: .complete, time: .omitted, timeZone: Calendar.newYork.timeZone).weekday(.wide)))\(meal.map { ", \($0.title.lowercased())" } ?? "")") {
-              pin(place, day: day, meal: meal)
-            }.buttonStyle(.bordered)
-          }
-        }
-      }
-    }
-    .contextMenu {
-      if row.offer != nil { Button("Not this", systemImage: "xmark") { dismiss(row.event) } }
-      Button("Open in Calendar", systemImage: "arrow.up.forward.app") { openCalendarEvent(row.event) }
-    }
-  }
-
   private func readStayCalendar() async {
     #if os(iOS)
       guard !readCalendarID.isEmpty else {
@@ -278,14 +253,6 @@ struct StayPlanView: View {
     #else
       calendarRead = .unavailable(.noCalendarChosen)
     #endif
-  }
-
-  private func unavailableCalendarMessage(_ reason: CalendarUnavailable) -> String {
-    switch reason {
-    case .noCalendarChosen, .calendarMissing: "Choose a calendar in Settings to see it here"
-    case .noAccess: "Allow calendar access in Settings"
-    case .failed: "Can't read the calendar right now"
-    }
   }
 
   private func readDismissals() -> [String: Date] {
@@ -330,7 +297,7 @@ struct StayPlanView: View {
     #elseif os(macOS)
       let start = event.temporal.startDate(in: Calendar.newYork.timeZone)
         .date(in: Calendar.newYork.timeZone) ?? event.startDate
-      if let url = URL(string: "calshow:\(Int(start.timeIntervalSince1970))") {
+      if let url = URL(string: "calshow:\(Int(start.timeIntervalSinceReferenceDate))") {
         NSWorkspace.shared.open(url)
       }
     #endif
