@@ -1,17 +1,32 @@
+import BrightLightsPlaces
 import Dependencies
+import CalendarKit
+import CalendarKitEventKit
+import EventKit
 import SQLiteData
+import Sharing
 import SwiftUI
 import BrightLightsSchema
 
 struct StaysView: View {
   @FetchAll(Stay.order(by: \.arrivesOn)) private var stays
+  @Environment(\.scenePhase) private var scenePhase
+  @Dependency(\.calendarReader) private var calendarReader
+  @Dependency(\.defaultDatabase) private var database
+  @Dependency(\.date.now) private var dateNow
+  @Shared(.appStorage("brightLightsReadCalendar")) private var readCalendarID = ""
+  @Shared(.appStorage("brightLightsCalendarDismissals")) private var dismissalData = "{}"
   @State private var editingStay: Stay?
+  @State private var editingSuggestion: StaySuggestionDraft?
   @State private var isCreating = false
   @State private var deletingStay: Stay?
   @State private var showingDeleteConfirmation = false
   @State private var showPast = false
   @State private var showingDeleteError = false
   @State private var deleteError = ""
+  @State private var showingStayError = false
+  @State private var stayError = ""
+  @State private var calendarRead: CalendarRead = .unavailable(.noCalendarChosen)
 
   init(showEditorOnAppear: Bool = false) {
     if showEditorOnAppear { _isCreating = State(initialValue: true) }
@@ -22,6 +37,15 @@ struct StaysView: View {
 
   var body: some View {
     List {
+      #if os(iOS)
+      if case let .unavailable(reason) = calendarRead {
+        Section { Text(StayCalendarProjection.unavailableMessage(for: reason)).font(.subheadline).foregroundStyle(.secondary) }
+      } else if !suggestions.isEmpty {
+        Section("From your calendar") {
+          ForEach(suggestions) { suggestion in suggestionRow(suggestion) }
+        }
+      }
+      #endif
       Section("Upcoming and current") {
         if future.isEmpty {
           ContentUnavailableView("No stays planned", systemImage: "house", description: Text("Add a stay to see what's on while you're in New York."))
@@ -37,6 +61,10 @@ struct StaysView: View {
       }
     }
     .navigationTitle("Stays")
+    .task(id: readCalendarID) { await readCalendar() }
+    .onChange(of: scenePhase) { _, phase in
+      if phase == .active { Task { await readCalendar() } }
+    }
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
         Button { isCreating = true } label: { Label("Add stay", systemImage: "plus") }
@@ -44,6 +72,12 @@ struct StaysView: View {
     }
     .sheet(isPresented: $isCreating) { StayEditorView(stay: nil, stays: stays) }
     .sheet(item: $editingStay) { stay in StayEditorView(stay: stay, stays: stays) }
+    .sheet(item: $editingSuggestion) { draft in
+      StayEditorView(
+        stay: draft.stay, stays: stays, initialArrival: draft.arrival,
+        initialDepartureKind: draft.departureKind, initialDeparture: draft.departure
+      )
+    }
     .confirmationDialog("Delete this stay?", isPresented: $showingDeleteConfirmation, presenting: deletingStay) { stay in
       Button("Delete Stay", role: .destructive) { delete(stay) }
       Button("Cancel", role: .cancel) {}
@@ -51,6 +85,121 @@ struct StaysView: View {
     .alert("Couldn't delete stay", isPresented: $showingDeleteError) {
       Button("OK", role: .cancel) {}
     } message: { Text(deleteError) }
+    .alert("Stay couldn't be saved", isPresented: $showingStayError) {
+      Button("OK", role: .cancel) {}
+    } message: { Text(stayError) }
+  }
+
+  private var suggestions: [StayCalendarSuggestions.Suggestion] {
+    StayCalendarSuggestions.suggestions(
+      from: calendarRead, stays: stays, dismissed: Set(readDismissals().keys), calendar: .newYork
+    )
+  }
+
+  @ViewBuilder
+  private func suggestionRow(_ suggestion: StayCalendarSuggestions.Suggestion) -> some View {
+    VStack(alignment: .leading, spacing: 5) {
+      Text(suggestionTitle(suggestion.action)).font(.headline)
+      Text(suggestion.event.title).font(.subheadline).foregroundStyle(.secondary)
+      HStack {
+        Button(suggestionButtonTitle(suggestion.action)) { accept(suggestion) }
+          .buttonStyle(.borderedProminent)
+        Button("Not this", role: .cancel) { dismiss(suggestion.event) }
+          .buttonStyle(.bordered)
+      }
+    }
+    .padding(.vertical, 3)
+    .contextMenu { Button("Not this", systemImage: "xmark") { dismiss(suggestion.event) } }
+  }
+
+  private func suggestionTitle(_ action: StayCalendarSuggestions.Action) -> String {
+    switch action {
+    case let .start(arrival): "Start a stay on \(nyMonthDay(arrival))"
+    case let .setDeparture(_, date): "Set departure to \(nyMonthDay(date))"
+    case let .addSpan(arrival, departure): "Add a stay \(nyMonthDay(arrival))–\(nyMonthDay(departure))"
+    }
+  }
+
+  private func suggestionButtonTitle(_ action: StayCalendarSuggestions.Action) -> String {
+    if case .setDeparture = action { "Set departure" } else { "Add stay" }
+  }
+
+  private func readCalendar() async {
+    #if os(iOS)
+      let today = Calendar.newYork.startOfDay(for: dateNow)
+      guard let span = CalendarDaySpan(start: CalendarCivilDate(today, calendar: .newYork), dayCount: 183) else {
+        calendarRead = .unavailable(.failed("The requested calendar span is invalid."))
+        return
+      }
+      calendarRead = calendarReader.read(span: span, calendarID: readCalendarID, in: Calendar.newYork.timeZone)
+      pruneDismissals()
+    #else
+      calendarRead = .unavailable(.noCalendarChosen)
+    #endif
+  }
+
+  private func accept(_ suggestion: StayCalendarSuggestions.Suggestion) {
+    let arrival: Date
+    let departure: StayDeparture
+    let stayToEdit: Stay?
+    switch suggestion.action {
+    case let .start(date):
+      arrival = date; departure = .open; stayToEdit = nil
+    case let .addSpan(start, end):
+      arrival = start; departure = .tentative(end); stayToEdit = nil
+    case let .setDeparture(stayID, date):
+      guard let stay = stays.first(where: { $0.id == stayID }) else { return }
+      arrival = stay.arrivesOn; departure = .booked(date); stayToEdit = stay
+    }
+    do {
+      try StayRules.validate(
+        arrival: arrival, departure: departure, editing: stayToEdit?.id,
+        against: stays, calendar: .newYork
+      )
+      Task {
+        do {
+          try await database.write { db in
+            let sharing = try Household.sharingLookup(in: db)
+            let household = try Household.ensureDefault(in: db, sharing: sharing)
+            let value = Stay(
+              id: stayToEdit?.id ?? UUID(), householdID: stayToEdit?.householdID ?? household.id,
+              arrivesOn: StayRules.normalized(arrival, calendar: .newYork), departure: departure
+            )
+            try Stay.upsert { Stay.Draft(value) }.execute(db)
+          }
+        } catch {
+          stayError = error.localizedDescription
+          showingStayError = true
+        }
+      }
+    } catch {
+      editingSuggestion = StaySuggestionDraft(
+        stay: stayToEdit, arrival: arrival, departureKind: departure.kind,
+        departure: departure.date ?? arrival
+      )
+    }
+  }
+
+  private func readDismissals() -> [String: Date] {
+    guard let data = dismissalData.data(using: .utf8),
+      let values = try? JSONDecoder().decode([String: Date].self, from: data) else { return [:] }
+    return values
+  }
+
+  private func saveDismissals(_ values: [String: Date]) {
+    guard let data = try? JSONEncoder().encode(values), let value = String(data: data, encoding: .utf8) else { return }
+    $dismissalData.withLock { $0 = value }
+  }
+
+  private func dismiss(_ event: CalendarObservedEvent) {
+    var values = readDismissals()
+    values[StayCalendarProjection.dismissalKey(for: event)] = dateNow
+    saveDismissals(values)
+  }
+
+  private func pruneDismissals() {
+    let cutoff = Calendar.newYork.date(byAdding: .day, value: -120, to: dateNow) ?? .distantPast
+    saveDismissals(readDismissals().filter { $0.value >= cutoff })
   }
 
   private func stayRow(_ stay: Stay) -> some View {
@@ -104,12 +253,15 @@ private struct StayEditorView: View {
   @State private var showingError = false
   @State private var errorMessage = ""
 
-  init(stay: Stay?, stays: [Stay]) {
+  init(
+    stay: Stay?, stays: [Stay], initialArrival: Date? = nil,
+    initialDepartureKind: StayDepartureKind? = nil, initialDeparture: Date? = nil
+  ) {
     self.stay = stay
     self.stays = stays
-    _arrival = State(initialValue: stay?.arrivesOn ?? .now)
-    _departureKind = State(initialValue: stay?.departureKind ?? .booked)
-    _departure = State(initialValue: stay?.departsOn ?? Calendar.newYork.date(byAdding: .day, value: 7, to: .now)!)
+    _arrival = State(initialValue: initialArrival ?? stay?.arrivesOn ?? .now)
+    _departureKind = State(initialValue: initialDepartureKind ?? stay?.departureKind ?? .booked)
+    _departure = State(initialValue: initialDeparture ?? stay?.departsOn ?? Calendar.newYork.date(byAdding: .day, value: 7, to: .now)!)
   }
 
   var body: some View {
@@ -181,6 +333,31 @@ private struct StayEditorView: View {
         errorMessage = error.localizedDescription
         showingError = true
       }
+    }
+  }
+}
+
+private struct StaySuggestionDraft: Identifiable {
+  let id = UUID()
+  let stay: Stay?
+  let arrival: Date
+  let departureKind: StayDepartureKind
+  let departure: Date
+}
+
+private extension StayDeparture {
+  var kind: StayDepartureKind {
+    switch self {
+    case .booked: .booked
+    case .tentative: .tentative
+    case .open: .open
+    }
+  }
+
+  var date: Date? {
+    switch self {
+    case let .booked(date), let .tentative(date): date
+    case .open: nil
     }
   }
 }
