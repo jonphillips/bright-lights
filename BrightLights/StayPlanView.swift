@@ -22,6 +22,11 @@ struct StayPlanView: View {
   @FetchAll private var places: [Place]
   @FetchAll private var planItems: [StayPlanItem]
   @FetchAll private var visits: [PlaceVisit]
+  @FetchAll private var facets: [PlaceFacet]
+  @FetchAll private var labels: [PlaceLabel]
+  @FetchAll private var labelAssignments: [PlaceLabelAssignment]
+  @FetchAll private var placeLists: [PlaceList]
+  @FetchAll private var listEntries: [PlaceListEntry]
   @FetchAll(Listing.canonical) private var listings: [Listing]
   @FetchAll(Source.active.order(by: \.name)) private var sources: [Source]
   @FetchAll private var reactions: [Reaction]
@@ -64,12 +69,30 @@ struct StayPlanView: View {
     )
   }
 
+  private func makeRecap(isEnded: Bool) -> StayRecap {
+    let today = Calendar.newYork.startOfDay(for: dateNow)
+    let through = projectionEnd < today ? projectionEnd : calendarDayBefore(today)
+    return StayRecap.make(
+      stay: stay, listings: listings, reactions: reactions, visits: visits, places: places,
+      facets: facets, labels: labels, assignments: labelAssignments, lists: placeLists, entries: listEntries,
+      through: isEnded ? nil : through, calendar: .newYork
+    )
+  }
+
+  private var projectionEnd: Date { stay.dayRange(calendar: .newYork).upperBound }
+
+  private func calendarDayBefore(_ date: Date) -> Date {
+    Calendar.newYork.date(byAdding: .day, value: -1, to: date) ?? date
+  }
+
   var body: some View {
     let projection = makeProjection()
     let calendarProjection = makeCalendarProjection(projection)
+    let recap = makeRecap(isEnded: projection.isEnded)
     let matchedPlaceIDs = Set(calendarProjection.days.flatMap(\.events).compactMap(\.matchedPlaceID))
     let matchedListingIDs = Set(calendarProjection.days.flatMap(\.events).compactMap(\.matchedListingID))
     List {
+      if projection.isEnded, !recap.isEmpty { recapSection(recap, title: "Recap") }
       ForEach(projection.days) { day in
         let dayErrands = errandsModel.errands(on: day.date, during: stay, among: stays, now: dateNow)
         let calendarDay = calendarProjection.days.first { $0.date == day.date }
@@ -168,6 +191,7 @@ struct StayPlanView: View {
           }
         }
       }
+      if !projection.isEnded, !recap.isEmpty { recapSection(recap, title: "So far") }
       if projection.isEnded, !projection.didntGetTo.isEmpty {
         Section("Didn't get to") {
           ForEach(projection.didntGetTo) { planned in
@@ -234,6 +258,61 @@ struct StayPlanView: View {
     )) {
       Button("OK", role: .cancel) { errandsModel.errorMessage = nil; errorMessage = nil }
     } message: { Text(errandsModel.errorMessage ?? errorMessage ?? "") }
+  }
+
+  private func recapSection(_ recap: StayRecap, title: String) -> some View {
+    Section(title) {
+      Text(recap.headline).font(.headline)
+      ForEach(recap.shows) { show in
+        NavigationLink { ListingDetailView(item: recapListingItem(show.listing)) } label: {
+          Label(show.listing.title, systemImage: "music.note")
+        }
+      }
+      ForEach(recap.places) { summary in
+        NavigationLink { PlaceDetailView(place: summary.place) } label: {
+          VStack(alignment: .leading, spacing: 3) {
+            Text(summary.place.name)
+            let details = [summary.isNew ? "New" : nil,
+              summary.regularVisitNumber.map(ordinalVisit),
+              summary.meals.sorted { $0.rawValue < $1.rawValue }.map(\.title).joined(separator: ", ")].compactMap { $0 }
+            if !details.isEmpty { Text(details.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary) }
+          }
+        }
+      }
+      ForEach(recap.newNeighborhoods) { label in Text("New neighborhood: \(label.name)") }
+      ForEach(recap.newCuisines) { label in Text("New cuisine: \(label.name)") }
+      ForEach(recap.listProgress) { progress in
+        Text("\(progress.list.shortName ?? progress.list.title): \(progress.before) → \(progress.after)")
+      }
+      ForEach(recap.gotAway) { item in
+        NavigationLink { ListingDetailView(item: recapListingItem(item.listing)) } label: {
+          Label("Got away: \(item.listing.title)", systemImage: "bookmark")
+        }
+      }
+    }
+  }
+
+  private func recapListingItem(_ listing: Listing) -> WhatsOnItem {
+    let reaction = WhatsOnProjection.latestReaction(in: reactions.filter { $0.listingID == listing.id })
+    return WhatsOnItem(
+      listing: listing, sourceName: sources.first(where: { $0.id == listing.sourceID })?.name ?? "Unknown venue",
+      reaction: reaction, badge: nil
+    )
+  }
+
+  private func ordinalVisit(_ number: Int) -> String {
+    let suffix: String
+    switch number % 100 {
+    case 11...13: suffix = "th"
+    default:
+      switch number % 10 {
+      case 1: suffix = "st"
+      case 2: suffix = "nd"
+      case 3: suffix = "rd"
+      default: suffix = "th"
+      }
+    }
+    return "\(number)\(suffix) visit"
   }
 
   private func readStayCalendar() async {

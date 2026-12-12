@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-12 — A stay recap (`effort/stay-recap`)
+
+- **Result:** Added a query-only StayRecap for shows, place visits, new neighborhoods and cuisines, list progress, regulars, and interested shows that got away. Ended stays show the recap above Didn’t get to, current stays show completed days so far, and stay rows show the headline.
+- **Verification:** Ran against 344ef50 (NOT pushed: no upstream branch). Passed: swift test --package-path BrightLightsLibrary --filter StayCalendar; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. SwiftLint clean; BrightLightsLibrary, BrightLightsMCP and app checks passed; iOS test bundle, iOS Release and macOS builds succeeded.
+- **Owed:** stay-recap's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-11 — M11 · S3: Stays from the calendar (`m11/s3-stays-from-the-calendar`)
 
 - **Result:** Added deterministic flight and multi-day calendar suggestions to Stays. Accepted arrivals, departures, and spans pass StayRules and save as ordinary stays; dismissed offers share the existing device-local dismissal store.

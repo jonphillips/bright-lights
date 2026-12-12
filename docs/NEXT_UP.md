@@ -1,6 +1,5 @@
-# Next Up — A stay recap
+# Next Up — nothing dispatched
 
-**Slices:** effort `stay-recap`
-**Briefs:** [docs/efforts/stay-recap.md](efforts/stay-recap.md)
-**Done when:** per the brief
+Nothing dispatched.
+
 **Owed:** see [device-passes.md](device-passes.md)

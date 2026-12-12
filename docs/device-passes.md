@@ -51,6 +51,7 @@ D15).
 - **M11 S1:** TestFlight, iPhone, with Booking reminders already on. Open the app → existing Book-it events remain once each with Added by Bright Lights at the end of their notes. Pin a new place with a rule → its event appears with both alerts. ([M11](milestones/archive/M11-calendar-and-stays.md))
 - **M11 S2:** On TestFlight on the iPad and iPhone, with the shared calendar chosen on both: add an invented show at a kept listing's time and venue → its row offers Mark booked; tap it → both devices show the listing booked; book a real Resy table for a place during the next stay → if it lands on the chosen calendar, the event offers Put [place] on [day], dinner; add a dentist event and a two-day all-day event during a stay → the dentist shows as a plain row and the all-day row appears at the top of each day; confirm Book-it events are absent; choose Off → the plan shows one setup line and the other rows remain; report anything noisy or missing to the architect. ([M11](milestones/archive/M11-calendar-and-stays.md))
 - **M11 S3:** TestFlight on iPhone, shared calendar chosen: next real New York flight → Start a stay with the correct dates; add the return flight or a test event → Set departure appears. Tell the architect the titles and locations of any real flights not recognized. ([M11](milestones/archive/M11-calendar-and-stays.md))
+- **stay-recap:** TestFlight, iPad. Open the last ended stay’s plan → recap numbers match what you remember; tap each place and listing → its detail opens. ([brief](efforts/archive/stay-recap.md))
 
 ## Run sheet
 
