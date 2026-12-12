@@ -5,8 +5,8 @@ neighborhoods, cuisines), progress on the lists we follow, and the places we kee
 an ended stay's plan, and in one line on the stay's row. Every number is a query over what's already recorded: no
 schema change and no model. A placeholder for the fuller Wrapped-style recaps in `open-questions.md`.
 
-**Implements:** [ADR-0007](../decisions/0007-places-and-the-check-sheet.md) (visits) and
-[ADR-0008](../decisions/0008-the-stay-plan.md) (the stay plan). Branch `effort/stay-recap`. Queued after M11.
+**Implements:** [ADR-0007](../../decisions/0007-places-and-the-check-sheet.md) (visits) and
+[ADR-0008](../../decisions/0008-the-stay-plan.md) (the stay plan). Branch `effort/stay-recap`. Queued after M11.
 
 ## What Jon said (2026-12-11)
 

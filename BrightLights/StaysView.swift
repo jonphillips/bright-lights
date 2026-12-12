@@ -10,6 +10,15 @@ import BrightLightsSchema
 
 struct StaysView: View {
   @FetchAll(Stay.order(by: \.arrivesOn)) private var stays
+  @FetchAll private var places: [Place]
+  @FetchAll private var visits: [PlaceVisit]
+  @FetchAll(Listing.canonical) private var listings: [Listing]
+  @FetchAll private var reactions: [Reaction]
+  @FetchAll private var facets: [PlaceFacet]
+  @FetchAll private var labels: [PlaceLabel]
+  @FetchAll private var labelAssignments: [PlaceLabelAssignment]
+  @FetchAll private var placeLists: [PlaceList]
+  @FetchAll private var listEntries: [PlaceListEntry]
   @Environment(\.scenePhase) private var scenePhase
   @Dependency(\.calendarReader) private var calendarReader
   @Dependency(\.defaultDatabase) private var database
@@ -200,11 +209,21 @@ struct StaysView: View {
   }
 
   private func stayRow(_ stay: Stay) -> some View {
-    NavigationLink { StayPlanView(stay: stay) } label: {
+    let end = stay.dayRange(calendar: .newYork).upperBound
+    let today = Calendar.newYork.startOfDay(for: dateNow)
+    let ended = end < today
+    let through = ended ? nil : Calendar.newYork.date(byAdding: .day, value: -1, to: today)
+    let recap = StayRecap.make(
+      stay: stay, listings: listings, reactions: reactions, visits: visits, places: places,
+      facets: facets, labels: labels, assignments: labelAssignments, lists: placeLists, entries: listEntries,
+      through: ended ? nil : through, calendar: .newYork
+    )
+    return NavigationLink { StayPlanView(stay: stay) } label: {
       VStack(alignment: .leading, spacing: 4) {
         Text(stayTitle(stay)).font(.headline)
         Text(stay.departureKind == .booked ? "Booked" : stay.departureKind == .tentative ? "Tentative" : "Open departure")
           .font(.subheadline).foregroundStyle(.secondary)
+        if !recap.isEmpty { Text(recap.headline).font(.caption).foregroundStyle(.secondary) }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(Rectangle())
