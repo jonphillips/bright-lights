@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-11 — M11 · S3: Stays from the calendar (`m11/s3-stays-from-the-calendar`)
+
+- **Result:** Added deterministic flight and multi-day calendar suggestions to Stays. Accepted arrivals, departures, and spans pass StayRules and save as ordinary stays; dismissed offers share the existing device-local dismissal store.
+- **Verification:** Ran against d6e67a7 (pushed to origin/m11/s3-stays-from-the-calendar). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. scripts/check-drift.sh passed strict SwiftLint (0 violations), BrightLightsLibrary and BrightLightsMCP tests, the check-report fixture, the iOS app test bundle, the iOS Release build, and the macOS build. SwiftPM emitted its existing duplicate sqlite-data identity warning; the 152-test suite reported one known issue.
+- **Owed:** M11 S3's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-11 — M11 · S2 — The calendar on a stay's days (`m11/s2-the-calendar-on-a-stay-s-days`)
 
 - **Result:** Added a device-local read-calendar choice and projected calendar events onto stay days and While we're here. Unique listing and place matches now offer ordinary app actions, while dismissals and calendar events remain device-local. Booking reminders list only writable calendars, and calendar colors come from CalendarKit.

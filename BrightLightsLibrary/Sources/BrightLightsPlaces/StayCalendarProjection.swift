@@ -108,6 +108,24 @@ public struct StayCalendarProjection: Sendable {
     "\(event.externalIdentifier ?? event.id)|\(event.temporal.identityDescription)"
   }
 
+  public static func readDismissals(from value: String) -> [String: Date] {
+    guard let data = value.data(using: .utf8),
+      let values = try? JSONDecoder().decode([String: Date].self, from: data) else { return [:] }
+    return values
+  }
+
+  public static func encodedDismissals(_ values: [String: Date]) -> String? {
+    guard let data = try? JSONEncoder().encode(values) else { return nil }
+    return String(data: data, encoding: .utf8)
+  }
+
+  public static func prunedDismissals(
+    _ values: [String: Date], now: Date, calendar: Calendar
+  ) -> [String: Date] {
+    let cutoff = calendar.date(byAdding: .day, value: -120, to: now) ?? .distantPast
+    return values.filter { $0.value >= cutoff }
+  }
+
   private static func days(for temporal: CalendarEventTime, calendar: Calendar) -> [Date] {
     guard let first = temporal.startDate(in: calendar.timeZone).date(in: calendar.timeZone) else { return [] }
     var last = first

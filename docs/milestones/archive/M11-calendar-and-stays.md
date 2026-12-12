@@ -3,17 +3,17 @@
 *Architect, 2026-12-11. Arc: from stays that know only what was entered in the app, to stays that show what's on
 the calendar (tickets, tables, flights, the dentist), offer to mark what it confirms, and offer stays the flights
 imply. One chosen calendar, read live, nothing stored, every change a tap. Decision:
-[ADR-0019](../decisions/0019-the-calendar-and-stays.md), on jon-platform
+[ADR-0019](../../decisions/0019-the-calendar-and-stays.md), on jon-platform
 [ADR-0014](https://github.com/jonphillips/jon-platform/blob/main/docs/adr/0014-calendar-kit.md) (`CalendarKit`).
 The repo is public, so every fixture uses invented events, places and venues.*
 
 ## Slice ledger
 
 - [x] **S1** — `CalendarKit`, and Book-it on it
-- [ ] **S2** — The calendar on a stay's days
-- [ ] **S3** — Stays from the calendar
+- [x] **S2** — The calendar on a stay's days
+- [x] **S3** — Stays from the calendar
 
-Each slice is one dispatch, in this order. After S3, the queue moves to the [stay recap](../efforts/stay-recap.md)
+Each slice is one dispatch, in this order. After S3, the queue moves to the [stay recap](../../efforts/stay-recap.md)
 effort.
 
 **Merges:** no slice changes the schema. The architect merges S1's jon-platform PR on approve, after rerunning its
