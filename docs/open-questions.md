@@ -85,8 +85,9 @@
   - **Progress by neighborhood** ("tried 11 of 27 in Williamsburg"). Needs a neighborhood per place, maybe from the
     Apple Maps address.
   - **Getting home** from places as well as listings, and **places in chat access**.
-- **Stays.** M11 reads one chosen calendar into stays (ADR-0019). Suggesting when to go still needs commitments
-  at home as a constraint; it can read them through the same `CalendarKit` reader.
+- **Stays.** M11 reads one chosen calendar into stays (ADR-0019), and M12 suggests when to come next (ADR-0020).
+  After M12 has run for a couple of months: if home commitments live on another calendar, a second choice ("Rule
+  out weeks from"); and whether the chat should read the candidate weeks through a tool.
 - **Recaps, past the first one** (Jon, 2026-12-11: "à la Spotify Wrapped or Beli reports"). The stay recap effort
   is the placeholder. Ideas for later:
   - **A quarter or a year:** top venue, neighborhood and cuisine; the mix of what we saw ("40% stand-up"); the
@@ -101,8 +102,6 @@
   and **Jon and Wendy could each rank and compare**, which is fun. That second part is a real decision: PRODUCT
   says no voting or private items, and ADR-0007 gives a place one shared standing, so per-person rankings need an
   ADR. The picks would also be good taste data for M3.
-- **Window scoring.** Is it computed in the app from predicted scores per listing, or does a chat model reason over
-  the candidates through MCP tools? The survey's listing horizons decide how far ahead it can work at all.
 - **Per-page hashes for the model ration (S3 review, PR #8).** The Stand reads 9 pages and New York Comedy Club 8,
   all model-rung, under one combined hash. Any change on any page re-extracts every page, so a normal night is
   about 17 model calls. A hash per page, with each unchanged page's listings carried forward, would cut that to

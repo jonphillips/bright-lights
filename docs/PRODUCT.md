@@ -1,6 +1,6 @@
 # Bright Lights — Product Brief
 
-*Last updated: 2026-12-11. Grew out of [BRAINSTORM.md](BRAINSTORM.md); the facts about sources come from
+*Last updated: 2026-12-12. Grew out of [BRAINSTORM.md](BRAINSTORM.md); the facts about sources come from
 [sources/SURVEY.md](sources/SURVEY.md).*
 
 ## What it is
@@ -11,7 +11,7 @@ podcasts, talks, Off-Broadway) and answers three questions:
 
 1. **While we're here:** what's on from tonight until we leave, and is it worth staying an extra day?
 2. **Coming up:** what goes on sale, closes, or happens before or during the next stay?
-3. **When should we come next?** Which week holds the most things we'd love that are only on then? (M2)
+3. **When should we come next?** Which week holds the most things we'd love that are only on then? (M12)
 
 It doesn't plan stays like an itinerary. It gives a short menu with deadlines, and Jon and Wendy decide.
 
@@ -51,7 +51,9 @@ Sources seeded from the survey; automated checks on the Mac; the extraction engi
 
 ## Later (M2 and beyond)
 
-- **Suggesting which week to come next**, weighted toward what's only on during that week (see BRAINSTORM).
+- **When to come next (M12):** the Stays screen suggests up to three weeks from what's only on then, scored by the
+  app from our reactions and taste counts, with home commitments on the calendar ruling weeks out. A tap adds the
+  stay ([ADR-0020](decisions/0020-when-to-come-next.md)).
 - **Taste (M3):** a screen lists likely keeps first by keep rates, and a model that reads the taste record and
   Jon and Wendy's taste notes suggests keep or clear with a reason. It suggests, and a person still decides
   ([ADR-0010](decisions/0010-taste-suggests-jon-decides.md)).
