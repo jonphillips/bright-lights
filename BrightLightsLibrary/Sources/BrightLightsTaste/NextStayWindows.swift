@@ -102,13 +102,23 @@ public struct NextStayWindows: Sendable {
   }
 
   private static func ruledOut(_ windows: [Window], blockedDays: [Date: String], calendar: Calendar) -> [RuledOut] {
-    windows.compactMap { window in
+    let blocked = windows.compactMap { window -> RuledOut? in
       guard let entry = blockedDays.sorted(by: { $0.key < $1.key }).first(where: {
         let day = calendar.startOfDay(for: $0.key)
         return day >= window.start && day <= window.end
       }) else { return nil }
       return RuledOut(start: window.start, end: window.end, title: entry.value)
     }
+    var selected: [RuledOut] = []
+    for window in blocked.sorted(by: { $0.start < $1.start }) {
+      guard !selected.contains(where: { overlaps(window.start, window.end, $0.start, $0.end) }) else { continue }
+      selected.append(window)
+    }
+    return selected
+  }
+
+  private static func overlaps(_ lhsStart: Date, _ lhsEnd: Date, _ rhsStart: Date, _ rhsEnd: Date) -> Bool {
+    lhsStart <= rhsEnd && rhsStart <= lhsEnd
   }
 
   private static func blocked(_ window: Window, days: [Date: String], calendar: Calendar) -> Bool {
