@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-14 — The calendar rules weeks out (`m12/s2-the-calendar-rules-weeks-out`)
+
+- **Result:** Added HomeCommitments to turn busy, non-recurring home events into New York blocked days; New York events, Bright Lights booking events, and events matching canonical listings or places are ignored. Next-stay candidates now exclude blocked weeks, and the Stays section lists the distinct weeks with their blocking event or explains when the calendar was not read.
+- **Verification:** Ran against 3dba41e (pushed to origin/m12/s2-the-calendar-rules-weeks-out). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swiftlint lint --strict; swift test --package-path BrightLightsLibrary. Failed: none. scripts/check-drift.sh passed strict SwiftLint, BrightLightsLibrary and BrightLightsMCP tests, check-report, the iOS test bundle, iOS Release and macOS builds. Re-ran BrightLightsLibrary tests, strict SwiftLint and iOS test bundle after the final fixture edit. Existing duplicate sqlite-data package identity warning and known issue in the 152-test suite.
+- **Owed:** M12 S2's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-13 — M12 S1 · Candidate weeks (`m12/s1-candidate-weeks`)
 
 - **Result:** Added pure NextStayWindows scoring with New York date windows, listing and seasonal place weights, reasons, non-overlapping picks, and stretch suggestions. The Stays screen now shows candidate weeks, links to every counted item, and opens a tentative stay draft; no calendar filtering or schema change was added.
