@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-14 — M13 · S1: Crowd lists (`m13/s1-crowd-lists`)
+
+- **Result:** Added crowd lists end to end: BL-PLACES v1 validates discussion counts, quotes, dishes, and coverage; review imports matched places and their list in one write; lists merge count floors, retain entries on restaging, and show crowd counts and dishes. Added migration v20 for the two synced fields and updated the chat helper reads.
+- **Verification:** Ran against 22b87fd (pushed to origin/m13/s1-crowd-lists). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. The full check-drift gate passed: 153 schema tests (one existing known issue), remaining library suites, 15 MCP tests, strict SwiftLint, report fixture, iOS test bundle, iOS Release, and macOS builds.
+- **Owed:** M13 S1's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-14 — The calendar rules weeks out (`m12/s2-the-calendar-rules-weeks-out`)
 
 - **Result:** Added HomeCommitments to turn busy, non-recurring home events into New York blocked days; New York events, Bright Lights booking events, and events matching canonical listings or places are ignored. Next-stay candidates now exclude blocked weeks, and the Stays section lists the distinct weeks with their blocking event or explains when the calendar was not read.
