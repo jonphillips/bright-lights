@@ -8,7 +8,7 @@ invented listings, venues, places and events.*
 
 ## Slice ledger
 
-- [ ] **S1** — Candidate weeks
+- [x] **S1** — Candidate weeks
 - [ ] **S2** — The calendar rules weeks out
 
 Each slice is one dispatch, in this order. After S2, [M13](M13-crowd-lists.md) follows.
