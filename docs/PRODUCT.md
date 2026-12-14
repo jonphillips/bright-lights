@@ -75,7 +75,8 @@ Sources seeded from the survey; automated checks on the Mac; the extraction engi
   Every entry is a place, and the list keeps its ranks and our shared score on it, "31 of 100"
   ([ADR-0011](decisions/0011-place-lists.md)).
 - **Crowd lists (M13):** a chat reads a discussion, such as a Reddit thread of favorite bites, and stages it as a
-  list sorted by how many people mentioned each place ([ADR-0014 Amendment 4](decisions/0014-chat-stages-places.md)).
+  list sorted by how many people recommended each place, with what to order there
+  ([ADR-0014 Amendment 4](decisions/0014-chat-stages-places.md)).
 - **Pictures and labels (M6):** places get pictures, as Galavant's ideas do, and labels: facets such as Neighborhood
   and Cuisine, plus loose labels such as "takeout" ([ADR-0012](decisions/0012-place-pictures.md),
   [ADR-0013](decisions/0013-facets-and-labels.md)).
