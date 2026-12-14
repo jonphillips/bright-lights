@@ -2,16 +2,16 @@
 
 *Architect, 2026-12-12. Arc: from stays entered by hand or offered by flights, to the Stays screen suggesting which
 week to come next, from what's only on then, with the calendar ruling out weeks we're busy at home. The app scores;
-people decide; nothing stored. Decision: [ADR-0020](../decisions/0020-when-to-come-next.md), on
-[ADR-0019](../decisions/0019-the-calendar-and-stays.md)'s calendar reader. The repo is public, so every fixture uses
+people decide; nothing stored. Decision: [ADR-0020](../../decisions/0020-when-to-come-next.md), on
+[ADR-0019](../../decisions/0019-the-calendar-and-stays.md)'s calendar reader. The repo is public, so every fixture uses
 invented listings, venues, places and events.*
 
 ## Slice ledger
 
 - [x] **S1** — Candidate weeks
-- [ ] **S2** — The calendar rules weeks out
+- [x] **S2** — The calendar rules weeks out
 
-Each slice is one dispatch, in this order. After S2, [M13](M13-crowd-lists.md) follows.
+Each slice is one dispatch, in this order. After S2, [M13](../M13-crowd-lists.md) follows.
 
 **Merges:** no slice changes the schema. The architect merges each on approve.
 

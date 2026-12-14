@@ -116,6 +116,94 @@ import Testing
     #expect(StayCalendarSuggestions.flightRoute(for: codeShare) == nil)
   }
 
+  @Test func homeCommitmentsBlockOnlyBusyNonRecurringEventsThatAreNotBrightLightsNewYorkOrMatched() {
+    let dentist = CalendarObservedEvent(
+      id: "dentist", title: "Dentist", temporal: .absolute(start: date(4, 9), end: date(4, 10), timeZone: ny.timeZone),
+      availability: .busy, calendarTitle: "Home"
+    )
+    let recurring = CalendarObservedEvent(
+      id: "class", title: "Weekly class", startDate: date(5, 18), endDate: date(5, 19), isAllDay: false,
+      isRecurring: true, calendarTitle: "Home", calendar: ny, availability: .busy
+    )
+    let free = CalendarObservedEvent(
+      id: "free", title: "Free reminder", startDate: date(6, 9), endDate: date(6, 10), isAllDay: false,
+      calendarTitle: "Home", calendar: ny, availability: .free
+    )
+    let flight = CalendarObservedEvent(
+      id: "flight", title: "Flight BOS to JFK", startDate: date(7, 9), endDate: date(7, 12), isAllDay: false,
+      calendarTitle: "Home", calendar: ny, availability: .busy
+    )
+    let brooklyn = CalendarObservedEvent(
+      id: "brooklyn", title: "Weekend", location: "Brooklyn", temporal: .allDay(
+        start: CalendarCivilDate(year: 2027, month: 3, day: 8)!,
+        endExclusive: CalendarCivilDate(year: 2027, month: 3, day: 11)!
+      ), availability: .busy, calendarTitle: "Home"
+    )
+    let bookIt = CalendarObservedEvent(
+      id: "book-it", title: "Dinner", notes: BookingCalendarPlan.marker,
+      temporal: .absolute(start: date(11, 19), end: date(11, 20), timeZone: ny.timeZone),
+      availability: .busy, calendarTitle: "Home"
+    )
+    let source = Source(
+      id: UUID(), householdID: UUID(), registryID: "invented", name: "Invented Room", type: "venue",
+      priority: "normal", area: "Brooklyn", mode: .automated, method: "test",
+      listingURL: "https://example.invalid", registeredHosts: "[]", cadence: "season"
+    )
+    let listing = Listing(
+      id: UUID(), sourceID: source.id, stableKey: "matched", title: "Invented performance",
+      startsAt: date(12, 20), rung: .model, capturedBy: .mac
+    )
+    let matched = CalendarObservedEvent(
+      id: "matched", title: "Invented performance at Invented Room", startDate: date(12, 20),
+      endDate: date(12, 22), isAllDay: false, calendarTitle: "Home", calendar: ny, availability: .busy
+    )
+    let place = Place(id: UUID(), householdID: UUID(), name: "Known Cafe", latitude: 40.7, longitude: -73.9)
+    let matchedPlace = CalendarObservedEvent(
+      id: "matched-place", title: "Lunch", location: "Known Cafe", startDate: date(13, 12), endDate: date(13, 13),
+      isAllDay: false, calendarTitle: "Home", calendar: ny, availability: .busy
+    )
+    let result = HomeCommitments.blockedDays(
+      from: .events([dentist, recurring, free, flight, brooklyn, bookIt, matched, matchedPlace]),
+      listings: [listing], places: [place], sources: [source], calendar: ny
+    )
+
+    #expect(result[date(4)] == "Dentist")
+    #expect(result[date(5)] == nil)
+    #expect(result[date(6)] == nil)
+    #expect(result[date(7)] == nil)
+    #expect(result[date(8)] == nil)
+    #expect(result[date(9)] == nil)
+    #expect(result[date(10)] == nil)
+    #expect(result[date(11)] == nil)
+    #expect(result[date(12)] == nil)
+    #expect(result[date(13)] == nil)
+  }
+
+  @Test func homeCommitmentsMarkEveryDayOfAMultidayEventAndKeepTheEarliestTitle() {
+    let later = CalendarObservedEvent(
+      id: "later", title: "Later", startDate: date(15, 14), endDate: date(15, 15), isAllDay: false,
+      calendarTitle: "Home", calendar: ny, availability: .busy
+    )
+    let earlier = CalendarObservedEvent(
+      id: "earlier", title: "Earlier", startDate: date(15, 9), endDate: date(15, 10), isAllDay: false,
+      calendarTitle: "Home", calendar: ny, availability: .busy
+    )
+    let multiDay = CalendarObservedEvent(
+      id: "multi", title: "Home trip", temporal: .allDay(
+        start: CalendarCivilDate(year: 2027, month: 3, day: 15)!,
+        endExclusive: CalendarCivilDate(year: 2027, month: 3, day: 18)!
+      ), availability: .busy, calendarTitle: "Home"
+    )
+    let result = HomeCommitments.blockedDays(
+      from: .events([later, multiDay, earlier]), listings: [], places: [], sources: [], calendar: ny
+    )
+
+    #expect(result[date(15)] == "Earlier")
+    #expect(result[date(16)] == "Home trip")
+    #expect(result[date(17)] == "Home trip")
+    #expect(result[date(18)] == nil)
+  }
+
   @Test func redEyeArrivalUsesNewYorkEndDayAndDoesNotDuplicateCoveredArrival() {
     let event = flight("arrival", title: "Flight LAX to JFK", route: "", start: date(2, 22), end: date(3, 2))
     let suggestions = StayCalendarSuggestions.suggestions(from: .events([event]), stays: [], dismissed: [], calendar: ny)

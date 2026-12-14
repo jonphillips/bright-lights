@@ -108,6 +108,22 @@ public struct StayCalendarProjection: Sendable {
     "\(event.externalIdentifier ?? event.id)|\(event.temporal.identityDescription)"
   }
 
+  /// Whether an event names any listing or place. Home commitment filtering uses the same candidate search as the
+  /// stay plan, but considers every canonical listing rather than only listings with a household reaction.
+  public static func hasMatchingCandidate(
+    event: CalendarObservedEvent, places: [Place], listings: [Listing], sources: [Source], calendar: Calendar
+  ) -> Bool {
+    var newYork = calendar
+    newYork.timeZone = TimeZone(identifier: "America/New_York") ?? calendar.timeZone
+    let sourceNames = Dictionary(sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+    return Self.days(for: event.temporal, calendar: newYork).contains { day in
+      let candidates = Self.matchingCandidates(
+        event: event, day: day, places: places, listings: listings, sourceNames: sourceNames, calendar: newYork
+      )
+      return !candidates.listings.isEmpty || !candidates.places.isEmpty
+    }
+  }
+
   public static func readDismissals(from value: String) -> [String: Date] {
     guard let data = value.data(using: .utf8),
       let values = try? JSONDecoder().decode([String: Date].self, from: data) else { return [:] }
@@ -155,6 +171,28 @@ public struct StayCalendarProjection: Sendable {
     event: CalendarObservedEvent, day: Date, places: [Place], listings: [Listing], sourceNames: [UUID: String],
     plan: StayPlanProjection, calendar: Calendar
   ) -> (listingID: UUID?, placeID: UUID?, offer: Offer?) {
+    let candidates = matchingCandidates(
+      event: event, day: day, places: places, listings: listings, sourceNames: sourceNames, calendar: calendar
+    )
+    let listingCandidates = candidates.listings
+    let placeCandidates = candidates.places
+    guard listingCandidates.count <= 1 else { return (nil, nil, nil) }
+    if let listing = listingCandidates.first {
+      if latestReactionIsBooked(listing.id, in: plan) { return (listing.id, nil, nil) }
+      return (listing.id, nil, .markBooked(listing.id))
+    }
+    guard placeCandidates.count <= 1 else { return (nil, nil, nil) }
+    guard let place = placeCandidates.first else { return (nil, nil, nil) }
+    if plan.days.first(where: { $0.date == day })?.places.contains(where: { $0.place.id == place.id }) == true {
+      return (nil, place.id, nil)
+    }
+    return (nil, nil, .pinPlace(place.id, day: day, meal: meal(for: event.temporal, calendar: calendar)))
+  }
+
+  private static func matchingCandidates(
+    event: CalendarObservedEvent, day: Date, places: [Place], listings: [Listing], sourceNames: [UUID: String],
+    calendar: Calendar
+  ) -> (listings: [Listing], places: [Place]) {
     let texts = [event.title, event.location ?? ""].map(normalized)
     let eventStart = start(for: event.temporal, calendar: calendar)
     let listingCandidates = listings.filter { listing in
@@ -174,17 +212,7 @@ public struct StayCalendarProjection: Sendable {
       } ?? false
       return byName || byCoordinate
     }
-    guard listingCandidates.count <= 1 else { return (nil, nil, nil) }
-    if let listing = listingCandidates.first {
-      if latestReactionIsBooked(listing.id, in: plan) { return (listing.id, nil, nil) }
-      return (listing.id, nil, .markBooked(listing.id))
-    }
-    guard placeCandidates.count <= 1 else { return (nil, nil, nil) }
-    guard let place = placeCandidates.first else { return (nil, nil, nil) }
-    if plan.days.first(where: { $0.date == day })?.places.contains(where: { $0.place.id == place.id }) == true {
-      return (nil, place.id, nil)
-    }
-    return (nil, nil, .pinPlace(place.id, day: day, meal: meal(for: event.temporal, calendar: calendar)))
+    return (listingCandidates, placeCandidates)
   }
 
   private static func latestReactionIsBooked(_ id: UUID, in plan: StayPlanProjection) -> Bool {

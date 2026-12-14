@@ -70,9 +70,10 @@ would only add cost and variance.
    Nothing to wave off and nothing to store.
 6. **The calendar rules weeks out.** With a calendar chosen (ADR-0019 D1), a window is **ruled out** by any event in
    it that is a home commitment: busy, not recurring, not made by Bright Lights, not a New York event (a flight to or
-   from New York, or a title or location naming New York, NYC, Manhattan, Brooklyn or Williamsburg, as
-   ADR-0019 D6 reads them), and not matching a listing or place (ADR-0019 D5). An all-day or multi-day event counts
-   on each of its days. Recurring events are left out: a weekly class would rule out every week.
+   from New York, or a title or location naming New York, NYC, Manhattan, Brooklyn or Williamsburg, as ADR-0019 D6
+   reads them), and not matching a listing or place (ADR-0019 D5's matcher, over every listing, not only kept ones:
+   tickets bought outside the app aren't a home commitment). An all-day or multi-day event counts on each of its days.
+   Recurring events are left out: a weekly class would rule out every week.
    - Ruled-out weeks aren't candidates. The section's foot says how many were ruled out, "4 weeks ruled out by the
      calendar", and tapping it lists them with the event that did it, so a misread is visible, not silent.
    - Without a calendar, or when it can't be read, the section says so in one line and the candidates stand

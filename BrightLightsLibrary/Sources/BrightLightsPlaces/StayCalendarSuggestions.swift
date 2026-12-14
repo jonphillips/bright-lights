@@ -92,6 +92,21 @@ public enum StayCalendarSuggestions {
     return routes.first
   }
 
+  /// Whether an event is about New York, using the existing flight-route and place-name recognizers.
+  public static func isNewYorkEvent(_ event: CalendarObservedEvent) -> Bool {
+    if let route = flightRoute(for: event),
+      newYorkAirports.contains(route.origin) || newYorkAirports.contains(route.destination) { return true }
+    return [event.title, event.location ?? ""].contains(where: mentionsNewYork)
+  }
+
+  /// Shared title/location recognizer used by calendar filtering and stay-span suggestions.
+  public static func mentionsNewYork(_ text: String) -> Bool {
+    let value = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+    return ["new york", "nyc", "manhattan", "brooklyn", "williamsburg"].contains { name in
+      value.range(of: "\\b\(name)\\b", options: .regularExpression) != nil
+    }
+  }
+
   private static func airportRoutes(in text: String) -> [FlightRoute] {
     let pattern = "(?<![A-Z])([A-Z]{3})\\s*(?:(?i:to)|→|-)\\s*([A-Z]{3})(?![A-Z])"
     return capturePairs(pattern, in: text).compactMap { pair in
@@ -103,18 +118,11 @@ public enum StayCalendarSuggestions {
   private static func staySpan(for event: CalendarObservedEvent, calendar: Calendar) -> (arrival: Date, departure: Date)? {
     guard case let .allDay(start, endExclusive) = event.temporal,
       let dayOffset = endExclusive.dayNumber(since: start), dayOffset >= 3,
-      containsNewYorkName(event.title),
+      mentionsNewYork(event.title),
       let arrival = start.date(in: calendar.timeZone),
       let departure = endExclusive.date(in: calendar.timeZone)
     else { return nil }
     return (calendar.startOfDay(for: arrival), calendar.startOfDay(for: departure))
-  }
-
-  private static func containsNewYorkName(_ title: String) -> Bool {
-    let value = title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-    return ["new york", "nyc", "manhattan", "brooklyn", "williamsburg"].contains {
-      value.range(of: "\\b\($0)\\b", options: .regularExpression) != nil
-    }
   }
 
   private static func eventStartDay(_ event: CalendarObservedEvent, calendar: Calendar) -> Date? {

@@ -17,6 +17,23 @@ struct NextStayWindowsTests {
     #expect(result.standsOut)
   }
 
+  @Test func blockedCommitmentRemovesItsCandidateAndReportsOneDistinctWeek() {
+    let source = source(cadence: "weekly")
+    let blocked = listing(source: source, title: "Busy-week show", date: date(2027, 2, 11))
+    let nextBest = listing(source: source, title: "Next-week show", date: date(2027, 3, 11))
+    let reactions = [blocked, nextBest].map {
+      Reaction(id: UUID(), listingID: $0.id, kind: .kept, updatedAt: date(2026, 12, 1))
+    }
+    let result = NextStayWindows.make(
+      listings: [blocked, nextBest], sources: [source], reactions: reactions, tasteRecords: [], places: [], stays: [],
+      blockedDays: [date(2027, 2, 11): "Dentist"], today: date(2027, 1, 1), calendar: newYork
+    )
+
+    #expect(result.candidates.first?.items.map(\.id) == [nextBest.id])
+    #expect(result.ruledOut.count == 1)
+    #expect(result.ruledOut.first?.title == "Dentist")
+  }
+
   @Test func bookedTicketOutweighsAWeekOfUnscreenedShows() {
     let source = source(cadence: "weekly")
     let booked = listing(source: source, title: "Booked", date: date(2027, 2, 10))

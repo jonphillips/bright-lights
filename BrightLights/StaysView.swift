@@ -59,7 +59,7 @@ struct StaysView: View {
       }
       #endif
       NextStaySection(
-        projection: nextWindows, sources: sources, reactions: reactions,
+        projection: nextWindows, sources: sources, reactions: reactions, calendarRead: calendarRead,
         onAdd: { candidate in
           editingSuggestion = StaySuggestionDraft(
             stay: nil, arrival: candidate.start, departureKind: .tentative, departure: candidate.end
@@ -119,7 +119,9 @@ struct StaysView: View {
   private var nextWindows: NextStayWindows {
     NextStayWindows.make(
       listings: listings, sources: sources, reactions: reactions, tasteRecords: tasteRecords,
-      places: places, stays: stays, today: dateNow, calendar: .newYork
+      places: places, stays: stays, blockedDays: HomeCommitments.blockedDays(
+        from: calendarRead, listings: listings, places: places, sources: sources, calendar: .newYork
+      ), today: dateNow, calendar: .newYork
     )
   }
 
@@ -271,6 +273,7 @@ private struct NextStaySection: View {
   let projection: NextStayWindows
   let sources: [Source]
   let reactions: [Reaction]
+  let calendarRead: CalendarRead
   let onAdd: (NextStayWindows.Candidate) -> Void
 
   var body: some View {
@@ -301,7 +304,33 @@ private struct NextStaySection: View {
           .padding(.vertical, 3)
         }
       }
+      if case .events = calendarRead {
+        if !projection.ruledOut.isEmpty {
+          NavigationLink(
+            "\(projection.ruledOut.count) \(projection.ruledOut.count == 1 ? "week" : "weeks") ruled out by the calendar"
+          ) {
+            RuledOutWeeksView(weeks: projection.ruledOut)
+          }
+        }
+      } else {
+        Text("Calendar not read; weeks aren't checked against it.")
+          .font(.footnote).foregroundStyle(.secondary)
+      }
     }
+  }
+}
+
+private struct RuledOutWeeksView: View {
+  let weeks: [NextStayWindows.RuledOut]
+
+  var body: some View {
+    List(weeks) { week in
+      HStack(alignment: .firstTextBaseline, spacing: 6) {
+        Text("\(nyMonthDay(week.start))–\(nyMonthDay(week.end))")
+        Text("· \(week.title)").foregroundStyle(.secondary)
+      }
+    }
+    .navigationTitle("Weeks ruled out")
   }
 }
 
