@@ -541,6 +541,16 @@ private actor S4CallLog {
     #expect(invalidIsError)
     #expect(invalid.contains("no why"))
     #expect(try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil).count == 2)
+
+    let missingCoverage = #"""
+      BL-PLACES v1
+      {"title":"Invented thread","source":{"url":"https://reddit.com/r/food/comments/abc/thread","publisher":"r/food"},"places":[{"name":"Invented Cafe","why":"Invented reason","mentions":2}]}
+      """#
+    let (coverageError, coverageIsError) = try await callResult("stage_places",
+      arguments: ["text": missingCoverage], on: server(at: baseDate))
+    #expect(coverageIsError)
+    #expect(coverageError == #"source needs coverage: "whole" if you read every comment, else "partial"."#)
+    #expect(try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil).count == 2)
   }
 
   @Test func stagePlaceUpdatesChecksNamesAndStagesTextUnchanged() async throws {

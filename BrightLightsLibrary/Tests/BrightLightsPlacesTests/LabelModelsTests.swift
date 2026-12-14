@@ -100,8 +100,11 @@ struct LabelModelsTests {
     let vocabulary = PlaceVocabulary.make(householdID: householdID, facets: [cuisine, neighborhood], labels: labels, assignments: [])
     let entry = PlaceListEntry(id: UUID(), listID: UUID(), placeID: UUID(), rank: 1, nameAsListed: "Sample",
       detailsAsListed: "Sichuan, Noodles · $ · Williamsburg", firstSeenOn: now, createdAt: now, updatedAt: now)
+    let crowdEntry = PlaceListEntry(id: UUID(), listID: UUID(), placeID: UUID(), rank: nil,
+      nameAsListed: "Crowd Sample", detailsAsListed: "Sichuan · Williamsburg", firstSeenOn: now,
+      createdAt: now, updatedAt: now, mentions: 6)
 
-    let suggestions = LabelSuggestions.matchListWords([entry], vocabulary: vocabulary)
+    let suggestions = LabelSuggestions.matchListWords([entry, crowdEntry], vocabulary: vocabulary)
 
     #expect(suggestions.compactMap { if case let .existing(id) = $0.value { id } else { nil } } == labels.map(\.id))
   }

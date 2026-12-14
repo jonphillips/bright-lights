@@ -42,6 +42,8 @@ struct IncomingPlacesTests {
       == "https://www.reddit.com/r/foodnyc/comments/abc123")
     #expect(PlaceListPageIdentity.canonical("https://www.reddit.com/r/foodnyc/comments/abc123")
       == "https://www.reddit.com/r/foodnyc/comments/abc123")
+    #expect(PlaceListPageIdentity.canonical("https://example.com/places/list/?edition=2#top")
+      == "https://example.com/places/list")
   }
   @Test func unchangedListNeedsNoReviewAndUsesUpdateAction() {
     let householdID = UUID()
