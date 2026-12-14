@@ -71,6 +71,7 @@ import Testing
     let invalid: [(String, String)] = [
       (#""source":{"url":"https://reddit.com/r/FoodNYC/s/share","publisher":"r/FoodNYC","coverage":"partial"}"#, "share link"),
       (validSource, "needs mentions"),
+      (validSource, "needs mentions"),
       (validSource, "more than three quotes"),
       (validSource, "more quotes than mentions"),
       (validSource, "quote must be 1–200 characters"),
@@ -82,6 +83,7 @@ import Testing
     let payloads = [
       #"{"name":"Cafe","why":"Reason","mentions":1,"quotes":[{"text":"A","url":"http://reddit.com/comment"}]}"#,
       #"{"name":"Cafe","why":"Reason"}"#,
+      #"{"name":"Cafe","why":"Reason","mentions":0}"#,
       #"{"name":"Cafe","why":"Reason","mentions":4,"quotes":[{"text":"A"},{"text":"B"},{"text":"C"},{"text":"D"}]}"#,
       #"{"name":"Cafe","why":"Reason","mentions":1,"quotes":[{"text":"A"},{"text":"B"}]}"#,
       "{\"name\":\"Cafe\",\"why\":\"Reason\",\"mentions\":1,\"quotes\":[{\"text\":\"\(String(repeating: "q", count: 201))\"}]}",
