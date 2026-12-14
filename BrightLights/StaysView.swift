@@ -66,7 +66,6 @@ struct StaysView: View {
           )
         }
       )
-      NextStayRuledOutSection(windows: nextWindows.ruledOut)
       Section("Upcoming and current") {
         if future.isEmpty {
           ContentUnavailableView("No stays planned", systemImage: "house", description: Text("Add a stay to see what's on while you're in New York."))
@@ -306,20 +305,6 @@ private struct NextStaySection: View {
   }
 }
 
-private struct NextStayRuledOutSection: View {
-  let windows: [NextStayWindows.RuledOut]
-
-  var body: some View {
-    if !windows.isEmpty {
-      Section("Weeks ruled out by the calendar") {
-        ForEach(windows) { window in
-          Text("\(nyMonthDay(window.start))–\(nyMonthDay(window.end)) · \(window.title)")
-        }
-      }
-    }
-  }
-}
-
 private struct NextStayCandidateView: View {
   let candidate: NextStayWindows.Candidate
   let sources: [Source]
@@ -330,10 +315,7 @@ private struct NextStayCandidateView: View {
       switch item.value {
       case let .listing(listing):
         let sourceName = sources.first(where: { $0.id == listing.sourceID })?.name ?? "Unknown venue"
-        let reaction = reactions.filter { $0.listingID == listing.id }.max {
-          if $0.updatedAt != $1.updatedAt { return $0.updatedAt < $1.updatedAt }
-          return $0.id.uuidString < $1.id.uuidString
-        }
+        let reaction = WhatsOnProjection.latestReaction(in: reactions.filter { $0.listingID == listing.id })
         NavigationLink {
           ListingDetailView(item: WhatsOnItem(listing: listing, sourceName: sourceName, reaction: reaction, badge: nil))
         } label: {

@@ -152,6 +152,82 @@ struct NextStayWindowsTests {
     })
   }
 
+  @Test func unscreenedListingAtTheSourceBaseRateDoesNotCount() {
+    let source = source(cadence: "weekly")
+    let learned = (0..<3).map { _ in listing(source: source, title: "Learned show", date: date(2027, 2, 10)) }
+    let unknown = listing(source: source, title: "Unknown show", date: date(2027, 2, 11))
+    let records = (0..<3).map { index in
+      TasteRecord(
+        id: UUID(), householdID: UUID(), sourceRegistryID: source.registryID, sourceName: source.name,
+        stableKey: "old-\(index)", title: "Learned show", performers: "[]", startsAt: date(2026, 10, index + 1),
+        kind: .kept, firstDecidedAt: date(2026, 10, index + 1), updatedAt: date(2026, 10, index + 1)
+      )
+    }
+    let result = make(listings: learned + [unknown], sources: [source], tasteRecords: records)
+
+    let titles = Set(result.candidates.flatMap(\.items).map(\.reason))
+    #expect(titles == ["Learned show, Feb 10 · only then"])
+  }
+
+  @Test func reactedNightlyListingIsOnlyThen() {
+    let source = source(cadence: "nightly")
+    let picked = listing(source: source, title: "Picked nightly show", date: date(2027, 2, 11))
+    let reaction = Reaction(id: UUID(), listingID: picked.id, kind: .interested, updatedAt: date(2026, 12, 1))
+    let result = make(listings: [picked], sources: [source], reactions: [reaction])
+
+    #expect(result.candidates.first?.items.first?.reason == "Picked nightly show, Feb 11 · only then")
+  }
+
+  @Test func runDoesNotCountInAWeekBeforeItsLastChance() {
+    let source = source(cadence: "weekly")
+    let run = listing(source: source, title: "Invented long run", date: date(2027, 1, 1), closesAt: date(2027, 5, 30))
+    let reaction = Reaction(id: UUID(), listingID: run.id, kind: .interested, updatedAt: date(2026, 12, 1))
+    let result = make(listings: [run], sources: [source], reactions: [reaction])
+
+    // A window counts it only when it ends after May 2 (May 30 is within 28 days), so the earliest starts Apr 26.
+    #expect(result.candidates.first?.start == date(2027, 4, 26))
+    #expect(result.candidates.first?.summary == "1 we'd want · 1 closing")
+  }
+
+  @Test func seasonalPlacesWeighByPriorityAndSomedayCountsZero() {
+    let season = PlaceWhen.once(from: date(2027, 2, 1), to: date(2027, 2, 20))
+    let places = [(Priority.high, "High"), (.normal, "Normal"), (.someday, "Someday")].map { priority, name in
+      Place(id: UUID(), householdID: UUID(), name: name, latitude: 0, longitude: 0, standing: .toTry(priority), when: season)
+    }
+    let result = make(listings: [], sources: [], places: places)
+
+    #expect(result.candidates.first?.items.map(\.weight) == [3, 1])
+    #expect(result.candidates.first?.summary == "2 closing")
+  }
+
+  @Test func stretchArrivingEarlierNamesOneAndCountsTheRest() {
+    let source = source(cadence: "weekly")
+    let anchors = (0..<2).map { _ in listing(source: source, title: "Anchor", date: date(2027, 2, 10)) }
+    let early = ["Early 1", "Early 2"].map { listing(source: source, title: $0, date: date(2027, 2, 2)) }
+    let reactions = anchors.map { Reaction(id: UUID(), listingID: $0.id, kind: .booked, updatedAt: date(2026, 12, 1)) } + [
+      Reaction(id: UUID(), listingID: early[0].id, kind: .interested, updatedAt: date(2026, 12, 1)),
+      Reaction(id: UUID(), listingID: early[1].id, kind: .kept, updatedAt: date(2026, 12, 1))
+    ]
+    let result = make(listings: anchors + early, sources: [source], reactions: reactions)
+
+    #expect(result.candidates.first?.start == date(2027, 2, 3))
+    #expect(result.candidates.first?.stretch == "Arriving the 2nd adds Early 1 and 1 more")
+  }
+
+  @Test func stretchDoesNotCreditARunThatIsOnAllWeek() {
+    let source = source(cadence: "weekly")
+    let anchors = [date(2027, 2, 3), date(2027, 2, 10)].map { listing(source: source, title: "Anchor", date: $0) }
+    let run = listing(source: source, title: "Invented play", date: date(2027, 1, 1), closesAt: date(2027, 3, 10))
+    let reactions = anchors.map { Reaction(id: UUID(), listingID: $0.id, kind: .booked, updatedAt: date(2026, 12, 1)) }
+      + [Reaction(id: UUID(), listingID: run.id, kind: .interested, updatedAt: date(2026, 12, 1))]
+    let result = make(listings: anchors + [run], sources: [source], reactions: reactions)
+
+    // Feb 3–10's last chance is before Mar 10, so the play isn't counted; it's on all week, so the 11th doesn't add it.
+    #expect(result.candidates.first?.start == date(2027, 2, 3))
+    #expect(result.candidates.first?.items.map(\.id) == anchors.map(\.id))
+    #expect(result.candidates.first?.stretch == nil)
+  }
+
   private func make(
     listings: [Listing], sources: [Source], reactions: [Reaction] = [], tasteRecords: [TasteRecord] = [], places: [Place] = []
   ) -> NextStayWindows {

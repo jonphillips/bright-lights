@@ -32,8 +32,8 @@ public struct NextStayWindows: Sendable {
     public var summary: String {
       let listings = items.filter { if case .listing = $0.value { true } else { false } }.count
       let closings = items.filter(\.isClosing).count
-      if closings == 0 { return "\(listings) we'd want" }
-      return "\(listings) we'd want · \(closings) closing"
+      return [listings > 0 ? "\(listings) we'd want" : nil, closings > 0 ? "\(closings) closing" : nil]
+        .compactMap(\.self).joined(separator: " · ")
     }
   }
 
@@ -76,7 +76,7 @@ public struct NextStayWindows: Sendable {
     let context = ScoringContext(
       listings: CoveredListing.uncovered(listings, sources: sources),
       sources: Dictionary(sources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
-      reactions: Self.latestReactions(reactions), taste: TasteCounts(records: tasteRecords),
+      reactions: Dictionary(grouping: reactions, by: \.listingID).compactMapValues(WhatsOnProjection.latestReaction(in:)), taste: TasteCounts(records: tasteRecords),
       places: places, calendar: calendar
     )
     let candidates = Self.rankedCandidates(available, stays: stays, context: context)
@@ -97,16 +97,6 @@ public struct NextStayWindows: Sendable {
       let window = Window(start: start, end: calendar.date(byAdding: .day, value: length, to: start)!)
       if !stays.contains(where: { overlaps(window, stay: $0, calendar: calendar) }) { result.append(window) }
       start = calendar.date(byAdding: .day, value: 1, to: start)!
-    }
-    return result
-  }
-
-  private static func latestReactions(_ reactions: [Reaction]) -> [UUID: Reaction] {
-    var result: [UUID: Reaction] = [:]
-    for reaction in reactions {
-      if let old = result[reaction.listingID],
-        old.updatedAt > reaction.updatedAt || (old.updatedAt == reaction.updatedAt && old.id.uuidString > reaction.id.uuidString) { continue }
-      result[reaction.listingID] = reaction
     }
     return result
   }
@@ -143,8 +133,12 @@ public struct NextStayWindows: Sendable {
     return selected.map { candidate in makeCandidate(candidate.0, items: candidate.1, stays: stays, context: context) }
   }
 
-  private static func items(in window: Window, context: ScoringContext) -> [Item] {
-    (listingItems(in: window, context: context) + placeItems(in: window, places: context.places, calendar: context.calendar))
+  /// `lastChanceBefore` is the day a run or season must close before to count: 28 days after the window ends. A
+  /// stretch keeps its candidate's, so a run already on all week isn't credited to the extra day.
+  private static func items(in window: Window, context: ScoringContext, lastChanceBefore: Date? = nil) -> [Item] {
+    let horizon = lastChanceBefore ?? context.calendar.date(byAdding: .day, value: 28, to: window.end)!
+    return (listingItems(in: window, horizon: horizon, context: context)
+      + placeItems(in: window, horizon: horizon, places: context.places, calendar: context.calendar))
       .sorted {
         if $0.weight != $1.weight { return $0.weight > $1.weight }
         if $0.date != $1.date { return $0.date < $1.date }
@@ -152,7 +146,7 @@ public struct NextStayWindows: Sendable {
       }
   }
 
-  private static func listingItems(in window: Window, context: ScoringContext) -> [Item] {
+  private static func listingItems(in window: Window, horizon: Date, context: ScoringContext) -> [Item] {
     context.listings.compactMap { listing in
       guard listing.status == .listed || listing.status == .soldOut,
         let source = context.sources[listing.sourceID] else { return nil }
@@ -161,9 +155,8 @@ public struct NextStayWindows: Sendable {
         let weight = listingWeight(listing, reaction: reaction, source: source, taste: context.taste) else { return nil }
       let nightly = source.cadence.lowercased() == "nightly"
       guard !nightly || reaction != nil else { return nil }
-      if let close = listing.closesAt,
-        context.calendar.startOfDay(for: close) >= context.calendar.date(byAdding: .day, value: 28, to: window.end)! { return nil }
-      let reason = listingReason(listing, nightly: nightly, calendar: context.calendar)
+      if let close = listing.closesAt, context.calendar.startOfDay(for: close) >= horizon { return nil }
+      let reason = listingReason(listing, calendar: context.calendar)
       return Item(value: .listing(listing), weight: weight, reason: reason, isClosing: listing.closesAt != nil,
         date: listing.closesAt ?? listing.startsAt)
     }
@@ -184,17 +177,16 @@ public struct NextStayWindows: Sendable {
     }
   }
 
-  private static func listingReason(_ listing: Listing, nightly: Bool, calendar: Calendar) -> String {
+  private static func listingReason(_ listing: Listing, calendar: Calendar) -> String {
     if let close = listing.closesAt { return "\(listing.title), closes \(monthDay(close, calendar: calendar))" }
-    let suffix = nightly ? "" : " · only then"
-    return "\(listing.title), \(monthDay(listing.startsAt, calendar: calendar))\(suffix)"
+    return "\(listing.title), \(monthDay(listing.startsAt, calendar: calendar)) · only then"
   }
 
-  private static func placeItems(in window: Window, places: [Place], calendar: Calendar) -> [Item] {
+  private static func placeItems(in window: Window, horizon: Date, places: [Place], calendar: Calendar) -> [Item] {
     places.compactMap { place in
       guard case let .toTry(priority) = place.standing, place.when != .always,
         let weight = priorityWeight(priority), let seasonEnd = seasonEnd(place, window: window, calendar: calendar),
-        seasonEnd < calendar.date(byAdding: .day, value: 28, to: window.end)! else { return nil }
+        seasonEnd < horizon else { return nil }
       return Item(value: .place(place), weight: weight,
         reason: "\(place.name), until \(monthDay(seasonEnd, calendar: calendar))", isClosing: true, date: seasonEnd)
     }
@@ -232,7 +224,8 @@ public struct NextStayWindows: Sendable {
       let extended = Window(start: direction < 0 ? date : window.start, end: direction > 0 ? date : window.end)
       guard !stays.contains(where: { overlaps(extended, stay: $0, calendar: context.calendar) }) else { return nil }
       let ids = Set(baseItems.map(\.id))
-      let additions = items(in: extended, context: context).filter { !ids.contains($0.id) }
+      let horizon = context.calendar.date(byAdding: .day, value: 28, to: window.end)!
+      let additions = items(in: extended, context: context, lastChanceBefore: horizon).filter { !ids.contains($0.id) }
       return (extended, additions)
     }.filter { $0.1.reduce(0) { $0 + $1.weight } >= 2 }
     let best = extensions.max { $0.1.reduce(0) { $0 + $1.weight } < $1.1.reduce(0) { $0 + $1.weight } }
