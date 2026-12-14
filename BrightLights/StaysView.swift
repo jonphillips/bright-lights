@@ -1,4 +1,5 @@
 import BrightLightsPlaces
+import BrightLightsTaste
 import Dependencies
 import CalendarKit
 import CalendarKitEventKit
@@ -13,7 +14,9 @@ struct StaysView: View {
   @FetchAll private var places: [Place]
   @FetchAll private var visits: [PlaceVisit]
   @FetchAll(Listing.canonical) private var listings: [Listing]
+  @FetchAll(Source.canonical) private var sources: [Source]
   @FetchAll private var reactions: [Reaction]
+  @FetchAll private var tasteRecords: [TasteRecord]
   @FetchAll private var facets: [PlaceFacet]
   @FetchAll private var labels: [PlaceLabel]
   @FetchAll private var labelAssignments: [PlaceLabelAssignment]
@@ -55,6 +58,14 @@ struct StaysView: View {
         }
       }
       #endif
+      NextStaySection(
+        projection: nextWindows, sources: sources, reactions: reactions,
+        onAdd: { candidate in
+          editingSuggestion = StaySuggestionDraft(
+            stay: nil, arrival: candidate.start, departureKind: .tentative, departure: candidate.end
+          )
+        }
+      )
       Section("Upcoming and current") {
         if future.isEmpty {
           ContentUnavailableView("No stays planned", systemImage: "house", description: Text("Add a stay to see what's on while you're in New York."))
@@ -102,6 +113,13 @@ struct StaysView: View {
   private var suggestions: [StayCalendarSuggestions.Suggestion] {
     StayCalendarSuggestions.suggestions(
       from: calendarRead, stays: stays, dismissed: Set(readDismissals().keys), calendar: .newYork
+    )
+  }
+
+  private var nextWindows: NextStayWindows {
+    NextStayWindows.make(
+      listings: listings, sources: sources, reactions: reactions, tasteRecords: tasteRecords,
+      places: places, stays: stays, today: dateNow, calendar: .newYork
     )
   }
 
@@ -246,6 +264,70 @@ struct StaysView: View {
       do { try await database.write { db in try Stay.find(stay.id).delete().execute(db) } }
       catch { deleteError = error.localizedDescription; showingDeleteError = true }
     }
+  }
+}
+
+private struct NextStaySection: View {
+  let projection: NextStayWindows
+  let sources: [Source]
+  let reactions: [Reaction]
+  let onAdd: (NextStayWindows.Candidate) -> Void
+
+  var body: some View {
+    Section("When to come next") {
+      if !projection.standsOut {
+        Text("No week stands out yet. Little we'd want is announced that far ahead.")
+          .font(.subheadline).foregroundStyle(.secondary)
+      } else {
+        ForEach(projection.candidates) { candidate in
+          VStack(alignment: .leading, spacing: 7) {
+            NavigationLink {
+              NextStayCandidateView(candidate: candidate, sources: sources, reactions: reactions)
+            } label: {
+              VStack(alignment: .leading, spacing: 4) {
+                Text("\(nyMonthDay(candidate.start))–\(nyMonthDay(candidate.end))").font(.headline)
+                Text(candidate.summary).font(.subheadline).foregroundStyle(.secondary)
+                ForEach(candidate.items.prefix(3)) { item in
+                  Text(item.reason).font(.caption).foregroundStyle(.secondary)
+                }
+                if let stretch = candidate.stretch { Text(stretch).font(.caption) }
+              }
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .contentShape(Rectangle())
+            }
+            Button("Add this stay") { onAdd(candidate) }
+              .buttonStyle(.bordered)
+          }
+          .padding(.vertical, 3)
+        }
+      }
+    }
+  }
+}
+
+private struct NextStayCandidateView: View {
+  let candidate: NextStayWindows.Candidate
+  let sources: [Source]
+  let reactions: [Reaction]
+
+  var body: some View {
+    List(candidate.items) { item in
+      switch item.value {
+      case let .listing(listing):
+        let sourceName = sources.first(where: { $0.id == listing.sourceID })?.name ?? "Unknown venue"
+        let reaction = WhatsOnProjection.latestReaction(in: reactions.filter { $0.listingID == listing.id })
+        NavigationLink {
+          ListingDetailView(item: WhatsOnItem(listing: listing, sourceName: sourceName, reaction: reaction, badge: nil))
+        } label: {
+          Text(item.reason)
+        }
+      case let .place(place):
+        NavigationLink { PlaceDetailView(place: place) } label: {
+          Text(item.reason)
+        }
+      }
+    }
+    .navigationTitle("\(nyMonthDay(candidate.start))–\(nyMonthDay(candidate.end))")
   }
 }
 

@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-13 — M12 S1 · Candidate weeks (`m12/s1-candidate-weeks`)
+
+- **Result:** Added pure NextStayWindows scoring with New York date windows, listing and seasonal place weights, reasons, non-overlapping picks, and stretch suggestions. The Stays screen now shows candidate weeks, links to every counted item, and opens a tentative stay draft; no calendar filtering or schema change was added.
+- **Verification:** Ran against fa6ee4a (pushed to origin/m12/s1-candidate-weeks). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. BrightLightsLibrary: 528 tests passed, including 11 NextStayWindows cases. Strict SwiftLint clean; iOS app test bundle built. SwiftPM reported its existing duplicate sqlite-data identity warning and one known issue in the 152-test suite.
+- **Owed:** M12 S1's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-12 — Device passes: the triage applied (`plan/m12-when-to-come-next`)
 
 - **Why:** 48 gates owed, over jon-platform's 20 that hold new work back (`agent-collaboration.md` § Device gates). Applied
