@@ -1,7 +1,7 @@
 # ADR-0014: Chat stages places — a helper on the Mac mini reads our vocabulary and stages labeled places for review
 
 *Status: proposed — 2026-11-30; Amendment 1 (planning reads) proposed 2026-12-02; Amendment 2 (the helper is its
-own package) proposed 2026-12-05; Amendment 3 (the helper reads a snapshot) proposed 2026-12-08. Summary: A chat in ChatGPT, Claude or Codex can read what Bright Lights knows (the
+own package) proposed 2026-12-05; Amendment 3 (the helper reads a snapshot) proposed 2026-12-08; Amendment 4 (a chat can stage a crowd list) proposed 2026-12-13. Summary: A chat in ChatGPT, Claude or Codex can read what Bright Lights knows (the
 facets and labels in use, the lists, and which places we have and how they stand) and **stage** a set of places,
 each with suggested labels in our own vocabulary, an image link and a reason. The staged set waits on Jon's devices
 in the same review that imports a list (ADR-0011 D8), and one tap imports it. The helper is embedded in Bright
@@ -91,7 +91,8 @@ the label check, and new labels needing a tap. Yes Chef adopts the same rules in
 - **The helper writing places directly.** ADR-0007 D3 forbids it, and a staged set may be wrong in ways only a
   person catches, like a match to the wrong restaurant.
 - **Chats creating lists.** A list is a published thing read from its page in Jon's session (ADR-0011 D6). A chat's
-  set is a set of places, and its title is a label for the review only.
+  set is a set of places, and its title is a label for the review only. (Amendment 4 lets a chat stage a page it
+  read, such as a Reddit thread, as a crowd list. A chat still never invents a list.)
 - **A synced staging table, so Wendy sees staged sets too.** It adds schema for something only Jon does. Revisit if
   Wendy starts using chat.
 
@@ -203,3 +204,67 @@ Code session on the mini gets the same refusal listing that folder.
 **Consequences:** no synced schema change. M7 gains S1b ahead of S4, and S4 waits on S1b's device pass instead of
 S1's. Reads lag the app by a few seconds. The snapshot is a second copy of our data on the mini, in a folder only
 Jon's account reads, and it holds no pictures. jon-platform ADR-0007's Open item gets the finding.
+
+## Amendment 4 — a chat can stage a crowd list (proposed 2026-12-13)
+
+Jon asked on 2026-12-13 for a chat to read a Reddit thread of people's favorite bites in NYC, find the places, and
+post them as a list. `stage_places` can already stage the places, but they arrive as a loose set, with no list
+and no score. This decision's "Considered and rejected" ruled out chats creating lists, because a list is a
+published thing read from its own page (ADR-0011 D6). A thread is a published page too. The only difference is
+who reads it: the in-app browser reads a ranked list, and a chat reads a thread of comments, where knowing that "Joe's
+on Carmine" and "Joe's Pizza" mean one place, and that a joke isn't a recommendation, takes judgment. So the
+rejection stands: a chat never invents a list. What changes is that a chat may read a page and stage it as one.
+
+Jon settled two points: a crowd list sits on the Lists screen with the published lists, and it's **sorted by how
+many people mentioned each place, not ranked**. He expects most places to be mentioned once.
+
+1. **A crowd list is a list whose page is a discussion.** Its page URL is its identity, as in ADR-0011 D1, so
+   staging the same thread again updates that list. Its publisher is where it was posted ("r/AskNYC"), and the
+   short name comes from that, as for any list. The score ("9 of 34") and the Been toggle work unchanged.
+2. **`BL-PLACES` v1 gains two optional fields.** Both are additive, so v1 stays v1:
+   - At the top level, `source`: `{"url": "https://…", "publisher": "r/AskNYC"}`. Its presence makes the set a
+     crowd list, and `title` is the thread's title.
+   - On each place, `mentions`: `[{"url": "https://… (the comment's permalink)", "quote": "…"}]`, with one entry
+     for each comment that recommends the place, and the quote 200 characters at most, in the commenter's words.
+
+   With `source`, every place needs at least one mention, and a set may hold up to 150 places instead of 50. A
+   mention without `source` is an error. The helper checks all of this with the app's decoder, as D4 has it.
+3. **The model reads, and the app counts.** The chat's job is the judgment: which comments recommend which
+   places. The app counts, merges and orders, in a pure step after review (jon-platform "deterministic before the
+   model"). Places that the review matched to the same Apple Maps place become one entry, and its **mentions**
+   count is the number of distinct permalinks across them. The entry's blurb is the first quote, in the order the
+   chat staged them. Nothing is ranked: `rank` stays nil.
+4. **What's stored.** A crowd list's entries carry the mentions count in a new nullable `mentions` column on
+   `placeListEntries`. A published list's entries never set it, and a list is a crowd list when its entries carry
+   it, with no list-level flag to drift from them. The permalinks and the other quotes aren't stored: the thread is
+   one tap away.
+5. **How it shows.** A crowd list orders its entries by mentions, most first, then by name. A row shows "3×" where
+   a published list shows its rank, and nothing when the count is 1. Places shows the membership as "AskNYC · 3×",
+   or just "AskNYC". The list's header says it was read by a chat from its publisher, with the date, so a crowd
+   list never passes for a critic's ranking (jon-platform `semantic-fidelity.md`).
+6. **Staging the thread again adds and updates, and never marks an entry left.** A published list drops entries
+   on purpose (ADR-0011 D5). A chat that rereads a thread can simply miss a place, so a crowd list's entries leave
+   only when Jon deletes them.
+7. **Review is D6's review, with the list on top.** A set with `source` opens in From Chat with a header naming
+   the list it becomes, and each row shows its mention count and first quote under the chat's reason. **Import**
+   writes the places, labels and pictures as D6 does, and the list and its entries, in one transaction.
+8. **Bright Lights never fetches the thread.** The chat reads it under its own terms. If it can't reach the page,
+   Jon pastes the thread's text into the chat, and the rest is unchanged. The server's instructions say so, and
+   say how to fill `mentions`.
+9. **The reads report mentions.** `find_places`' list mentions and `list_lists` carry a crowd list's counts, so
+   "what's on the AskNYC list near us?" works like any other list.
+
+**Considered and rejected:**
+- **The chat ranks the places.** A thread has no ranks, and a chat's count is a guess, while the app's count of
+  permalinks can be checked.
+- **Storing every mention.** A new synced table for quotes nobody rereads. The count and one quote are what the
+  screen uses.
+- **A list-level kind column.** It could disagree with the entries. The mentions column already says what kind
+  of list it is.
+- **Several threads in one list.** One page, one list, as ADR-0011 D1. Revisit if Jon wants a merged "best bites"
+  list from several threads.
+- **Reading the thread in the in-app browser.** Possible, but ADR-0011's reader expects a list of entries, and
+  a thread of comments needs the judgment D3 gives the chat.
+
+**Consequences:** one synced column, so Jon merges the slice and deploys it to Production. The migration is new
+to the helper, so `install-mcp-helper` runs on the mini after it. M13 builds it in one slice, after M12.

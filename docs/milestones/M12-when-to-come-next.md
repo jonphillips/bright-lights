@@ -11,7 +11,7 @@ invented listings, venues, places and events.*
 - [ ] **S1** — Candidate weeks
 - [ ] **S2** — The calendar rules weeks out
 
-Each slice is one dispatch, in this order. After S2, nothing is queued.
+Each slice is one dispatch, in this order. After S2, [M13](M13-crowd-lists.md) follows.
 
 **Merges:** no slice changes the schema. The architect merges each on approve.
 
