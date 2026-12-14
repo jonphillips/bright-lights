@@ -156,7 +156,7 @@ struct StaysView: View {
   private func readCalendar() async {
     #if os(iOS)
       let today = Calendar.newYork.startOfDay(for: dateNow)
-      guard let span = CalendarDaySpan(start: CalendarCivilDate(today, calendar: .newYork), dayCount: 131) else {
+      guard let span = CalendarDaySpan(start: CalendarCivilDate(today, calendar: .newYork), dayCount: 183) else {
         calendarRead = .unavailable(.failed("The requested calendar span is invalid."))
         return
       }
@@ -306,7 +306,9 @@ private struct NextStaySection: View {
       }
       if case .events = calendarRead {
         if !projection.ruledOut.isEmpty {
-          NavigationLink("\(projection.ruledOut.count) weeks ruled out by the calendar") {
+          NavigationLink(
+            "\(projection.ruledOut.count) \(projection.ruledOut.count == 1 ? "week" : "weeks") ruled out by the calendar"
+          ) {
             RuledOutWeeksView(weeks: projection.ruledOut)
           }
         }
