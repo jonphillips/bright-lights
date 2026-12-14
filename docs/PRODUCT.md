@@ -1,6 +1,6 @@
 # Bright Lights — Product Brief
 
-*Last updated: 2026-12-12. Grew out of [BRAINSTORM.md](BRAINSTORM.md); the facts about sources come from
+*Last updated: 2026-12-13. Grew out of [BRAINSTORM.md](BRAINSTORM.md); the facts about sources come from
 [sources/SURVEY.md](sources/SURVEY.md).*
 
 ## What it is
@@ -74,6 +74,8 @@ Sources seeded from the survey; automated checks on the Mac; the extraction engi
 - **Lists (M5):** a published list such as the Times' 100 best restaurants, imported from the in-app browser.
   Every entry is a place, and the list keeps its ranks and our shared score on it, "31 of 100"
   ([ADR-0011](decisions/0011-place-lists.md)).
+- **Crowd lists (M13):** a chat reads a discussion, such as a Reddit thread of favorite bites, and stages it as a
+  list sorted by how many people mentioned each place ([ADR-0014 Amendment 4](decisions/0014-chat-stages-places.md)).
 - **Pictures and labels (M6):** places get pictures, as Galavant's ideas do, and labels: facets such as Neighborhood
   and Cuisine, plus loose labels such as "takeout" ([ADR-0012](decisions/0012-place-pictures.md),
   [ADR-0013](decisions/0013-facets-and-labels.md)).

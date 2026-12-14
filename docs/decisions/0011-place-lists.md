@@ -11,6 +11,8 @@ Lists get their own screen.*
 Infatuation's score.*
 *Amended 2026-12-07 (Amendment 2, below): when a list's structured data has no ratings, the page's text supplies
 them, and its addresses and coordinates help matching.*
+*Extended 2026-12-13 by [ADR-0014 Amendment 4](0014-chat-stages-places.md#amendment-4--a-chat-can-stage-a-crowd-list-proposed-2026-12-13):
+a chat can stage a discussion it read, such as a Reddit thread, as a **crowd list**, sorted by mentions and unranked.*
 
 ## Context
 

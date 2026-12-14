@@ -24,6 +24,7 @@
 - [M10 — Chat refresh and booking](milestones/archive/M10-chat-refresh-and-booking.md)
 - [M11 — The calendar and stays](milestones/archive/M11-calendar-and-stays.md)
 - [M12 — When to come next](milestones/M12-when-to-come-next.md)
+- [M13 — Crowd lists](milestones/M13-crowd-lists.md)
 - [Chat Access setup](chat-access-setup.md)
 - [Product brainstorm](BRAINSTORM.md)
 - [Event source survey](sources/SURVEY.md)
