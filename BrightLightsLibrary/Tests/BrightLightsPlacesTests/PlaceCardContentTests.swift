@@ -39,6 +39,19 @@ import Testing
     #expect(content.standing == "High priority")
   }
 
+  @Test func crowdEntryShowsItsDishLineOutsideItsListAndPublishedDetailsStayInContext() {
+    let place = makePlace()
+    let crowd = makeList("Crowd", createdAt: 1)
+    let published = makeList("Published", createdAt: 2)
+    var crowdEntry = makeEntry(list: crowd, place: place, rank: nil, name: place.name, details: "Invented dish 6+")
+    crowdEntry.mentions = 6
+    let publishedEntry = makeEntry(list: published, place: place, rank: 3, name: place.name, details: "Cuisine")
+    let content = PlaceCardContent(place: place, entries: [PlaceCardListEntry(entry: crowdEntry, list: crowd),
+      PlaceCardListEntry(entry: publishedEntry, list: published)], today: fixedDate("2026-12-03"))
+
+    #expect(content.otherEntries.map(\.details) == ["Invented dish 6+", nil])
+  }
+
   @Test func standingWordsCoverEveryStanding() {
     let cases: [(PlaceStanding, String)] = [
       (.toTry(.high), "High priority"), (.toTry(.normal), "To try"), (.toTry(.someday), "Someday"),

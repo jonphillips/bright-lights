@@ -58,7 +58,7 @@ public struct PlaceCardContent: Equatable, Sendable {
       return ListEntry(id: item.entry.id,
         badge: PlaceListMembership(list: item.list, rank: item.entry.rank, rating: item.entry.ratingAsListed,
           mentions: item.entry.mentions).badgeText,
-        rank: nil, name: nil, details: nil, blurb: blurb?.isEmpty == false ? item.entry.blurb : nil)
+        rank: nil, name: nil, details: item.entry.mentions == nil ? nil : item.entry.detailsAsListed, blurb: blurb?.isEmpty == false ? item.entry.blurb : nil)
     }
   }
 }

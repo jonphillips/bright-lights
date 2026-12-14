@@ -73,6 +73,17 @@ import Testing
     for text in invalid { #expect(throws: BLPlacesContract.ContractError.self) { try BLPlacesContract.decode(text) } }
   }
 
+  @Test func crowdSourceCoverageErrorsAreWrittenForTheChat() {
+    let missing = #"{"title":"Thread","source":{"url":"https://www.reddit.com/r/FoodNYC/comments/abc","publisher":"r/FoodNYC"},"places":[{"name":"Cafe","why":"Reason","mentions":1}]}"#
+    let unknown = #"{"title":"Thread","source":{"url":"https://www.reddit.com/r/FoodNYC/comments/abc","publisher":"r/FoodNYC","coverage":"most"},"places":[{"name":"Cafe","why":"Reason","mentions":1}]}"#
+    #expect(throws: BLPlacesContract.ContractError(#"source needs coverage: "whole" if you read every comment, else "partial"."#)) {
+      try BLPlacesContract.decode(missing)
+    }
+    #expect(throws: BLPlacesContract.ContractError(#"source coverage must be "whole" or "partial"."#)) {
+      try BLPlacesContract.decode(unknown)
+    }
+  }
+
   @Test func labelCheckUsesFacetsAndLooseLabelsAndSuggestsClosest() throws {
     let householdID = UUID()
     let now = Date(timeIntervalSince1970: 1)

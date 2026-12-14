@@ -349,7 +349,8 @@ private struct PlaceListDetailView: View {
 
   var body: some View {
     let entries = PlaceListSurvivors.entriesBySurvivor(lists: allLists, entries: allEntries)
-    let projection = PlaceListProjection(entries: list.map { entries[$0.id, default: []] } ?? [], places: places)
+    let projection = PlaceListProjection(entries: list.map { entries[$0.id, default: []] } ?? [], places: places,
+      coverage: list?.coverage)
     let rows: [PlaceDetailRow] = if let scopedPlaces {
       scopedPlaces.map { PlaceDetailRow(id: $0.id, entry: nil, place: $0, coverage: nil) }
     } else {
@@ -413,7 +414,7 @@ private struct PlaceListDetailView: View {
     List {
       Section {
         if let list, let publisher = list.publisher, list.coverage != nil {
-          Text("Read by chat from \(publisher) · \(list.importedAt.formatted(date: .abbreviated, time: .omitted))\(list.coverage == .partial ? " · part of the thread" : "")")
+          Text("Read by chat from \(publisher) · \(list.importedAt.formatted(.dateTime.month(.abbreviated).day()))\(list.coverage == .partial ? " · part of the thread" : "")")
             .font(.caption).foregroundStyle(.secondary)
         }
         Text("\(score.been) of \(score.total) · \(score.ourPlaces) our places · \(score.notForUs) not for us")
@@ -537,8 +538,7 @@ struct PlaceDetailRow: Identifiable {
   let place: Place
   let coverage: CrowdCoverage?
   var pinGlyph: PlaceListProjection.PinGlyph {
-    if let count = CrowdCount.text(mentions: entry?.mentions, coverage: coverage) { return .count(count) }
-    return if let rank = entry?.rank { .rank(rank) } else { .symbol(place.kind.symbol) }
+    .make(entry: entry, kind: place.kind, coverage: coverage)
   }
 }
 

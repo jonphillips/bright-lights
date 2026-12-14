@@ -243,7 +243,7 @@ struct ListImportReviewView: View {
   @ViewBuilder
   private func chatDetails(for row: IncomingPlaceRow) -> some View {
     if let index = row.chatIndex, let place = model.crowdPlace(at: index) {
-      if let count = CrowdCount.text(mentions: place.mentions, coverage: model.crowdSource?.coverage == .whole ? .whole : .partial) {
+      if let count = CrowdCount.text(mentions: place.mentions, coverage: model.crowdSource?.coverage) {
         Text(count).font(.caption.weight(.semibold))
       }
       ForEach(Array(place.quotes.enumerated()), id: \.offset) { _, quote in
@@ -252,7 +252,7 @@ struct ListImportReviewView: View {
         } else { Text("“\(quote.text)”").font(.caption).foregroundStyle(.secondary) }
       }
       if let dishes = CrowdDishLine.text(dishes: place.dishes,
-        coverage: model.crowdSource?.coverage == .whole ? .whole : .partial) {
+        coverage: model.crowdSource?.coverage) {
         Text(dishes).font(.caption).foregroundStyle(.secondary)
       }
     }

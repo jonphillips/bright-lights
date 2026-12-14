@@ -1,12 +1,29 @@
+import BrightLightsSchema
 import Foundation
 
 public struct BLPlacesContract: Decodable, Equatable, Sendable {
-  public enum CrowdCoverage: String, Decodable, Equatable, Sendable { case whole, partial }
+  public typealias CrowdCoverage = BrightLightsSchema.CrowdCoverage
 
   public struct Source: Decodable, Equatable, Sendable {
     public var url: String
     public var publisher: String
     public var coverage: CrowdCoverage
+
+    private enum CodingKeys: String, CodingKey { case url, publisher, coverage }
+
+    /// Missing or unknown fields become messages the chat can act on, not Foundation's decoding text.
+    public init(from decoder: any Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      url = try container.decodeIfPresent(String.self, forKey: .url) ?? ""
+      publisher = try container.decodeIfPresent(String.self, forKey: .publisher) ?? ""
+      guard let raw = try container.decodeIfPresent(String.self, forKey: .coverage) else {
+        throw ContractError(#"source needs coverage: "whole" if you read every comment, else "partial"."#)
+      }
+      guard let coverage = CrowdCoverage(rawValue: raw) else {
+        throw ContractError(#"source coverage must be "whole" or "partial"."#)
+      }
+      self.coverage = coverage
+    }
   }
 
   public struct Quote: Decodable, Equatable, Sendable {

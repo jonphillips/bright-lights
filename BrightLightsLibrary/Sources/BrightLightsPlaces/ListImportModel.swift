@@ -201,7 +201,7 @@ public final class ListImportModel {
           savedPlaceIDs: result.savedPlaceIDs)
         try PlaceListOperations.importList(householdID: householdID, listID: idGenerator(), title: chatContract.title,
           publisher: source.publisher, pageURL: PlaceListPageIdentity.canonical(source.url), entries: entries,
-          kind: .crowd(source.coverage == .whole ? .whole : .partial), now: now, ids: { idGenerator() }, in: db)
+          kind: .crowd(source.coverage), now: now, ids: { idGenerator() }, in: db)
       }
       return result
     }

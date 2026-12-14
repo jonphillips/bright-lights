@@ -272,11 +272,19 @@ public struct PlaceListProjection: Sendable {
     case rank(Int)
     case count(String)
     case symbol(String)
+
+    /// A crowd entry's count text, else its rank, else the place kind's symbol.
+    public static func make(entry: PlaceListEntry?, kind: PlaceKind, coverage: CrowdCoverage?) -> Self {
+      if let count = CrowdCount.text(mentions: entry?.mentions, coverage: coverage) { return .count(count) }
+      if let rank = entry?.rank { return .rank(rank) }
+      return .symbol(kind.symbol)
+    }
   }
 
   public struct Row: Identifiable, Sendable {
     public var entry: PlaceListEntry
     public var place: Place
+    public var coverage: CrowdCoverage?
     public var id: UUID { entry.id }
     public var pinStyle: PinStyle {
       switch place.standing {
@@ -285,10 +293,7 @@ public struct PlaceListProjection: Sendable {
       case .notForUs: .notForUs
       }
     }
-    public var pinGlyph: PinGlyph {
-      if let count = CrowdCount.text(mentions: entry.mentions, coverage: nil) { return .count(count) }
-      return entry.rank.map(PinGlyph.rank) ?? .symbol(place.kind.symbol)
-    }
+    public var pinGlyph: PinGlyph { .make(entry: entry, kind: place.kind, coverage: coverage) }
   }
 
   public var rows: [Row]
@@ -296,12 +301,12 @@ public struct PlaceListProjection: Sendable {
   public var formerRows: [PlaceListEntry]
   public var score: PlaceListScore
 
-  public init(entries: [PlaceListEntry], places: [Place]) {
+  public init(entries: [PlaceListEntry], places: [Place], coverage: CrowdCoverage? = nil) {
     let byID = Dictionary(places.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     let activeEntries = entries.filter { $0.leftOn == nil }
     let isCrowd = activeEntries.contains { $0.mentions != nil }
     let current = activeEntries.compactMap { entry in
-      byID[entry.placeID].map { Row(entry: entry, place: $0) }
+      byID[entry.placeID].map { Row(entry: entry, place: $0, coverage: coverage) }
     }.sorted {
       if isCrowd {
         let left = $0.entry.mentions ?? 0
@@ -362,7 +367,7 @@ public enum PlaceListMembershipProjection {
       for entry in currentByList[list.id, default: []] {
         guard entry.leftOn == nil else { continue }
         memberships[entry.placeID, default: []].append(PlaceListMembership(list: list, rank: entry.rank,
-          rating: entry.ratingAsListed, mentions: entry.mentions, dishes: entry.detailsAsListed))
+          rating: entry.ratingAsListed, mentions: entry.mentions, dishes: entry.mentions == nil ? nil : entry.detailsAsListed))
       }
     }
     return memberships

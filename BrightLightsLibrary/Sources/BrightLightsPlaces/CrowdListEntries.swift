@@ -18,7 +18,7 @@ public enum CrowdListEntries {
       } else {
         order.append(identity)
         let quote = incoming.quotes.first?.text
-        let dishes = CrowdDishLine.text(dishes: incoming.dishes, coverage: source.coverage == .whole ? .whole : .partial)
+        let dishes = CrowdDishLine.text(dishes: incoming.dishes, coverage: source.coverage)
         entries[identity] = PlaceListImportEntry(place: place,
           savedPlaceID: savedPlaceIDs[index], kind: PlaceKind(pointOfInterestCategory: place.pointOfInterestCategory),
           rank: nil, nameAsListed: incoming.name, detailsAsListed: dishes, blurb: quote,
@@ -36,7 +36,7 @@ public enum CrowdListEntries {
       }
       if let current = entries[identity], current.detailsAsListed == nil, !incoming.dishes.isEmpty {
         var updated = current
-        updated.detailsAsListed = CrowdDishLine.text(dishes: incoming.dishes, coverage: source.coverage == .whole ? .whole : .partial)
+        updated.detailsAsListed = CrowdDishLine.text(dishes: incoming.dishes, coverage: source.coverage)
         entries[identity] = updated
       }
     }

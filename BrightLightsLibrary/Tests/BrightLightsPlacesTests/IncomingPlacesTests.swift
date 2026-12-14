@@ -219,6 +219,20 @@ struct IncomingPlacesTests {
     #expect(projection.formerRows.map(\.id) == [former.id])
   }
 
+  @Test func crowdPinShowsTheListsCountTextAboveOne() {
+    let places = (0..<2).map { Place(id: UUID(), householdID: UUID(), name: "Cafe \($0)", latitude: 1, longitude: 1, kind: .coffee) }
+    let listID = UUID()
+    let entries = zip(places, [6, 1]).map { place, mentions in
+      PlaceListEntry(id: UUID(), listID: listID, placeID: place.id, rank: nil, nameAsListed: place.name,
+        firstSeenOn: .now, createdAt: .now, updatedAt: .now, mentions: mentions)
+    }
+
+    #expect(PlaceListProjection(entries: entries, places: places, coverage: .partial).rows.map(\.pinGlyph)
+      == [.count("6+"), .symbol(PlaceKind.coffee.symbol)])
+    #expect(PlaceListProjection(entries: entries, places: places, coverage: .whole).rows.map(\.pinGlyph)
+      == [.count("6×"), .symbol(PlaceKind.coffee.symbol)])
+  }
+
   @Test func triedStandingStartsBeenOnWhileOtherStandingsDoNot() {
     let listID = UUID()
     let now = Date.now
