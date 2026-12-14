@@ -56,7 +56,8 @@ public struct PlaceCardContent: Equatable, Sendable {
     otherEntries = current.filter { $0.entry.id != context?.entry.id }.map { item in
       let blurb = item.entry.blurb?.trimmingCharacters(in: .whitespacesAndNewlines)
       return ListEntry(id: item.entry.id,
-        badge: PlaceListMembership(list: item.list, rank: item.entry.rank, rating: item.entry.ratingAsListed).badgeText,
+        badge: PlaceListMembership(list: item.list, rank: item.entry.rank, rating: item.entry.ratingAsListed,
+          mentions: item.entry.mentions).badgeText,
         rank: nil, name: nil, details: nil, blurb: blurb?.isEmpty == false ? item.entry.blurb : nil)
     }
   }

@@ -55,9 +55,18 @@ struct ListImportReviewView: View {
       neighborhoodName: { previewMapNames["\($0)|\($1)"] })
     List {
       if model.isChat {
-        if case let .chat(title, note, fileURL) = model.incoming.origin {
+        if model.isCrowdList, let source = model.crowdSource, case let .chat(title, _, _) = model.incoming.origin {
           Section {
             Text(title).font(.headline)
+            Text(source.publisher).font(.subheadline).foregroundStyle(.secondary)
+            Text("Becomes a list · \(model.crowdPlaceCount) places").font(.subheadline)
+            Text(source.coverage == .whole ? "Whole thread read" : "Part of the thread read")
+              .font(.caption).foregroundStyle(.secondary)
+          }
+        }
+        if case let .chat(title, note, fileURL) = model.incoming.origin {
+          Section {
+            if !model.isCrowdList { Text(title).font(.headline) }
             if let note { Text(note).font(.subheadline).foregroundStyle(.secondary) }
             if let fileURL {
               Button("Dismiss", role: .destructive) { onChatClaim?(fileURL); dismiss() }
@@ -233,6 +242,20 @@ struct ListImportReviewView: View {
 
   @ViewBuilder
   private func chatDetails(for row: IncomingPlaceRow) -> some View {
+    if let index = row.chatIndex, let place = model.crowdPlace(at: index) {
+      if let count = CrowdCount.text(mentions: place.mentions, coverage: model.crowdSource?.coverage == .whole ? .whole : .partial) {
+        Text(count).font(.caption.weight(.semibold))
+      }
+      ForEach(Array(place.quotes.enumerated()), id: \.offset) { _, quote in
+        if let url = quote.url.flatMap(URL.init(string:)) {
+          Link("“\(quote.text)”", destination: url).font(.caption).foregroundStyle(.secondary)
+        } else { Text("“\(quote.text)”").font(.caption).foregroundStyle(.secondary) }
+      }
+      if let dishes = CrowdDishLine.text(dishes: place.dishes,
+        coverage: model.crowdSource?.coverage == .whole ? .whole : .partial) {
+        Text(dishes).font(.caption).foregroundStyle(.secondary)
+      }
+    }
     ForEach(row.chatLabels) { label in
       HStack(spacing: 8) {
         Toggle("\(label.existingLabelID == nil ? "New: " : "")\(label.name)", isOn: Binding(

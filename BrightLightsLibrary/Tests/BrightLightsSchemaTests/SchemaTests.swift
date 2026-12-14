@@ -914,7 +914,7 @@ struct SchemaTests {
     }
   }
 
-  @Test func migrationV14AddsNullableRatingToPlaceListEntries() async throws {
+  @Test func migrationV20AddsNullableCrowdListColumns() async throws {
     try await database.read { db in
       let listColumns = Set(try db.columns(in: "placeLists").map(\.name))
       let shortName = try #require(try db.columns(in: "placeLists").first { $0.name == "shortName" })
@@ -923,11 +923,11 @@ struct SchemaTests {
       let listIndexes = try db.indexes(on: "placeLists")
       let entryIndexes = try db.indexes(on: "placeListEntries")
       #expect(listColumns == [
-        "id", "householdID", "title", "publisher", "pageURL", "importedAt", "createdAt", "updatedAt", "shortName"
+        "id", "householdID", "title", "publisher", "pageURL", "importedAt", "createdAt", "updatedAt", "shortName", "coverage"
       ])
       #expect(entryColumns == [
         "id", "listID", "placeID", "rank", "nameAsListed", "detailsAsListed", "addressAsListed", "blurb",
-        "firstSeenOn", "leftOn", "createdAt", "updatedAt", "ratingAsListed"
+        "firstSeenOn", "leftOn", "createdAt", "updatedAt", "ratingAsListed", "mentions"
       ])
       #expect(!shortName.isNotNull)
       #expect(!rating.isNotNull)
@@ -1043,6 +1043,48 @@ struct SchemaTests {
       #expect(try Place.find(place.id).fetchOne(db) != nil)
       try PlaceOperations.deletePlace(place.id, in: db)
       #expect(try Place.find(place.id).fetchOne(db) == nil)
+    }
+  }
+
+  @Test func crowdListRestagingKeepsFloorsDetailsAndEntriesAndPromotesCoverage() async throws {
+    let household = Household(id: UUID())
+    let listID = UUID()
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let firstMapPlace = MapPlace(id: UUID(), name: "Invented Dumpling Room", latitude: 40.7, longitude: -73.9,
+      mapItemIdentifier: "invented-dumplings")
+    let secondMapPlace = MapPlace(id: UUID(), name: "Invented Noodle Room", latitude: 40.71, longitude: -73.91,
+      mapItemIdentifier: "invented-noodles")
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      _ = try PlaceListOperations.importList(householdID: household.id, listID: listID, title: "Invented Thread",
+        publisher: "r/InventedFood", pageURL: "https://reddit.com/r/InventedFood/comments/abc/thread", entries: [
+          PlaceListImportEntry(place: firstMapPlace, kind: .food, rank: nil, nameAsListed: firstMapPlace.name,
+            detailsAsListed: "Invented dumplings 6+", blurb: "Invented quote", mentions: 6),
+          PlaceListImportEntry(place: secondMapPlace, kind: .food, rank: nil, nameAsListed: secondMapPlace.name, mentions: 2),
+        ], kind: .crowd(.partial), now: now, ids: UUID.init, in: db)
+      let firstEntry = try #require(try PlaceListEntry.fetchAll(db).first { $0.nameAsListed == firstMapPlace.name })
+      let firstPlaceID = firstEntry.placeID
+      _ = try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "Ignored",
+        publisher: "r/InventedFood", pageURL: "https://www.reddit.com/r/inventedfood/comments/abc/other-slug", entries: [
+          PlaceListImportEntry(place: firstMapPlace, savedPlaceID: firstPlaceID, kind: .food, rank: nil,
+            nameAsListed: firstMapPlace.name, mentions: 8),
+        ], kind: .crowd(.whole), now: now.addingTimeInterval(10), ids: UUID.init, in: db)
+      let list = try #require(try PlaceList.find(listID).fetchOne(db))
+      let first = try #require(try PlaceListEntry.where { $0.placeID.eq(firstPlaceID) }.fetchOne(db))
+      let second = try #require(try PlaceListEntry.fetchAll(db).first { $0.nameAsListed == secondMapPlace.name })
+      #expect(list.coverage == .whole)
+      #expect(first.mentions == 8)
+      #expect(first.blurb == "Invented quote")
+      #expect(first.detailsAsListed == "Invented dumplings 6+")
+      #expect(second.leftOn == nil)
+
+      _ = try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "Ignored",
+        publisher: "r/InventedFood", pageURL: "https://old.reddit.com/r/INVENTEDFOOD/comments/ABC/slug?utm=x", entries: [
+          PlaceListImportEntry(place: firstMapPlace, savedPlaceID: firstPlaceID, kind: .food, rank: nil,
+            nameAsListed: firstMapPlace.name, mentions: 5),
+        ], kind: .crowd(.partial), now: now.addingTimeInterval(20), ids: UUID.init, in: db)
+      #expect(try PlaceListEntry.where { $0.placeID.eq(firstPlaceID) }.fetchOne(db)?.mentions == 8)
+      #expect(try PlaceList.find(listID).fetchOne(db)?.coverage == .whole)
     }
   }
 

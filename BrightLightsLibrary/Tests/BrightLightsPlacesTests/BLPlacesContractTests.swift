@@ -55,6 +55,24 @@ import Testing
     }
   }
 
+  @Test func crowdContractAcceptsOptionalPermalinksAndValidatesCrowdFields() throws {
+    let contract = try BLPlacesContract.decode(#"""
+      BL-PLACES v1
+      {"title":"Invented thread","source":{"url":"https://www.reddit.com/r/FoodNYC/comments/abc123/thread","publisher":"r/FoodNYC","coverage":"partial"},"places":[{"name":"Invented Dumpling House","why":"Invented reason","mentions":6,"quotes":[{"text":"Get the dumplings"}],"dishes":[{"name":"Soup dumplings","mentions":4}]}]}
+      """#)
+    #expect(contract.source?.coverage == .partial)
+    #expect(contract.places.first?.quotes.first?.url == nil)
+    #expect(CrowdCount.text(mentions: 6, coverage: .partial) == "6+")
+    #expect(CrowdDishLine.text(dishes: contract.places[0].dishes, coverage: .partial) == "Soup dumplings 4+")
+
+    let invalid = [
+      #"{"title":"Thread","source":{"url":"https://reddit.com/r/FoodNYC/s/share","publisher":"r/FoodNYC","coverage":"partial"},"places":[{"name":"Cafe","why":"Reason","mentions":1}]}"#,
+      #"{"title":"Thread","source":{"url":"https://reddit.com/r/FoodNYC/comments/a/thread","publisher":"r/FoodNYC","coverage":"partial"},"places":[{"name":"Cafe","why":"Reason"}]}"#,
+      #"{"title":"Thread","source":{"url":"https://reddit.com/r/FoodNYC/comments/a/thread","publisher":"r/FoodNYC","coverage":"partial"},"places":[{"name":"Cafe","why":"Reason","mentions":1,"quotes":[{"text":"A","url":"http://reddit.com/comment"}]}]}"#
+    ]
+    for text in invalid { #expect(throws: BLPlacesContract.ContractError.self) { try BLPlacesContract.decode(text) } }
+  }
+
   @Test func labelCheckUsesFacetsAndLooseLabelsAndSuggestsClosest() throws {
     let householdID = UUID()
     let now = Date(timeIntervalSince1970: 1)

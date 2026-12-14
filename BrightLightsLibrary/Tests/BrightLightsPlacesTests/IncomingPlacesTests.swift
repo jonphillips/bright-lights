@@ -36,6 +36,13 @@ struct IncomingPlacesTests {
     }
     #expect(await unchangedRecorder.entries.isEmpty)
   }
+
+  @Test func redditThreadIdentityNormalizesAliasesAndSlugs() {
+    #expect(PlaceListPageIdentity.canonical("https://old.reddit.com/r/FoodNYC/comments/ABC123/slug/?utm=x")
+      == "https://www.reddit.com/r/foodnyc/comments/abc123")
+    #expect(PlaceListPageIdentity.canonical("https://www.reddit.com/r/foodnyc/comments/abc123")
+      == "https://www.reddit.com/r/foodnyc/comments/abc123")
+  }
   @Test func unchangedListNeedsNoReviewAndUsesUpdateAction() {
     let householdID = UUID()
     let listID = UUID()

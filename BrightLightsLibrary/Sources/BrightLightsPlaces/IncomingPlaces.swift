@@ -270,6 +270,7 @@ public struct PlaceListProjection: Sendable {
   /// What a pin shows: the entry's rank as a monogram, or the place kind's symbol when unranked.
   public enum PinGlyph: Sendable, Equatable {
     case rank(Int)
+    case count(String)
     case symbol(String)
   }
 
@@ -284,7 +285,10 @@ public struct PlaceListProjection: Sendable {
       case .notForUs: .notForUs
       }
     }
-    public var pinGlyph: PinGlyph { entry.rank.map(PinGlyph.rank) ?? .symbol(place.kind.symbol) }
+    public var pinGlyph: PinGlyph {
+      if let count = CrowdCount.text(mentions: entry.mentions, coverage: nil) { return .count(count) }
+      return entry.rank.map(PinGlyph.rank) ?? .symbol(place.kind.symbol)
+    }
   }
 
   public var rows: [Row]
@@ -294,10 +298,18 @@ public struct PlaceListProjection: Sendable {
 
   public init(entries: [PlaceListEntry], places: [Place]) {
     let byID = Dictionary(places.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-    let current = entries.filter { $0.leftOn == nil }.compactMap { entry in
+    let activeEntries = entries.filter { $0.leftOn == nil }
+    let isCrowd = activeEntries.contains { $0.mentions != nil }
+    let current = activeEntries.compactMap { entry in
       byID[entry.placeID].map { Row(entry: entry, place: $0) }
     }.sorted {
-      switch ($0.entry.rank, $1.entry.rank) {
+      if isCrowd {
+        let left = $0.entry.mentions ?? 0
+        let right = $1.entry.mentions ?? 0
+        if left != right { return left > right }
+        return $0.entry.nameAsListed.localizedStandardCompare($1.entry.nameAsListed) == .orderedAscending
+      }
+      return switch ($0.entry.rank, $1.entry.rank) {
       case let (left?, right?) where left != right: left < right
       case (_?, nil): true
       case (nil, _?): false
@@ -317,15 +329,20 @@ public struct PlaceListProjection: Sendable {
 public struct PlaceListMembership: Identifiable, Equatable, Sendable {
   public var list: PlaceList
   public var rank: Int?
+  public var mentions: Int?
+  public var dishes: String?
   public var rating: String?
   public var id: UUID { list.id }
-  public init(list: PlaceList, rank: Int?, rating: String? = nil) {
+  public init(list: PlaceList, rank: Int?, rating: String? = nil, mentions: Int? = nil, dishes: String? = nil) {
     self.list = list
     self.rank = rank
     self.rating = rating
+    self.mentions = mentions
+    self.dishes = dishes
   }
   public var badgeText: String {
-    [PlaceListShortName.value(for: list), rank.map { "#\($0)" }, rating].compactMap { $0 }.joined(separator: " · ")
+    let count = CrowdCount.text(mentions: mentions, coverage: list.coverage)
+    return [PlaceListShortName.value(for: list), count ?? rank.map { "#\($0)" }, rating].compactMap { $0 }.joined(separator: " · ")
   }
 }
 
@@ -345,7 +362,7 @@ public enum PlaceListMembershipProjection {
       for entry in currentByList[list.id, default: []] {
         guard entry.leftOn == nil else { continue }
         memberships[entry.placeID, default: []].append(PlaceListMembership(list: list, rank: entry.rank,
-          rating: entry.ratingAsListed))
+          rating: entry.ratingAsListed, mentions: entry.mentions, dishes: entry.detailsAsListed))
       }
     }
     return memberships

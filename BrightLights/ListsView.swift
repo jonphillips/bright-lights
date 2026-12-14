@@ -351,9 +351,9 @@ private struct PlaceListDetailView: View {
     let entries = PlaceListSurvivors.entriesBySurvivor(lists: allLists, entries: allEntries)
     let projection = PlaceListProjection(entries: list.map { entries[$0.id, default: []] } ?? [], places: places)
     let rows: [PlaceDetailRow] = if let scopedPlaces {
-      scopedPlaces.map { PlaceDetailRow(id: $0.id, entry: nil, place: $0) }
+      scopedPlaces.map { PlaceDetailRow(id: $0.id, entry: nil, place: $0, coverage: nil) }
     } else {
-      projection.rows.map { PlaceDetailRow(id: $0.id, entry: $0.entry, place: $0.place) }
+      projection.rows.map { PlaceDetailRow(id: $0.id, entry: $0.entry, place: $0.place, coverage: list?.coverage) }
     }
     let filteredRows = selectedFilter == .all ? rows : rows.filter { if case .toTry = $0.place.standing { true } else { false } }
     let filter = PlaceFilter(today: dateNow, open: openDay)
@@ -412,6 +412,10 @@ private struct PlaceListDetailView: View {
   private func listPane(score: PlaceListScore, formerRows: [PlaceListEntry], visibleRows: [PlaceDetailRow]) -> some View {
     List {
       Section {
+        if let list, let publisher = list.publisher, list.coverage != nil {
+          Text("Read by chat from \(publisher) · \(list.importedAt.formatted(date: .abbreviated, time: .omitted))\(list.coverage == .partial ? " · part of the thread" : "")")
+            .font(.caption).foregroundStyle(.secondary)
+        }
         Text("\(score.been) of \(score.total) · \(score.ourPlaces) our places · \(score.notForUs) not for us")
           .font(.subheadline.weight(.medium))
         HStack {
@@ -531,8 +535,10 @@ struct PlaceDetailRow: Identifiable {
   let id: UUID
   let entry: PlaceListEntry?
   let place: Place
+  let coverage: CrowdCoverage?
   var pinGlyph: PlaceListProjection.PinGlyph {
-    if let rank = entry?.rank { .rank(rank) } else { .symbol(place.kind.symbol) }
+    if let count = CrowdCount.text(mentions: entry?.mentions, coverage: coverage) { return .count(count) }
+    return if let rank = entry?.rank { .rank(rank) } else { .symbol(place.kind.symbol) }
   }
 }
 
@@ -582,6 +588,7 @@ struct PlaceListMapPane<Card: View>: View {
       Group {
         switch row.pinGlyph {
         case let .rank(rank): Text(String(rank)).font(.caption.weight(.bold))
+        case let .count(count): Text(count).font(.system(size: 8, weight: .bold))
         case let .symbol(symbol): Image(systemName: symbol).font(.system(size: 16, weight: .semibold))
         }
       }
@@ -603,7 +610,8 @@ struct PlaceListRow: View {
     HStack(spacing: 10) {
       Button(action: onOpen) {
         HStack(spacing: 10) {
-          Text(row.entry?.rank.map(String.init) ?? "").font(.caption.monospacedDigit()).frame(width: 34, alignment: .trailing)
+          Text(CrowdCount.text(mentions: row.entry?.mentions, coverage: row.coverage) ?? row.entry?.rank.map(String.init) ?? "")
+            .font(.caption.monospacedDigit()).frame(width: 34, alignment: .trailing)
           PlaceImageThumbnail(cover: cover, symbol: row.place.kind.symbol)
           VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {

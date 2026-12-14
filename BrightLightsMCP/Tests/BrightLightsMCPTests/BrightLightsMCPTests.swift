@@ -156,6 +156,7 @@ private actor S4CallLog {
     #expect(server.instructions?.contains("get_vocabulary") == true)
     #expect(server.instructions?.contains("find_places") == true)
     #expect(server.instructions?.contains("list_lists") == true)
+    #expect(server.instructions?.contains("crowd list") == true)
     #expect(server.instructions?.contains("stage_places") == true)
     #expect(server.instructions?.contains("places_to_refresh") == true)
     #expect(server.instructions?.contains("stage_place_updates") == true)
@@ -642,7 +643,7 @@ private actor S4CallLog {
     try BrightLightsDatabaseMigrations.makeMigrator().migrate(queue)
 
     let householdID = UUID(), facetID = UUID(), tried = UUID(), toTry = UUID(), shunned = UUID()
-    let firstList = UUID(), secondList = UUID()
+    let firstList = UUID(), secondList = UUID(), crowdList = UUID()
     let date = Date(timeIntervalSince1970: 1_700_000_000)
     try await queue.write { db in
       try Household.insert { Household.Draft(Household(id: householdID, name: "Invented Household", createdAt: date)) }.execute(db)
@@ -666,6 +667,12 @@ private actor S4CallLog {
           listID: listID, placeID: tried, rank: rank, nameAsListed: "Invented Tried Diner",
           firstSeenOn: date, createdAt: date, updatedAt: date)) }.execute(db)
       }
+      try PlaceList.insert { PlaceList.Draft(PlaceList(id: crowdList, householdID: householdID,
+        title: "Invented Crowd Thread", publisher: "r/ExampleFood", pageURL: "https://reddit.com/r/ExampleFood/comments/abc/thread",
+        importedAt: date, createdAt: date, updatedAt: date, coverage: .partial)) }.execute(db)
+      try PlaceListEntry.insert { PlaceListEntry.Draft(PlaceListEntry(id: PlaceListEntry.id(listID: crowdList, placeID: tried),
+        listID: crowdList, placeID: tried, rank: nil, nameAsListed: "Invented Tried Diner",
+        detailsAsListed: "Invented dish 4+", firstSeenOn: date, createdAt: date, updatedAt: date, mentions: 6)) }.execute(db)
       try PlaceListEntry.insert { PlaceListEntry.Draft(PlaceListEntry(id: PlaceListEntry.id(listID: secondList, placeID: toTry),
         listID: secondList, placeID: toTry, rank: 8, nameAsListed: "Invented Someday Bar",
         firstSeenOn: date, createdAt: date, updatedAt: date)) }.execute(db)
@@ -703,11 +710,15 @@ private actor S4CallLog {
     #expect(triedPlaces.contains("\"rank\":3"))
     #expect(triedPlaces.contains("\"rank\":7"))
     #expect(triedPlaces.contains("\"of\":2"))
+    #expect(triedPlaces.contains("\"mentions\":6"))
+    #expect(triedPlaces.contains("Invented dish 4+"))
 
     let lists = try await call("list_lists", arguments: [:], on: server)
     outputs.append(lists)
     #expect(lists.contains("\"been\":1"))
     #expect(lists.contains("\"of\":2"))
+    #expect(lists.contains("\"crowd\":true"))
+    #expect(lists.contains("\"coverage\":\"partial\""))
 
     let uuid = try Regex("[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}")
     for output in outputs { #expect(output.firstMatch(of: uuid) == nil) }

@@ -113,7 +113,7 @@ private struct VocabularyResult: Encodable, Sendable {
   var meals: [String]
 }
 private struct PlaceLabelOutput: Encodable, Sendable { var facet: String?; var label: String }
-private struct PlaceListOutput: Encodable, Sendable { var list: String; var rank: Int?; var of: Int }
+private struct PlaceListOutput: Encodable, Sendable { var list: String; var rank: Int?; var of: Int; var mentions: Int?; var dishes: String? }
 private struct PlaceOutput: Encodable, Sendable {
   var name: String
   var address: String?
@@ -173,6 +173,8 @@ private struct ListOutput: Encodable, Sendable {
   var entries: Int
   var been: Int
   var of: Int
+  var crowd: Bool
+  var coverage: String?
 }
 
 private struct ReadError: LocalizedError {
@@ -197,6 +199,8 @@ public enum BrightLightsMCPServer {
   {"places":[{"ref":"a1b2c3d4","name":"Invented Pepper Bowl","booking":{"rule":{"kind":"days_ahead","days":30,"time":"09:00"},"url":"https://booking.example.test/pepper-bowl","source":"https://example.test/reservations","quote":"Reservations open 30 days ahead at 9 AM."}}]}
 
   Use images only from the place's site or a published page you read; include both image_url and image_page. Use an existing label whenever one fits, and send a new label only when none does. Jon reviews staged sets in Bright Lights → Places → From Chat. If a new label means an existing one, stage the corrected set again. find_places includes published opening hours when known. Hours come from the place's website and can be wrong; unknown isn't closed, and say when a day is unknown. Use open_on with today or a weekday name to filter by the day. If a read fails or times out, say so rather than guess. If staging fails or times out, print the complete BL-PLACES text so Jon can paste it into Bright Lights.
+
+  To stage a discussion as a crowd list, add source with the thread's own URL (Reddit /comments/ URL, not a share link), publisher, and coverage: whole only if every comment was read, otherwise partial. On each place, mentions is how many different commenters you saw recommend it in what you read; never estimate unread comments. Add up to 3 short quotes in commenters' words, with comment permalinks when available, and up to 8 dishes people say to order there, with a dish count only when counted. Leave out jokes and places named only to be dismissed. Don't rank. Re-reading the same source raises counts; it never adds them. If you can't read the thread, ask Jon to paste its text.
 
   For BL-REFRESH, check the place's own site and booking page first for hours, status, website and booking rules; use an aggregator only when those say nothing. Never guess hours or infer booking rules. Copy ratings with counts from the page that prints them. Write known_for in your own words, at most two sentences, and list no more than five dishes. Use nothing_found when there is no reliable finding. Write each hours line as days then 24-hour ranges or closed: "Tu-Th 17:30-22:00", "Fr 12:00-15:00, 17:30-23:00", "Mo closed". Every source must be https; quote the page for status, hours, price and booking. Ask before stage_place_updates. If staging fails, print the complete BL-REFRESH text.
   """
@@ -293,7 +297,8 @@ public enum BrightLightsMCPServer {
             let rows = entriesByList[list.id, default: []]
             let score = PlaceListProjection(entries: rows, places: places).score
             return ListOutput(title: list.title, short_name: PlaceListShortName.value(for: list), publisher: list.publisher,
-              entries: score.total, been: score.been, of: score.total)
+              entries: score.total, been: score.been, of: score.total,
+              crowd: rows.contains { $0.mentions != nil }, coverage: list.coverage?.rawValue)
           }
           return .json(projection.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending })
         }
@@ -533,7 +538,8 @@ public enum BrightLightsMCPServer {
     return PlaceOutput(name: place.name, address: place.address, neighborhood: neighborhood, kind: place.kind.rawValue,
       meals: BrightLightsSchema.Meal.allCases.filter(place.meals.values.contains).map(\.rawValue),
       standing: standingWords(place.standing), website: place.websiteURL, labels: placeLabels,
-      lists: placeMemberships.map { PlaceListOutput(list: $0.list.title, rank: $0.rank, of: context.countByList[$0.list.id, default: 0]) },
+      lists: placeMemberships.map { PlaceListOutput(list: $0.list.title, rank: $0.rank, of: context.countByList[$0.list.id, default: 0],
+        mentions: $0.mentions, dishes: $0.dishes) },
       last_visit: context.lastVisits[place.id].map(dateOnly), season: season(place.when),
       hours: place.hours.map { hours in Weekday.allCases.map { PlaceHoursDayOutput(day: $0.label, display: hours.hours[$0].display) } },
       hours_source: place.hours?.source.rawValue, hours_source_url: place.hours?.sourceURL,

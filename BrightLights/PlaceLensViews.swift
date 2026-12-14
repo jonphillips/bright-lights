@@ -303,7 +303,7 @@ struct PlaceLensDetailView: View {
   }
 
   private func lensMap(_ visiblePlaces: [Place], evaluation: PlaceLensEvaluation, lens: PlaceLens) -> some View {
-    let rows = visiblePlaces.map { PlaceDetailRow(id: $0.id, entry: nil, place: $0) }
+    let rows = visiblePlaces.map { PlaceDetailRow(id: $0.id, entry: nil, place: $0, coverage: nil) }
     return VStack(spacing: 8) {
       browseHeader(lens, evaluation).padding(.horizontal)
       PlaceListMapPane(visibleRows: rows, today: dateNow, selectedPlaceID: selectedPinID,
@@ -446,7 +446,7 @@ struct PlaceLensDetailView: View {
   }
 
   private func placeRow(_ place: Place, anchor: LensCardAnchor) -> some View {
-    let row = PlaceDetailRow(id: place.id, entry: nil, place: place)
+    let row = PlaceDetailRow(id: place.id, entry: nil, place: place, coverage: nil)
     return PlaceListRow(row: row, cover: covers[place.id], openDay: openDay, today: dateNow,
       onOpen: { model.show(.card(place.id, anchor)) }, onBeen: { Task { await beginBeen(place) } })
       .popover(item: cardDestination(for: place.id, anchor: anchor)) { destination in placeCard(destination) }
