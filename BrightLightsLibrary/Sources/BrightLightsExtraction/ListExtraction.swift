@@ -1,7 +1,7 @@
-import CoreFoundation
 import Dependencies
 import Foundation
 import LLMClientKit
+import os
 
 /// Reads a published list. Fidelity is review-dependent: original names, details and blurbs survive
 /// for the later review surface; area and image URL are extracted only to support matching/reporting.
@@ -13,6 +13,7 @@ public struct ListExtraction: Sendable {
     var outputTokens: Int
     var droppedNamelessCount: Int
     var complete: Bool
+    var modelCalls: Int
   }
   private struct ChunkResult {
     var index: Int
@@ -23,8 +24,9 @@ public struct ListExtraction: Sendable {
     var complete: Bool
     var warning: String?
   }
-  // M5 S2 sizes each request at about 25k characters, with the listing engine's existing 16k reply cap.
-  private static let chunkCharacterLimit = 25_000
+  private static let chunkCharacterLimit = 12_000
+  private static let structuredChunkLimit = 25_000
+  private static let logger = Logger(subsystem: "com.jonphillips.BrightLights", category: "ListExtraction")
   private static let replyTokenLimit = 16_000
   @Dependency(\.modelClient) private var modelClient
 
@@ -41,19 +43,25 @@ public struct ListExtraction: Sendable {
       var inputTokens = 0
       var outputTokens = 0
       var ratingsFromText = false
-      if entries.allSatisfy({ $0.rating == nil }) {
+      if entries.allSatisfy({ $0.rating == nil }) || entries.contains(where: { ($0.blurb?.count ?? 0) < 300 }) {
         let paragraphs = Self.paragraphs(document)
-        let chunks = Self.overlappingChunks(Self.chunks(paragraphs, limit: Self.chunkCharacterLimit), overlapLimit: 3_000)
+        let chunks = Self.overlappingChunks(Self.chunks(paragraphs, limit: Self.structuredChunkLimit), overlapLimit: 3_000)
         modelCalls = chunks.count
         let read = await ListRatingsTextExtractor().extract(chunks, pageURL: pageURL, progress: progress)
         inputTokens = read.inputTokens
         outputTokens = read.outputTokens
-        if read.complete {
-          entries = ListRatingsTextExtractor.merge(read.rows, into: entries)
-          ratingsFromText = entries.contains { $0.rating != nil }
+        let checked = ListRatingsTextExtractor.checked(read.rows, pageText: paragraphs.joined(separator: " "))
+        let hadRatings = entries.contains { $0.rating != nil }
+        entries = ListRatingsTextExtractor.merge(checked.rows, into: entries)
+        ratingsFromText = entries.contains { $0.rating != nil } && !hadRatings
+        if checked.total > 0 && checked.dropped * 10 > checked.total {
+          warnings.append("Some list text didn't match the page and was left out.")
         }
         // A page that prints no ratings is not a failure; a failed read, or ratings that fit no entry, is.
-        if !read.complete || (!read.rows.isEmpty && !ratingsFromText) {
+        // When the page's data already rated every entry, a failed read only cost commentary.
+        if !read.complete && hadRatings {
+          warnings.append("Some list text couldn't be read from the page.")
+        } else if !read.complete || (read.rows.contains(where: { !$0.rating.isEmpty }) && !entries.contains(where: { $0.rating != nil })) {
           warnings.append("Ratings couldn't be read from the page's text.")
         }
       }
@@ -65,9 +73,16 @@ public struct ListExtraction: Sendable {
 
     let paragraphs = Self.paragraphs(document)
     let chunks = Self.overlappingChunks(Self.chunks(paragraphs, limit: Self.chunkCharacterLimit), overlapLimit: 3_000)
-    let extraction = try await extractChunks(chunks, pageURL: pageURL, progress: progress)
+    var extraction = try await extractChunks(chunks, pageURL: pageURL, progress: progress)
+    let checked = ListRatingsTextExtractor.checked(extraction.entries.map {
+      ListTextRating(rank: $0.rank, name: $0.name, rating: $0.rating ?? "", blurb: $0.blurb)
+    }, pageText: paragraphs.joined(separator: " "))
+    for index in extraction.entries.indices { extraction.entries[index].blurb = checked.rows[index].blurb }
+    if checked.total > 0 && checked.dropped * 10 > checked.total {
+      extraction.warnings.append("Some list text didn't match the page and was left out.")
+    }
     return Self.result(entries: extraction.entries, title: metadata.title, publisher: metadata.publisher,
-      rung: .model, warnings: extraction.warnings, modelCalls: chunks.count,
+      rung: .model, warnings: extraction.warnings, modelCalls: extraction.modelCalls,
       inputTokens: extraction.inputTokens, outputTokens: extraction.outputTokens,
       droppedNamelessCount: extraction.droppedNamelessCount, complete: extraction.complete)
   }
@@ -105,15 +120,41 @@ public struct ListExtraction: Sendable {
       entries.append(contentsOf: chunk.entries.filter { !previousChunkIdentities.contains(Self.identity(of: $0)) })
       previousChunkIdentities = Set(chunk.entries.map(Self.identity(of:)))
     }
+    // Each chunk bordering a gap is re-read once, naming every gap it borders (28 to 73, not one call per hole).
+    let gaps = Self.rankGaps(entries)
+    var spans: [Int: ClosedRange<Int>] = [:]
+    for gap in gaps {
+      let before = chunkResults.last(where: { $0.entries.contains { $0.rank == gap.lowerBound - 1 } })?.index ?? 0
+      let after = chunkResults.first(where: { $0.entries.contains { $0.rank == gap.upperBound + 1 } })?.index ?? (chunks.count - 1)
+      for index in min(before, after)...max(before, after) {
+        spans[index] = spans[index].map { min($0.lowerBound, gap.lowerBound)...max($0.upperBound, gap.upperBound) } ?? gap
+      }
+    }
+    let missing = Set(gaps.flatMap { Array($0) })
+    var known = Set(entries.compactMap(\.rank))
+    for (offset, (index, span)) in spans.sorted(by: { $0.key < $1.key }).enumerated() {
+      let reread = try? await extractChunk(index, chunk: chunks[index], count: chunks.count, pageURL: pageURL, gap: span)
+      await progress?(chunks.count + offset + 1, chunks.count + spans.count)
+      guard let reread else { complete = false; continue }
+      inputTokens += reread.inputTokens
+      outputTokens += reread.outputTokens
+      complete = complete && reread.complete
+      droppedNamelessCount += reread.dropped
+      if let warning = reread.warning { warnings.append(warning) }
+      for entry in reread.entries {
+        if let rank = entry.rank, missing.contains(rank), known.insert(rank).inserted { entries.append(entry) }
+      }
+    }
+    if !gaps.isEmpty { entries.sort { ($0.rank ?? Int.max) < ($1.rank ?? Int.max) } }
     return ModelExtraction(entries: entries, warnings: warnings, inputTokens: inputTokens,
-      outputTokens: outputTokens, droppedNamelessCount: droppedNamelessCount, complete: complete)
+      outputTokens: outputTokens, droppedNamelessCount: droppedNamelessCount, complete: complete, modelCalls: chunks.count + spans.count)
   }
 
-  private func extractChunk(_ index: Int, chunk: String, count: Int, pageURL: URL) async throws -> ChunkResult {
+  private func extractChunk(_ index: Int, chunk: String, count: Int, pageURL: URL, gap: ClosedRange<Int>? = nil) async throws -> ChunkResult {
     let request = ModelRequest(
       tier: .frontierPreferred,
       system: "Read a published ranked or unranked place list. Extract only entries explicitly present in the supplied page text. Preserve each printed name and the exact one-line details, joining printed detail cells with ' · '. Rating is the entry's own printed score or rating, exactly as printed (for example 8.4, ★★, 4.5/5), never its rank or price. Keep it out of details. A rating can be printed as repeated icon images, shown as an Image with a Name and a Count. When the name is a star, the rating is that many ★ characters, ★ for one image. An icon that isn't a score isn't a rating. That includes a green or sustainability star, a bookmark and a heart. Preserve every paragraph of an entry's printed commentary verbatim and in order, joining paragraphs with a blank line; do not summarize, reword, or omit any of it. Keep street address separate from website URLs and out of the blurb. Rank is an integer only when explicitly shown. Area is a neighborhood or borough stated in the details, for matching only. imageURL is the entry's image URL when present in page links; otherwise empty. Do not invent, merge, or deduplicate entries. Return only JSON matching the schema.",
-      prompt: "Page: \(pageURL.absoluteString)\nChunk \(index + 1) of \(count):\n\(chunk)",
+      prompt: "Page: \(pageURL.absoluteString)\nChunk \(index + 1) of \(count):\n\(gap.map { "Extract the entries ranked \($0.lowerBound) to \($0.upperBound).\n" } ?? "")\(chunk)",
       maxTokens: Self.replyTokenLimit,
       responseFormat: .jsonSchema(name: "place_list_entries", schema: Self.modelSchema())
     )
@@ -121,7 +162,11 @@ public struct ListExtraction: Sendable {
     let input = response.usage?.inputTokens ?? 0
     let output = response.usage?.outputTokens ?? 0
     let complete = response.stopReason != "max_tokens" && response.stopReason != "max_output_tokens"
-    guard let rows = Self.modelRows(response.text) else {
+    let returnedRows = Self.modelRows(response.text)
+    let ranks = (returnedRows ?? []).compactMap { $0["rank"] as? Int }
+    let rankText = ListExtractionResult.rankDescription(ranks)
+    Self.logger.info("chunk=\(index + 1) reread=\(gap != nil) characters=\(chunk.count) entries=\(returnedRows?.count ?? 0) ranks=\(rankText, privacy: .public) stop=\(response.stopReason ?? "none", privacy: .public) input=\(input) output=\(output)")
+    guard let rows = returnedRows else {
       return ChunkResult(index: index, entries: [], inputTokens: input, outputTokens: output, dropped: 0,
         complete: complete, warning: "Chunk \(index + 1) returned unreadable list data.")
     }
@@ -140,6 +185,13 @@ public struct ListExtraction: Sendable {
 
   private static func identity(of entry: ExtractedListEntry) -> String {
     "\(entry.rank.map(String.init) ?? "nil")|\(PlaceNameNormalization.normalized(entry.name))"
+  }
+
+  private static func rankGaps(_ entries: [ExtractedListEntry]) -> [ClosedRange<Int>] {
+    let ranks = Set(entries.compactMap(\.rank)).filter { $0 > 0 }.sorted()
+    return zip(ranks, ranks.dropFirst()).compactMap { current, next in
+      current + 1 < next ? (current + 1)...(next - 1) : nil
+    }
   }
 
   static func chunks(_ paragraphs: [String], limit: Int) -> [String] {
@@ -191,16 +243,14 @@ public struct ListExtraction: Sendable {
     let ranks = entries.compactMap(\.rank)
     let rankCounts = Dictionary(grouping: ranks, by: { $0 })
     let repeatedRanks = rankCounts.filter { $0.value.count > 1 }.keys.sorted()
-    let orderedRanks = rankCounts.keys.sorted()
-    let skippedRanks = zip(orderedRanks, orderedRanks.dropFirst()).flatMap { current, next in
-      current + 1 < next ? Array((current + 1)..<next) : []
-    }
+    let skippedRanks = rankGaps(entries).flatMap { Array($0) }
     if !repeatedRanks.isEmpty { warnings.append("Some ranks repeat.") }
-    if !skippedRanks.isEmpty { warnings.append("Some ranks are missing.") }
-    return ListExtractionResult(title: title, publisher: publisher, entries: entries, warnings: warnings,
+    var result = ListExtractionResult(title: title, publisher: publisher, entries: entries, warnings: warnings,
       rung: rung, modelCalls: modelCalls, inputTokens: inputTokens, outputTokens: outputTokens,
       droppedNamelessCount: droppedNamelessCount, repeatedRanks: repeatedRanks,
       skippedRanks: skippedRanks, complete: complete, ratingsFromText: ratingsFromText)
+    if let missing = result.missingRanksWarning { result.warnings.append(missing) }
+    return result
   }
 
   static func paragraphs(_ document: PageDocument) -> [String] {
@@ -221,88 +271,6 @@ public struct ListExtraction: Sendable {
       ExtractionEngine.decodeEntities($0)
         .components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
     }.filter { !$0.isEmpty }
-  }
-
-  private static func metadata(in document: PageDocument) -> (title: String?, publisher: String?) {
-    let roots: [Any]
-    switch document {
-    case .json: roots = (try? JSONLDReader.roots(in: document.rawValue, isJSON: true)) ?? []
-    case .html: roots = (try? JSONLDReader.roots(in: document.rawValue)) ?? []
-    }
-    var fallbackTitle: String?
-    var fallbackPublisher: String?
-    if case .html = document {
-      for tag in ["h1", "title"] where fallbackTitle == nil {
-        fallbackTitle = cleanTitle(document.rawValue.range(of: "(?is)<\(tag)[^>]*>(.*?)</\(tag)>", options: .regularExpression)
-          .map { String(document.rawValue[$0]).replacingOccurrences(of: "(?is)</?\(tag)[^>]*>", with: "", options: .regularExpression) })
-      }
-      if let meta = document.rawValue.range(of: #"(?is)<meta\b[^>]*(?:property|name)=["'](?:og:site_name|application-name)["'][^>]*>"#, options: .regularExpression) {
-        let tag = String(document.rawValue[meta])
-        fallbackPublisher = tag.range(of: #"(?i)content=["']([^"']+)["']"#, options: .regularExpression)
-          .map { String(tag[$0]).replacingOccurrences(of: #"(?i)^content=["']|["']$"#, with: "", options: .regularExpression) }
-      }
-    }
-    var found: (String?, String?) = (nil, nil)
-    func visit(_ value: Any) {
-      if let object = value as? [String: Any] {
-        let types = (object["@type"] as? [String]) ?? [object["@type"] as? String ?? ""]
-        if types.contains(where: { $0.hasSuffix("ItemList") }) {
-          found = (string(object["name"]), string((object["publisher"] as? [String: Any])?["name"]) ?? string(object["publisher"]))
-        }
-        object.values.forEach(visit)
-      } else if let array = value as? [Any] { array.forEach(visit) }
-    }
-    roots.forEach(visit)
-    return (fallbackTitle ?? cleanTitle(found.0), cleanText(fallbackPublisher) ?? cleanText(found.1))
-  }
-
-  private static func cleanTitle(_ value: String?) -> String? {
-    guard let value else { return nil }
-    let withBreaks = value.replacingOccurrences(of: "(?i)<br\\s*/?>", with: " ", options: .regularExpression)
-    return cleanText(ExtractionEngine.decodeEntities(withBreaks.replacingOccurrences(of: "(?s)<[^>]+>", with: "", options: .regularExpression)))
-  }
-
-  private static func cleanText(_ value: String?) -> String? {
-    guard let value else { return nil }
-    let text = ExtractionEngine.decodeEntities(value).components(separatedBy: .whitespacesAndNewlines)
-      .filter { !$0.isEmpty }.joined(separator: " ")
-    return text.isEmpty ? nil : text
-  }
-
-  private static func itemList(in document: PageDocument) -> (
-    title: String?, publisher: String?, entries: [ExtractedListEntry], droppedEntries: Int
-  )? {
-    guard case .html = document else { return nil }
-    for json in ((try? JSONLDReader.roots(in: document.rawValue)) ?? []).reversed() {
-      var result: (String?, String?, [ExtractedListEntry], Int)?
-      func visit(_ value: Any) {
-        if let object = value as? [String: Any] {
-          let types = (object["@type"] as? [String]) ?? [object["@type"] as? String ?? ""]
-          if types.contains(where: { $0.hasSuffix("ItemList") }) {
-            let elements = object["itemListElement"] as? [Any] ?? []
-            var droppedEntries = 0
-            let entries = elements.compactMap { element -> ExtractedListEntry? in
-              let row = element as? [String: Any] ?? [:]
-              let item = row["item"] as? [String: Any] ?? row
-              guard let name = string(item["name"]) else { droppedEntries += 1; return nil }
-              let rank = (row["position"] as? Int) ?? (string(row["position"]).flatMap(Int.init))
-              let geo = (item["geo"] as? [String: Any]) ?? (row["geo"] as? [String: Any]) ?? [:]
-              let latitude = number(geo["latitude"])
-              let longitude = number(geo["longitude"])
-              let address = addressText(item["address"] ?? row["address"])
-              return ExtractedListEntry(rank: rank, name: decode(name), rating: rating(in: item),
-                blurb: string(item["description"]).map(decode), address: address,
-                imageURL: string(item["image"]).map(decode), latitude: latitude, longitude: longitude)
-            }
-            result = (string(object["name"]).map(decode), string((object["publisher"] as? [String: Any])?["name"]).map(decode), entries, droppedEntries)
-          }
-          object.values.forEach(visit)
-        } else if let array = value as? [Any] { array.forEach(visit) }
-      }
-      visit(json)
-      if let result { return (result.0, result.1, result.2, result.3) }
-    }
-    return nil
   }
 
   private static func modelSchema() -> JSONValue {
@@ -331,52 +299,4 @@ public struct ListExtraction: Sendable {
     return trimmed.isEmpty ? nil : trimmed
   }
 
-  private static func decode(_ value: String) -> String { ExtractionEngine.decodeEntities(value) }
-
-  private static func number(_ value: Any?) -> Double? {
-    if let number = value as? NSNumber { return number.doubleValue }
-    if let string = value as? String { return Double(string.trimmingCharacters(in: .whitespacesAndNewlines)) }
-    return nil
-  }
-
-  private static func addressText(_ value: Any?) -> String? {
-    if let address = string(value) { return decode(address) }
-    guard let parts = value as? [String: Any] else { return nil }
-    if let name = string(parts["name"]) { return decode(name) }
-    let street = string(parts["streetAddress"])
-    let locality = string(parts["addressLocality"])
-    let region = string(parts["addressRegion"])
-    let postal = string(parts["postalCode"])
-    let city = [locality, region].compactMap { $0 }.joined(separator: ", ")
-    let cityAndPostal = [city.isEmpty ? nil : city, postal].compactMap { $0 }.joined(separator: " ")
-    let partsText = [street, cityAndPostal.isEmpty ? nil : cityAndPostal].compactMap { $0 }
-    return partsText.isEmpty ? nil : decode(partsText.joined(separator: ", "))
-  }
-
-  private static func rating(in item: [String: Any]) -> String? {
-    let ratingObject: [String: Any]?
-    if let aggregate = item["aggregateRating"] as? [String: Any] {
-      ratingObject = aggregate
-    } else if let review = item["review"] as? [String: Any] {
-      ratingObject = review["reviewRating"] as? [String: Any]
-    } else if let reviews = item["review"] as? [[String: Any]], let first = reviews.first {
-      ratingObject = first["reviewRating"] as? [String: Any]
-    } else {
-      ratingObject = nil
-    }
-    guard let ratingObject, let value = ratingText(ratingObject["ratingValue"]) else { return nil }
-    guard let best = ratingText(ratingObject["bestRating"]), !isDefaultBestRating(best) else { return value }
-    return "\(value)/\(best)"
-  }
-
-  private static func isDefaultBestRating(_ value: String) -> Bool {
-    guard let number = Double(value) else { return false }
-    return number == 5 || number == 10
-  }
-
-  private static func ratingText(_ value: Any?) -> String? {
-    if let text = value as? String { return string(text) }
-    guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
-    return number.stringValue
-  }
 }

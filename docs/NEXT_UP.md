@@ -1,6 +1,6 @@
-# Next Up — A list's every entry and full text, and its page one tap from its header
+# Next Up — The place's dossier over the map, the map follows the filters, and every list on the row
 
-**Slices:** effort `list-text-and-link`
-**Briefs:** [docs/efforts/list-text-and-link.md](efforts/list-text-and-link.md)
+**Slices:** effort `places-dossier`
+**Briefs:** [docs/efforts/places-dossier.md](efforts/places-dossier.md)
 **Done when:** per the brief
 **Owed:** see [device-passes.md](device-passes.md)

@@ -1003,7 +1003,7 @@ struct SchemaTests {
       let first = try PlaceListOperations.importList(householdID: household.id, listID: listID,
         title: "Sample list", publisher: "Sample publisher", pageURL: "https://example.com/list/", entries: [
           PlaceListImportEntry(place: mapPlace, kind: .coffee, rank: 8, nameAsListed: "Example Cafe",
-            ratingAsListed: "8.4", detailsAsListed: "Coffee · Brooklyn", addressAsListed: "12 Main St", blurb: "A sample",
+            ratingAsListed: "8.4", detailsAsListed: "Coffee · Brooklyn", addressAsListed: "12 Main St", blurb: String(repeating: "x", count: 150),
             imageURL: " https://images.example/cafe.jpg ", been: true)
         ], now: day1, ids: UUID.init, in: db)
       #expect(first.list.id == listID)
@@ -1022,7 +1022,7 @@ struct SchemaTests {
       let updated = try PlaceListOperations.importList(householdID: household.id, listID: UUID(),
         title: "Changed title", publisher: "Changed publisher", pageURL: "https://EXAMPLE.com/list?edition=2#top", entries: [
           PlaceListImportEntry(place: mapPlace, kind: .food, rank: 3, nameAsListed: "The Example Cafe",
-            ratingAsListed: "7.2", detailsAsListed: "Updated details", been: false)
+            ratingAsListed: "7.2", detailsAsListed: "Updated details", blurb: String(repeating: "x", count: 900), been: false)
         ], now: day2, ids: UUID.init, in: db)
       #expect(updated.list.id == listID)
       #expect(updated.addedCount == 0)
@@ -1037,6 +1037,7 @@ struct SchemaTests {
       #expect(revised.rank == 3)
       #expect(revised.ratingAsListed == "7.2")
       #expect(revised.detailsAsListed == "Updated details")
+      #expect(revised.blurb == String(repeating: "x", count: 900))
       #expect(revised.leftOn == nil)
       #expect(try Place.where { $0.householdID.eq(household.id) }.fetchAll(db).count == 1)
       #expect(try Place.find(place.id).fetchOne(db)?.standing == .tried(nil))

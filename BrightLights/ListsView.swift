@@ -426,6 +426,16 @@ private struct PlaceListDetailView: View {
   private func listPane(score: PlaceListScore, formerRows: [PlaceListEntry], visibleRows: [PlaceDetailRow]) -> some View {
     List {
       Section {
+        if let list, let url = URL(string: list.pageURL),
+          let host = url.host, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+          let displayHost = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+          Button { router.capture(url) } label: {
+            HStack {
+              Text("\(list.publisher ?? displayHost) · \(displayHost)")
+              Image(systemName: "arrow.up.right").font(.caption)
+            }
+          }
+        }
         if let list, let publisher = list.publisher, list.coverage != nil {
           Text("Read by chat from \(publisher) · \(list.importedAt.formatted(.dateTime.month(.abbreviated).day()))\(list.coverage == .partial ? " · part of the thread" : "")")
             .font(.caption).foregroundStyle(.secondary)
