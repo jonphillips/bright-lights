@@ -54,6 +54,7 @@ public final class ChatInboxModel {
   @ObservationIgnored private var folder: ChatAccessFolder?
   @ObservationIgnored private var reading = Set<URL>()
   @ObservationIgnored private var claimed = Set<URL>()
+  public let matching = StagedPlaceMatching()
   private var snapshots: [ChatInboxSnapshot] = []
   private var cache: [URL: ChatInboxEntry] = [:]
   public private(set) var message: String?
@@ -83,6 +84,9 @@ public final class ChatInboxModel {
       }
       try await files.maintain(folder, Self.itemKinds, now)
       recentRefreshes = await Self.loadRecentRefreshes(from: folder, using: files, refreshFiles: refreshFiles, now: now)
+      for entry in entries {
+        if case let .places(contract, _, url) = entry { await matching.enqueue(contract, fileURL: url) }
+      }
       message = nil
     } catch { message = error.localizedDescription }
   }
@@ -92,6 +96,7 @@ public final class ChatInboxModel {
     let previousSnapshots = snapshots
     let previousEntry = cache[url]
     claimed.insert(url)
+    await matching.cancel(url)
     cache[url] = nil
     snapshots.removeAll { $0.url == url }
     do {
@@ -102,6 +107,9 @@ public final class ChatInboxModel {
       claimed.remove(url)
       snapshots = previousSnapshots
       cache[url] = previousEntry
+      if case let .places(contract, _, fileURL)? = previousEntry {
+        await matching.enqueue(contract, fileURL: fileURL)
+      }
       throw error
     }
   }
@@ -117,6 +125,7 @@ public final class ChatInboxModel {
     snapshots = values.filter { snapshot in
       !claimed.contains(snapshot.url) && Self.itemKinds.contains(where: { $0.fileExtension == snapshot.url.pathExtension })
     }
+    Task { await matching.maintain(availableFiles: Set(snapshots.map(\.url))) }
     for snapshot in snapshots where snapshot.isCurrent && cache[snapshot.url] == nil && reading.insert(snapshot.url).inserted {
       Task {
         defer { reading.remove(snapshot.url) }
@@ -129,6 +138,9 @@ public final class ChatInboxModel {
               cache[snapshot.url] = .refresh(try BLRefreshContract.decode(text), staged: date, fileURL: snapshot.url)
             } else {
               cache[snapshot.url] = .places(try BLPlacesContract.decode(text), staged: date, fileURL: snapshot.url)
+              if case let .places(contract, _, fileURL) = cache[snapshot.url] {
+                await matching.enqueue(contract, fileURL: fileURL)
+              }
             }
           } catch { cache[snapshot.url] = .unreadable(fileURL: snapshot.url, reason: error.localizedDescription) }
         } catch {

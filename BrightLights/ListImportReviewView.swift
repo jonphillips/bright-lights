@@ -23,6 +23,7 @@ struct ListImportReviewView: View {
   @FetchAll private var assignments: [PlaceLabelAssignment]
   @Shared(.currentPersonID) private var currentPersonID = ""
   @State private var model: ListImportModel
+  @State private var initialMatching: StagedPlaceMatching?
   let onImported: ((PlaceListImportResult, Bool) -> Void)?
   let onChatClaim: ((URL) -> Void)?
 
@@ -32,12 +33,15 @@ struct ListImportReviewView: View {
     _model = State(initialValue: ListImportModel(
       extraction: payload.extraction, matching: payload.matching, pageURL: payload.pageURL
     ))
+    _initialMatching = State(initialValue: nil)
   }
 
-  init(chatContract: BLPlacesContract, fileURL: URL?, onChatClaim: ((URL) -> Void)? = nil) {
+  init(chatContract: BLPlacesContract, fileURL: URL?, matching: StagedPlaceMatching? = nil,
+    onChatClaim: ((URL) -> Void)? = nil) {
     onImported = nil
     self.onChatClaim = onChatClaim
     _model = State(initialValue: ListImportModel(chatContract: chatContract, fileURL: fileURL))
+    _initialMatching = State(initialValue: matching)
   }
 
   var body: some View {
@@ -96,6 +100,13 @@ struct ListImportReviewView: View {
         }
       }
       Section(model.isChat ? "Review places" : (model.updatingList == nil ? "Review entries" : "New entries · \(model.rowsForReview.count)")) {
+        if model.isChat, let progress = model.matchingProgress {
+          Text(MatchingProgress.text(done: progress.done, total: progress.total,
+            toCheck: progress.results.values.filter { result in
+              switch result.match { case .uncertain, .notFound, .searchFailed: true; default: false }
+            }.count))
+            .font(.caption).foregroundStyle(.secondary)
+        }
         if !model.isChat {
           Text(model.ratingsFromText ? "Read from the page's structured data, ratings from its text" :
             (model.rung == .itemList ? "Read from the page's structured data" : "Read from the page's text"))
@@ -130,11 +141,13 @@ struct ListImportReviewView: View {
     .task {
       if model.isChat, let householdID {
         await model.prepareChatReview(facets: facets, labels: labels, assignments: assignments,
-          places: places, householdID: householdID)
+          places: places, householdID: householdID, matching: initialMatching)
+        model.applyBackgroundMatches()
       } else if !model.isChat {
         model.prepareReimport(lists: lists, entries: entries, places: places)
       }
     }
+    .onChange(of: model.matchingProgress) { model.applyBackgroundMatches() }
     .sheet(item: Binding(get: { model.destination }, set: { if $0 == nil { model.dismissDestination() } })) { destination in
       NavigationStack {
         if case let .search(rowID) = destination,
@@ -209,6 +222,10 @@ struct ListImportReviewView: View {
             model.resolve(rowID: row.id, to: candidate)
           }.buttonStyle(.plain)
         }
+        Button("Search Maps") { model.search(rowID: row.id) }
+      case .searching:
+        HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Searching Maps…") }
+          .font(.caption).foregroundStyle(.secondary)
         Button("Search Maps") { model.search(rowID: row.id) }
       case .notFound, .searchFailed:
         Text(row.match == .searchFailed ? "Search failed" : "No match found")

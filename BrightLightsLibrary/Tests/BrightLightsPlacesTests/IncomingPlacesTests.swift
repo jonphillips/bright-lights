@@ -322,11 +322,17 @@ struct IncomingPlacesTests {
     let search = MapPlaceSearchClient(search: { _, _ in [] }, searchPointsOfInterest: { _, _ in [mapResult] },
       complete: { _, _ in [] }, resolve: { _ in nil })
     let model = ListImportModel(chatContract: contract, fileURL: nil)
+    let matching = StagedPlaceMatching()
     await withDependencies {
       $0.mapPlaceSearch = search
       $0.continuousClock = ImmediateClock()
     } operation: {
-      await model.prepareChatReview(facets: [], labels: [], assignments: [], places: [stored], householdID: householdID)
+      await model.prepareChatReview(facets: [], labels: [], assignments: [], places: [stored],
+        householdID: householdID, matching: matching)
+      for _ in 0..<100 where matching.progress[URL(fileURLWithPath: "chat-paste")]?.done != 1 {
+        await Task.yield()
+      }
+      model.applyBackgroundMatches()
     }
     let row = try #require(model.incoming.rows.first)
     #expect(row.savedPlaceID == stored.id)
@@ -365,6 +371,17 @@ struct IncomingPlacesTests {
       Place(id: UUID(), householdID: householdID, name: "D", latitude: 0, longitude: 0, standing: .toTry(.someday))
     ]
     #expect(PlaceListScore(places: places) == PlaceListScore(been: 2, ourPlaces: 1, notForUs: 1, total: 4))
+  }
+}
+
+@Suite struct MatchingProgressTests {
+  @Test func describesActiveAndFinishedMatching() {
+    #expect(MatchingProgress.text(done: 0, total: 40, toCheck: 0) == "Matching 0 of 40 · about 1 min left")
+    #expect(MatchingProgress.text(done: 1, total: 40, toCheck: 0) == "Matching 1 of 40 · under a minute")
+    #expect(MatchingProgress.text(done: 39, total: 40, toCheck: 0) == "Matching 39 of 40 · under a minute")
+    #expect(MatchingProgress.text(done: 40, total: 40, toCheck: 12) == "Matched 40 of 40 · 12 to check")
+    #expect(MatchingProgress.short(done: 2, total: 3, toCheck: 0) == "Matching 2 of 3")
+    #expect(MatchingProgress.short(done: 3, total: 3, toCheck: 4) == "4 to check")
   }
 }
 
