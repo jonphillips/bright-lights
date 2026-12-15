@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-14 — One install for the Mac app and its chat helper (`effort/one-install`)
+
+- **Result:** The Mac installer now installs the app first and then its chat helper, with dry-run and help guidance plus a clear recovery message if helper installation fails. Version mismatch errors and setup docs point to the combined installer.
+- **Verification:** Ran against b046067 (NOT pushed: no upstream branch). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -configuration Release -destination platform=macOS -derivedDataPath /Users/jon/code/bright-lights/.build/InstallDerivedData -clonedSourcePackagesDirPath /Users/jon/code/bright-lights/.build/InstallSourcePackages -onlyUsePackageVersionsF; swift build --package-path /Users/jon/code/bright-lights/BrightLightsMCP -c release --product brightlights-mcp; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. SwiftLint passed; package tests passed (153 tests had one known issue); app test bundle, iOS Release, and macOS builds passed.
+- **Owed:** one-install's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-14 — M13 · S1: Crowd lists (`m13/s1-crowd-lists`)
 
 - **Result:** Added crowd lists end to end: BL-PLACES v1 validates discussion counts, quotes, dishes, and coverage; review imports matched places and their list in one write; lists merge count floors, retain entries on restaging, and show crowd counts and dishes. Added migration v20 for the two synced fields and updated the chat helper reads.

@@ -9,5 +9,4 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [One install for the Mac app and its chat helper](one-install.md) | ADR-0014 | Dispatched |
 | [Chat sets match in the background](background-matching.md) | ADR-0014 | Ready |

@@ -613,7 +613,7 @@ private actor S4CallLog {
     try migrator.migrate(missingQueue, upTo: identifiers[identifiers.count - 2])
 
     for (sourceURL, expected) in [(extraURL, "newer than its chat helper"),
-      (missingURL, "hasn't written a snapshot since an update")] {
+      (missingURL, "older than its chat helper, or hasn't run since an update")] {
       let url = directory.appendingPathComponent("snapshot-\(sourceURL.lastPathComponent)")
       try BrightLightsChatSnapshot.write(from: DatabaseQueue(path: sourceURL.path), to: url)
       let server = BrightLightsMCPServer.make(databaseURL: url)
@@ -623,6 +623,7 @@ private actor S4CallLog {
         let (message, isError) = try await callResult(tool.name, arguments: arguments, on: server)
         #expect(isError)
         #expect(message.contains(expected))
+        #expect(message.contains("scripts/install-bright-lights"))
       }
     }
   }

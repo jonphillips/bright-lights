@@ -4,4 +4,35 @@ set -euo pipefail
 # Resolve the checkout from this script's path, so it runs from any directory (an SSH session starts in ~).
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo_root"
-exec "$repo_root/../jon-platform/scripts/install-mac-app" "$@"
+app_installer="$repo_root/../jon-platform/scripts/install-mac-app"
+helper_installer="$repo_root/../jon-platform/scripts/install-mcp-helper"
+
+dry_run=false
+help=false
+for arg in "$@"; do
+  case "$arg" in
+    -n) dry_run=true ;;
+    -h|--help) help=true ;;
+  esac
+done
+
+if "$app_installer" "$@"; then
+  if $help; then
+    echo "Then run install-mcp-helper, which builds BrightLightsMCP and restarts every tunnel that runs it."
+    exit 0
+  fi
+  if $dry_run; then
+    echo "Would next run install-mcp-helper, which builds BrightLightsMCP and restarts every tunnel that runs it."
+    exit 0
+  fi
+else
+  exit "$?"
+fi
+
+if "$helper_installer" >/dev/null 2>&1; then
+  exit 0
+else
+  status=$?
+  echo "Bright Lights is installed, but the chat helper isn't. Rerun install-mcp-helper from this checkout." >&2
+  exit "$status"
+fi

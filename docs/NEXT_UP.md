@@ -1,8 +1,6 @@
-# Next Up — One install for the Mac app and its chat helper
+# Next Up — Chat sets match in the background
 
-**Slices:** effort `one-install`
-**Briefs:** [docs/efforts/one-install.md](efforts/one-install.md)
+**Slices:** effort `background-matching`
+**Briefs:** [docs/efforts/background-matching.md](efforts/background-matching.md)
 **Done when:** per the brief
 **Owed:** see [device-passes.md](device-passes.md)
-**Notes:** A shell wrapper change, two error strings and their test, and two docs. No schema change. The device gate
-also clears today's mismatch on the mini if Jon hasn't reinstalled the app by then.

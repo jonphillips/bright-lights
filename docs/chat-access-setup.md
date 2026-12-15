@@ -36,13 +36,17 @@ the installer asks in the terminal before quitting a running app.
 5. **Try a read.** Ask “What labels do we use in Bright Lights?” or “Which places in Williamsburg haven't we been
    to?” The tools read the Production snapshot. A Debug helper uses the Development snapshot via `--development`.
 
-After updating the checkout, run `install-mcp-helper` again. It rebuilds the helper and restarts any tunnel profile
-that runs it.
+After updating the checkout, run `scripts/install-bright-lights --yes` over SSH. It installs the app, then rebuilds the
+helper and restarts any tunnel profile that runs it. For a change only to `BrightLightsMCP`, run
+`install-mcp-helper` from this checkout instead.
 
 ## Troubleshooting
 
-- If a tool says the snapshot is missing or wasn't written since an update, open Bright Lights on the mini. Check
-  Settings → Chat access for its last write or failure.
-- If a tool says the Mac app is newer than the helper, run `install-mcp-helper` from this checkout on the mini.
+- If a tool says the snapshot is missing, open Bright Lights on the mini. Check Settings → Chat access for its last
+  write or failure.
+- If a tool says Bright Lights is newer than its chat helper, run `scripts/install-bright-lights` from this checkout
+  on the mini. Over SSH, add `--yes`.
+- If a tool says Bright Lights is older than its helper or hasn't run since an update, run
+  `scripts/install-bright-lights` from this checkout on the mini. Over SSH, add `--yes`.
 - If no household is available, open Bright Lights on the mini and let CloudKit sync complete.
 - If `status` reports no health port, run the `mcp-tunnel init` command above.
