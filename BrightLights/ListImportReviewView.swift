@@ -24,6 +24,7 @@ struct ListImportReviewView: View {
   @Shared(.currentPersonID) private var currentPersonID = ""
   @State private var model: ListImportModel
   @State private var initialMatching: StagedPlaceMatching?
+  @State private var confirmIncomplete = false
   let onImported: ((PlaceListImportResult, Bool) -> Void)?
   let onChatClaim: ((URL) -> Void)?
 
@@ -58,6 +59,12 @@ struct ListImportReviewView: View {
       vocabulary: vocabulary, addNeighborhoods: model.addNeighborhoods, labelIDs: Array(model.labelIDs),
       neighborhoodName: { previewMapNames["\($0)|\($1)"] })
     List {
+      if let warning = model.rankWarning {
+        Section {
+          Label(warning, systemImage: "exclamationmark.triangle.fill")
+            .foregroundStyle(.orange)
+        }
+      }
       if model.isChat {
         if model.isCrowdList, let source = model.crowdSource, case let .chat(title, _, _) = model.incoming.origin {
           Section {
@@ -132,7 +139,10 @@ struct ListImportReviewView: View {
     .toolbar {
       ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
       ToolbarItem(placement: .confirmationAction) {
-        Button(model.importButtonTitle) { importList() }
+        Button(model.importButtonTitle) {
+          if model.incompleteRankCount != nil { confirmIncomplete = true }
+          else { importList() }
+        }
           .disabled(!model.incoming.canImport || households.first == nil || model.isImporting)
       }
     }
@@ -160,6 +170,10 @@ struct ListImportReviewView: View {
           LabelPickerView(householdID: householdID, chosenIDs: model.labelIDs) { model.setLabelIDs($0) }
         }
       }
+    }
+    .alert("Import \(model.incoming.rows.count) of \(model.incompleteRankCount ?? 0)?", isPresented: $confirmIncomplete) {
+      Button("Import anyway") { importList() }
+      Button("Cancel", role: .cancel) {}
     }
     .alert(model.isChat ? "Couldn't import places" : "Couldn't import list", isPresented: Binding(
       get: { if case .error = model.destination { true } else { false } },

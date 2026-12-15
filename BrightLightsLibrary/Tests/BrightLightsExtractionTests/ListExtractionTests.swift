@@ -12,7 +12,7 @@ import Testing
   @Test("ItemList keeps printed entries, ranks, publisher and image URLs")
   func itemList() async throws {
     let html = #"<html><head><meta property="og:site_name" content="Example Gazette"></head><h1><span>The </span><span>1</span><span>00</span> Best Restaurants<br>in New York City 2026</h1><script type="application/ld+json">{"@type":"ItemList","name":"Invented Places","publisher":{"@type":"Organization","name":"Example Press"},"itemListElement":[{"@type":"ListItem","position":1,"item":{"@type":"Restaurant","name":"The Sample Cafe","description":"An invented neighborhood cafe.","image":"https://example.com/cafe.jpg","aggregateRating":{"ratingValue":8.3}}},{"@type":"ListItem","position":2,"item":{"name":"Corner Noodles"}},{"@type":"ListItem","position":4,"item":{"name":"Sample Ramen"}},{"@type":"ListItem","position":4,"item":{"name":"Sample Tacos"}},{"@type":"ListItem","position":6,"item":{"name":"Sample Bakery"}},{"@type":"ListItem","position":7}]}</script></html>"#
-    let result = try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+    let result = try await Self.extractWithoutTextRead(html)
     #expect(result.rung == .itemList)
     #expect(result.title == "The 100 Best Restaurants in New York City 2026")
     #expect(result.publisher == "Example Gazette")
@@ -23,20 +23,20 @@ import Testing
     #expect(result.droppedNamelessCount == 1)
     expectNoDifference(result.repeatedRanks, [4])
     expectNoDifference(result.skippedRanks, [3, 5])
-    #expect(result.modelCalls == 0)
+    #expect(result.modelCalls == 1)
   }
 
   @Test("ItemList publisher is used when Open Graph publisher is absent")
   func itemListPublisherFallback() async throws {
     let html = #"<script type="application/ld+json">{"@type":"ItemList","publisher":{"@type":"Organization","name":"Example Press"},"itemListElement":[{"@type":"ListItem","position":1,"item":{"name":"Sample Cafe"}}]}</script>"#
-    let result = try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+    let result = try await Self.extractWithoutTextRead(html)
     #expect(result.publisher == "Example Press")
   }
 
   @Test("ItemList reads aggregate and review ratings as printed text")
   func itemListRatings() async throws {
     let html = #"<script type="application/ld+json">{"@type":"ItemList","itemListElement":[{"item":{"name":"Aggregate Cafe","aggregateRating":{"ratingValue":8.4,"bestRating":10}}},{"item":{"name":"Reviewed Bistro","review":[{"reviewRating":{"ratingValue":3,"bestRating":4}}]}},{"item":{"name":"Numeric Cafe","aggregateRating":{"ratingValue":4}}},{"item":{"name":"Unrated Diner"}}]}</script>"#
-    let result = try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+    let result = try await Self.extractWithoutTextRead(html)
     expectNoDifference(result.entries.map(\.rating), ["8.4", "3/4", "4", nil])
     #expect(result.modelCalls == 0)
   }
@@ -80,7 +80,7 @@ import Testing
   @Test("ItemList decodes text and keeps addresses and valid coordinates")
   func itemListEntitiesAddressAndCoordinates() async throws {
     let html = #"<script type="application/ld+json">{"@type":"ItemList","name":"Fish &amp; Chips","publisher":{"name":"Joe&#39;s Press"},"itemListElement":[{"position":1,"item":{"name":"Fish &amp; Lobster Co.","description":"Joe&#39;s &rsquo;special&rsquo;","image":"https://example.com/fish&amp;chips.jpg","address":{"@type":"PostalAddress","streetAddress":"12 Main St","addressLocality":"Brooklyn","addressRegion":"NY","postalCode":"11211"},"geo":{"latitude":"40.71","longitude":-73.95},"aggregateRating":{"ratingValue":8.2}}},{"position":2,"item":{"name":"String Address","address":"5 Example Ave","geo":{"latitude":0,"longitude":0},"aggregateRating":{"ratingValue":4}}}]}</script>"#
-    let result = try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+    let result = try await Self.extractWithoutTextRead(html)
     #expect(result.title == "Fish & Chips")
     #expect(result.publisher == "Joe's Press")
     #expect(result.entries[0].name == "Fish & Lobster Co.")
@@ -169,7 +169,7 @@ import Testing
   @Test("model chunks keep order, merge boundary duplicates, count missing names and report ranks")
   func modelChunks() async throws {
     let html = "<main>" + (1...60).map { rank in
-      "<p>\(rank) · Invented Restaurant \(rank) · Queens · $$ · A made-up detail. \(String(repeating: "x", count: 850))</p>"
+      "<p>\(rank) · Invented Restaurant \(rank) · Queens · $$ · A made-up detail. \(String(repeating: "x", count: 500))</p>"
     }.joined() + "</main>"
     let calls = ListModelCallCounter()
     let result = try await withDependencies {
@@ -334,7 +334,7 @@ import Testing
   @Test("an h1 with no text falls back to the page title")
   func emptyHeadingTitle() async throws {
     let html = #"<html><head><title>Invented &amp; Listed</title></head><h1><img src="https://example.com/logo.png"></h1><script type="application/ld+json">{"@type":"ItemList","name":"Fallback","itemListElement":[{"@type":"ListItem","position":1,"item":{"name":"Sample Cafe"}}]}</script></html>"#
-    let result = try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+    let result = try await Self.extractWithoutTextRead(html)
     #expect(result.title == "Invented & Listed")
   }
 
@@ -345,6 +345,14 @@ import Testing
     #expect(ListExtraction.chunks(["short", "still short"], limit: 20) == ["short\n\nstill short"])
     expectNoDifference(ListExtraction.overlappingChunks(["first\n\nsecond", "third"], overlapLimit: 12),
       ["first\n\nsecond", "second\n\nthird"])
+  }
+
+  private static func extractWithoutTextRead(_ html: String) async throws -> ListExtractionResult {
+    try await withDependencies {
+      $0.modelClient = StubModelClient { _ in ModelResponse(text: #"{"entries":[]}"#) }
+    } operation: {
+      try await ListExtraction().extract(.html(html), pageURL: URL(string: "https://example.com/list")!)
+    }
   }
 
   private static func row(_ rank: Int) -> [String: Any] {

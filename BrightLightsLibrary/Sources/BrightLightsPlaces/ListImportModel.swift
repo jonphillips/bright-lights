@@ -24,6 +24,8 @@ public final class ListImportModel {
   public let rung: ListExtractionResult.Rung
   public let ratingsFromText: Bool
   public let extractionWarnings: [String]
+  public let incompleteRankCount: Int?
+  public let rankWarning: String?
   public var title: String
   public var publisher: String
   public var addNeighborhoods = true
@@ -86,7 +88,9 @@ public final class ListImportModel {
     self.pageURL = pageURL
     rung = extraction.rung
     ratingsFromText = extraction.ratingsFromText
-    extractionWarnings = extraction.warnings
+    extractionWarnings = extraction.warnings.filter { !$0.hasPrefix("Ranks ") }
+    incompleteRankCount = extraction.skippedRanks.isEmpty ? nil : extraction.expectedRankCount
+    rankWarning = extraction.warnings.first { $0.hasPrefix("Ranks ") }
     title = extraction.title ?? ""
     publisher = extraction.publisher ?? ""
     let rows = extraction.entries.enumerated().map { index, entry in
@@ -106,6 +110,8 @@ public final class ListImportModel {
     rung = .itemList
     ratingsFromText = false
     extractionWarnings = chatContract.warnings
+    incompleteRankCount = nil
+    rankWarning = nil
     title = chatContract.title
     publisher = ""
     let rows = chatContract.places.enumerated().map { index, place in
