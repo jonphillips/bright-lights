@@ -11,6 +11,17 @@ public struct StagedPlaceMatchProgress: Equatable, Sendable {
   public var total: Int
   public var results: [Int: (match: IncomingPlaceMatch, foundAt: ListSearchStep?)]
 
+  public init(done: Int, total: Int, results: [Int: (match: IncomingPlaceMatch, foundAt: ListSearchStep?)]) {
+    self.done = done; self.total = total; self.results = results
+  }
+
+  /// Rows Jon must settle by hand: uncertain, not found, or failed.
+  public var toCheck: Int {
+    results.values.count { value in
+      switch value.match { case .uncertain, .notFound, .searchFailed: true; default: false }
+    }
+  }
+
   public static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.done == rhs.done && lhs.total == rhs.total
       && lhs.results.keys.sorted() == rhs.results.keys.sorted()

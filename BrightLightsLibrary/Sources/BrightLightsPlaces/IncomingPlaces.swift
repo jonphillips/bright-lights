@@ -59,7 +59,7 @@ public struct IncomingPlaceRow: Identifiable, Sendable, Equatable {
   }
 
   public var needsReview: Bool {
-      switch match { case .uncertain, .searching, .notFound, .searchFailed: true; case .matched, .skipped: false }
+    switch match { case .uncertain, .searching, .notFound, .searchFailed: true; case .matched, .skipped: false }
   }
 
   public var matchedPlace: MapPlace? {

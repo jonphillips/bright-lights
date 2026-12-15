@@ -58,9 +58,7 @@ struct ChatInboxListView: View {
                   .font(.caption).foregroundStyle(.secondary)
                 if let progress = model.matching.progress[url] {
                   Text(MatchingProgress.short(done: progress.done, total: progress.total,
-                    toCheck: progress.results.values.filter { result in
-                      switch result.match { case .uncertain, .notFound, .searchFailed: true; default: false }
-                    }.count)).font(.caption).foregroundStyle(.secondary)
+                    toCheck: progress.toCheck)).font(.caption).foregroundStyle(.secondary)
                 }
                 if let note = contract.note { Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
               }

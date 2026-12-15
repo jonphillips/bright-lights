@@ -102,9 +102,7 @@ struct ListImportReviewView: View {
       Section(model.isChat ? "Review places" : (model.updatingList == nil ? "Review entries" : "New entries · \(model.rowsForReview.count)")) {
         if model.isChat, let progress = model.matchingProgress {
           Text(MatchingProgress.text(done: progress.done, total: progress.total,
-            toCheck: progress.results.values.filter { result in
-              switch result.match { case .uncertain, .notFound, .searchFailed: true; default: false }
-            }.count))
+            toCheck: progress.toCheck))
             .font(.caption).foregroundStyle(.secondary)
         }
         if !model.isChat {

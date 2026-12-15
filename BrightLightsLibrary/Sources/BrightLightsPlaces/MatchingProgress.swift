@@ -3,7 +3,9 @@ public enum MatchingProgress {
   private static let secondsPerSearch = 1.5
 
   public static func text(done: Int, total: Int, toCheck: Int) -> String {
-    guard done < total else { return "Matched \(done) of \(total) · \(toCheck) to check" }
+    guard done < total else {
+      return toCheck == 0 ? "Matched \(done) of \(total)" : "Matched \(done) of \(total) · \(toCheck) to check"
+    }
     let seconds = Double(total - done) * secondsPerSearch
     let minutes = Int((seconds / 60).rounded(.up))
     let remaining = seconds < 60 ? "under a minute" : "about \(minutes) min left"
@@ -11,6 +13,7 @@ public enum MatchingProgress {
   }
 
   public static func short(done: Int, total: Int, toCheck: Int) -> String {
-    done < total ? "Matching \(done) of \(total)" : "\(toCheck) to check"
+    if done < total { return "Matching \(done) of \(total)" }
+    return toCheck == 0 ? "All matched" : "\(toCheck) to check"
   }
 }

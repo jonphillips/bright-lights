@@ -382,6 +382,16 @@ struct IncomingPlacesTests {
     #expect(MatchingProgress.text(done: 40, total: 40, toCheck: 12) == "Matched 40 of 40 · 12 to check")
     #expect(MatchingProgress.short(done: 2, total: 3, toCheck: 0) == "Matching 2 of 3")
     #expect(MatchingProgress.short(done: 3, total: 3, toCheck: 4) == "4 to check")
+    #expect(MatchingProgress.text(done: 40, total: 40, toCheck: 0) == "Matched 40 of 40")
+    #expect(MatchingProgress.short(done: 40, total: 40, toCheck: 0) == "All matched")
+  }
+
+  @Test func countsUncertainMissingAndFailedRowsToCheck() {
+    let place = MapPlace(id: UUID(), name: "Cafe", latitude: 40.7, longitude: -73.9)
+    let progress = StagedPlaceMatchProgress(done: 4, total: 4, results: [
+      0: (.matched(place, foundBy: nil), nil), 1: (.uncertain([place]), nil), 2: (.notFound, nil), 3: (.searchFailed, nil),
+    ])
+    #expect(progress.toCheck == 3)
   }
 }
 

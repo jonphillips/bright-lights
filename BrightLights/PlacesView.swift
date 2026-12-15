@@ -151,13 +151,9 @@ struct PlacesView: View {
 
   private var chatBannerTitle: String {
     if chatInbox.entries.isEmpty { return "From Chat · Recent" }
-    if case let .places(_, _, url)? = chatInbox.entries.first,
+    if chatInbox.entries.count == 1, case let .places(_, _, url) = chatInbox.entries[0],
       let progress = chatInbox.matching.progress[url] {
-      let status = MatchingProgress.short(done: progress.done, total: progress.total,
-        toCheck: progress.results.values.filter { result in
-          switch result.match { case .uncertain, .notFound, .searchFailed: true; default: false }
-        }.count)
-      return "From Chat · \(status)"
+      return "From Chat · \(MatchingProgress.short(done: progress.done, total: progress.total, toCheck: progress.toCheck))"
     }
     if chatInbox.entries.count == 1, case let .refresh(contract, _, _) = chatInbox.entries[0] {
       return "From Chat · Refresh · \(contract.places.count) places"
