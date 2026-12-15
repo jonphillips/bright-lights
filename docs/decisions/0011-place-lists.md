@@ -11,6 +11,8 @@ Lists get their own screen.*
 Infatuation's score.*
 *Amended 2026-12-07 (Amendment 2, below): when a list's structured data has no ratings, the page's text supplies
 them, and its addresses and coordinates help matching.*
+*Amended 2026-12-14 (Amendment 3, below): Jon can correct an entry's rating by hand, a re-import that reads no
+rating keeps the stored one, and a rating printed as repeated icons is read as a count.*
 *Extended 2026-12-13 by [ADR-0014 Amendment 4](0014-chat-stages-places.md#amendment-4--a-chat-can-stage-a-crowd-list-proposed-2026-12-13):
 a chat can stage a discussion it read, such as a Reddit thread, as a **crowd list**, sorted by mentions and unranked.*
 
@@ -162,3 +164,36 @@ scores are printed only in the page's text. Because the `ItemList` rung succeede
 adapter, and ADR-0004's test for one isn't met. The scores are printed on the page, so the model reads them as a
 person would. Also rejected: dropping to the model rung for the whole list when
 ratings are missing, which would trade the structured data's names and coordinates for a reading of the text.
+
+## Amendment 3 — Correcting a rating, and ratings printed as icons (2026-12-14)
+
+**Why.** Jon, 2026-12-14, importing the Michelin Guide's New York starred list: "many 1 star restaurants come across as
+not rated. At very least I need to be able to edit the rating." The page has no structured data, so the model rung
+reads its text. Michelin prints stars only as images: one `<img>` per star, the same star icon each time, with
+`alt=""`. The text the model gets says `Image URL: …/michelin-star_8519-….svg Alt:` once for a one-star, among about
+ten other icons per card (bookmark, "been there", clipboard). It's easy to read past one, and nothing says it's a star
+except the file name. There's also no way to fix a misread. A re-import replaces an entry's rating with whatever it
+reads, even nothing (D5).
+
+**Decision (Jon asked for the edit, 2026-12-14).**
+
+1. **Jon can edit an entry's rating.** A list's row has **Edit Rating…**, a text field holding the stored rating.
+   Saving a blank clears it. It's still the list's rating in the list's terms (D9), set by hand because the
+   reading got it wrong, and it's never copied to the place.
+2. **A re-import that reads no rating for an entry keeps the stored one.** A rating it does read replaces it, so a
+   Michelin promotion from ★ to ★★ still lands. This replaces D5's "updated to the latest reading" for the rating
+   only. The cost: a list that stops printing ratings keeps its old ones. Ratings are what Jon wants, so that's
+   accepted.
+3. **Icon images are named and counted before the model reads the page** (ADR-0004: deterministic first). An image
+   with no alt text gets a name from its file name. A run of the same image, back to back, is written once with its
+   count. The model then sees "michelin star, 2 times" in place of two bare URLs. The model's instructions say a rating
+   shown as repeated star icons is written as one ★ per icon, and that an icon that isn't a score isn't a rating. One
+   example is Michelin's green star, for sustainability. Nothing in this is specific to Michelin.
+
+**Rejected:**
+
+- **A Michelin adapter** that reads the cards' `data-distinction` attributes. That would be exact, but ADR-0004's test
+  for a per-site adapter isn't met by one list. Named and counted icons fix the reading for any site that prints its
+  rating as images.
+- **A column marking a rating as hand-set** so that no re-import could overwrite it. D2's rule covers the misread
+  case without a schema change. When a reading disagrees with a hand edit, the newer reading is the list's own word.
