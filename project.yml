@@ -114,6 +114,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jonphillips.BrightLights
+        "GENERATE_INFOPLIST_FILE[sdk=iphone*]": YES
+        "INFOPLIST_KEY_NSLocationWhenInUseUsageDescription[sdk=iphone*]": Bright Lights shows where you are on the Places map and finds places near you. Your location stays on this device.
         TARGETED_DEVICE_FAMILY: "1,2"
         SDKROOT: auto
         # The build stamp goes in while Xcode processes the Info.plist, so signing always comes after it.
