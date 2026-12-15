@@ -36,8 +36,8 @@ the installer asks in the terminal before quitting a running app.
 5. **Try a read.** Ask “What labels do we use in Bright Lights?” or “Which places in Williamsburg haven't we been
    to?” The tools read the Production snapshot. A Debug helper uses the Development snapshot via `--development`.
 
-After updating the checkout, run `scripts/install-bright-lights --yes` over SSH. It installs the app, then rebuilds the
-helper and restarts any tunnel profile that runs it. For a change only to `BrightLightsMCP`, run
+After updating the checkout, run `scripts/install-bright-lights` (add `--yes` over SSH). It installs the app, then
+rebuilds the helper and restarts any tunnel profile that runs it. For a change only to `BrightLightsMCP`, run
 `install-mcp-helper` from this checkout instead.
 
 ## Troubleshooting

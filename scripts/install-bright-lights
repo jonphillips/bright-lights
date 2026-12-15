@@ -29,7 +29,8 @@ else
   exit "$?"
 fi
 
-if "$helper_installer" >/dev/null 2>&1; then
+# Its progress and errors go to stderr, so a failure shows why; stdout is only the install path.
+if "$helper_installer"; then
   exit 0
 else
   status=$?
