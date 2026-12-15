@@ -113,7 +113,7 @@ content takes `.id(placeID)`). The list/map segmented picker stays.
 ## Not in this effort
 
 - Resizing or dragging the panel, and remembering the iPhone sheet's height (Galavant doesn't either).
-- Widening Galavant's panel to match. That's Galavant's to dispatch if Jon wants it.
+- Galavant's panel. Galavant's `dossier-panel-width` widens it to 410 to match.
 - Lifting `PlaceMapSplitView` into jon-platform. It's recorded in jon-platform's `SEAM-LEDGER.md`.
 
 ## Done when
