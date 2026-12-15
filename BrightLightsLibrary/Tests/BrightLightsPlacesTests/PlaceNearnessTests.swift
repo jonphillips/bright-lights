@@ -36,6 +36,21 @@ import Testing
     }
   }
 
+  @Test func eachRadiusKeepsOnlyPlacesInsideItsBoundary() {
+    for radius in NearRadius.allCases {
+      let near = PlaceNearness(latitude: 0, longitude: 0, radius: radius)
+      // Convert meters to degrees using the same mean Earth radius as PlaceDistance.
+      let degreesPerMeter = 180 / (Double.pi * 6_371_000)
+      var inside = place("Inside", latitude: (radius.meters - 1) * degreesPerMeter)
+      var outside = place("Outside", latitude: (radius.meters + 1) * degreesPerMeter)
+      inside.longitude = 0
+      outside.longitude = 0
+      let filter = PlaceFilter(near: near)
+      #expect(filter.includes(inside))
+      #expect(!filter.includes(outside))
+    }
+  }
+
   @Test func locationIsScreenOnlyAndCombinesWithKind() {
     let food = place("Food", latitude: 40.7144)
     let park = place("Park", latitude: 40.7144, kind: .park)
