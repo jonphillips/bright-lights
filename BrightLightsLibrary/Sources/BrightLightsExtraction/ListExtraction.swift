@@ -58,7 +58,10 @@ public struct ListExtraction: Sendable {
           warnings.append("Some list text didn't match the page and was left out.")
         }
         // A page that prints no ratings is not a failure; a failed read, or ratings that fit no entry, is.
-        if !read.complete || (read.rows.contains(where: { !$0.rating.isEmpty }) && !entries.contains(where: { $0.rating != nil })) {
+        // When the page's data already rated every entry, a failed read only cost commentary.
+        if !read.complete && hadRatings {
+          warnings.append("Some list text couldn't be read from the page.")
+        } else if !read.complete || (read.rows.contains(where: { !$0.rating.isEmpty }) && !entries.contains(where: { $0.rating != nil })) {
           warnings.append("Ratings couldn't be read from the page's text.")
         }
       }
@@ -117,30 +120,34 @@ public struct ListExtraction: Sendable {
       entries.append(contentsOf: chunk.entries.filter { !previousChunkIdentities.contains(Self.identity(of: $0)) })
       previousChunkIdentities = Set(chunk.entries.map(Self.identity(of:)))
     }
-    var calls = chunks.count
+    // Each chunk bordering a gap is re-read once, naming every gap it borders (28 to 73, not one call per hole).
     let gaps = Self.rankGaps(entries)
+    var spans: [Int: ClosedRange<Int>] = [:]
     for gap in gaps {
-      // Chunk results preserve the location of the entries bordering the gap.
       let before = chunkResults.last(where: { $0.entries.contains { $0.rank == gap.lowerBound - 1 } })?.index ?? 0
       let after = chunkResults.first(where: { $0.entries.contains { $0.rank == gap.upperBound + 1 } })?.index ?? (chunks.count - 1)
       for index in min(before, after)...max(before, after) {
-        calls += 1
-        guard let reread = try? await extractChunk(index, chunk: chunks[index], count: chunks.count,
-          pageURL: pageURL, gap: gap) else { complete = false; continue }
-        inputTokens += reread.inputTokens
-        outputTokens += reread.outputTokens
-        complete = complete && reread.complete
-        droppedNamelessCount += reread.dropped
-        if let warning = reread.warning { warnings.append(warning) }
-        var known = Set(entries.compactMap(\.rank))
-        for entry in reread.entries {
-          if let rank = entry.rank, gap.contains(rank), known.insert(rank).inserted { entries.append(entry) }
-        }
+        spans[index] = spans[index].map { min($0.lowerBound, gap.lowerBound)...max($0.upperBound, gap.upperBound) } ?? gap
+      }
+    }
+    let missing = Set(gaps.flatMap { Array($0) })
+    var known = Set(entries.compactMap(\.rank))
+    for (offset, (index, span)) in spans.sorted(by: { $0.key < $1.key }).enumerated() {
+      let reread = try? await extractChunk(index, chunk: chunks[index], count: chunks.count, pageURL: pageURL, gap: span)
+      await progress?(chunks.count + offset + 1, chunks.count + spans.count)
+      guard let reread else { complete = false; continue }
+      inputTokens += reread.inputTokens
+      outputTokens += reread.outputTokens
+      complete = complete && reread.complete
+      droppedNamelessCount += reread.dropped
+      if let warning = reread.warning { warnings.append(warning) }
+      for entry in reread.entries {
+        if let rank = entry.rank, missing.contains(rank), known.insert(rank).inserted { entries.append(entry) }
       }
     }
     if !gaps.isEmpty { entries.sort { ($0.rank ?? Int.max) < ($1.rank ?? Int.max) } }
     return ModelExtraction(entries: entries, warnings: warnings, inputTokens: inputTokens,
-      outputTokens: outputTokens, droppedNamelessCount: droppedNamelessCount, complete: complete, modelCalls: calls)
+      outputTokens: outputTokens, droppedNamelessCount: droppedNamelessCount, complete: complete, modelCalls: chunks.count + spans.count)
   }
 
   private func extractChunk(_ index: Int, chunk: String, count: Int, pageURL: URL, gap: ClosedRange<Int>? = nil) async throws -> ChunkResult {
@@ -159,7 +166,7 @@ public struct ListExtraction: Sendable {
     let ranks = (returnedRows ?? []).compactMap { $0["rank"] as? Int }
     let rankText = ListExtractionResult.rankDescription(ranks)
     Self.logger.info("chunk=\(index + 1) reread=\(gap != nil) characters=\(chunk.count) entries=\(returnedRows?.count ?? 0) ranks=\(rankText, privacy: .public) stop=\(response.stopReason ?? "none", privacy: .public) input=\(input) output=\(output)")
-    guard let rows = Self.modelRows(response.text) else {
+    guard let rows = returnedRows else {
       return ChunkResult(index: index, entries: [], inputTokens: input, outputTokens: output, dropped: 0,
         complete: complete, warning: "Chunk \(index + 1) returned unreadable list data.")
     }
@@ -236,16 +243,14 @@ public struct ListExtraction: Sendable {
     let ranks = entries.compactMap(\.rank)
     let rankCounts = Dictionary(grouping: ranks, by: { $0 })
     let repeatedRanks = rankCounts.filter { $0.value.count > 1 }.keys.sorted()
-    let orderedRanks = rankCounts.keys.sorted()
     let skippedRanks = rankGaps(entries).flatMap { Array($0) }
     if !repeatedRanks.isEmpty { warnings.append("Some ranks repeat.") }
-    if !skippedRanks.isEmpty {
-      warnings.append("Ranks \(ListExtractionResult.rankDescription(skippedRanks)) are missing (\(skippedRanks.count) of \((orderedRanks.last ?? 0))).")
-    }
-    return ListExtractionResult(title: title, publisher: publisher, entries: entries, warnings: warnings,
+    var result = ListExtractionResult(title: title, publisher: publisher, entries: entries, warnings: warnings,
       rung: rung, modelCalls: modelCalls, inputTokens: inputTokens, outputTokens: outputTokens,
       droppedNamelessCount: droppedNamelessCount, repeatedRanks: repeatedRanks,
       skippedRanks: skippedRanks, complete: complete, ratingsFromText: ratingsFromText)
+    if let missing = result.missingRanksWarning { result.warnings.append(missing) }
+    return result
   }
 
   static func paragraphs(_ document: PageDocument) -> [String] {

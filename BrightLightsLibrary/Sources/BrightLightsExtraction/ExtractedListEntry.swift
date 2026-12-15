@@ -65,6 +65,12 @@ public struct ListExtractionResult: Sendable, Equatable {
 
   public var expectedRankCount: Int { max(entries.count + skippedRanks.count, entries.compactMap(\.rank).max() ?? 0) }
 
+  /// Names the ranks a ranked list lost, for the top of the review: "Ranks 28–32, 34–37 are missing (9 of 100)."
+  public var missingRanksWarning: String? {
+    skippedRanks.isEmpty ? nil
+      : "Ranks \(Self.rankDescription(skippedRanks)) are missing (\(skippedRanks.count) of \(expectedRankCount))."
+  }
+
   public init(title: String? = nil, publisher: String? = nil, entries: [ExtractedListEntry],
     warnings: [String] = [], rung: Rung, modelCalls: Int = 0, inputTokens: Int = 0,
     outputTokens: Int = 0, droppedNamelessCount: Int = 0, repeatedRanks: [Int] = [],

@@ -10,10 +10,13 @@ import Testing
 
   @Test func structuredCommentary() async throws {
     let first = "The cafe’s counter is bright."
-    let second = "Order the bread — it is baked daily."
+    let second = (["Order the bread — it is baked daily."] + Array(repeating: "The invented menu changes with the season.", count: 19))
+      .joined(separator: " ")
     let third = "The back room stays quiet."
     let blurb = [first, second, third].joined(separator: "\n\n")
-    for description in ["", String(first.prefix(20))] {
+    // Eater-shaped (no description) and Infatuation-shaped (a 150-character teaser of a 900-character write-up).
+    #expect(blurb.count >= 900)
+    for description in ["", String(blurb.replacingOccurrences(of: "\n\n", with: " ").prefix(150))] {
       let html = """
         <main><h2>Sample Cafe</h2><p>\(first)</p><p>\(second)</p><p>\(third)</p></main>
         <script type="application/ld+json">{"@type":"ItemList","itemListElement":[
@@ -82,6 +85,41 @@ import Testing
       #expect(result.skippedRanks == (recover ? [] : [4]))
       #expect(result.warnings.contains("Ranks 4 are missing (1 of 5).") == !recover)
     }
+  }
+
+  @Test func rereadsAChunkOnceForEveryGapItBorders() async throws {
+    let prompts = LockIsolated<[String]>([])
+    let result = try await withDependencies {
+      $0.modelClient = StubModelClient { request in
+        let prompt = request.messages.first?.text ?? ""
+        prompts.withValue { $0.append(prompt) }
+        if prompt.contains("Extract the entries ranked 2 to 6.") {
+          return ModelResponse(text: #"{"entries":[{"rank":2,"name":"Cafe 2"},{"rank":3,"name":"Cafe 3"},{"rank":4,"name":"Cafe 4"},{"rank":5,"name":"Cafe 5"},{"rank":6,"name":"Cafe 6"}]}"#)
+        }
+        return ModelResponse(text: #"{"entries":[{"rank":1,"name":"Cafe 1"},{"rank":4,"name":"Cafe 4"},{"rank":7,"name":"Cafe 7"}]}"#)
+      }
+    } operation: {
+      try await ListExtraction().extract(.html("<main>" + (1...7).map { "<p>\($0) Cafe \($0)</p>" }.joined() + "</main>"),
+        pageURL: url)
+    }
+    #expect(prompts.value.count == 2)
+    #expect(result.modelCalls == 2)
+    #expect(result.entries.compactMap(\.rank) == Array(1...7))
+    #expect(result.warnings.isEmpty)
+  }
+
+  @Test func failedTextReadOnRatedListWarnsAboutText() async throws {
+    let html = """
+      <main><p>Sample Cafe</p><p>Real paragraph.</p></main>
+      <script type="application/ld+json">{"@type":"ItemList","itemListElement":[{"position":1,"item":{"name":"Sample Cafe","aggregateRating":{"ratingValue":8}}}]}</script>
+      """
+    let result = try await withDependencies {
+      $0.modelClient = StubModelClient { _ in throw URLError(.timedOut) }
+    } operation: {
+      try await ListExtraction().extract(.html(html), pageURL: url)
+    }
+    #expect(result.entries.first?.rating == "8")
+    #expect(result.warnings == ["Some list text couldn't be read from the page."])
   }
 
   @Test func warnsWhenTooMuchTextIsUnmatched() async throws {

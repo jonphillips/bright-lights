@@ -88,9 +88,9 @@ public final class ListImportModel {
     self.pageURL = pageURL
     rung = extraction.rung
     ratingsFromText = extraction.ratingsFromText
-    extractionWarnings = extraction.warnings.filter { !$0.hasPrefix("Ranks ") }
+    rankWarning = extraction.missingRanksWarning
+    extractionWarnings = extraction.warnings.filter { $0 != extraction.missingRanksWarning }
     incompleteRankCount = extraction.skippedRanks.isEmpty ? nil : extraction.expectedRankCount
-    rankWarning = extraction.warnings.first { $0.hasPrefix("Ranks ") }
     title = extraction.title ?? ""
     publisher = extraction.publisher ?? ""
     let rows = extraction.entries.enumerated().map { index, entry in
