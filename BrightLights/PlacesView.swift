@@ -1075,7 +1075,6 @@ struct PlaceDetailView: View {
   @State private var showingDelete = false
   @State private var showingMerge = false
   @State private var addingList: PlaceList?
-  @State private var savingList = false
   @State private var confirmingHoursReset = false
   @State private var errorMessage: String?
   @State private var isEditing = false
@@ -1135,20 +1134,23 @@ struct PlaceDetailView: View {
           ForEach(visits) { visit in visitRow(visit) }
         }
       }
-      if allLists.contains(where: { $0.householdID == place.householdID && $0.coverage == nil }) {
+      if !memberships.isEmpty || allLists.contains(where: { $0.householdID == place.householdID && $0.coverage == nil }) {
         let ordered = memberships.filter { $0.list.id == listContext } + memberships.filter { $0.list.id != listContext }
+        let addable = allLists.filter { list in
+          list.householdID == place.householdID && list.coverage == nil &&
+            !allListEntries.contains { $0.listID == list.id && $0.placeID == place.id && $0.leftOn == nil }
+        }.sorted(by: PlaceList.order)
         Section("Lists") {
           ForEach(ordered) { membership in
             if let entry = allListEntries.first(where: { $0.listID == membership.list.id && $0.leftOn == nil }) {
               membershipEntry(entry, listID: membership.list.id, title: membership.badgeText)
             }
           }
-          Menu("Add to list…") {
-            ForEach(allLists.filter { list in
-              list.householdID == place.householdID && list.coverage == nil &&
-                !allListEntries.contains { $0.listID == list.id && $0.placeID == place.id && $0.leftOn == nil }
-            }.sorted(by: PlaceList.order)) { list in
-              Button(PlaceListShortName.value(for: list)) { addingList = list }
+          if !addable.isEmpty {
+            Menu("Add to list…") {
+              ForEach(addable) { list in
+                Button(PlaceListShortName.value(for: list)) { addingList = list }
+              }
             }
           }
         }
@@ -1382,15 +1384,7 @@ struct PlaceDetailView: View {
       }
     }
     .sheet(item: $addingList) { list in
-      NavigationStack {
-        ListEntryEditor(fields: .init(nameAsListed: currentPlace.name),
-          pages: PlaceListPages.pages(of: list, entries: allListEntries.filter { $0.listID == list.id })) { fields in
-            let date = dateNow, placeID = place.id
-            try await database.write { db in
-              try PlaceListOperations.addEntry(fields, placeID: placeID, listID: list.id, now: date, in: db)
-            }
-          }
-      }
+      NavigationStack { AddToListEditor(list: list, place: currentPlace) }
     }
     .sheet(isPresented: $showingVisit) {
       NavigationStack {
@@ -1912,4 +1906,29 @@ struct PlaceMapFilterKey: Equatable {
   var labels: String
   var includesNotForUs: Bool
   var hidesOutOfSeason: Bool
+}
+
+/// Add to list… from a place: the page choices come from every entry on the list, not only this place's.
+private struct AddToListEditor: View {
+  let list: PlaceList
+  let place: Place
+  @FetchAll private var entries: [PlaceListEntry]
+  @Dependency(\.defaultDatabase) private var database
+  @Dependency(\.date.now) private var dateNow
+
+  init(list: PlaceList, place: Place) {
+    self.list = list
+    self.place = place
+    let listID = list.id
+    _entries = FetchAll(PlaceListEntry.where { $0.listID.eq(listID) })
+  }
+
+  var body: some View {
+    ListEntryEditor(fields: .init(nameAsListed: place.name), pages: PlaceListPages.pages(of: list, entries: entries)) { fields in
+      let date = dateNow, placeID = place.id, listID = list.id
+      try await database.write { db in
+        try PlaceListOperations.addEntry(fields, placeID: placeID, listID: listID, now: date, in: db)
+      }
+    }
+  }
 }

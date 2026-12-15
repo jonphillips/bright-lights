@@ -2,6 +2,7 @@ import Dependencies
 import BrightLightsSchema
 import BrightLightsPlaces
 import MapPlacesKit
+import SQLiteData
 import SwiftUI
 
 struct ListEntryEditor: View {

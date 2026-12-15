@@ -19,7 +19,7 @@ public final class ListsModel {
     public var id: String {
       switch self {
       case let .mergePlace(place): "merge-\(place.id)"
-      case let .editEntry(entry): "rating-\(entry.id)"
+      case let .editEntry(entry): "entry-\(entry.id)"
       case let .rename(list): "rename-\(list.id)"
       case let .delete(list): "delete-\(list.id)"
       case let .labelPlaces(list): "labels-\(list.id)"

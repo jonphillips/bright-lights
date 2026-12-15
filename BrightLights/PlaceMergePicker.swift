@@ -63,7 +63,7 @@ struct PlaceMergePicker: View {
       Button("Cancel", role: .cancel) {}
     } message: {
       if let picked, let preview {
-        Text("Keeping \(picked.name) moves \(summary(preview)). Keeping \(place.name) moves \(reversePreview.map(summary) ?? "nothing"). The copy is deleted.")
+        Text("\(moves(keeping: picked.name, preview)) \(moves(keeping: "this one", reversePreview)) The other place is deleted.")
       }
     }
     .alert("Couldn't merge places", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
@@ -71,10 +71,15 @@ struct PlaceMergePicker: View {
     } message: { Text(error ?? "") }
   }
 
-  private func summary(_ preview: PlaceOperations.MergePreview) -> String {
-    ([preview.lists.joined(separator: ", ")].filter { !$0.isEmpty } +
-      ["\(preview.visits) visits", "\(preview.labels) labels", "\(preview.pictures) pictures", "\(preview.stays) stay picks"])
-      .joined(separator: " · ")
+  /// "Keep Lantern Room to move the Glow Guide entry, 2 labels and 1 picture to it." Zero counts are left out.
+  private func moves(keeping name: String, _ preview: PlaceOperations.MergePreview?) -> String {
+    func count(_ value: Int, _ noun: String) -> String? {
+      value == 0 ? nil : "\(value) \(noun)\(value == 1 ? "" : "s")"
+    }
+    let parts = (preview?.lists ?? []).map { "the \($0) entry" } + [preview.flatMap { count($0.visits, "visit") },
+      preview.flatMap { count($0.labels, "label") }, preview.flatMap { count($0.pictures, "picture") },
+      preview.flatMap { count($0.stays, "stay pick") }].compactMap { $0 }
+    return parts.isEmpty ? "Keep \(name): nothing moves." : "Keep \(name) to move \(parts.formatted(.list(type: .and))) to it."
   }
 
   private func merge(copy: Place, kept: Place) {
