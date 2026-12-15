@@ -121,9 +121,10 @@ struct SchemaTests {
     let day2 = Date(timeIntervalSince1970: 200)
     let day3 = Date(timeIntervalSince1970: 300)
     let older = PlaceList(id: UUID(), householdID: household.id, title: "Original", pageURL: "https://example.test/guide",
-      importedAt: day1, createdAt: day1, updatedAt: day1)
+      importedAt: day1, createdAt: day1, updatedAt: day1, coverage: .whole)
     let newer = PlaceList(id: UUID(), householdID: household.id, title: "Copy", shortName: "Guide",
-      pageURL: "https://EXAMPLE.test/guide/?utm_source=test#top", importedAt: day2, createdAt: day2, updatedAt: day2)
+      pageURL: "https://EXAMPLE.test/guide/?utm_source=test#top", importedAt: day2, createdAt: day2, updatedAt: day2,
+      coverage: .partial)
     let other = PlaceList(id: UUID(), householdID: otherHousehold.id, title: "Other household",
       pageURL: "https://example.test/guide", importedAt: day2, createdAt: day2, updatedAt: day2)
     let places = [
@@ -131,10 +132,10 @@ struct SchemaTests {
       Place(id: UUID(), householdID: household.id, name: "Only copy", latitude: 40, longitude: -73)
     ]
     let current = PlaceListEntry(id: UUID(), listID: older.id, placeID: places[0].id, rank: nil,
-      nameAsListed: "Shared", firstSeenOn: day2, createdAt: day1, updatedAt: day1)
+      nameAsListed: "Shared", firstSeenOn: day2, createdAt: day1, updatedAt: day1, mentions: 8)
     let sharedCopy = PlaceListEntry(id: UUID(), listID: newer.id, placeID: places[0].id, rank: 8,
       nameAsListed: "Shared copy", ratingAsListed: "4 stars", detailsAsListed: "Details", firstSeenOn: day1,
-      leftOn: day3, createdAt: day2, updatedAt: day2)
+      leftOn: day3, createdAt: day2, updatedAt: day2, mentions: 3)
     let uniqueCopy = PlaceListEntry(id: UUID(), listID: newer.id, placeID: places[1].id, rank: 3,
       nameAsListed: "Only copy", firstSeenOn: day2, createdAt: day2, updatedAt: day2)
     let lens = PlaceLens(id: UUID(), householdID: household.id, name: "Guide",
@@ -160,6 +161,8 @@ struct SchemaTests {
       let survivor = try #require(try PlaceList.find(older.id).fetchOne(db))
       #expect(survivor.title == "Original")
       #expect(survivor.shortName == "Guide")
+      // The survivor already holds the larger reading; converging keeps it rather than taking the copy's.
+      #expect(survivor.coverage == .whole)
       #expect(survivor.importedAt == day2)
       let entries = try PlaceListEntry.fetchAll(db).filter { $0.listID == older.id }
       #expect(entries.count == 2)
@@ -169,6 +172,7 @@ struct SchemaTests {
       #expect(merged.detailsAsListed == "Details")
       #expect(merged.firstSeenOn == day1)
       #expect(merged.leftOn == nil)
+      #expect(merged.mentions == 8)
       #expect(entries.contains { $0.placeID == places[1].id })
       #expect(try PlaceListEntry.find(sharedCopy.id).fetchOne(db) == nil)
       #expect(try PlaceQuery.decode(PlaceLens.find(lens.id).fetchOne(db)!.baseQuery).listIDs == [older.id])
@@ -193,20 +197,32 @@ struct SchemaTests {
     let householdID = UUID(), otherHouseholdID = UUID(), date = Date(timeIntervalSince1970: 10)
     let firstID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
     let secondID = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
-    func list(_ id: UUID, householdID: UUID) -> PlaceList {
+    func list(_ id: UUID, householdID: UUID, coverage: CrowdCoverage? = nil) -> PlaceList {
       PlaceList(id: id, householdID: householdID, title: id.uuidString, pageURL: "https://example.test/page/",
-        importedAt: date, createdAt: date, updatedAt: date)
+        importedAt: date, createdAt: date, updatedAt: date, coverage: coverage)
     }
-    let a = list(firstID, householdID: householdID)
-    let b = list(secondID, householdID: householdID)
+    let a = list(firstID, householdID: householdID, coverage: .partial)
+    let b = list(secondID, householdID: householdID, coverage: .whole)
     let other = list(UUID(), householdID: otherHouseholdID)
     let input = [b, other, a]
     let survivors = PlaceListSurvivors.survivorIDs(in: input)
     #expect(survivors[a.id] == a.id)
     #expect(survivors[b.id] == a.id)
     #expect(survivors[other.id] == other.id)
-    #expect(PlaceListSurvivors.uniqueLists(input).map(\.id).contains(a.id))
-    #expect(!PlaceListSurvivors.uniqueLists(input).map(\.id).contains(b.id))
+    let unique = PlaceListSurvivors.uniqueLists(input)
+    #expect(unique.map(\.id).contains(a.id))
+    #expect(!unique.map(\.id).contains(b.id))
+    #expect(unique.first(where: { $0.id == a.id })?.coverage == .whole)
+    // The larger count wins whichever copy holds it: the loser's for one place, the survivor's for the other.
+    let loserLarger = UUID(), survivorLarger = UUID()
+    let entries = [(a.id, loserLarger, 3), (b.id, loserLarger, 8), (a.id, survivorLarger, 9), (b.id, survivorLarger, 2)]
+      .map { listID, placeID, mentions in
+        PlaceListEntry(id: UUID(), listID: listID, placeID: placeID, rank: nil, nameAsListed: "Place",
+          firstSeenOn: date, createdAt: date, updatedAt: date, mentions: mentions)
+      }
+    let merged = PlaceListSurvivors.entriesBySurvivor(lists: input, entries: entries)[a.id] ?? []
+    #expect(merged.first { $0.placeID == loserLarger }?.mentions == 8)
+    #expect(merged.first { $0.placeID == survivorLarger }?.mentions == 9)
   }
 
   @Test func importingDuplicatePageConvergesBeforeUpdatingTheSurvivor() async throws {
@@ -914,7 +930,7 @@ struct SchemaTests {
     }
   }
 
-  @Test func migrationV14AddsNullableRatingToPlaceListEntries() async throws {
+  @Test func migrationV20AddsNullableCrowdListColumns() async throws {
     try await database.read { db in
       let listColumns = Set(try db.columns(in: "placeLists").map(\.name))
       let shortName = try #require(try db.columns(in: "placeLists").first { $0.name == "shortName" })
@@ -923,11 +939,11 @@ struct SchemaTests {
       let listIndexes = try db.indexes(on: "placeLists")
       let entryIndexes = try db.indexes(on: "placeListEntries")
       #expect(listColumns == [
-        "id", "householdID", "title", "publisher", "pageURL", "importedAt", "createdAt", "updatedAt", "shortName"
+        "id", "householdID", "title", "publisher", "pageURL", "importedAt", "createdAt", "updatedAt", "shortName", "coverage"
       ])
       #expect(entryColumns == [
         "id", "listID", "placeID", "rank", "nameAsListed", "detailsAsListed", "addressAsListed", "blurb",
-        "firstSeenOn", "leftOn", "createdAt", "updatedAt", "ratingAsListed"
+        "firstSeenOn", "leftOn", "createdAt", "updatedAt", "ratingAsListed", "mentions"
       ])
       #expect(!shortName.isNotNull)
       #expect(!rating.isNotNull)
@@ -1043,6 +1059,55 @@ struct SchemaTests {
       #expect(try Place.find(place.id).fetchOne(db) != nil)
       try PlaceOperations.deletePlace(place.id, in: db)
       #expect(try Place.find(place.id).fetchOne(db) == nil)
+    }
+  }
+
+  @Test func crowdListRestagingKeepsFloorsDetailsAndEntriesAndPromotesCoverage() async throws {
+    let household = Household(id: UUID())
+    let listID = UUID()
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let firstMapPlace = MapPlace(id: UUID(), name: "Invented Dumpling Room", latitude: 40.7, longitude: -73.9,
+      mapItemIdentifier: "invented-dumplings")
+    let secondMapPlace = MapPlace(id: UUID(), name: "Invented Noodle Room", latitude: 40.71, longitude: -73.91,
+      mapItemIdentifier: "invented-noodles")
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      let favorite = PlaceLabel(id: UUID(), householdID: household.id, name: "Favorite", createdAt: now, updatedAt: now)
+      try PlaceLabel.insert { PlaceLabel.Draft(favorite) }.execute(db)
+      _ = try PlaceListOperations.importList(householdID: household.id, listID: listID, title: "Invented Thread",
+        publisher: "r/InventedFood", pageURL: "https://reddit.com/r/InventedFood/comments/abc/thread", entries: [
+          PlaceListImportEntry(place: firstMapPlace, kind: .food, rank: nil, nameAsListed: firstMapPlace.name,
+            detailsAsListed: "Invented dumplings 6+", blurb: "Invented quote", been: true, mentions: 6),
+          PlaceListImportEntry(place: secondMapPlace, kind: .food, rank: nil, nameAsListed: secondMapPlace.name, mentions: 2),
+        ], labeling: PlaceListLabeling(addNeighborhoods: false, labelIDs: [favorite.id]), kind: .crowd(.partial),
+        now: now, ids: UUID.init, in: db)
+      let firstEntry = try #require(try PlaceListEntry.fetchAll(db).first { $0.nameAsListed == firstMapPlace.name })
+      let firstPlaceID = firstEntry.placeID
+      let assignmentID = PlaceLabelAssignment.id(placeID: firstPlaceID, labelID: favorite.id)
+      _ = try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "Ignored",
+        publisher: "r/InventedFood", pageURL: "https://www.reddit.com/r/inventedfood/comments/abc/other-slug", entries: [
+          PlaceListImportEntry(place: firstMapPlace, savedPlaceID: firstPlaceID, kind: .food, rank: nil,
+            nameAsListed: firstMapPlace.name, detailsAsListed: "New dumplings 8×", blurb: "New quote", been: false, mentions: 8),
+        ], kind: .crowd(.whole), now: now.addingTimeInterval(10), ids: UUID.init, in: db)
+      let list = try #require(try PlaceList.find(listID).fetchOne(db))
+      let first = try #require(try PlaceListEntry.where { $0.placeID.eq(firstPlaceID) }.fetchOne(db))
+      let second = try #require(try PlaceListEntry.fetchAll(db).first { $0.nameAsListed == secondMapPlace.name })
+      #expect(list.coverage == .whole)
+      #expect(first.mentions == 8)
+      #expect(first.blurb == "New quote")
+      #expect(first.detailsAsListed == "New dumplings 8×")
+      #expect(try Place.find(firstPlaceID).fetchOne(db)?.standing == .tried(nil))
+      #expect(try PlaceLabelAssignment.find(assignmentID).fetchOne(db) != nil)
+      #expect(try Place.where { $0.householdID.eq(household.id) }.fetchAll(db).count == 2)
+      #expect(second.leftOn == nil)
+
+      _ = try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "Ignored",
+        publisher: "r/InventedFood", pageURL: "https://old.reddit.com/r/INVENTEDFOOD/comments/ABC/slug?utm=x", entries: [
+          PlaceListImportEntry(place: firstMapPlace, savedPlaceID: firstPlaceID, kind: .food, rank: nil,
+            nameAsListed: firstMapPlace.name, mentions: 5),
+        ], kind: .crowd(.partial), now: now.addingTimeInterval(20), ids: UUID.init, in: db)
+      #expect(try PlaceListEntry.where { $0.placeID.eq(firstPlaceID) }.fetchOne(db)?.mentions == 8)
+      #expect(try PlaceList.find(listID).fetchOne(db)?.coverage == .whole)
     }
   }
 

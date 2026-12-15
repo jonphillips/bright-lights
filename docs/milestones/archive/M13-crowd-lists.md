@@ -4,13 +4,13 @@
 published ranking can become, to a chat reading a discussion, such as a Reddit thread of favorite bites in NYC, and
 staging it as a list sorted by how many people recommended each place, with what to order there. The chat reads,
 judges and counts what it read; the app validates, merges and orders; a tap imports. Decision:
-[ADR-0014 Amendment 4](../decisions/0014-chat-stages-places.md#amendment-4--a-chat-can-stage-a-crowd-list-proposed-2026-12-13-revised-2026-12-14),
-on [ADR-0011](../decisions/0011-place-lists.md)'s lists. The repo is public, so every fixture uses invented places,
+[ADR-0014 Amendment 4](../../decisions/0014-chat-stages-places.md#amendment-4--a-chat-can-stage-a-crowd-list-proposed-2026-12-13-revised-2026-12-14),
+on [ADR-0011](../../decisions/0011-place-lists.md)'s lists. The repo is public, so every fixture uses invented places,
 threads and comments.*
 
 ## Slice ledger
 
-- [ ] **S1** — Crowd lists
+- [x] **S1** — Crowd lists
 
 One dispatch, after M12.
 

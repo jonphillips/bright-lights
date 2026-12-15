@@ -5,7 +5,11 @@ import MapPlacesKit
 import SQLiteData
 
 public enum PlaceStagingOperations {
-  public struct Result: Sendable, Equatable { public var importedCount: Int; public var skippedCount: Int }
+  public struct Result: Sendable, Equatable {
+    public var importedCount: Int
+    public var skippedCount: Int
+    public var savedPlaceIDs: [Int: UUID]
+  }
 
   /// Applies the person's review in one write. Images are processed before this method is called.
   public static func importStaged(_ contract: BLPlacesContract, matches: [ListMatch], skipped: Set<Int>,
@@ -21,6 +25,7 @@ public enum PlaceStagingOperations {
     var createdLabels: [String: UUID] = [:]
     var imported = 0
     var skippedCount = 0
+    var savedPlaceIDs: [Int: UUID] = [:]
     for (index, incoming) in contract.places.enumerated() {
       if skipped.contains(index) { skippedCount += 1; continue }
       guard matches.indices.contains(index), case let .matched(mapPlace) = matches[index] else { continue }
@@ -38,6 +43,7 @@ public enum PlaceStagingOperations {
         try Place.insert { Place.Draft(created) }.execute(db)
         place = created
       }
+      savedPlaceIDs[index] = place.id
       if addNeighborhoods, let neighborhoodFacet, !placesWithNeighborhood.contains(place.id),
         let name = NYCNeighborhoods.name(at: place.latitude, longitude: place.longitude) {
         let labelID = try labelID(for: name, facetID: neighborhoodFacet.id, householdID: householdID,
@@ -64,7 +70,7 @@ public enum PlaceStagingOperations {
       }
       imported += 1
     }
-    return Result(importedCount: imported, skippedCount: skippedCount)
+    return Result(importedCount: imported, skippedCount: skippedCount, savedPlaceIDs: savedPlaceIDs)
   }
 
   private static func existingPlace(for mapPlace: MapPlace, householdID: UUID, in db: Database) throws -> Place? {

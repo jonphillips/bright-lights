@@ -36,6 +36,15 @@ struct IncomingPlacesTests {
     }
     #expect(await unchangedRecorder.entries.isEmpty)
   }
+
+  @Test func redditThreadIdentityNormalizesAliasesAndSlugs() {
+    #expect(PlaceListPageIdentity.canonical("https://old.reddit.com/r/FoodNYC/comments/ABC123/slug/?utm=x")
+      == "https://www.reddit.com/r/foodnyc/comments/abc123")
+    #expect(PlaceListPageIdentity.canonical("https://www.reddit.com/r/foodnyc/comments/abc123")
+      == "https://www.reddit.com/r/foodnyc/comments/abc123")
+    #expect(PlaceListPageIdentity.canonical("https://example.com/places/list/?edition=2#top")
+      == "https://example.com/places/list")
+  }
   @Test func unchangedListNeedsNoReviewAndUsesUpdateAction() {
     let householdID = UUID()
     let listID = UUID()
@@ -210,6 +219,51 @@ struct IncomingPlacesTests {
 
     #expect(projection.rows.map(\.pinGlyph) == [.symbol(PlaceKind.coffee.symbol)])
     #expect(projection.formerRows.map(\.id) == [former.id])
+  }
+
+  @Test func crowdPinShowsTheListsCountTextAboveOne() {
+    let places = (0..<2).map { Place(id: UUID(), householdID: UUID(), name: "Cafe \($0)", latitude: 1, longitude: 1, kind: .coffee) }
+    let listID = UUID()
+    let entries = zip(places, [6, 1]).map { place, mentions in
+      PlaceListEntry(id: UUID(), listID: listID, placeID: place.id, rank: nil, nameAsListed: place.name,
+        firstSeenOn: .now, createdAt: .now, updatedAt: .now, mentions: mentions)
+    }
+
+    #expect(PlaceListProjection(entries: entries, places: places, coverage: .partial).rows.map(\.pinGlyph)
+      == [.count("6+"), .symbol(PlaceKind.coffee.symbol)])
+    #expect(PlaceListProjection(entries: entries, places: places, coverage: .whole).rows.map(\.pinGlyph)
+      == [.count("6×"), .symbol(PlaceKind.coffee.symbol)])
+    let partial = PlaceList(id: UUID(), householdID: UUID(), title: "Thread", publisher: "r/food", shortName: "Thread",
+      pageURL: "https://reddit.com/thread", importedAt: .now, createdAt: .now, updatedAt: .now, coverage: .partial)
+    let whole = PlaceList(id: UUID(), householdID: UUID(), title: "Thread", publisher: "r/food", shortName: "Thread",
+      pageURL: "https://reddit.com/thread", importedAt: .now, createdAt: .now, updatedAt: .now, coverage: .whole)
+    #expect(PlaceListMembership(list: partial, rank: nil, mentions: 1).badgeText == "Thread")
+    #expect(PlaceListMembership(list: partial, rank: nil, mentions: 6).badgeText == "Thread · 6+")
+    #expect(PlaceListMembership(list: whole, rank: nil, mentions: 6).badgeText == "Thread · 6×")
+    #expect(PlaceListMembership(list: whole, rank: nil, mentions: 1).badgeText == "Thread")
+  }
+
+  @Test func crowdRowsOrderByMentionsThenNameWhileRankedRowsKeepRank() {
+    let placeNames = ["Zebra", "Beta", "Alpha"]
+    let places = placeNames.map { Place(id: UUID(), householdID: UUID(), name: $0, latitude: 1, longitude: 1) }
+    let crowdEntries = [
+      PlaceListEntry(id: UUID(), listID: UUID(), placeID: places[0].id, rank: nil, nameAsListed: "Zebra",
+        firstSeenOn: .now, createdAt: .now, updatedAt: .now, mentions: 6),
+      PlaceListEntry(id: UUID(), listID: UUID(), placeID: places[1].id, rank: nil, nameAsListed: "Beta",
+        firstSeenOn: .now, createdAt: .now, updatedAt: .now, mentions: 6),
+      PlaceListEntry(id: UUID(), listID: UUID(), placeID: places[2].id, rank: nil, nameAsListed: "Alpha",
+        firstSeenOn: .now, createdAt: .now, updatedAt: .now, mentions: 3)
+    ]
+    #expect(PlaceListProjection(entries: crowdEntries, places: places, coverage: .whole).rows.map(\.entry.nameAsListed)
+      == ["Beta", "Zebra", "Alpha"])
+
+    let rankedEntries = [
+      PlaceListEntry(id: UUID(), listID: UUID(), placeID: places[0].id, rank: 3, nameAsListed: "Zebra",
+        firstSeenOn: .now, createdAt: .now, updatedAt: .now),
+      PlaceListEntry(id: UUID(), listID: UUID(), placeID: places[2].id, rank: 1, nameAsListed: "Alpha",
+        firstSeenOn: .now, createdAt: .now, updatedAt: .now)
+    ]
+    #expect(PlaceListProjection(entries: rankedEntries, places: places).rows.map(\.entry.rank) == [1, 3])
   }
 
   @Test func triedStandingStartsBeenOnWhileOtherStandingsDoNot() {

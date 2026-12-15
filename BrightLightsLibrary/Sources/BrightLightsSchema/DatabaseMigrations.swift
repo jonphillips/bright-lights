@@ -23,6 +23,7 @@ public enum BrightLightsDatabaseMigrations {
     registerListingEventURLV17(on: &migrator)
     registerPlaceLensesV18(on: &migrator)
     registerCapturePagesV19(on: &migrator)
+    registerCrowdListsV20(on: &migrator)
     return migrator
   }
 
@@ -331,6 +332,13 @@ public enum BrightLightsDatabaseMigrations {
   private static func registerCapturePagesV19(on migrator: inout DatabaseMigrator) {
     migrator.registerMigration("Add capture pages v19") { db in
       try db.execute(sql: "ALTER TABLE \"sources\" ADD COLUMN \"capturePages\" TEXT")
+    }
+  }
+
+  private static func registerCrowdListsV20(on migrator: inout DatabaseMigrator) {
+    migrator.registerMigration("Add crowd lists v20") { db in
+      try db.execute(sql: "ALTER TABLE \"placeListEntries\" ADD COLUMN \"mentions\" INTEGER")
+      try db.execute(sql: "ALTER TABLE \"placeLists\" ADD COLUMN \"coverage\" TEXT")
     }
   }
 }

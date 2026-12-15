@@ -36,7 +36,7 @@ public enum LabelSuggestions {
     let labels = vocabulary.facets.filter { $0.seedKey == .cuisine || $0.seedKey == .neighborhood }
       .flatMap { facet in facet.labels.map { (facet.id, $0) } }
     var seen = Set<String>()
-    return entries.flatMap { ($0.detailsAsListed ?? "").split { $0 == "·" || $0 == "," } }
+    return entries.filter { $0.mentions == nil }.flatMap { ($0.detailsAsListed ?? "").split { $0 == "·" || $0 == "," } }
       .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
       .filter { !$0.isEmpty }
       .compactMap { word in

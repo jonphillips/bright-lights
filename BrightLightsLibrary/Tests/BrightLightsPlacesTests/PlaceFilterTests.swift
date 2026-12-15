@@ -223,6 +223,25 @@ import Testing
     #expect(memberships[place.id]?.first?.badgeText == "Example · #4 · 4 stars")
   }
 
+  @Test func membershipCarriesDishesOnlyForCrowdEntries() {
+    let place = makePlace(name: "Listed")
+    let crowd = PlaceList(id: UUID(), householdID: householdID, title: "Thread", publisher: "r/InventedFood",
+      pageURL: "https://www.reddit.com/r/inventedfood/comments/abc", importedAt: .now, createdAt: Date(timeIntervalSince1970: 1),
+      updatedAt: .now, coverage: .partial)
+    let published = PlaceList(id: UUID(), householdID: householdID, title: "Guide", publisher: "Example",
+      pageURL: "https://example.com/guide", importedAt: .now, createdAt: Date(timeIntervalSince1970: 2), updatedAt: .now)
+    let entries = [
+      PlaceListEntry(id: UUID(), listID: crowd.id, placeID: place.id, rank: nil, nameAsListed: place.name,
+        detailsAsListed: "Invented dish 4+", firstSeenOn: .now, createdAt: .now, updatedAt: .now, mentions: 6),
+      PlaceListEntry(id: UUID(), listID: published.id, placeID: place.id, rank: 2, nameAsListed: place.name,
+        detailsAsListed: "Cuisine", firstSeenOn: .now, createdAt: .now, updatedAt: .now)
+    ]
+
+    let memberships = PlaceListMembershipProjection.make(lists: [crowd, published], entries: entries)
+
+    #expect(memberships[place.id]?.map(\.dishes) == ["Invented dish 4+", nil])
+  }
+
   @Test func membershipBadgeAndListRowTextCombineNameRankAndRating() {
     let list = PlaceList(id: UUID(), householdID: householdID, title: "NYT 100", pageURL: "https://example.com/list",
       importedAt: .now, createdAt: .now, updatedAt: .now)

@@ -63,12 +63,20 @@ public final class ListImportModel {
   }
   public var knownUpdateCount: Int { incoming.rows.filter { $0.existingListEntry != nil }.count }
   public var importButtonTitle: String {
+    if isCrowdList { return "Import list" }
     if isChat { return "Import \(incoming.writeCount) \(incoming.writeCount == 1 ? "place" : "places")" }
     guard updatingList != nil else { return "Import \(incoming.writeCount)" }
     let changeCount = rowsForReview.count + leftEntries.count
     return changeCount == 0 ? "Update" : "Update \(changeCount)"
   }
   public var isChat: Bool { if case .chat = incoming.origin { true } else { false } }
+  public var isCrowdList: Bool { chatContract?.source != nil }
+  public var crowdSource: BLPlacesContract.Source? { chatContract?.source }
+  public var crowdPlaceCount: Int { chatContract?.places.count ?? 0 }
+  public func crowdPlace(at index: Int) -> BLPlacesContract.Place? {
+    guard let chatContract, chatContract.places.indices.contains(index) else { return nil }
+    return chatContract.places[index]
+  }
 
   public init(extraction: ListExtractionResult, matching: ListMatchingResult, pageURL: String) {
     chatContract = nil
@@ -184,10 +192,18 @@ public final class ListImportModel {
     let acceptedImages = images
     let beenRows = been
     return try await database.write { db in
-      try PlaceStagingOperations.importStaged(chatContract, matches: resolvedMatches, skipped: skippedRows,
+      let result = try PlaceStagingOperations.importStaged(chatContract, matches: resolvedMatches, skipped: skippedRows,
         addNeighborhoods: includeNeighborhoods,
         acceptedLabels: reviewedLabels, images: acceptedImages, been: beenRows, householdID: householdID,
         authorID: authorID, now: now, ids: { idGenerator() }, in: db)
+      if let source = chatContract.source {
+        let entries = CrowdListEntries.make(contract: chatContract, matches: resolvedMatches, skipped: skippedRows,
+          savedPlaceIDs: result.savedPlaceIDs)
+        try PlaceListOperations.importList(householdID: householdID, listID: idGenerator(), title: chatContract.title,
+          publisher: source.publisher, pageURL: PlaceListPageIdentity.canonical(source.url), entries: entries,
+          kind: .crowd(source.coverage), now: now, ids: { idGenerator() }, in: db)
+      }
+      return result
     }
   }
 
