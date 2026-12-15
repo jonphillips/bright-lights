@@ -203,7 +203,7 @@ struct PlaceLensDetailView: View {
       }, map: {
         PlaceListMapPane(visibleRows: visible.map { PlaceDetailRow(id: $0.id, entry: nil, place: $0, coverage: nil) },
           today: dateNow, selectedPlaceID: dossierPlace?.id, camera: $mapCamera,
-          filterKey: [selectedFilter.rawValue, openFilterRaw], onSelect: { model.show(.dossier($0)) })
+          filterKey: [selectedFilter.rawValue, openFilterRaw], onSelect: { model.show(.dossier($0)) }, focusedPlace: dossierPlace)
           .mapStyle(.standard(pointsOfInterest: .excludingAll))
       }, onOpenList: { id in model.show(nil); router.openList(id) }))
     }
@@ -227,7 +227,7 @@ struct PlaceLensDetailView: View {
         List {
           Section { browseHeader(lens, evaluation) }
           if evaluation.shelves.isEmpty {
-            Section("Places") { ForEach(visible) { placeRow($0, anchor: .base) } }
+            Section("Places") { ForEach(visible) { placeRow($0) } }
           } else {
             ForEach(evaluation.shelves) { shelf in
               if case let .places(rows) = shelf.state {
@@ -235,12 +235,12 @@ struct PlaceLensDetailView: View {
                 if !filteredRows.isEmpty {
                   Section {
                     if horizontalSizeClass == .compact {
-                      ForEach(filteredRows.prefix(5)) { placeRow($0, anchor: .shelf(shelf.id)) }
+                      ForEach(filteredRows.prefix(5)) { placeRow($0) }
                       seeAllButton(.shelf(shelf.id))
                     } else {
                       ScrollView(.horizontal) {
                         HStack(alignment: .top, spacing: 12) {
-                          ForEach(filteredRows) { tile($0, anchor: .shelf(shelf.id)) }
+                          ForEach(filteredRows) { tile($0) }
                         }
                         .padding(.vertical, 4)
                       }
@@ -264,12 +264,12 @@ struct PlaceLensDetailView: View {
               if !remainder.isEmpty {
                 Section {
                   if horizontalSizeClass == .compact {
-                    ForEach(remainder.prefix(5)) { placeRow($0, anchor: .remainder) }
+                    ForEach(remainder.prefix(5)) { placeRow($0) }
                     seeAllButton(.remainder)
                   } else {
                     ScrollView(.horizontal) {
                       HStack(alignment: .top, spacing: 12) {
-                        ForEach(remainder) { tile($0, anchor: .remainder) }
+                        ForEach(remainder) { tile($0) }
                       }
                       .padding(.vertical, 4)
                     }
@@ -325,7 +325,7 @@ struct PlaceLensDetailView: View {
       browseHeader(lens, evaluation).padding(.horizontal)
       PlaceListMapPane(visibleRows: rows, today: dateNow, selectedPlaceID: dossierPlace?.id,
         camera: $mapCamera, filterKey: [selectedFilter.rawValue, openFilterRaw],
-        onSelect: { model.show(.dossier($0)) })
+        onSelect: { model.show(.dossier($0)) }, focusedPlace: dossierPlace)
         .frame(minHeight: 420)
     }
   }
@@ -461,10 +461,12 @@ struct PlaceLensDetailView: View {
     }
   }
 
-  private func placeRow(_ place: Place, anchor: LensCardAnchor) -> some View {
+  private func placeRow(_ place: Place) -> some View {
     let row = PlaceDetailRow(id: place.id, entry: nil, place: place, coverage: nil)
     return PlaceListRow(row: row, cover: covers[place.id], openDay: openDay, today: dateNow,
       onOpen: { model.show(.dossier(place.id)) }, onBeen: { Task { await beginBeen(place) } })
+      .id(place.id)
+      .listRowBackground(dossierPlace?.id == place.id ? Color.accentColor.opacity(0.08) : nil)
       .swipeActions(edge: .trailing) {
         if case .toTry = place.standing {
           Button("Been", systemImage: "checkmark") { Task { await beginBeen(place) } }.tint(.green)
@@ -472,7 +474,7 @@ struct PlaceLensDetailView: View {
       }
   }
 
-  private func tile(_ place: Place, anchor: LensCardAnchor) -> some View {
+  private func tile(_ place: Place) -> some View {
     Button { model.show(.dossier(place.id)) } label: {
       VStack(alignment: .leading, spacing: 5) {
         PlaceImageThumbnail(cover: covers[place.id], symbol: place.kind.symbol)

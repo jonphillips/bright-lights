@@ -136,9 +136,10 @@ struct PlacesView: View {
     get { PlaceFilter.Standing(rawValue: standingFilterRaw) ?? .everything }
     nonmutating set { $standingFilterRaw.withLock { $0 = newValue.rawValue } }
   }
-  private var framingKey: [String] {
-    [kindFilterRaw, mealFilterRaw, standingFilterRaw, openFilterRaw, listFilterRaw, labelFilterRaw,
-      String(includesNotForUs), String(hidesOutOfSeason)]
+  private var framingKey: PlaceMapFilterKey {
+    PlaceMapFilterKey(kind: kindFilterRaw, meal: mealFilterRaw, standing: standingFilterRaw,
+      open: openFilterRaw, list: listFilterRaw, labels: labelFilterRaw,
+      includesNotForUs: includesNotForUs, hidesOutOfSeason: hidesOutOfSeason)
   }
   private var isFoodSelected: Bool { kindFilter == .food }
   private var householdPlaces: [Place] { places.filter { $0.householdID == household?.id } }
@@ -395,6 +396,7 @@ struct PlacesView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
+                .id(row.place.id)
                 .swipeActions(edge: .trailing) {
                   Button("Not for us", systemImage: "xmark.circle") { markNotForUs(row.place) }
                     .tint(.orange)
@@ -582,7 +584,7 @@ struct PlacesView: View {
       }
       MapReader { proxy in
         Map(position: $mapCamera, selection: $mapSelection) {
-          ForEach(places) { place in
+          ForEach(places.filter { $0.id != selectedPlaceID } + places.filter { $0.id == selectedPlaceID }) { place in
             let coordinate = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
             if selectedPlaceID == place.id || openMapCardPlace?.id == place.id {
               Annotation(place.name, coordinate: coordinate, anchor: .bottom) {
@@ -805,10 +807,12 @@ struct PlacesView: View {
 
   private func selectedPin(_ place: Place) -> some View {
     VStack(spacing: -5) {
-      Image(systemName: place.kind.symbol).font(.system(size: 16, weight: .semibold))
-        .foregroundStyle(.white).frame(width: 34, height: 34).background(markerTint(for: place), in: Circle())
+      Image(systemName: place.kind.symbol).font(.system(size: 21, weight: .semibold))
+        .foregroundStyle(.white).frame(width: 48, height: 48)
+        .background(Color.accentColor, in: Circle())
+        .overlay { Circle().strokeBorder(.white, lineWidth: 2) }
       Image(systemName: "triangle.fill").font(.system(size: 10)).rotationEffect(.degrees(180))
-        .foregroundStyle(markerTint(for: place))
+        .foregroundStyle(Color.accentColor)
     }
     .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
   }
@@ -1099,7 +1103,7 @@ struct PlaceDetailView: View {
     Form {
       PlacePicturesHeader(place: currentPlace)
       Section {
-        Text(currentPlace.name).font(.title2.weight(.semibold))
+        if case .navigationBar = chrome { Text(currentPlace.name).font(.title2.weight(.semibold)) }
         Text(placeMetadata(labels: labels)).font(.subheadline).foregroundStyle(.secondary)
         PlaceActionRow(place: currentPlace, onSetStanding: applyStanding, onLogVisit: { showingVisit = true },
           onAddToStay: { showingAddToStay = true }, onMaps: { if let mapsURL { openURL(mapsURL) } },
@@ -1123,17 +1127,11 @@ struct PlaceDetailView: View {
         }
       }
       if !memberships.isEmpty {
-        let linked = allListEntries.compactMap { entry in
-          allLists.first(where: { $0.id == entry.listID }).map { PlaceCardListEntry(entry: entry, list: $0) }
-        }
-        let content = PlaceCardContent(place: currentPlace, entries: linked, listContext: listContext, today: dateNow)
+        let ordered = memberships.filter { $0.list.id == listContext } + memberships.filter { $0.list.id != listContext }
         Section("Lists") {
-          if let entry = content.contextEntry, let id = linked.first(where: { $0.entry.id == entry.id })?.list.id {
-            membershipEntry(entry, listID: id, title: memberships.first(where: { $0.list.id == id })?.badgeText ?? "List")
-          }
-          ForEach(content.otherEntries) { entry in
-            if let id = linked.first(where: { $0.entry.id == entry.id })?.list.id {
-              membershipEntry(entry, listID: id, title: entry.badge ?? "List")
+          ForEach(ordered) { membership in
+            if let entry = allListEntries.first(where: { $0.listID == membership.list.id && $0.leftOn == nil }) {
+              membershipEntry(entry, listID: membership.list.id, title: membership.badgeText)
             }
           }
         }
@@ -1142,7 +1140,7 @@ struct PlaceDetailView: View {
     }
   }
 
-  private func membershipEntry(_ entry: PlaceCardContent.ListEntry, listID: UUID, title: String) -> some View {
+  private func membershipEntry(_ entry: PlaceListEntry, listID: UUID, title: String) -> some View {
     VStack(alignment: .leading, spacing: 5) {
       Button {
         if let onOpenList { onOpenList(listID) }
@@ -1151,8 +1149,8 @@ struct PlaceDetailView: View {
         Label(title, systemImage: "list.bullet").font(.headline)
       }
       .accessibilityIdentifier("place-list-badge-\(listID.uuidString)")
-      if let name = entry.name { Text("\(entry.rank.map { "\($0). " } ?? "")\(name)").font(.subheadline.weight(.semibold)) }
-      if let details = entry.details { Text(details).font(.subheadline).foregroundStyle(.secondary) }
+      Text("\(entry.rank.map { "\($0). " } ?? "")\(entry.nameAsListed)").font(.subheadline.weight(.semibold))
+      if let details = entry.detailsAsListed { Text(details).font(.subheadline).foregroundStyle(.secondary) }
       if let blurb = entry.blurb { Text(blurb).font(.body) }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1801,7 +1799,13 @@ struct PlaceMapSplitView<ListContent: View, MapContent: View>: View {
           }
       } else {
         HStack(spacing: 0) {
-          list().frame(minWidth: 320, idealWidth: 390, maxWidth: 480)
+          ScrollViewReader { proxy in
+            list()
+              .onChange(of: place?.id) { _, id in
+                if let id { withAnimation { proxy.scrollTo(id, anchor: .center) } }
+              }
+          }
+          .frame(minWidth: 320, idealWidth: 390, maxWidth: 480)
           Divider()
           map()
             .safeAreaPadding(.trailing, place == nil ? 0 : 422)
@@ -1850,4 +1854,15 @@ enum PlaceMapFocus {
       }
     }
   }
+}
+
+struct PlaceMapFilterKey: Equatable {
+  var kind: String
+  var meal: String
+  var standing: String
+  var open: String
+  var list: String
+  var labels: String
+  var includesNotForUs: Bool
+  var hidesOutOfSeason: Bool
 }

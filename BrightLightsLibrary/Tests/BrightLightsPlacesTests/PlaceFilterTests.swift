@@ -145,7 +145,7 @@ import Testing
     #expect(monday.passesOpenDay(closedNotForUs) == false)
   }
 
-  @Test func listMembershipFiltersCombineWithOtherFiltersAndAddsTheFirstBadge() {
+  @Test func listMembershipFiltersCombineWithOtherFiltersAndAddsEveryBadge() {
     let listed = makePlace(name: "Listed", kind: .food, standing: .toTry(.normal), meals: [.dinner])
     let unlisted = makePlace(name: "Unlisted", kind: .food, standing: .toTry(.normal), meals: [.dinner])
     let older = PlaceList(id: UUID(), householdID: householdID, title: "The 100 Best", publisher: "The New York Times",
@@ -167,7 +167,7 @@ import Testing
         memberships: memberships)).filteredPlaces.map(\.id)) == [listed.id])
     #expect(PlaceCheckSheet(places: [listed, unlisted], visits: [],
       filter: PlaceFilter(listChoice: .list(newer.id), memberships: memberships))
-      .groups.flatMap(\.rows).first?.listBadges == ["NYT 100 · #14"])
+      .groups.flatMap(\.rows).first?.listBadges == memberships[listed.id]?.map(\.badgeText))
     #expect(PlaceCheckSheet(places: [listed, unlisted], visits: [],
       filter: PlaceFilter(listChoice: .anyPlace, memberships: memberships)).filteredPlaces.count == 2)
     #expect(PlaceCheckSheet(places: [listed, unlisted], visits: [],
@@ -197,6 +197,7 @@ import Testing
     #expect(memberships[UUID()] == nil)
     let sheet = PlaceCheckSheet(places: [place, makePlace(name: "Unlisted", meals: [.dinner])], visits: [],
       filter: PlaceFilter(memberships: memberships))
+    #expect(sheet.groups.flatMap(\.rows).first { $0.id == place.id }?.listBadges == ["NYT 100 · #14", "Best Bagels"])
     let unlistedRow = try #require(sheet.groups.flatMap(\.rows).first { $0.place.name == "Unlisted" })
     #expect(unlistedRow.listBadges.isEmpty)
   }

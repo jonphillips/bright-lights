@@ -463,6 +463,8 @@ private struct PlaceListDetailView: View {
         ForEach(visibleRows) { row in
           PlaceListRow(row: row, cover: covers[row.place.id], openDay: openDay, today: dateNow,
             onOpen: { model.show(.dossier(row.place.id)) }, onBeen: { beginBeen(row.place) })
+            .id(row.place.id)
+            .listRowBackground(dossierPlace?.id == row.place.id ? Color.accentColor.opacity(0.08) : nil)
             .contentShape(Rectangle())
             .contextMenu {
               Button("Open place") { model.show(.openPlace(row.place)) }
@@ -503,7 +505,7 @@ private struct PlaceListDetailView: View {
   private func mapPane(visibleRows: [PlaceDetailRow]) -> some View {
     PlaceListMapPane(visibleRows: visibleRows, today: dateNow, selectedPlaceID: dossierPlace?.id,
       camera: $mapCamera, filterKey: [selectedFilter.rawValue, openFilterRaw],
-      onSelect: { model.show(.dossier($0)) })
+      onSelect: { model.show(.dossier($0)) }, focusedPlace: dossierPlace)
       .mapStyle(.standard(pointsOfInterest: .excludingAll))
   }
 
@@ -555,23 +557,28 @@ struct PlaceListMapPane: View {
   @Binding var camera: MapCameraPosition
   let filterKey: [String]
   let onSelect: (UUID) -> Void
+  var focusedPlace: Place? = nil
+  private var mapRows: [PlaceDetailRow] {
+    guard let focusedPlace, !visibleRows.contains(where: { $0.place.id == focusedPlace.id }) else { return visibleRows }
+    return visibleRows + [PlaceDetailRow(id: focusedPlace.id, entry: nil, place: focusedPlace, coverage: nil)]
+  }
   @State private var region: MKCoordinateRegion?
 
   var body: some View {
     Map(position: $camera) {
-      ForEach(visibleRows.filter { $0.place.id != selectedPlaceID }) { row in pinAnnotation(row) }
-      if let row = visibleRows.first(where: { $0.place.id == selectedPlaceID }) {
+      ForEach(mapRows.filter { $0.place.id != selectedPlaceID }) { row in pinAnnotation(row) }
+      if let row = mapRows.first(where: { $0.place.id == selectedPlaceID }) {
         pinAnnotation(row)
       }
     }
     .onMapCameraChange(frequency: .onEnd) { region = $0.region }
     .onChange(of: filterKey, initial: true) { _, _ in
-      if let frame = MKCoordinateRegion.framing(visibleRows.map(\.place)) {
+      if let frame = MKCoordinateRegion.framing(mapRows.map(\.place)) {
         withAnimation { camera = .region(frame) }
       }
     }
     .onChange(of: selectedPlaceID) { _, id in
-      if let place = visibleRows.first(where: { $0.place.id == id })?.place {
+      if let place = mapRows.first(where: { $0.place.id == id })?.place {
         PlaceMapFocus.pan(to: place, camera: $camera, region: region)
       }
     }
@@ -598,7 +605,8 @@ struct PlaceListMapPane: View {
         case let .symbol(symbol): Image(systemName: symbol).font(.system(size: 16, weight: .semibold))
         }
       }
-      .foregroundStyle(.white).frame(width: selectedPlaceID == row.place.id ? 48 : 34, height: selectedPlaceID == row.place.id ? 48 : 34).background(selectedPlaceID == row.place.id ? Color.accentColor : PlacePinTint.color(for: row.place, today: today), in: Circle().strokeBorder(.white, lineWidth: 2))
+      .foregroundStyle(.white).frame(width: selectedPlaceID == row.place.id ? 48 : 34, height: selectedPlaceID == row.place.id ? 48 : 34).background(selectedPlaceID == row.place.id ? Color.accentColor : PlacePinTint.color(for: row.place, today: today), in: Circle())
+      .overlay { Circle().strokeBorder(.white, lineWidth: selectedPlaceID == row.place.id ? 2 : 0) }
       Image(systemName: "triangle.fill").font(.system(size: 10)).rotationEffect(.degrees(180)).foregroundStyle(selectedPlaceID == row.place.id ? .accentColor : PlacePinTint.color(for: row.place, today: today))
     }
     .shadow(color: .black.opacity(0.3), radius: 3, y: 2)

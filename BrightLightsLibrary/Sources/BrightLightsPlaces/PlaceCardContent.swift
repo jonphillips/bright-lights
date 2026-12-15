@@ -1,11 +1,6 @@
 import BrightLightsSchema
 import Foundation
 
-public enum PlaceCardAnchor: Sendable, Equatable {
-  case pin
-  case row
-}
-
 public struct PlaceCardListEntry: Equatable, Sendable {
   public var entry: PlaceListEntry
   public var list: PlaceList
