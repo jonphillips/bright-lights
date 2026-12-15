@@ -24,7 +24,7 @@ public final class LensModel {
     case newLens
     case rename(PlaceLens)
     case delete(PlaceLens)
-    case card(Place.ID, LensCardAnchor)
+    case dossier(Place.ID)
     case been(Place)
     case openPlace(Place)
     case query(PlaceQuerySheetModel)
@@ -34,7 +34,7 @@ public final class LensModel {
       case .newLens: "new-lens"
       case let .rename(lens): "rename-\(lens.id)"
       case let .delete(lens): "delete-\(lens.id)"
-      case let .card(id, anchor): "card-\(id)-\(anchor)"
+      case let .dossier(id): "dossier-\(id)"
       case let .been(place): "been-\(place.id)"
       case let .openPlace(place): "place-\(place.id)"
       case let .query(model): "query-\(model.id)"
@@ -56,11 +56,7 @@ public final class LensModel {
     if self.destination == destination { self.destination = nil }
   }
 
-  public func openPlaceAfterCardDismissal(_ place: Place) async {
-    self.destination = nil
-    await Task.yield()
-    self.destination = .openPlace(place)
-  }
+
 
   public func editButtonTapped() { isEditing = true }
   public func doneButtonTapped() { isEditing = false }

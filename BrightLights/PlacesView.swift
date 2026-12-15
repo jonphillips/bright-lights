@@ -37,7 +37,6 @@ struct PlacesView: View {
   @State private var showingChatInbox = false
   @State private var selectedChatReview: ChatReviewRequest?
   @State private var deletingPlace: Place?
-  @State private var selectedPlaceID: Place.ID?
   @State private var mapCamera: MapCameraPosition = .region(Self.initialMapRegion)
   @State private var visibleMapRegion: MKCoordinateRegion? = Self.initialMapRegion
   @State private var mapSearch = MapPlaceSearchModel(viewport: MapPlaceViewport(region: Self.initialMapRegion))
@@ -137,11 +136,17 @@ struct PlacesView: View {
     get { PlaceFilter.Standing(rawValue: standingFilterRaw) ?? .everything }
     nonmutating set { $standingFilterRaw.withLock { $0 = newValue.rawValue } }
   }
+  private var framingKey: [String] {
+    [kindFilterRaw, mealFilterRaw, standingFilterRaw, openFilterRaw, listFilterRaw, labelFilterRaw,
+      String(includesNotForUs), String(hidesOutOfSeason)]
+  }
   private var isFoodSelected: Bool { kindFilter == .food }
   private var householdPlaces: [Place] { places.filter { $0.householdID == household?.id } }
+  private var selectedPlaceID: Place.ID? {
+    if case let .dossier(id) = destination { id } else { nil }
+  }
   private var openMapCardPlace: Place? {
-    guard case let .card(id, .pin) = destination else { return nil }
-    return householdPlaces.first { $0.id == id }
+    householdPlaces.first { $0.id == selectedPlaceID }
   }
   private var isMapItemDestination: Bool {
     if case .mapItem = destination { true }
@@ -192,22 +197,24 @@ struct PlacesView: View {
         .buttonStyle(.plain)
       }
       filterBar
-      if horizontalSizeClass == .compact {
-        Picker("Places view", selection: $compactPresentation) {
-          ForEach(PlacePane.allCases) { pane in Text(pane.title).tag(pane) }
+      PlaceMapSplitView(place: openMapCardPlace, onClose: { destination = nil }, list: {
+        VStack(spacing: 0) {
+          if horizontalSizeClass == .compact {
+            Picker("Places view", selection: $compactPresentation) {
+              ForEach(PlacePane.allCases) { pane in Text(pane.title).tag(pane) }
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+            if compactPresentation == .list { placeList(projection: projection) }
+            else { instrumentedMapPane(places: visibleMapPlaces) }
+          } else { placeList(projection: projection) }
         }
-        .pickerStyle(.segmented)
-        .padding(.horizontal)
-        .padding(.vertical, 8)
-        if compactPresentation == .list { placeList(projection: projection) }
-        else { instrumentedMapPane(places: visibleMapPlaces) }
-      } else {
-        HStack(spacing: 0) {
-          placeList(projection: projection).frame(minWidth: 320, idealWidth: 390, maxWidth: 480)
-          Divider()
-          instrumentedMapPane(places: visibleMapPlaces)
-        }
-      }
+      }, map: { instrumentedMapPane(places: visibleMapPlaces) }, onOpenList: { id in
+        destination = nil
+        router.openList(id)
+      })
+
     }
     .background {
       if !assignmentQueryLabelIDs.isEmpty {
@@ -215,6 +222,15 @@ struct PlacesView: View {
           activeLabelAssignments = assignments
         }
         .frame(width: 0, height: 0)
+      }
+    }
+    .onChange(of: framingKey, initial: true) { _, _ in
+      let pins = PlaceMapPins.visiblePlaces(filteredPlaces: projection.filteredPlaces, cardPlace: openMapCardPlace)
+      if let region = MKCoordinateRegion.framing(pins) { withAnimation { mapCamera = .region(region) } }
+    }
+    .onChange(of: selectedPlaceID) { _, _ in
+      if let place = openMapCardPlace {
+        PlaceMapFocus.pan(to: place, camera: $mapCamera, region: visibleMapRegion)
       }
     }
     .navigationTitle("Places")
@@ -293,13 +309,11 @@ struct PlacesView: View {
       guard let selection else { return }
       dismissSearchMapPlace()
       if let id = selection.value {
-        selectedPlaceID = id
-        destination = .card(id, .pin)
+        destination = .dossier(id)
       } else if let feature = selection.feature, feature.kind == .pointOfInterest {
         if let place = PlaceMapAction.ownedPlace(at: feature.coordinate, savedPlaces: householdPlaces) {
           mapSelection = nil
-          selectedPlaceID = place.id
-          destination = .card(place.id, .pin)
+          destination = .dossier(place.id)
         } else {
           Task { await handleMapFeature(feature) }
         }
@@ -373,8 +387,7 @@ struct PlacesView: View {
             Section(group.title) {
               ForEach(group.rows) { row in
                 Button {
-                  selectedPlaceID = row.place.id
-                  destination = .card(row.place.id, .row)
+                  destination = .dossier(row.place.id)
                 } label: {
                   PlaceCheckSheetRowView(row: row, cover: covers[row.place.id])
                     .padding(.vertical, 3)
@@ -382,7 +395,6 @@ struct PlacesView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
-                .popover(item: cardDestination(for: row.place.id, anchor: .row)) { selection in card(for: selection) }
                 .swipeActions(edge: .trailing) {
                   Button("Not for us", systemImage: "xmark.circle") { markNotForUs(row.place) }
                     .tint(.orange)
@@ -399,7 +411,7 @@ struct PlacesView: View {
   }
 
   private func markerTint(for place: Place) -> Color {
-    let base = place.id == selectedPlaceID ? Color.orange : (place.standing == .notForUs ? Color.gray : Color.accentColor)
+    let base = place.standing == .notForUs ? Color.gray : Color.accentColor
     switch PlaceSeason.resolve(place.when, today: dateNow) {
     case .outOfSeason, .ended: return base.opacity(0.5)
     default: return base
@@ -575,14 +587,12 @@ struct PlacesView: View {
             if selectedPlaceID == place.id || openMapCardPlace?.id == place.id {
               Annotation(place.name, coordinate: coordinate, anchor: .bottom) {
                 Button {
-                  selectedPlaceID = place.id
-                  destination = .card(place.id, .pin)
+                  destination = .dossier(place.id)
                 } label: {
                   selectedPin(place).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("places-map-selected-pin-\(place.id.uuidString)")
-                .popover(item: cardDestination(for: place.id, anchor: .pin)) { selection in card(for: selection) }
               }
               .annotationTitles(.hidden)
               .tint(markerTint(for: place))
@@ -682,12 +692,11 @@ struct PlacesView: View {
     switch selection {
     case let .card(id):
       guard let place = householdPlaces.first(where: { $0.id == id }) else { return }
-      selectedPlaceID = place.id
       mapSelection = nil
       mapCamera = .region(PlaceMapSearchCamera.region(
         around: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude), current: visibleMapRegion
       ))
-      destination = .card(place.id, .pin)
+      destination = .dossier(place.id)
     case let .mapItem(place):
       mapSelection = nil
       mapCamera = .region(PlaceMapSearchCamera.region(
@@ -723,8 +732,7 @@ struct PlacesView: View {
     destination = nil
     mapSelection = nil
     await Task.yield()
-    selectedPlaceID = place.id
-    destination = .detail(place)
+    destination = .dossier(place.id)
   }
 
   @MainActor
@@ -746,8 +754,7 @@ struct PlacesView: View {
           householdID: householdID, now: now, id: captured.id, in: db
         )
       }
-      selectedPlaceID = place.id
-      destination = .detail(place)
+      destination = .dossier(place.id)
       if place.id == captured.id { findPictureForNewPlace(place) }
     } catch {
       errorMessage = error.localizedDescription
@@ -775,18 +782,6 @@ struct PlacesView: View {
     }
   }
 
-  private func cardDestination(for placeID: UUID, anchor: PlaceCardAnchor) -> Binding<PlaceDestination?> {
-    Binding(get: {
-      if case let .card(id, currentAnchor) = destination, id == placeID, currentAnchor == anchor {
-        destination
-      } else { nil }
-    },
-      set: { value in
-        if value == nil, case let .card(id, currentAnchor) = destination,
-           id == placeID, currentAnchor == anchor { destination = nil }
-      })
-  }
-
   private var detailDestination: Binding<Place?> {
     Binding(get: { if case let .detail(place) = destination { place } else { nil } },
       set: { value in
@@ -806,19 +801,6 @@ struct PlacesView: View {
   private var labelFilterDestination: Binding<PlaceDestination?> {
     Binding(get: { if case .labelFilter = destination { destination } else { nil } },
       set: { if $0 == nil, case .labelFilter = destination { destination = nil } })
-  }
-
-  @ViewBuilder
-  private func card(for selection: PlaceDestination) -> some View {
-    if case let .card(id, _) = selection, let place = places.first(where: { $0.id == id }) {
-      let linked = placeListEntries.filter { $0.placeID == id }.compactMap { entry in
-        placeLists.first(where: { $0.id == entry.listID }).map { PlaceCardListEntry(entry: entry, list: $0) }
-      }
-      PlaceCard(place: place, content: PlaceCardContent(place: place, entries: linked, today: dateNow),
-        cover: placeImageCovers[id], onDeleteDroppedPin: { deletingPlace = place }) {
-          Task { await openPlaceFromMapPresentation(place) }
-        }
-    }
   }
 
   private func selectedPin(_ place: Place) -> some View {
@@ -896,7 +878,7 @@ private enum PlaceDestination: Identifiable {
   case labelFilter
   case mapItem(MKMapItem)
   case searchMapItem(MapPlace)
-  case card(Place.ID, PlaceCardAnchor)
+  case dossier(Place.ID)
   case detail(Place)
 
   var id: String {
@@ -905,7 +887,7 @@ private enum PlaceDestination: Identifiable {
     case .labelFilter: return "label-filter"
     case let .mapItem(item): return "map-item-\(ObjectIdentifier(item).hashValue)"
     case let .searchMapItem(place): return "search-map-item-\(place.id)"
-    case let .card(placeID, anchor): return "card-\(placeID)-\(anchor)"
+    case let .dossier(placeID): return "dossier-\(placeID)"
     case let .detail(place): return "detail-\(place.id)"
     }
   }
@@ -979,7 +961,7 @@ private struct PlaceCheckSheetRowView: View {
       PlaceImageThumbnail(cover: cover, size: 44, symbol: row.place.kind.symbol)
       VStack(alignment: .leading, spacing: 3) {
         Text(row.place.name).font(.headline)
-        if let listBadge = row.listBadge { Text(listBadge).font(.caption).foregroundStyle(.secondary) }
+        if !row.listBadges.isEmpty { Text(row.listBadges.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
         if !detailParts.isEmpty { Text(detailParts.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary) }
       }
       Spacer()
@@ -1089,8 +1071,14 @@ struct PlaceDetailView: View {
   @State private var didStartResponsivenessWorkload = false
   #endif
 
+  enum Chrome {
+    case navigationBar
+    case panel(onClose: () -> Void)
+  }
   let place: Place
   var onOpenList: ((UUID) -> Void)? = nil
+  var chrome: Chrome = .navigationBar
+  var listContext: UUID? = nil
   private var visits: [PlaceVisit] { allVisits.sorted { $0.day > $1.day } }
   private var memberships: [PlaceListMembership] {
     PlaceListMembershipProjection.make(lists: allLists, entries: allListEntries)[place.id, default: []]
@@ -1135,25 +1123,39 @@ struct PlaceDetailView: View {
         }
       }
       if !memberships.isEmpty {
+        let linked = allListEntries.compactMap { entry in
+          allLists.first(where: { $0.id == entry.listID }).map { PlaceCardListEntry(entry: entry, list: $0) }
+        }
+        let content = PlaceCardContent(place: currentPlace, entries: linked, listContext: listContext, today: dateNow)
         Section("Lists") {
-          ForEach(memberships) { membership in
-            Button(membership.badgeText) {
-              if let onOpenList {
-                onOpenList(membership.list.id)
-                dismiss()
-              } else {
-                let id = membership.list.id
-                dismiss()
-                Task { await Task.yield(); router.openList(id) }
-              }
+          if let entry = content.contextEntry, let id = linked.first(where: { $0.entry.id == entry.id })?.list.id {
+            membershipEntry(entry, listID: id, title: memberships.first(where: { $0.list.id == id })?.badgeText ?? "List")
+          }
+          ForEach(content.otherEntries) { entry in
+            if let id = linked.first(where: { $0.entry.id == entry.id })?.list.id {
+              membershipEntry(entry, listID: id, title: entry.badge ?? "List")
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("place-list-badge-\(membership.list.id.uuidString)")
           }
         }
       }
       PlacePicturesSection(place: currentPlace)
     }
+  }
+
+  private func membershipEntry(_ entry: PlaceCardContent.ListEntry, listID: UUID, title: String) -> some View {
+    VStack(alignment: .leading, spacing: 5) {
+      Button {
+        if let onOpenList { onOpenList(listID) }
+        else { dismiss(); Task { await Task.yield(); router.openList(listID) } }
+      } label: {
+        Label(title, systemImage: "list.bullet").font(.headline)
+      }
+      .accessibilityIdentifier("place-list-badge-\(listID.uuidString)")
+      if let name = entry.name { Text("\(entry.rank.map { "\($0). " } ?? "")\(name)").font(.subheadline.weight(.semibold)) }
+      if let details = entry.details { Text(details).font(.subheadline).foregroundStyle(.secondary) }
+      if let blurb = entry.blurb { Text(blurb).font(.body) }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private var editForm: some View {
@@ -1261,7 +1263,9 @@ struct PlaceDetailView: View {
     }.swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { deleteVisit(visit) } }
   }
 
-  init(place: Place, onOpenList: ((UUID) -> Void)? = nil) {
+  init(place: Place, onOpenList: ((UUID) -> Void)? = nil, chrome: Chrome = .navigationBar, listContext: UUID? = nil) {
+    self.chrome = chrome
+    self.listContext = listContext
     self.place = place
     self.onOpenList = onOpenList
     _livePlace = FetchOne(wrappedValue: nil, Place.find(place.id))
@@ -1308,7 +1312,22 @@ struct PlaceDetailView: View {
     let labels = PlaceDetailLabels(
       place: place, facets: allFacets, labels: allLabels, assignments: allLabelAssignments
     )
-    Group {
+    VStack(spacing: 0) {
+      if case let .panel(onClose) = chrome {
+        HStack {
+          Text(currentPlace.name).font(.headline).lineLimit(1)
+          Spacer()
+          if isEditing {
+            Button("Cancel", action: cancelEditing)
+            Button("Save", action: save)
+          } else {
+            Button("Edit", action: beginEditing)
+            Button("Close", systemImage: "xmark", action: onClose).labelStyle(.iconOnly)
+          }
+        }
+        .padding()
+        Divider()
+      }
       if isEditing { editForm }
       else { placeForm(labels: labels) }
     }
@@ -1319,7 +1338,7 @@ struct PlaceDetailView: View {
       .environment(\.calendar, .newYork)
       .environment(\.timeZone, Calendar.newYork.timeZone)
       .toolbar {
-        if isEditing {
+        if case .panel = chrome { } else if isEditing {
           ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: cancelEditing) }
           ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
         } else {
@@ -1516,7 +1535,7 @@ struct PlaceDetailView: View {
   }
   private func setStanding(_ value: PlaceStanding) {
     applyStanding(value)
-    dismiss()
+    if case .navigationBar = chrome { dismiss() }
   }
 
   private func applyStanding(_ value: PlaceStanding) {
@@ -1754,4 +1773,81 @@ private extension Calendar {
 
 private func shortNYDate(_ date: Date) -> String {
   date.formatted(Date.FormatStyle(timeZone: Calendar.newYork.timeZone).month(.abbreviated).day())
+}
+
+struct PlaceMapSplitView<ListContent: View, MapContent: View>: View {
+  @Environment(\.horizontalSizeClass) private var sizeClass
+  let place: Place?
+  let onClose: () -> Void
+  @ViewBuilder var list: () -> ListContent
+  @ViewBuilder var map: () -> MapContent
+  var onOpenList: ((UUID) -> Void)? = nil
+  var listContext: UUID? = nil
+
+  private var presented: Binding<Bool> {
+    Binding(get: { place != nil }, set: { if !$0 { onClose() } })
+  }
+
+  var body: some View {
+    Group {
+      if sizeClass == .compact {
+        VStack(spacing: 0) { list() }
+          .sheet(isPresented: presented) {
+            if let place {
+              dossier(place).id(place.id)
+                .presentationDetents([.medium, .large])
+                .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+            }
+          }
+      } else {
+        HStack(spacing: 0) {
+          list().frame(minWidth: 320, idealWidth: 390, maxWidth: 480)
+          Divider()
+          map()
+            .safeAreaPadding(.trailing, place == nil ? 0 : 422)
+            .overlay(alignment: .trailing) {
+              if let place {
+                dossier(place)
+                  .id(place.id)
+                  .frame(width: 410)
+                  .background(.background, in: RoundedRectangle(cornerRadius: 16))
+                  .clipShape(RoundedRectangle(cornerRadius: 16))
+                  .shadow(color: .black.opacity(0.22), radius: 12, y: 4)
+                  .padding(12)
+                  .transition(.move(edge: .trailing).combined(with: .opacity))
+              }
+            }
+        }
+      }
+    }
+    .animation(.easeInOut(duration: 0.25), value: place != nil)
+  }
+
+  private func dossier(_ place: Place) -> some View {
+    PlaceDetailView(place: place, onOpenList: onOpenList, chrome: .panel(onClose: onClose), listContext: listContext)
+      .accessibilityElement(children: .contain)
+      .accessibilityIdentifier("place-detail-sheet")
+  }
+}
+
+extension MKCoordinateRegion {
+  static func framing(_ places: [Place]) -> MKCoordinateRegion? {
+    guard let region = PlaceMapFraming.region(latitudes: places.map(\.latitude), longitudes: places.map(\.longitude))
+    else { return nil }
+    return MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: region.latitude, longitude: region.longitude),
+      span: MKCoordinateSpan(latitudeDelta: region.latitudeDelta, longitudeDelta: region.longitudeDelta))
+  }
+}
+
+enum PlaceMapFocus {
+  static func pan(to place: Place, camera: Binding<MapCameraPosition>, region: MKCoordinateRegion?) {
+    guard let region else { return }
+    let coordinate = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
+    if abs(coordinate.latitude - region.center.latitude) > region.span.latitudeDelta / 2 ||
+      abs(coordinate.longitude - region.center.longitude) > region.span.longitudeDelta / 2 {
+      withAnimation {
+        camera.wrappedValue = .region(MKCoordinateRegion(center: coordinate, span: region.span))
+      }
+    }
+  }
 }

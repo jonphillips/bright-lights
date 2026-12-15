@@ -360,21 +360,22 @@ private struct PlaceListDetailView: View {
     let filteredRows = selectedFilter == .all ? rows : rows.filter { if case .toTry = $0.place.standing { true } else { false } }
     let filter = PlaceFilter(today: dateNow, open: openDay)
     let visibleRows = filteredRows.filter { filter.passesOpenDay($0.place) }
-    return VStack(spacing: 0) {
-      if horizontalSizeClass == .compact {
-        Picker("List view", selection: Binding($compactMode)) {
-          ForEach(ListDetailMode.allCases, id: \.self) { mode in Text(mode.title).tag(mode) }
-        }.pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 8)
-        if compactMode == .map { mapPane(visibleRows: visibleRows) }
-        else { listPane(score: scopedScore ?? projection.score, formerRows: projection.formerRows, visibleRows: visibleRows) }
-      } else {
-        HStack(spacing: 0) {
-          listPane(score: scopedScore ?? projection.score, formerRows: projection.formerRows, visibleRows: visibleRows).frame(minWidth: 320, idealWidth: 390, maxWidth: 480)
-          Divider()
-          mapPane(visibleRows: visibleRows)
+    return PlaceMapSplitView(place: dossierPlace, onClose: { model.show(nil) }, list: {
+      VStack(spacing: 0) {
+        if horizontalSizeClass == .compact {
+          Picker("List view", selection: Binding($compactMode)) {
+            ForEach(ListDetailMode.allCases, id: \.self) { mode in Text(mode.title).tag(mode) }
+          }.pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 8)
+          if compactMode == .map { mapPane(visibleRows: visibleRows) }
+          else { listPane(score: scopedScore ?? projection.score, formerRows: projection.formerRows, visibleRows: visibleRows) }
+        } else {
+          listPane(score: scopedScore ?? projection.score, formerRows: projection.formerRows, visibleRows: visibleRows)
         }
       }
-    }
+    }, map: { mapPane(visibleRows: visibleRows) }, onOpenList: { id in
+      model.show(nil)
+      router.openList(id)
+    }, listContext: list?.id)
     .navigationTitle(list?.title ?? scopedTitle ?? "Places")
     .toolbar {
       if let list {
@@ -461,10 +462,7 @@ private struct PlaceListDetailView: View {
         let covers = placeImageCovers
         ForEach(visibleRows) { row in
           PlaceListRow(row: row, cover: covers[row.place.id], openDay: openDay, today: dateNow,
-            onOpen: { model.show(.card(row.place.id, .row)) }, onBeen: { beginBeen(row.place) })
-            .popover(item: cardDestination(for: row.place.id, anchor: .row)) { destination in
-              card(for: destination, visibleRows: visibleRows)
-            }
+            onOpen: { model.show(.dossier(row.place.id)) }, onBeen: { beginBeen(row.place) })
             .contentShape(Rectangle())
             .contextMenu {
               Button("Open place") { model.show(.openPlace(row.place)) }
@@ -497,47 +495,16 @@ private struct PlaceListDetailView: View {
     }
   }
 
+  private var dossierPlace: Place? {
+    guard case let .dossier(id) = model.destination else { return nil }
+    return places.first { $0.id == id }
+  }
+
   private func mapPane(visibleRows: [PlaceDetailRow]) -> some View {
-    PlaceListMapPane(visibleRows: visibleRows, today: dateNow, selectedPlaceID: selectedPinID,
-      camera: $mapCamera, onSelect: { model.show(.card($0, .pin)) }, onDismiss: {
-        if let id = selectedPinID { model.dismiss(.card(id, .pin)) }
-      }) { row in
-        placeCard(row.place)
-      }
+    PlaceListMapPane(visibleRows: visibleRows, today: dateNow, selectedPlaceID: dossierPlace?.id,
+      camera: $mapCamera, filterKey: [selectedFilter.rawValue, openFilterRaw],
+      onSelect: { model.show(.dossier($0)) })
       .mapStyle(.standard(pointsOfInterest: .excludingAll))
-  }
-
-  private var selectedPinID: UUID? {
-    if case let .card(id, .pin) = model.destination { id } else { nil }
-  }
-
-  private func cardDestination(for placeID: UUID, anchor: PlaceCardAnchor) -> Binding<ListsModel.Destination?> {
-    Binding(get: {
-      if case let .card(id, currentAnchor) = model.destination, id == placeID, currentAnchor == anchor {
-        model.destination
-      } else { nil }
-    }, set: { value in
-      if value == nil { model.dismiss(.card(placeID, anchor)) }
-    })
-  }
-
-  @ViewBuilder
-  private func card(for destination: ListsModel.Destination, visibleRows: [PlaceDetailRow]) -> some View {
-    if case let .card(id, _) = destination, let row = visibleRows.first(where: { $0.place.id == id }) {
-      let linked = allEntries.filter { $0.placeID == id }.compactMap { entry in
-        allLists.first(where: { $0.id == entry.listID }).map { PlaceCardListEntry(entry: entry, list: $0) }
-      }
-      PlaceCard(place: row.place, content: PlaceCardContent(place: row.place, entries: linked, listContext: list?.id, today: dateNow),
-        cover: placeImageCovers[id]) { Task { await model.openPlaceAfterCardDismissal(row.place) } }
-    }
-  }
-
-  private func placeCard(_ place: Place) -> some View {
-    let linked = allEntries.filter { $0.placeID == place.id }.compactMap { entry in
-      allLists.first(where: { $0.id == entry.listID }).map { PlaceCardListEntry(entry: entry, list: $0) }
-    }
-    return PlaceCard(place: place, content: PlaceCardContent(place: place, entries: linked, listContext: list?.id, today: dateNow),
-      cover: placeImageCovers[place.id]) { Task { await model.openPlaceAfterCardDismissal(place) } }
   }
 
   private func beginBeen(_ place: Place) {
@@ -581,35 +548,45 @@ enum PlacePinTint {
   }
 }
 
-struct PlaceListMapPane<Card: View>: View {
+struct PlaceListMapPane: View {
   let visibleRows: [PlaceDetailRow]
   let today: Date
   let selectedPlaceID: UUID?
   @Binding var camera: MapCameraPosition
+  let filterKey: [String]
   let onSelect: (UUID) -> Void
-  let onDismiss: () -> Void
-  @ViewBuilder let card: (PlaceDetailRow) -> Card
+  @State private var region: MKCoordinateRegion?
 
   var body: some View {
     Map(position: $camera) {
-      ForEach(visibleRows) { row in
-        let coordinate = CLLocationCoordinate2D(latitude: row.place.latitude, longitude: row.place.longitude)
-        Annotation(row.place.name, coordinate: coordinate, anchor: .bottom) {
-          Button { onSelect(row.place.id) } label: { pin(row) }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("lists-map-pin-\(row.place.id.uuidString)")
-            .popover(isPresented: Binding(
-              get: { selectedPlaceID == row.place.id },
-              set: { if !$0, selectedPlaceID == row.place.id { onDismiss() } }
-            )) { card(row) }
-        }
-        .annotationTitles(.hidden)
-        .tint(PlacePinTint.color(for: row.place, today: today))
+      ForEach(visibleRows.filter { $0.place.id != selectedPlaceID }) { row in pinAnnotation(row) }
+      if let row = visibleRows.first(where: { $0.place.id == selectedPlaceID }) {
+        pinAnnotation(row)
+      }
+    }
+    .onMapCameraChange(frequency: .onEnd) { region = $0.region }
+    .onChange(of: filterKey, initial: true) { _, _ in
+      if let frame = MKCoordinateRegion.framing(visibleRows.map(\.place)) {
+        withAnimation { camera = .region(frame) }
+      }
+    }
+    .onChange(of: selectedPlaceID) { _, id in
+      if let place = visibleRows.first(where: { $0.place.id == id })?.place {
+        PlaceMapFocus.pan(to: place, camera: $camera, region: region)
       }
     }
     .overlay {
-      if visibleRows.isEmpty { ContentUnavailableView("No places to map", systemImage: "map") }
+      if visibleRows.isEmpty { ContentUnavailableView("No places to map", systemImage: "map").allowsHitTesting(false) }
     }
+  }
+
+  private func pinAnnotation(_ row: PlaceDetailRow) -> some MapContent {
+    Annotation(row.place.name, coordinate: CLLocationCoordinate2D(latitude: row.place.latitude, longitude: row.place.longitude), anchor: .bottom) {
+      Button { onSelect(row.place.id) } label: { pin(row) }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("lists-map-pin-\(row.place.id.uuidString)")
+    }
+    .annotationTitles(.hidden)
   }
 
   private func pin(_ row: PlaceDetailRow) -> some View {
@@ -621,8 +598,8 @@ struct PlaceListMapPane<Card: View>: View {
         case let .symbol(symbol): Image(systemName: symbol).font(.system(size: 16, weight: .semibold))
         }
       }
-      .foregroundStyle(.white).frame(width: 34, height: 34).background(PlacePinTint.color(for: row.place, today: today), in: Circle())
-      Image(systemName: "triangle.fill").font(.system(size: 10)).rotationEffect(.degrees(180)).foregroundStyle(PlacePinTint.color(for: row.place, today: today))
+      .foregroundStyle(.white).frame(width: selectedPlaceID == row.place.id ? 48 : 34, height: selectedPlaceID == row.place.id ? 48 : 34).background(selectedPlaceID == row.place.id ? Color.accentColor : PlacePinTint.color(for: row.place, today: today), in: Circle().strokeBorder(.white, lineWidth: 2))
+      Image(systemName: "triangle.fill").font(.system(size: 10)).rotationEffect(.degrees(180)).foregroundStyle(selectedPlaceID == row.place.id ? .accentColor : PlacePinTint.color(for: row.place, today: today))
     }
     .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
   }

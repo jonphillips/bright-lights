@@ -6,7 +6,7 @@ public struct PlaceCheckSheet: Equatable, Sendable {
     public var place: Place
     public var lastVisit: Date?
     public var season: PlaceSeason
-    public var listBadge: String?
+    public var listBadges: [String]
     public var today: Date
     public var hasUnknownHours: Bool
     public var id: UUID { place.id }
@@ -55,7 +55,7 @@ public struct PlaceCheckSheet: Equatable, Sendable {
       }.map { place in
         Row(place: place, lastVisit: lastVisits[place.id] ?? nil,
           season: PlaceSeason.resolve(place.when, today: today),
-          listBadge: filter.memberships[place.id]?.first?.badgeText, today: today,
+          listBadges: filter.memberships[place.id]?.map(\.badgeText) ?? [], today: today,
           hasUnknownHours: filter.hasUnknownHours(for: place))
       }
       return rows.isEmpty ? nil : Group(title: title, rows: rows)
