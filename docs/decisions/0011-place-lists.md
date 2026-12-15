@@ -15,6 +15,8 @@ them, and its addresses and coordinates help matching.*
 rating keeps the stored one, and a rating printed as repeated icons is read as a count.*
 *Amended 2026-12-15 (Amendment 4, below): a list can span several pages. **Add page to list** adds a page to a list,
 each entry remembers its page, and re-importing a page retires only that page's entries.*
+*Amended 2026-12-15 (Amendment 5, below): Jon can put a place on a published list by hand, with what the list says
+about it, and edit any entry. **Edit Rating…** becomes **Edit Entry…**.*
 *Extended 2026-12-13 by [ADR-0014 Amendment 4](0014-chat-stages-places.md#amendment-4--a-chat-can-stage-a-crowd-list-proposed-2026-12-13):
 a chat can stage a discussion it read, such as a Reddit thread, as a **crowd list**, sorted by mentions and unranked.*
 
@@ -234,4 +236,39 @@ move all of page 1 to *Formerly on the list*.
   reconcile. One nullable column covers it.
 - **Adding entries without ever marking any as left,** as a crowd list does. That would give up D5 for every
   multi-page list.
+
+## Amendment 5 — Putting a place on a list by hand (proposed 2026-12-15)
+
+**Why.** Jon, 2026-12-15: "The Michelin scrape missed a restaurant (Four Horsemen, the first restaurant on page 2)…
+I need to be able to say 'This restaurant is on this list' and copy over commentary and award level." The reading
+can miss an entry, and re-importing may miss it again. An entry is written only by an import (D8), and Amendment 3
+lets Jon fix only its rating. So a missed restaurant can't be added, and a misread blurb or rank can't be fixed. The
+award (the stars) and the commentary (the blurb) are both on the entry already, so no new field is needed. For a
+restaurant that's on the list under a duplicate place, ADR-0007 Amendment 1's merge moves the entry instead.
+
+**Decision (Jon, 2026-12-15).**
+
+1. **Add to list…** puts a place on a published list. It's offered from the place's detail, in its Lists section,
+   and from a list's screen with **Add a place…**, which picks one of our places or finds one in Apple Maps. A new
+   Apple Maps place starts as **to try, someday**, as an import's does (D2). Crowd lists aren't offered, since their
+   entries are counts of mentions in a thread.
+2. **Jon fills in what the list says,** in the list's terms (D9): the name as listed (prefilled with the place's
+   name), the rank, the rating, the details line and the blurb. On a list with several pages (Amendment 4) he picks
+   the entry's page. Only the name is required.
+3. **Edit Entry…** opens the same form for any entry, on a list's row, and replaces Amendment 3's **Edit Rating…**.
+   Blank fields are cleared, as a blank rating is.
+4. **A hand-added entry is an ordinary entry.** It has the same row, score and check mark, and the same
+   re-import rules (D5, Amendment 3 D2, Amendment 4 D4). A re-import finds it by the name as listed. That's why the
+   form says to type the name as the list prints it. If a re-import of its page doesn't read it, it's marked left
+   like any other entry, and the review lists it as leaving.
+5. **A place already on the list** can't be added again. If its entry has left, adding it brings the entry back
+   with the new fields.
+
+**Rejected:**
+
+- **A column marking an entry as hand-added** so that no re-import could retire it. A list that drops a restaurant
+  should still say so, and the review shows each entry that's leaving before anything is written. Amendment 3 turned
+  down the same kind of column for ratings.
+- **Copying a blurb or rating from another entry.** The only case Jon has is a duplicate place, and ADR-0007
+  Amendment 1 moves the whole entry.
 
