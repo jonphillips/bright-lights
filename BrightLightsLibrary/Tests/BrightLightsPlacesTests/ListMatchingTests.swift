@@ -36,11 +36,14 @@ import Testing
     let entries = ["The Café Étoile", "Tiny Shop", "Made-up Name", "Fails", "No Results"].map {
       ExtractedListEntry(name: $0, area: $0 == "The Café Étoile" ? "Queens" : nil)
     }
+    let reported = SearchResultRecorder()
     let results = try await withDependencies {
       $0.mapPlaceSearch = client
       $0.continuousClock = ImmediateClock()
     } operation: {
-      try await ListMatching().match(entries)
+      try await ListMatching().match(entries, onResult: { index, match, step in
+        await reported.append(index, match, step)
+      })
     }
     if case let .matched(place) = results.matches[0] { #expect(place.name == "Cafe Etoile") }
     else { Issue.record("Expected normalized exact match") }
@@ -51,6 +54,10 @@ import Testing
     #expect(results.matches[3] == .searchFailed)
     #expect(results.matches[4] == .notFound)
     #expect(results.foundAt == [.area, .name, .name, nil, nil])
+    let reportedValues = await reported.values
+    #expect(reportedValues.map(\.0) == Array(entries.indices))
+    #expect(reportedValues.map(\.1) == results.matches)
+    #expect(reportedValues.map(\.2) == results.foundAt)
     expectNoDifference(results.matches.map(\.outcome), ["Matched", "Matched", "Uncertain", "Search failed", "Not found"])
   }
 
@@ -273,6 +280,27 @@ import Testing
         try await ListMatching().match([ExtractedListEntry(name: "Cancelled")])
       }
     }
+  }
+
+  @Test("reports completed rows before cancellation")
+  func reportsResultsBeforeCancellation() async throws {
+    let calls = SearchCallCounter()
+    let reported = SearchResultRecorder()
+    let client = MapPlaceSearchClient(search: { _, _ in [] }, searchPointsOfInterest: { query, _ in
+      let call = await calls.next()
+      if call == 4 { throw CancellationError() }
+      return [MapPlace(id: UUID(), name: query, latitude: 40.7, longitude: -73.9)]
+    }, complete: { _, _ in [] }, resolve: { _ in nil })
+    await #expect(throws: CancellationError.self) {
+      try await withDependencies {
+        $0.mapPlaceSearch = client
+        $0.continuousClock = ImmediateClock()
+      } operation: {
+        try await ListMatching().match((1...5).map { ExtractedListEntry(name: "Place \($0)") },
+          onResult: { index, match, step in await reported.append(index, match, step) })
+      }
+    }
+    #expect(await reported.values.map(\.0) == [0, 1, 2])
   }
 
   @Test("uses the printed address before the area and normalizes ampersands")
@@ -520,6 +548,11 @@ import Testing
     #expect(result.matches.count == 3)
     #expect(await starts.starts == [.zero, .seconds(2), .seconds(4)])
   }
+}
+
+private actor SearchResultRecorder {
+  private(set) var values: [(Int, ListMatch, ListSearchStep?)] = []
+  func append(_ index: Int, _ match: ListMatch, _ step: ListSearchStep?) { values.append((index, match, step)) }
 }
 
 private actor SearchCallCounter {

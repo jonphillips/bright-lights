@@ -2,7 +2,9 @@ import BrightLightsPlaces
 import ChatAccessKit
 import Dependencies
 import DependenciesTestSupport
+import Clocks
 import Foundation
+import MapPlacesKit
 import Testing
 
 @Suite(.serialized)
@@ -31,6 +33,9 @@ struct ChatInboxModelTests {
     try await withDependencies {
       $0.date.now = now
       $0.uuid = .incrementing
+      $0.mapPlaceSearch = MapPlaceSearchClient(search: { _, _ in [] }, searchPointsOfInterest: { _, _ in [] },
+        complete: { _, _ in [] }, resolve: { _ in nil })
+      $0.continuousClock = ImmediateClock()
       $0.brightLightsPlacesChatAccessContainer = ChatAccessContainerClient(
         resolveFolder: { folder }, resolveAndCreateInbox: { folder })
       $0.chatInboxFiles = ChatInboxFileClient(read: { url in
@@ -84,6 +89,9 @@ struct ChatInboxModelTests {
     await withDependencies {
       $0.date.now = now
       $0.uuid = .incrementing
+      $0.mapPlaceSearch = MapPlaceSearchClient(search: { _, _ in [] }, searchPointsOfInterest: { _, _ in [] },
+        complete: { _, _ in [] }, resolve: { _ in nil })
+      $0.continuousClock = ImmediateClock()
       $0.brightLightsPlacesChatAccessContainer = ChatAccessContainerClient(
         resolveFolder: { folder }, resolveAndCreateInbox: { folder })
       $0.chatInboxFiles = ChatInboxFileClient(read: { try String(contentsOf: $0, encoding: .utf8) },

@@ -96,7 +96,8 @@ public struct ListMatching: Sendable {
   }
 
   public func match(_ entries: [ExtractedListEntry],
-    progress: (@Sendable (Int, Int) async -> Void)? = nil
+    progress: (@Sendable (Int, Int) async -> Void)? = nil,
+    onResult: (@Sendable (Int, ListMatch, ListSearchStep?) async -> Void)? = nil
   ) async throws -> ListMatchingResult {
     let defaultScope = MapPlaceSearchScope.biasedRegions([PlaceSearchRegions.newYork])
     var results: [ListMatch] = []
@@ -127,14 +128,12 @@ public struct ListMatching: Sendable {
               }
             }
             candidates = Array(try searchResult.get().prefix(3))
+            try Task.checkCancellation()
           } catch is CancellationError {
             throw CancellationError()
           } catch {
             guard Self.isThrottled(error), attempt < 2 else {
-              if Self.isPlacemarkNotFound(error) {
-                candidates = []
-                break
-              }
+              if Self.isPlacemarkNotFound(error) { candidates = []; break }
               result = .searchFailed
               break
             }
@@ -154,6 +153,7 @@ public struct ListMatching: Sendable {
       }
       results.append(result)
       foundAt.append(successfulStep)
+      await onResult?(index, result, successfulStep)
       await progress?(index + 1, entries.count)
     }
     return ListMatchingResult(matches: results, foundAt: foundAt, throttleRetries: retries)

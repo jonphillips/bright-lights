@@ -51,11 +51,15 @@ struct ChatInboxListView: View {
         switch entry {
         case let .places(contract, staged, url):
           VStack(alignment: .leading, spacing: 8) {
-            Button { review = ChatReviewRequest(places: contract, fileURL: url) } label: {
+            Button { model.matching.prioritize(url); review = ChatReviewRequest(places: contract, fileURL: url) } label: {
               VStack(alignment: .leading, spacing: 4) {
                 Text(contract.title).font(.headline)
                 Text("\(contract.places.count) places · \(staged.formatted(date: .abbreviated, time: .shortened))")
                   .font(.caption).foregroundStyle(.secondary)
+                if let progress = model.matching.progress[url] {
+                  Text(MatchingProgress.short(done: progress.done, total: progress.total,
+                    toCheck: progress.toCheck)).font(.caption).foregroundStyle(.secondary)
+                }
                 if let note = contract.note { Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
               }
               .frame(maxWidth: .infinity, alignment: .leading)
@@ -110,7 +114,8 @@ struct ChatInboxListView: View {
     .sheet(item: $review) { request in
       NavigationStack {
         switch request.content {
-        case let .places(contract): ListImportReviewView(chatContract: contract, fileURL: request.fileURL, onChatClaim: claim)
+        case let .places(contract): ListImportReviewView(chatContract: contract, fileURL: request.fileURL,
+          matching: model.matching, onChatClaim: claim)
         case let .refresh(contract): RefreshReviewView(contract: contract, fileURL: request.fileURL,
           onClaim: claim, sourceText: request.sourceText, onAccepted: { await model.refreshRecent() })
         }

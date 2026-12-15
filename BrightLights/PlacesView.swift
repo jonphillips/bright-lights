@@ -14,6 +14,7 @@ import AppKit
 #endif
 
 struct PlacesView: View {
+  @Environment(\.scenePhase) private var scenePhase
   @FetchAll private var households: [Household]
   @FetchAll(Place.order(by: \.name)) private var places: [Place]
   @FetchAll(PlaceVisit.order(by: \.day)) private var visits: [PlaceVisit]
@@ -150,6 +151,10 @@ struct PlacesView: View {
 
   private var chatBannerTitle: String {
     if chatInbox.entries.isEmpty { return "From Chat · Recent" }
+    if chatInbox.entries.count == 1, case let .places(_, _, url) = chatInbox.entries[0],
+      let progress = chatInbox.matching.progress[url] {
+      return "From Chat · \(MatchingProgress.short(done: progress.done, total: progress.total, toCheck: progress.toCheck))"
+    }
     if chatInbox.entries.count == 1, case let .refresh(contract, _, _) = chatInbox.entries[0] {
       return "From Chat · Refresh · \(contract.places.count) places"
     }
@@ -169,7 +174,9 @@ struct PlacesView: View {
         Button {
           if chatInbox.entries.count == 1 {
             switch chatInbox.entries[0] {
-            case let .places(contract, _, url): selectedChatReview = ChatReviewRequest(places: contract, fileURL: url)
+            case let .places(contract, _, url):
+              chatInbox.matching.prioritize(url)
+              selectedChatReview = ChatReviewRequest(places: contract, fileURL: url)
             case let .refresh(contract, _, url): selectedChatReview = ChatReviewRequest(refresh: contract, fileURL: url)
             case .unreadable: showingChatInbox = true
             }
@@ -217,7 +224,8 @@ struct PlacesView: View {
     .sheet(item: $selectedChatReview) { request in
       NavigationStack {
         switch request.content {
-        case let .places(contract): ListImportReviewView(chatContract: contract, fileURL: request.fileURL, onChatClaim: claimChatFile)
+        case let .places(contract): ListImportReviewView(chatContract: contract, fileURL: request.fileURL,
+          matching: chatInbox.matching, onChatClaim: claimChatFile)
         case let .refresh(contract): RefreshReviewView(contract: contract, fileURL: request.fileURL,
           onClaim: claimChatFile, sourceText: request.sourceText, onAccepted: { await chatInbox.refreshRecent() })
         }
@@ -298,6 +306,9 @@ struct PlacesView: View {
       }
     }
     .task { await chatInbox.prepare() }
+    .onChange(of: scenePhase) { _, phase in
+      if phase == .active { Task { await chatInbox.prepare() } }
+    }
     #if DEBUG
       .task(id: places.count) {
         guard ResponsivenessWorkload.current != nil, ResponsivenessWorkload.mapBehindDetail,

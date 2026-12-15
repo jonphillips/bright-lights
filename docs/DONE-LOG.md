@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-14 — Chat sets match in the background (`effort/background-matching`)
+
+- **Result:** Chat sets begin matching as soon as they reach the inbox, with per-place progress cached on-device and review rows updated as results arrive. Crowd restages reuse saved list places, and crowd instructions request neighborhoods for better Maps searches.
+- **Verification:** Ran against 00da456 (NOT pushed: no upstream branch). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. 269 BrightLightsLibrary tests and 15 BrightLightsMCP tests passed; SwiftLint clean; app test bundle, iOS Release, and macOS builds succeeded. The library test run reports one existing known issue for unknown place-standing fallback.
+- **Owed:** background-matching's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-14 — One install for the Mac app and its chat helper (`effort/one-install`)
 
 - **Result:** The Mac installer now installs the app first and then its chat helper, with dry-run and help guidance plus a clear recovery message if helper installation fails. Version mismatch errors and setup docs point to the combined installer.

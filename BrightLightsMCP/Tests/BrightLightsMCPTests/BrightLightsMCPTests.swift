@@ -165,6 +165,10 @@ private actor S4CallLog {
     let head = String((server.instructions ?? "").prefix(512))
     for tool in server.tools { #expect(head.contains(tool.name), "\(tool.name) is past the first 512 characters") }
     #expect(server.instructions?.contains("image_page") == true)
+    let instructions = server.instructions ?? ""
+    let areaInstruction = "Give each place its neighborhood as `area`, such as \"Williamsburg\" or \"East Village\", when the thread or you know it; the app searches Maps with it."
+    #expect(instructions.contains(areaInstruction))
+    #expect(instructions.range(of: areaInstruction).map { $0.lowerBound.utf16Offset(in: instructions) >= 512 } == true)
   }
 
   @Test func nearFiltersTheFullSetBeforeTimingAndCapsWalkingRequests() async throws {

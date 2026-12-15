@@ -25,6 +25,7 @@ public struct IncomingChatLabel: Sendable, Equatable, Identifiable {
 public enum IncomingPlaceMatch: Sendable, Equatable {
   case matched(MapPlace, foundBy: ListSearchStep?)
   case uncertain([MapPlace])
+  case searching
   case notFound
   case searchFailed
   case skipped
@@ -58,7 +59,7 @@ public struct IncomingPlaceRow: Identifiable, Sendable, Equatable {
   }
 
   public var needsReview: Bool {
-    switch match { case .uncertain, .notFound, .searchFailed: true; case .matched, .skipped: false }
+    switch match { case .uncertain, .searching, .notFound, .searchFailed: true; case .matched, .skipped: false }
   }
 
   public var matchedPlace: MapPlace? {

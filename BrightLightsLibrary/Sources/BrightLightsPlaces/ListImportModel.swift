@@ -34,6 +34,7 @@ public final class ListImportModel {
   public private(set) var chatImages: [Int: ProcessedImage] = [:]
   private let pageURL: String
   private let chatContract: BLPlacesContract?
+  private var stagedMatching: StagedPlaceMatching?
   private var preparedEntries: [PlaceListEntry] = []
   private var preparedPlaces: [Place] = []
   private var neighborhoodByRowID: [UUID: NeighborhoodLookup] = [:]
@@ -70,6 +71,8 @@ public final class ListImportModel {
     return changeCount == 0 ? "Update" : "Update \(changeCount)"
   }
   public var isChat: Bool { if case .chat = incoming.origin { true } else { false } }
+  public var isPasteChat: Bool { isChat && incomingFileURL == nil }
+  public var matchingProgress: StagedPlaceMatchProgress? { stagedMatching?.progress[incomingFileKey] }
   public var isCrowdList: Bool { chatContract?.source != nil }
   public var crowdSource: BLPlacesContract.Source? { chatContract?.source }
   public var crowdPlaceCount: Int { chatContract?.places.count ?? 0 }
@@ -107,7 +110,7 @@ public final class ListImportModel {
     publisher = ""
     let rows = chatContract.places.enumerated().map { index, place in
       IncomingPlaceRow(entry: ExtractedListEntry(name: place.name, area: place.area, address: place.address,
-        imageURL: place.image_url), match: .notFound, chatWhy: place.why,
+        imageURL: place.image_url), match: .searching, chatWhy: place.why,
         chatImageURL: place.image_url, chatImagePage: place.image_page,
         chatLabels: place.labels.map { IncomingChatLabel(facet: $0.facet, name: $0.label,
           existingLabelID: nil, accepted: false) }, chatIndex: index)
@@ -116,21 +119,13 @@ public final class ListImportModel {
   }
 
   public func prepareChatReview(facets: [PlaceFacet], labels: [PlaceLabel], assignments: [PlaceLabelAssignment],
-    places: [Place], householdID: UUID) async {
+    places: [Place], householdID: UUID, matching: StagedPlaceMatching? = nil) async {
     guard let chatContract else { return }
     preparedPlaces = places
-    let entries = incoming.rows.map(\.entry)
-    let matching: ListMatchingResult
-    do { matching = try await ListMatching().match(entries) }
-    catch { matching = ListMatchingResult(matches: entries.map { _ in .searchFailed }, throttleRetries: 0) }
-    for (index, row) in incoming.rows.enumerated() {
-      let match = matching.matches.indices.contains(index) ? Self.incomingMatch(matching.matches[index],
-        foundAt: matching.foundAt.indices.contains(index) ? matching.foundAt[index] : nil) : .notFound
-      incoming.setMatch(rowID: row.id, match)
-      guard case let .matched(candidate, _) = match, let saved = Self.savedPlace(for: candidate, among: places) else { continue }
-      incoming.setMatch(rowID: row.id, .matched(Self.mapPlace(saved), foundBy: nil))
-      incoming.setSavedPlaceID(rowID: row.id, saved.id)
-      incoming.setStanding(rowID: row.id, saved.standing)
+    if incomingFileURL == nil {
+      if stagedMatching == nil { stagedMatching = StagedPlaceMatching() }
+    } else {
+      stagedMatching = matching ?? stagedMatching ?? StagedPlaceMatching()
     }
 
     let vocabulary = PlaceVocabulary.make(householdID: householdID, facets: facets, labels: labels,
@@ -151,8 +146,45 @@ public final class ListImportModel {
       incoming.setChatLabels(rowID: row.id, reviewedLabels)
     }
     cacheNeighborhoods()
+    guard !Task.isCancelled else { return }
+    if let stagedMatching {
+      if stagedMatching.progress[incomingFileKey] == nil {
+        await stagedMatching.enqueue(chatContract, fileURL: incomingFileURL)
+      }
+      applyBackgroundMatches()
+    }
     chatImages = await ChatStagedImageFetcher().fetch(chatContract)
   }
+
+  public func applyBackgroundMatches() {
+    guard let result = stagedMatching?.progress[incomingFileKey] else { return }
+    for (index, value) in result.results where incoming.rows.indices.contains(index) {
+      let row = incoming.rows[index]
+      guard case .searching = row.match else { continue }
+      var match = value.match
+      if case let .matched(candidate, _) = match, let saved = Self.savedPlace(for: candidate, among: preparedPlaces) {
+        match = .matched(Self.mapPlace(saved), foundBy: nil)
+        incoming.setSavedPlaceID(rowID: row.id, saved.id)
+        incoming.setStanding(rowID: row.id, saved.standing)
+      }
+      incoming.setMatch(rowID: row.id, match)
+    }
+  }
+
+  public func cancelPasteMatching() async {
+    guard isPasteChat, let stagedMatching else { return }
+    await stagedMatching.cancel(incomingFileKey)
+  }
+
+  func waitForBackgroundMatching() async {
+    guard let stagedMatching else { return }
+    await stagedMatching.waitForMatching(incomingFileKey)
+  }
+
+  private var incomingFileURL: URL? {
+    if case let .chat(_, _, fileURL) = incoming.origin { fileURL } else { nil }
+  }
+  private var incomingFileKey: URL { incomingFileURL ?? URL(fileURLWithPath: "chat-paste") }
 
   public func setChatLabel(rowID: UUID, labelID: String, accepted: Bool) {
     incoming.setChatLabel(rowID: rowID, labelID: labelID, accepted: accepted)
@@ -177,7 +209,7 @@ public final class ListImportModel {
       switch row.match {
       case let .matched(place, _): matches[index] = .matched(place)
       case .skipped: skipped.insert(index)
-      case .uncertain, .notFound, .searchFailed: throw ListImportError.unresolvedRows
+      case .uncertain, .searching, .notFound, .searchFailed: throw ListImportError.unresolvedRows
       }
       if row.been { been.insert(index) }
       acceptedLabels[index] = row.chatLabels.filter(\.accepted).map { BLPlacesContract.Label(facet: $0.facet, label: $0.name) }
