@@ -60,4 +60,20 @@ import Testing
     #expect(filter.filtered([food, park]).map(\.id) == [food.id])
     #expect(PlaceCheckSheet(places: [food], visits: []).groups.first?.rows.first?.distanceMeters == nil)
   }
+
+  @Test func combinesWithTheListFilter() {
+    let listed = place("Listed", latitude: 40.7145)
+    let unlisted = place("Unlisted", latitude: 40.7145)
+    let listedFar = place("Listed far", latitude: 40.7270)
+    let list = PlaceList(id: UUID(), householdID: listed.householdID, title: "Best", publisher: "Eater",
+      pageURL: "https://example.com/best", importedAt: .now, createdAt: .now, updatedAt: .now)
+    let entries = [listed, listedFar].enumerated().map { index, place in
+      PlaceListEntry(id: UUID(), listID: list.id, placeID: place.id, rank: index + 1, nameAsListed: place.name,
+        firstSeenOn: .now, createdAt: .now, updatedAt: .now)
+    }
+    let memberships = PlaceListMembershipProjection.make(lists: [list], entries: entries)
+    let near = PlaceNearness(latitude: 40.7144, longitude: -73.9614, radius: .halfMile)
+    let filter = PlaceFilter(listChoice: .list(list.id), memberships: memberships, near: near)
+    #expect(filter.filtered([listed, unlisted, listedFar]).map(\.id) == [listed.id])
+  }
 }

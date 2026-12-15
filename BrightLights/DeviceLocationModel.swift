@@ -3,19 +3,19 @@ import Dependencies
 import Foundation
 import Observation
 
-/// The device-location layer of one map, as a single value (`docs/STYLE.md` §3).
+/// The device-location layer of one map, as a single value (ADR-0021).
 /// There is no "has a dot but also an error" state and no separate `isAuthorized`
 /// flag to keep in step.
 enum DeviceLocationState: Equatable, Sendable {
   /// Authorization hasn't been asked for. The map offers its own button, and
-  /// tapping it is what asks (ADR-0046 §3).
+  /// tapping it is what asks (ADR-0021 §1, §3).
   case offered
   /// The system prompt is up. The button stays put but is inert.
   case asking
   /// Authorized: the map draws the blue dot and the system location button.
   case tracking
   /// Denied, restricted, or Location Services off system-wide. No dot, no button,
-  /// no complaint (ADR-0046 §4).
+  /// no complaint (ADR-0021 §1).
   case withheld
 }
 
@@ -26,7 +26,7 @@ struct DeviceCoordinate: Equatable, Sendable {
 
 /// View-scoped owner of a map's device-location state. Held in a map view's
 /// `@State`, it lives exactly as long as that view does — which is the whole
-/// persistence story for location in this app (ADR-0046 §2): nothing here is
+/// persistence story for location in this app (ADR-0021 §1): nothing here is
 /// written to SQLite or handed to the sync engine.
 ///
 /// It exists as a model rather than raw view state so the branch that decides
@@ -58,8 +58,8 @@ final class DeviceLocationModel {
   /// that may have been emitted mid-prompt.
   ///
   /// Nothing keeps streaming afterwards: once authorized, MapKit's own
-  /// `UserAnnotation` maintains the dot. A surface that needs the coordinate
-  /// (the Today day map) consumes `LocationClient.updates` for itself.
+  /// `UserAnnotation` maintains the dot. Places' Near me, which needs the coordinate,
+  /// follows it with `followCoordinate()`.
   func locationButtonTapped() async {
     guard state == .offered else { return }
     state = .asking

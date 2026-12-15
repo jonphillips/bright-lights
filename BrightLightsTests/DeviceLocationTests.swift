@@ -16,7 +16,7 @@ private final class Box<Value: Sendable>: Sendable {
   }
 }
 
-/// The device-location layer (ADR-0046). What is worth pinning down here is the
+/// The device-location layer (ADR-0021). What is worth pinning down here is the
 /// *prompting* branch — that the app asks exactly once, only on a tap, and that a
 /// refusal settles into the silent state — plus the classification of a raw
 /// `CLLocationUpdate`, which is the one place a CoreLocation value becomes an
@@ -70,7 +70,7 @@ struct DeviceLocationModelTests {
   }
 
   /// Opening a map must never start the stream — that is what raises the system
-  /// prompt, and ADR-0046 §3 says only a tap may do that.
+  /// prompt, and ADR-0021 §1 says only a tap may do that.
   @Test func initializingAndRefreshingNeverStartTheStream() {
     let started = Box(0)
     let client = LocationClient(
@@ -97,7 +97,7 @@ struct DeviceLocationModelTests {
         AsyncStream { continuation in
           continuation.yield(.awaitingAuthorization)
           answered.value = true
-          continuation.yield(.located(latitude: 46.5751, longitude: 11.6749))
+          continuation.yield(.located(latitude: 40.7144, longitude: -73.9614))
           continuation.finish()
         }
       })
@@ -175,13 +175,13 @@ struct DeviceLocationModelTests {
     let task = Task { await model.followCoordinate() }
     while continuation.value == nil { await Task.yield() }
 
-    continuation.value?.yield(.located(latitude: 46.5751, longitude: 11.6749))
-    let firstFix = DeviceCoordinate(latitude: 46.5751, longitude: 11.6749)
+    continuation.value?.yield(.located(latitude: 40.7144, longitude: -73.9614))
+    let firstFix = DeviceCoordinate(latitude: 40.7144, longitude: -73.9614)
     while model.coordinate != firstFix { await Task.yield() }
     continuation.value?.yield(.unavailable)
     continuation.value?.yield(.awaitingAuthorization)
-    continuation.value?.yield(.located(latitude: 46.5752, longitude: 11.6750))
-    let latestFix = DeviceCoordinate(latitude: 46.5752, longitude: 11.6750)
+    continuation.value?.yield(.located(latitude: 40.7145, longitude: -73.9615))
+    let latestFix = DeviceCoordinate(latitude: 40.7145, longitude: -73.9615)
     while model.coordinate != latestFix { await Task.yield() }
     #expect(model.coordinate == latestFix)
     task.cancel()

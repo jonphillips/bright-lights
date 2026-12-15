@@ -3,15 +3,15 @@ import CoreLocation
 import Dependencies
 import Foundation
 
-/// Where the device is, as an injectable dependency (ADR-0046). Location in this
+/// Where the device is, as an injectable dependency (ADR-0021). Location in this
 /// app is **ephemeral view state**: it is never written to SQLite, never registered
-/// with the sync engine, and therefore never reaches CloudKit or the travel-party
+/// with the sync engine, and therefore never reaches CloudKit or the household
 /// share. Nothing here returns a persistable record — only a live stream a view
 /// consumes for as long as it is on screen.
 ///
-/// Shaped like `Trips/DirectionsClient.swift`: a `Sendable` struct of closures with
+/// Copied from Galavant's `LocationClient`: a `Sendable` struct of closures with
 /// a `liveValue` and a deterministic `testValue`, not a manager object
-/// (`docs/STYLE.md` §4).
+/// (jon-platform: dependencies, not singletons).
 struct LocationClient: Sendable {
   /// The app's current authorization, read **without prompting** — this is what
   /// lets a map decide whether to offer the location control at all.
@@ -22,13 +22,13 @@ struct LocationClient: Sendable {
   /// Starting this stream is also what *asks* for when-in-use authorization the
   /// first time (`CLLocationUpdate.liveUpdates()` implicitly takes a when-in-use
   /// service session), which is why the UI must not start it before the user taps
-  /// the location control — ADR-0046 §3. Cancelling the consuming task ends the
+  /// the location control (ADR-0021 §1). Cancelling the consuming task ends the
   /// session.
   var updates: @Sendable () -> AsyncStream<LocationReading>
 }
 
 /// Authorization as the UI needs to branch on it. `.authorized` covers both
-/// when-in-use and always; the app never asks for always (ADR-0046 §1), so the
+/// when-in-use and always; the app never asks for always (ADR-0021 §1), so the
 /// distinction would be a state we can't reach.
 enum LocationAuthorization: Equatable, Sendable {
   case notDetermined
@@ -39,7 +39,7 @@ enum LocationAuthorization: Equatable, Sendable {
   case restricted
 
   /// Whether offering a "show my location" control could ever lead anywhere.
-  /// Denied and restricted both mean "show nothing, say nothing" (ADR-0046 §4).
+  /// Denied and restricted both mean "show nothing, say nothing" (ADR-0021 §1).
   var canLocate: Bool {
     switch self {
     case .notDetermined, .authorized: true
@@ -50,7 +50,7 @@ enum LocationAuthorization: Equatable, Sendable {
 
 /// One reading from the device's location stream: either a position, or the reason
 /// there isn't one. Deliberately not "an optional coordinate plus an error flag"
-/// (`docs/STYLE.md` §3).
+/// (jon-platform: make impossible states unrepresentable).
 enum LocationReading: Equatable, Sendable {
   case located(latitude: Double, longitude: Double)
   /// The system is asking the user right now; there is no answer yet.
@@ -124,7 +124,7 @@ extension LocationClient: DependencyKey {
               }
             } catch {
               // A failed stream is indistinguishable to the UI from "no fix", and
-              // ADR-0046 §4 says the map stays quiet either way.
+              // ADR-0021 §1 says the map stays quiet either way.
               continuation.yield(.unavailable)
             }
             continuation.finish()
@@ -134,15 +134,15 @@ extension LocationClient: DependencyKey {
       })
   }
 
-  /// Deterministic stub: authorized, sitting on the Ortisei valley floor in the
-  /// Dolomites, one reading and then silence. Keeps previews and tests free of
+  /// Deterministic stub: authorized, at an invented point in Williamsburg,
+  /// one reading and then silence. Keeps previews and tests free of
   /// CoreLocation and of the authorization prompt.
   static var testValue: LocationClient {
     LocationClient(
       authorization: { .authorized },
       updates: {
         AsyncStream { continuation in
-          continuation.yield(.located(latitude: 46.5751, longitude: 11.6749))
+          continuation.yield(.located(latitude: 40.7144, longitude: -73.9614))
           continuation.finish()
         }
       })
