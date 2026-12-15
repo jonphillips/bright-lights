@@ -20,6 +20,8 @@ struct CaptureScreen: View {
   @FetchAll private var tasteNotes: [TasteNote]
   @FetchAll private var people: [Person]
   @FetchAll private var placeLists: [PlaceList]
+  @FetchAll private var listEntries: [PlaceListEntry]
+  @State private var choosingPageList = false
   @State private var showingReport = false
   @State private var showingListImport = false
   @State private var listImportConfirmation: String?
@@ -47,7 +49,7 @@ struct CaptureScreen: View {
       tasteRecordIDs: Set(tasteRecords.map(\.id)), now: .now
     )
     let currentNewCount = model.currentRoundsSource.map { newProjection.count(for: $0.id) } ?? 0
-    let listAction = CaptureListAction.action(for: model.page.url, among: placeLists)
+    let listAction = CaptureListAction.action(for: model.page.url, among: placeLists, entries: listEntries)
     WebBrowserView(
       page: model.page,
       accessory: { page in
@@ -210,6 +212,20 @@ struct CaptureScreen: View {
           }
         }
         .navigationTitle("Captured listings")
+      }
+    }
+    .sheet(isPresented: $choosingPageList) {
+      NavigationStack {
+        List(placeLists.filter { $0.coverage == nil }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }) { list in
+          Button(list.title) {
+            choosingPageList = false
+            model.readCurrentPageAsList(purpose: .addPage(list.id))
+          }
+        }
+        .navigationTitle("Add page to list")
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) { Button("Cancel") { choosingPageList = false } }
+        }
       }
     }
     .sheet(isPresented: $showingListImport) {
@@ -462,12 +478,29 @@ struct CaptureScreen: View {
   private func captureListButton(_ action: CaptureListAction, compact: Bool) -> some View {
     switch action {
     case .importList:
-      captureStep(model.isReadingList ? "Reading…" : "Import list",
-        systemImage: model.isReadingList ? "hourglass" : "list.number", compact: compact,
-        prominent: false, complete: false) {
-          model.readCurrentPageAsList(purpose: .importList)
+      if placeLists.contains(where: { $0.coverage == nil }) {
+        Menu {
+          Button("Import as new list") { model.readCurrentPageAsList(purpose: .importList) }
+          Button("Add page to list…") { choosingPageList = true }
+        } label: {
+          if compact {
+            Image(systemName: model.isReadingList ? "hourglass" : "list.number")
+          } else {
+            Label(model.isReadingList ? "Reading…" : "Import list", systemImage: "list.number")
+          }
         }
+        .modifier(CaptureStepButtonStyle(prominent: false))
+        .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+        .accessibilityLabel(model.isReadingList ? "Reading…" : "Import list")
         .disabled(model.isReadingList || model.page.url == nil)
+      } else {
+        captureStep(model.isReadingList ? "Reading…" : "Import list",
+          systemImage: model.isReadingList ? "hourglass" : "list.number", compact: compact,
+          prominent: false, complete: false) {
+            model.readCurrentPageAsList(purpose: .importList)
+          }
+          .disabled(model.isReadingList || model.page.url == nil)
+      }
     case let .update(list):
       Menu {
         Button("Update list") { model.readCurrentPageAsList(purpose: .importList) }

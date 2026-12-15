@@ -943,7 +943,7 @@ struct SchemaTests {
       ])
       #expect(entryColumns == [
         "id", "listID", "placeID", "rank", "nameAsListed", "detailsAsListed", "addressAsListed", "blurb",
-        "firstSeenOn", "leftOn", "createdAt", "updatedAt", "ratingAsListed", "mentions"
+        "firstSeenOn", "leftOn", "createdAt", "updatedAt", "ratingAsListed", "mentions", "pageURL"
       ])
       #expect(!shortName.isNotNull)
       #expect(!rating.isNotNull)

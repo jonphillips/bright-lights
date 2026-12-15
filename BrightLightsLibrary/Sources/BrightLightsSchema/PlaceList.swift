@@ -31,6 +31,7 @@ public struct PlaceListEntry: Identifiable, Equatable, Sendable {
   public var placeID: UUID
   public var rank: Int?
   public var mentions: Int?
+  public var pageURL: String?
   public var nameAsListed: String
   public var ratingAsListed: String?
   public var detailsAsListed: String?
@@ -43,9 +44,9 @@ public struct PlaceListEntry: Identifiable, Equatable, Sendable {
 
   public init(id: UUID, listID: UUID, placeID: UUID, rank: Int?, nameAsListed: String,
     ratingAsListed: String? = nil, detailsAsListed: String? = nil, addressAsListed: String? = nil, blurb: String? = nil,
-    firstSeenOn: Date, leftOn: Date? = nil, createdAt: Date, updatedAt: Date, mentions: Int? = nil) {
+    firstSeenOn: Date, leftOn: Date? = nil, createdAt: Date, updatedAt: Date, mentions: Int? = nil, pageURL: String? = nil) {
     self.id = id; self.listID = listID; self.placeID = placeID; self.rank = rank
-    self.mentions = mentions
+    self.mentions = mentions; self.pageURL = pageURL
     self.nameAsListed = nameAsListed; self.ratingAsListed = ratingAsListed; self.detailsAsListed = detailsAsListed
     self.addressAsListed = addressAsListed; self.blurb = blurb; self.firstSeenOn = firstSeenOn
     self.leftOn = leftOn; self.createdAt = createdAt; self.updatedAt = updatedAt
@@ -118,11 +119,26 @@ extension PlaceList {
   }
 }
 
+public enum PlaceListPages {
+  public static func page(of entry: PlaceListEntry, in list: PlaceList) -> String {
+    entry.pageURL ?? PlaceListPageIdentity.canonical(list.pageURL)
+  }
+
+  public static func list(for pageURL: String, lists: [PlaceList], entries: [PlaceListEntry]) -> PlaceList? {
+    let page = PlaceListPageIdentity.canonical(pageURL)
+    let ordered = lists.sorted(by: PlaceList.order)
+    if let own = ordered.first(where: { PlaceListPageIdentity.canonical($0.pageURL) == page }) { return own }
+    let owners = Set(entries.filter { $0.pageURL == page }.map(\.listID))
+    return ordered.first { owners.contains($0.id) }
+  }
+}
+
 public enum PlaceListOperations {
   /// Imports or updates a list and reconciles its rows in one database transaction.
   @discardableResult
   public static func importList(
     householdID: UUID, listID: UUID, title: String, publisher: String?, pageURL: String,
+    addingTo targetListID: PlaceList.ID? = nil,
     entries: [PlaceListImportEntry], labeling: PlaceListLabeling = .init(), kind: PlaceListImportKind = .published,
     neighborhoodName: @Sendable (Double, Double) -> String? = { _, _ in nil }, authorID: UUID? = nil,
     now: Date, ids: () -> UUID, in db: Database
@@ -130,8 +146,10 @@ public enum PlaceListOperations {
     try converge(householdID: householdID, now: now, in: db)
     let canonicalURL = PlaceListPageIdentity.canonical(pageURL)
     let allLists = try PlaceList.where { $0.householdID.eq(householdID) }.fetchAll(db)
-    let matchingLists = allLists.filter { PlaceListPageIdentity.canonical($0.pageURL) == canonicalURL }
-    let list = matchingLists.sorted(by: PlaceList.order).first
+    let allEntries = try PlaceListEntry.fetchAll(db)
+    let matched = PlaceListPages.list(for: canonicalURL, lists: allLists, entries: allEntries)
+    let target = allLists.first { $0.id == targetListID && $0.coverage == nil }
+    let list = matched ?? target
     let current = list ?? PlaceList(id: listID, householdID: householdID, title: title,
       publisher: publisher, pageURL: canonicalURL, importedAt: now, createdAt: now, updatedAt: now)
     var updated = current
@@ -143,7 +161,7 @@ public enum PlaceListOperations {
     }
     try PlaceList.upsert { PlaceList.Draft(updated) }.execute(db)
 
-    let reconciliation = try reconcileEntries(list: updated, entries: entries, kind: kind, householdID: householdID, now: now, ids: ids, in: db)
+    let reconciliation = try reconcileEntries(list: updated, entries: entries, pageURL: canonicalURL, kind: kind, householdID: householdID, now: now, ids: ids, in: db)
     if labeling.addNeighborhoods || !labeling.labelIDs.isEmpty {
       _ = try PlaceLabelOperations.applyBulk(labeling, to: reconciliation.newPlaces, householdID: householdID,
         neighborhoodName: neighborhoodName, authorID: authorID, now: now, ids: ids, in: db)
@@ -184,7 +202,7 @@ public enum PlaceListOperations {
               firstSeenOn: min(current.firstSeenOn, entry.firstSeenOn),
               leftOn: current.leftOn == nil || entry.leftOn == nil ? nil : min(current.leftOn!, entry.leftOn!),
               createdAt: current.createdAt, updatedAt: now,
-              mentions: max(current.mentions ?? 0, entry.mentions ?? 0).nonZero)
+              mentions: max(current.mentions ?? 0, entry.mentions ?? 0).nonZero, pageURL: current.pageURL ?? entry.pageURL)
             try PlaceListEntry.upsert { PlaceListEntry.Draft(merged) }.execute(db)
             entryByPlace[entry.placeID] = merged
           } else {
@@ -192,7 +210,7 @@ public enum PlaceListOperations {
               listID: survivor.id, placeID: entry.placeID,
               rank: entry.rank, nameAsListed: entry.nameAsListed, ratingAsListed: entry.ratingAsListed,
               detailsAsListed: entry.detailsAsListed, addressAsListed: entry.addressAsListed, blurb: entry.blurb,
-              firstSeenOn: entry.firstSeenOn, leftOn: entry.leftOn, createdAt: entry.createdAt, updatedAt: now, mentions: entry.mentions)
+              firstSeenOn: entry.firstSeenOn, leftOn: entry.leftOn, createdAt: entry.createdAt, updatedAt: now, mentions: entry.mentions, pageURL: entry.pageURL)
             try PlaceListEntry.upsert { PlaceListEntry.Draft(moved) }.execute(db)
             try PlaceListEntry.find(entry.id).delete().execute(db)
             entryByPlace[entry.placeID] = moved
@@ -231,7 +249,7 @@ public enum PlaceListOperations {
   }
 
   private static func reconcileEntries(
-    list: PlaceList, entries: [PlaceListImportEntry], kind: PlaceListImportKind, householdID: UUID, now: Date,
+    list: PlaceList, entries: [PlaceListImportEntry], pageURL: String, kind: PlaceListImportKind, householdID: UUID, now: Date,
     ids: () -> UUID, in db: Database
   ) throws -> ReconciliationResult {
     let today = StayRules.normalized(now, calendar: Calendar(identifier: .gregorian))
@@ -275,6 +293,7 @@ public enum PlaceListOperations {
         photos.append(PlaceListPhoto(placeID: place.id, imageURL: imageURL))
       }
       let row = makeEntry(incoming, existing: existing, id: entryID, listID: list.id, placeID: place.id,
+        pageURL: isCrowd(kind) || pageURL == PlaceListPageIdentity.canonical(list.pageURL) ? nil : pageURL,
         kind: kind, today: today, now: now)
       try PlaceListEntry.upsert { PlaceListEntry.Draft(row) }.execute(db)
       if incoming.been, case .toTry = place.standing {
@@ -282,7 +301,7 @@ public enum PlaceListOperations {
       }
     }
     var leftCount = 0
-    for row in oldEntries where !isCrowd(kind) && !keptIDs.contains(row.id) && row.leftOn == nil && !resolvedPlaceIDs.contains(row.placeID) {
+    for row in oldEntries where !isCrowd(kind) && PlaceListPages.page(of: row, in: list) == pageURL && !keptIDs.contains(row.id) && row.leftOn == nil && !resolvedPlaceIDs.contains(row.placeID) {
       leftCount += 1
       try PlaceListEntry.find(row.id).update { $0.leftOn = #bind(today); $0.updatedAt = #bind(now) }.execute(db)
     }
@@ -291,7 +310,7 @@ public enum PlaceListOperations {
   }
 
   private static func makeEntry(_ incoming: PlaceListImportEntry, existing: PlaceListEntry?, id: UUID,
-    listID: UUID, placeID: UUID, kind: PlaceListImportKind, today: Date, now: Date) -> PlaceListEntry {
+    listID: UUID, placeID: UUID, pageURL: String?, kind: PlaceListImportKind, today: Date, now: Date) -> PlaceListEntry {
     let crowd = isCrowd(kind)
     let mentions = crowd ? max(existing?.mentions ?? 0, incoming.mentions ?? 0) : (incoming.mentions ?? 0)
     return PlaceListEntry(id: id, listID: listID, placeID: placeID, rank: incoming.rank,
@@ -303,7 +322,7 @@ public enum PlaceListOperations {
       addressAsListed: incoming.addressAsListed,
       blurb: crowd && incoming.blurb == nil ? existing?.blurb : incoming.blurb,
       firstSeenOn: existing?.firstSeenOn ?? today, leftOn: crowd ? existing?.leftOn : nil,
-      createdAt: existing?.createdAt ?? now, updatedAt: now, mentions: mentions == 0 ? nil : mentions)
+      createdAt: existing?.createdAt ?? now, updatedAt: now, mentions: mentions == 0 ? nil : mentions, pageURL: pageURL)
   }
 
   private static func isCrowd(_ kind: PlaceListImportKind) -> Bool {
@@ -410,13 +429,13 @@ public enum PlaceListSurvivors {
           blurb: current.blurb ?? entry.blurb, firstSeenOn: min(current.firstSeenOn, entry.firstSeenOn),
           leftOn: current.leftOn == nil || entry.leftOn == nil ? nil : min(current.leftOn!, entry.leftOn!),
           createdAt: current.createdAt, updatedAt: current.updatedAt,
-          mentions: max(current.mentions ?? 0, entry.mentions ?? 0).nonZero)
+          mentions: max(current.mentions ?? 0, entry.mentions ?? 0).nonZero, pageURL: current.pageURL ?? entry.pageURL)
       } else {
         result[survivorID, default: [:]][entry.placeID] = PlaceListEntry(id: entry.id, listID: survivorID,
           placeID: entry.placeID, rank: entry.rank, nameAsListed: entry.nameAsListed,
           ratingAsListed: entry.ratingAsListed, detailsAsListed: entry.detailsAsListed,
           addressAsListed: entry.addressAsListed, blurb: entry.blurb, firstSeenOn: entry.firstSeenOn,
-          leftOn: entry.leftOn, createdAt: entry.createdAt, updatedAt: entry.updatedAt, mentions: entry.mentions)
+          leftOn: entry.leftOn, createdAt: entry.createdAt, updatedAt: entry.updatedAt, mentions: entry.mentions, pageURL: entry.pageURL)
       }
     }
     return result.mapValues { $0.values.sorted { $0.placeID.uuidString < $1.placeID.uuidString } }
