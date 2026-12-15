@@ -5,7 +5,7 @@ when its review opens. Each match shows as it lands, with progress, and is kept 
 loses nothing. A restaged crowd set reuses its list's places, and the helper asks the chat for each place's
 neighborhood. No schema change.
 
-**Implements:** [ADR-0014](../decisions/0014-chat-stages-places.md) (the review of a staged set) and its Amendment 4
+**Implements:** [ADR-0014](../../decisions/0014-chat-stages-places.md) (the review of a staged set) and its Amendment 4
 (crowd lists). **Model:** `ListMatching.match` and `matchReimport` (`ListMatching.swift`),
 `ListImportModel.prepareChatReview`, `ChatInboxModel`.
 
