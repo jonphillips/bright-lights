@@ -1,6 +1,6 @@
-# Next Up — List cleanup, then Near me
+# Next Up — Near me
 
-**Slices:** effort `list-cleanup`, then effort `near-me`
-**Briefs:** [docs/efforts/list-cleanup.md](efforts/list-cleanup.md), then [docs/efforts/near-me.md](efforts/near-me.md)
-**Done when:** per each brief
+**Slices:** effort `near-me`
+**Briefs:** [docs/efforts/near-me.md](efforts/near-me.md)
+**Done when:** per the brief
 **Owed:** see [device-passes.md](device-passes.md)

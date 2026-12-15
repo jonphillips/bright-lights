@@ -5,8 +5,8 @@ entries (with their stars and blurbs), visits, labels, pictures and stay-plan pi
 deleted, all in one write. **Add to list…** puts a place on a published list with what the list says about it, and
 **Edit Entry…** (which replaces Edit Rating…) edits any entry. No schema change.
 
-**Implements:** [ADR-0007 Amendment 1](../decisions/0007-places-and-the-check-sheet.md#amendment-1--two-places-that-are-one-proposed-2026-12-15);
-[ADR-0011 Amendment 5](../decisions/0011-place-lists.md#amendment-5--putting-a-place-on-a-list-by-hand-proposed-2026-12-15).
+**Implements:** [ADR-0007 Amendment 1](../../decisions/0007-places-and-the-check-sheet.md#amendment-1--two-places-that-are-one-proposed-2026-12-15);
+[ADR-0011 Amendment 5](../../decisions/0011-place-lists.md#amendment-5--putting-a-place-on-a-list-by-hand-proposed-2026-12-15).
 Branch `effort/list-cleanup`.
 **Model:** `PlaceOperations` (`BrightLightsSchema/Place.swift`): `deletePlace` is the list of place-keyed tables.
 `PlaceListOperations` (`converge`, `setRating`) and `PlaceListSurvivors.entriesBySurvivor` (`PlaceList.swift`).

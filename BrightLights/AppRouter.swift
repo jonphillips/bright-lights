@@ -22,6 +22,7 @@ final class AppRouter {
       if selection == .lists { listsPath.removeAll() }
     }
   }
+  var pendingPlaceID: UUID?
   var newPath: [Source.ID] = []
   var listsPath: [ListsRoute] = []
   var columnVisibility: NavigationSplitViewVisibility = .all
@@ -73,6 +74,11 @@ final class AppRouter {
 
   func showScreeningPanel() {
     inspectorPresented = true
+  }
+
+  func openPlace(_ id: UUID) {
+    pendingPlaceID = id
+    selection = .places
   }
 
   func openList(_ id: PlaceList.ID) {

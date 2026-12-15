@@ -29,14 +29,14 @@ struct ListsModelTests {
       return try #require(try PlaceListEntry.where { $0.listID.eq(result.list.id) }.fetchOne(db))
     }
     let model = ListsModel()
-    model.show(.editRating(entry))
-    await model.editRating(entryID: entry.id, rating: "  ★★  ")
+    model.show(.editEntry(entry))
+    try await model.editEntry(entryID: entry.id, fields: .init(nameAsListed: entry.nameAsListed, ratingAsListed: "  ★★  "))
     #expect(model.destination == nil)
     let saved = try await database.read { db in try #require(try PlaceListEntry.find(entry.id).fetchOne(db)) }
     #expect(saved.ratingAsListed == "★★")
     #expect(saved.updatedAt == Date(timeIntervalSince1970: 1_800_000_000))
-    model.show(.editRating(saved))
-    await model.editRating(entryID: entry.id, rating: "  \n ")
+    model.show(.editEntry(saved))
+    try await model.editEntry(entryID: entry.id, fields: .init(nameAsListed: entry.nameAsListed, ratingAsListed: "  \n "))
     #expect(model.destination == nil)
     #expect(try await database.read { db in try PlaceListEntry.find(entry.id).fetchOne(db)?.ratingAsListed } == nil)
   }
@@ -55,9 +55,11 @@ struct ListsModelTests {
       return entry
     }
     let model = ListsModel()
-    model.show(.editRating(entry))
-    await model.editRating(entryID: entry.id, rating: "★★")
-    guard case .error = model.destination else { Issue.record("Expected an error destination"); return }
+    model.show(.editEntry(entry))
+    do {
+      try await model.editEntry(entryID: entry.id, fields: .init(nameAsListed: entry.nameAsListed, ratingAsListed: "★★"))
+      Issue.record("Expected the write to fail")
+    } catch {}
     #expect(try await database.read { db in try PlaceListEntry.find(entry.id).fetchOne(db)?.ratingAsListed } == "★")
   }
 

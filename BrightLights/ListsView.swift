@@ -327,7 +327,10 @@ private struct PlaceListDetailView: View {
   @State private var model = ListsModel()
   @Shared(.currentPersonID) private var currentPersonIDString
   @Dependency(\.date.now) private var dateNow
-  @State private var ratingDraft = ""
+  @FetchAll private var everyPlace: [Place]
+  @State private var showingAddPlace = false
+  @State private var pendingAddPlace: Place?
+  @State private var selectedAddPlace: Place?
   @State private var selectedFilter = ListPlaceFilter.all
   @State private var pendingOpenListID: UUID?
   @Shared(.appStorage("brightLightsPlaceOpenFilter")) private var openFilterRaw = ""
@@ -381,6 +384,7 @@ private struct PlaceListDetailView: View {
       if let list {
       ToolbarItem(placement: .primaryAction) {
         Menu {
+          if list.coverage == nil { Button("Add a place…", systemImage: "plus") { showingAddPlace = true } }
           Button("Label places…", systemImage: "tag") { model.show(.labelPlaces(list)) }
         } label: { Label("List", systemImage: "ellipsis.circle") }
       }
@@ -407,17 +411,46 @@ private struct PlaceListDetailView: View {
       })) { place in
       BeenSheet(place: place) { verdict, day, meal in recordBeen(place, verdict: verdict, visitDay: day, meal: meal) }
     }
-    .alert("Rating", isPresented: Binding(get: {
-      if case .editRating = model.destination { true } else { false }
-    }, set: { if !$0, case .editRating = model.destination { model.show(nil) } })) {
-      TextField("Rating", text: $ratingDraft, prompt: Text("★, 8.4, 4.5/5"))
-      Button("Save") {
-        if case let .editRating(entry) = model.destination {
-          let rating = ratingDraft
-          Task { await model.editRating(entryID: entry.id, rating: rating) }
+    .sheet(item: Binding(get: { if case let .mergePlace(place) = model.destination { place } else { nil } },
+      set: { if $0 == nil, case .mergePlace = model.destination { model.show(nil) } })) { place in
+      NavigationStack {
+        PlaceMergePicker(place: place) { kept in
+          model.show(nil)
+          router.openPlace(kept.id)
         }
       }
-      Button("Cancel", role: .cancel) { model.show(nil) }
+    }
+    .sheet(item: Binding(get: { if case let .editEntry(entry) = model.destination { entry } else { nil } },
+      set: { if $0 == nil, case .editEntry = model.destination { model.show(nil) } })) { entry in
+      if let list {
+        NavigationStack {
+          ListEntryEditor(fields: .init(entry), pages: PlaceListPages.pages(of: list, entries: allEntries.filter { $0.listID == list.id })) { fields in
+            try await model.editEntry(entryID: entry.id, fields: fields)
+          }
+        }
+      }
+    }
+    .sheet(isPresented: $showingAddPlace, onDismiss: { pendingAddPlace = selectedAddPlace; selectedAddPlace = nil }) {
+      if let list {
+        NavigationStack {
+          ListPlacePicker(places: everyPlace.filter { $0.householdID == list.householdID },
+            currentIDs: Set(allEntries.filter { $0.listID == list.id && $0.leftOn == nil }.map(\.placeID)),
+            householdID: list.householdID) { place in
+              selectedAddPlace = place
+              showingAddPlace = false
+            }
+        }
+      }
+    }
+    .sheet(item: $pendingAddPlace) { place in
+      if let list {
+        NavigationStack {
+          ListEntryEditor(fields: .init(nameAsListed: place.name),
+            pages: PlaceListPages.pages(of: list, entries: allEntries.filter { $0.listID == list.id })) { fields in
+              try await model.addEntry(fields, placeID: place.id, listID: list.id)
+            }
+        }
+      }
     }
     .alert("Couldn't update place", isPresented: Binding(get: { if case .error = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } })) {
       Button("OK", role: .cancel) { model.show(nil) }
@@ -469,10 +502,10 @@ private struct PlaceListDetailView: View {
             .contextMenu {
               Button("Open place") { model.show(.openPlace(row.place)) }
               Button("Log visit") { model.show(.been(row.place)) }
+              Button("Same place as…", systemImage: "arrow.triangle.merge") { model.show(.mergePlace(row.place)) }
               if let entry = row.entry {
-                Button("Edit Rating…") {
-                  ratingDraft = entry.ratingAsListed ?? ""
-                  model.show(.editRating(entry))
+                Button("Edit Entry…") {
+                  model.show(.editEntry(entry))
                 }
               }
             }
