@@ -7,6 +7,7 @@ import Observation
 @Observable
 public final class ListsModel {
   public enum Destination: Identifiable, Equatable {
+    case editRating(PlaceListEntry)
     case rename(PlaceList)
     case delete(PlaceList)
     case labelPlaces(PlaceList)
@@ -16,6 +17,7 @@ public final class ListsModel {
     case error(String)
     public var id: String {
       switch self {
+      case let .editRating(entry): "rating-\(entry.id)"
       case let .rename(list): "rename-\(list.id)"
       case let .delete(list): "delete-\(list.id)"
       case let .labelPlaces(list): "labels-\(list.id)"
@@ -48,6 +50,16 @@ public final class ListsModel {
     let now = dateNow
     try await database.write { db in
       try PlaceListOperations.rename(listID, title: title, publisher: publisher, shortName: shortName, now: now, in: db)
+    }
+  }
+
+  public func editRating(entryID: UUID, rating: String?) async {
+    let now = dateNow
+    do {
+      try await database.write { db in try PlaceListOperations.setRating(rating, entryID: entryID, now: now, in: db) }
+      if case let .editRating(entry) = destination, entry.id == entryID { destination = nil }
+    } catch {
+      destination = .error(error.localizedDescription)
     }
   }
 

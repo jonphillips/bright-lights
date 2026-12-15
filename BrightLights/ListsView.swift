@@ -327,6 +327,7 @@ private struct PlaceListDetailView: View {
   @State private var model = ListsModel()
   @Shared(.currentPersonID) private var currentPersonIDString
   @Dependency(\.date.now) private var dateNow
+  @State private var ratingDraft = ""
   @State private var selectedFilter = ListPlaceFilter.all
   @State private var pendingOpenListID: UUID?
   @Shared(.appStorage("brightLightsPlaceOpenFilter")) private var openFilterRaw = ""
@@ -405,6 +406,18 @@ private struct PlaceListDetailView: View {
       })) { place in
       BeenSheet(place: place) { verdict, day, meal in recordBeen(place, verdict: verdict, visitDay: day, meal: meal) }
     }
+    .alert("Rating", isPresented: Binding(get: {
+      if case .editRating = model.destination { true } else { false }
+    }, set: { if !$0, case .editRating = model.destination { model.show(nil) } })) {
+      TextField("Rating", text: $ratingDraft, prompt: Text("★, 8.4, 4.5/5"))
+      Button("Save") {
+        if case let .editRating(entry) = model.destination {
+          let rating = ratingDraft
+          Task { await model.editRating(entryID: entry.id, rating: rating) }
+        }
+      }
+      Button("Cancel", role: .cancel) { model.show(nil) }
+    }
     .alert("Couldn't update place", isPresented: Binding(get: { if case .error = model.destination { true } else { false } }, set: { if !$0 { model.show(nil) } })) {
       Button("OK", role: .cancel) { model.show(nil) }
     } message: { if case let .error(message) = model.destination { Text(message) } }
@@ -446,6 +459,12 @@ private struct PlaceListDetailView: View {
             .contextMenu {
               Button("Open place") { model.show(.openPlace(row.place)) }
               Button("Log visit") { model.show(.been(row.place)) }
+              if let entry = row.entry {
+                Button("Edit Rating…") {
+                  ratingDraft = entry.ratingAsListed ?? ""
+                  model.show(.editRating(entry))
+                }
+              }
             }
             .swipeActions(edge: .trailing) {
               if case .toTry = row.place.standing {

@@ -257,6 +257,36 @@ import Testing
     #expect(ExtractionEngine.decodeEntities("&rsquo;") == "’")
   }
 
+  @Test("icon images get names and consecutive copies are counted")
+  func namedIconImages() {
+    let html = """
+    <main>
+    <p>One <img src="/lantern-star_1234-0a1b2c3d4e5f.svg" alt=""></p>
+    <p>Two <img src="/lantern-star_1234-0a1b2c3d4e5f.svg"> <img src="/lantern-star_1234-0a1b2c3d4e5f.svg"></p>
+    <p>Three <img src="/lantern-star_1234-0a1b2c3d4e5f.svg"><img src="/lantern-star_1234-0a1b2c3d4e5f.svg"><img src="/lantern-star_1234-0a1b2c3d4e5f.svg"></p>
+    <p>Alt <img src="/photo.jpg" alt="Cafe"></p>
+    <p>Separate <img src="/star.svg"> text <img src="/star.svg"></p>
+    <p>Hash <img src="/0123abcd.svg"></p>
+    </main>
+    """
+    expectNoDifference(ListExtraction.paragraphs(.html(html)), [
+      "One Image URL: /lantern-star_1234-0a1b2c3d4e5f.svg Alt: Name: lantern star",
+      "Two Image URL: /lantern-star_1234-0a1b2c3d4e5f.svg Alt: Name: lantern star Count: 2",
+      "Three Image URL: /lantern-star_1234-0a1b2c3d4e5f.svg Alt: Name: lantern star Count: 3",
+      "Alt Image URL: /photo.jpg Alt: Cafe",
+      "Separate Image URL: /star.svg Alt: Name: star text Image URL: /star.svg Alt: Name: star",
+      "Hash Image URL: /0123abcd.svg Alt:"
+    ])
+  }
+
+  @Test("image names drop hashes, numbers, queries and fragments")
+  func imageNames() {
+    #expect(ListExtraction.imageName("https://example.com/Michelin-Star_8519-e01f8a46cd78113499b826a74e01e7ac.svg?v=2#top") == "michelin star")
+    #expect(ListExtraction.imageName("/0123abcd.svg") == nil)
+    #expect(ListExtraction.imageName("/123_456.svg") == nil)
+    #expect(ListExtraction.imageName("/green_star.png") == "green star")
+  }
+
   @Test("an unranked duplicate is merged only at a chunk boundary")
   func unrankedBoundaryDuplicate() async throws {
     let html = "<main>" + (1...60).map { "<div>Made-up item \($0) \(String(repeating: "x", count: 850))</div>" }.joined() + "</main>"

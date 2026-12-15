@@ -112,7 +112,7 @@ public struct ListExtraction: Sendable {
   private func extractChunk(_ index: Int, chunk: String, count: Int, pageURL: URL) async throws -> ChunkResult {
     let request = ModelRequest(
       tier: .frontierPreferred,
-      system: "Read a published ranked or unranked place list. Extract only entries explicitly present in the supplied page text. Preserve each printed name and the exact one-line details, joining printed detail cells with ' · '. Rating is the entry's own printed score or rating, exactly as printed (for example 8.4, ★★, 4.5/5), never its rank or price. Keep it out of details. Preserve every paragraph of an entry's printed commentary verbatim and in order, joining paragraphs with a blank line; do not summarize, reword, or omit any of it. Keep street address separate from website URLs and out of the blurb. Rank is an integer only when explicitly shown. Area is a neighborhood or borough stated in the details, for matching only. imageURL is the entry's image URL when present in page links; otherwise empty. Do not invent, merge, or deduplicate entries. Return only JSON matching the schema.",
+      system: "Read a published ranked or unranked place list. Extract only entries explicitly present in the supplied page text. Preserve each printed name and the exact one-line details, joining printed detail cells with ' · '. Rating is the entry's own printed score or rating, exactly as printed (for example 8.4, ★★, 4.5/5), never its rank or price. Keep it out of details. A rating can be printed as repeated icon images, shown as an Image with a Name and a Count. When the name is a star, the rating is that many ★ characters, ★ for one image. An icon that isn't a score isn't a rating. That includes a green or sustainability star, a bookmark and a heart. Preserve every paragraph of an entry's printed commentary verbatim and in order, joining paragraphs with a blank line; do not summarize, reword, or omit any of it. Keep street address separate from website URLs and out of the blurb. Rank is an integer only when explicitly shown. Area is a neighborhood or borough stated in the details, for matching only. imageURL is the entry's image URL when present in page links; otherwise empty. Do not invent, merge, or deduplicate entries. Return only JSON matching the schema.",
       prompt: "Page: \(pageURL.absoluteString)\nChunk \(index + 1) of \(count):\n\(chunk)",
       maxTokens: Self.replyTokenLimit,
       responseFormat: .jsonSchema(name: "place_list_entries", schema: Self.modelSchema())
@@ -221,29 +221,6 @@ public struct ListExtraction: Sendable {
       ExtractionEngine.decodeEntities($0)
         .components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
     }.filter { !$0.isEmpty }
-  }
-
-  private static func replacingImages(in html: String) -> String {
-    guard let regex = try? NSRegularExpression(pattern: #"(?is)<img\b[^>]*>"#) else { return html }
-    var result = html
-    for match in regex.matches(in: html, range: NSRange(html.startIndex..., in: html)).reversed() {
-      guard let range = Range(match.range, in: html) else { continue }
-      let tag = String(html[range])
-      let source = attribute("src", in: tag).map(ExtractionEngine.decodeEntities) ?? ""
-      let alt = attribute("alt", in: tag).map(ExtractionEngine.decodeEntities) ?? ""
-      result.replaceSubrange(range, with: " Image URL: \(source) Alt: \(alt) ")
-    }
-    return result
-  }
-
-  private static func attribute(_ name: String, in tag: String) -> String? {
-    let pattern = #"(?i)\b\#(name)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))"#
-    guard let regex = try? NSRegularExpression(pattern: pattern),
-      let match = regex.firstMatch(in: tag, range: NSRange(tag.startIndex..., in: tag)) else { return nil }
-    for index in 1...3 {
-      if let range = Range(match.range(at: index), in: tag) { return String(tag[range]) }
-    }
-    return nil
   }
 
   private static func metadata(in document: PageDocument) -> (title: String?, publisher: String?) {

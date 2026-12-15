@@ -1046,7 +1046,7 @@ struct SchemaTests {
           PlaceListImportEntry(place: mapPlace, kind: .food, rank: 3, nameAsListed: "The Example Cafe",
             detailsAsListed: "Updated details", been: false)
         ], now: day3, ids: UUID.init, in: db)
-      #expect(try PlaceListEntry.find(original.id).fetchOne(db)?.ratingAsListed == nil)
+      #expect(try PlaceListEntry.find(original.id).fetchOne(db)?.ratingAsListed == "7.2")
 
       _ = try PlaceListOperations.importList(householdID: household.id, listID: UUID(),
         title: "Ignored", publisher: nil, pageURL: "https://example.com/list", entries: [], now: day4,
