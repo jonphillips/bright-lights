@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-15 — A list on several pages (`effort/list-pages`)
+
+- **Result:** Capture can add a page to a published list. Entries retain their source page, and updates retire only entries from the page being read.
+- **Verification:** Ran against 02be492 (NOT pushed: no upstream branch). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. Full drift check passed. BrightLightsLibrary reports one existing known issue. Verification ran against the local branch.
+- **Owed:** list-pages's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-15 — The place's dossier over the map (`effort/places-dossier`)
 
 - **Result:** Places, lists and lenses share a map with a floating dossier or a compact sheet. Filters frame the visible pins and place rows show every list badge.

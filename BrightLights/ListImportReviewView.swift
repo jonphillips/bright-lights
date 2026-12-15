@@ -32,7 +32,7 @@ struct ListImportReviewView: View {
     self.onImported = onImported
     onChatClaim = nil
     _model = State(initialValue: ListImportModel(
-      extraction: payload.extraction, matching: payload.matching, pageURL: payload.pageURL
+      extraction: payload.extraction, matching: payload.matching, pageURL: payload.pageURL, addingTo: payload.targetListID
     ))
     _initialMatching = State(initialValue: nil)
   }
@@ -86,8 +86,10 @@ struct ListImportReviewView: View {
         }
       } else if let updatingList = model.updatingList {
         Section {
-          Text("Updating \(updatingList.title)").font(.headline)
-          Text("\(model.knownUpdateCount) entries update without review.").font(.subheadline)
+          Text(model.isAddingPage ? "Adding a page to \(updatingList.title)" : "Updating \(updatingList.title)").font(.headline)
+          if model.knownUpdateCount > 0 {
+            Text("\(model.knownUpdateCount) entries update without review.").font(.subheadline)
+          }
         }
       } else {
         Section("List") {

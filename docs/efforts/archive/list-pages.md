@@ -5,7 +5,7 @@ published list Jon picks. Each entry records its page in a new synced column, `p
 list's pages offers **Update list**, and re-importing a page retires only that page's entries. Michelin's two-page
 starred guide becomes one list of 71.
 
-**Implements:** [ADR-0011 Amendment 4](../decisions/0011-place-lists.md#amendment-4--a-list-on-several-pages-2026-12-15).
+**Implements:** [ADR-0011 Amendment 4](../../decisions/0011-place-lists.md#amendment-4--a-list-on-several-pages-2026-12-15).
 **Model:** `PlaceListOperations.importList` / `reconcileEntries` / `makeEntry` / `converge` and
 `PlaceListPageIdentity` (`PlaceList.swift`), `CaptureListAction`, `ListImportModel.prepareReimport` / `leftEntries` /
 `importButtonTapped`, `ListReadPurpose` and `ListImportPayload` (`BrightLights/BrowserModel.swift`),

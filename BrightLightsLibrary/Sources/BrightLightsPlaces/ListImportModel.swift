@@ -34,6 +34,7 @@ public final class ListImportModel {
   public private(set) var isImporting = false
   public private(set) var destination: Destination?
   public private(set) var chatImages: [Int: ProcessedImage] = [:]
+  private let targetListID: PlaceList.ID?
   private let pageURL: String
   private let chatContract: BLPlacesContract?
   private var stagedMatching: StagedPlaceMatching?
@@ -60,7 +61,7 @@ public final class ListImportModel {
       row.matchedPlace == nil ? nil : row.existingListEntry?.id
     })
     return preparedEntries.filter {
-      $0.listID == updatingList.id && $0.leftOn == nil
+      $0.listID == updatingList.id && PlaceListPages.page(of: $0, in: updatingList) == PlaceListPageIdentity.canonical(pageURL) && $0.leftOn == nil
         && !existingEntryIDs.contains($0.id) && !referencedIDs.contains($0.placeID)
     }.sorted { ($0.rank ?? Int.max, $0.nameAsListed) < ($1.rank ?? Int.max, $1.nameAsListed) }
   }
@@ -83,7 +84,8 @@ public final class ListImportModel {
     return chatContract.places[index]
   }
 
-  public init(extraction: ListExtractionResult, matching: ListMatchingResult, pageURL: String) {
+  public init(extraction: ListExtractionResult, matching: ListMatchingResult, pageURL: String, addingTo targetListID: PlaceList.ID? = nil) {
+    self.targetListID = targetListID
     chatContract = nil
     self.pageURL = pageURL
     rung = extraction.rung
@@ -106,6 +108,7 @@ public final class ListImportModel {
 
   public init(chatContract: BLPlacesContract, fileURL: URL?) {
     self.chatContract = chatContract
+    targetListID = nil
     pageURL = ""
     rung = .itemList
     ratingsFromText = false
@@ -290,12 +293,12 @@ public final class ListImportModel {
     preparedEntries = entries
     preparedPlaces = places
     let canonical = PlaceListPageIdentity.canonical(pageURL)
-    guard let list = lists.filter({ PlaceListPageIdentity.canonical($0.pageURL) == canonical })
-      .sorted(by: PlaceList.order).first else { return }
+    guard let list = PlaceListPages.list(for: canonical, lists: lists, entries: entries)
+      ?? lists.first(where: { $0.id == targetListID && $0.coverage == nil }) else { return }
     updatingList = list
     title = list.title
     publisher = list.publisher ?? ""
-    let oldEntries = entries.filter { $0.listID == list.id }
+    let oldEntries = entries.filter { $0.listID == list.id && PlaceListPages.page(of: $0, in: list) == canonical }
     let known = IncomingPlaces.existingEntries(for: incoming.rows.map(\.entry), among: oldEntries)
     for (index, oldEntry) in known {
       guard incoming.rows.indices.contains(index), let place = places.first(where: { $0.id == oldEntry.placeID }) else { continue }
@@ -351,6 +354,7 @@ public final class ListImportModel {
     let trimmedPublisher = publisher.trimmingCharacters(in: .whitespacesAndNewlines)
     let listPublisher = updatingList?.publisher ?? (trimmedPublisher.isEmpty ? nil : trimmedPublisher)
     let pageURL = self.pageURL
+    let targetListID = self.targetListID
     let idGenerator = uuid
     let labeling = PlaceListLabeling(addNeighborhoods: addNeighborhoods, labelIDs: Array(labelIDs))
     let rows = incoming.importableRows.compactMap { row -> PlaceListImportEntry? in
@@ -363,7 +367,7 @@ public final class ListImportModel {
     }
     return try await database.write { db in
       try PlaceListOperations.importList(householdID: householdID, listID: listID, title: listTitle,
-        publisher: listPublisher, pageURL: pageURL, entries: rows,
+        publisher: listPublisher, pageURL: pageURL, addingTo: targetListID, entries: rows,
         labeling: labeling,
         neighborhoodName: NYCNeighborhoods.name(at:longitude:), authorID: authorID, now: now,
         ids: { idGenerator() }, in: db)
@@ -409,6 +413,13 @@ public final class ListImportModel {
     case .notFound: .notFound
     case .searchFailed: .searchFailed
     }
+  }
+}
+
+extension ListImportModel {
+  public var isAddingPage: Bool {
+    guard let updatingList, updatingList.id == targetListID else { return false }
+    return PlaceListPageIdentity.canonical(updatingList.pageURL) != PlaceListPageIdentity.canonical(pageURL)
   }
 }
 
