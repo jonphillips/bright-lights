@@ -6,7 +6,7 @@ wider than Galavant's. Tapping another place swaps it in, and the pin stands out
 dossier is a half-height sheet. Changing a filter, a neighborhood above all, frames the map to the pins that are left. A
 place's row on Places names every list it's on, not just the first. No schema change.
 
-**Implements:** [ADR-0007](../decisions/0007-places-and-the-check-sheet.md) D5 ("the map and the ideas list are one
+**Implements:** [ADR-0007](../../decisions/0007-places-and-the-check-sheet.md) D5 ("the map and the ideas list are one
 screen … as in Galavant"). **Model:** Galavant `Galavant/Ideas/IdeaMapSplitView.swift` (the panel),
 `IdeaDetailView.Chrome` and `PoolMapView` (the focused pin). Read Galavant's archived briefs
 `guide-dossier-panel.md` and `ideas-map-and-guide.md` Parts 1 and 2 first: this effort is those two, in Bright Lights.

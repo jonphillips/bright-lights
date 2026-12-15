@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-15 — The place's dossier over the map (`effort/places-dossier`)
+
+- **Result:** Places, lists and lenses share a map with a floating dossier or a compact sheet. Filters frame the visible pins and place rows show every list badge.
+- **Verification:** The architect reran at the merged head: scripts/check-drift.sh passed (strict SwiftLint, BrightLightsLibrary and BrightLightsMCP tests, iOS test and Release builds, macOS build), and 30 headless app tests passed on the iPad Pro 13-inch simulator. The schema suite reports one existing known issue.
+- **Owed:** places-dossier's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-15 — Complete list text and source links (`effort/list-text-and-link`)
 
 - **Result:** Structured lists now read and validate full commentary. Ranked imports reread gaps and ask before importing incomplete results, and list headers open their source pages.

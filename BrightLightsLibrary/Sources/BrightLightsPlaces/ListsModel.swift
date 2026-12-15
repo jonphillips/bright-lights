@@ -12,7 +12,7 @@ public final class ListsModel {
     case delete(PlaceList)
     case labelPlaces(PlaceList)
     case been(Place)
-    case card(Place.ID, PlaceCardAnchor)
+    case dossier(Place.ID)
     case openPlace(Place)
     case error(String)
     public var id: String {
@@ -22,7 +22,7 @@ public final class ListsModel {
       case let .delete(list): "delete-\(list.id)"
       case let .labelPlaces(list): "labels-\(list.id)"
       case let .been(place): "been-\(place.id)"
-      case let .card(id, anchor): "card-\(id)-\(anchor)"
+      case let .dossier(id): "dossier-\(id)"
       case let .openPlace(place): "place-\(place.id)"
       case .error: "error"
       }
@@ -38,12 +38,6 @@ public final class ListsModel {
 
   public func dismiss(_ destination: Destination) {
     if self.destination == destination { self.destination = nil }
-  }
-
-  public func openPlaceAfterCardDismissal(_ place: Place) async {
-    self.destination = nil
-    await Task.yield()
-    self.destination = .openPlace(place)
   }
 
   public func rename(listID: UUID, title: String, publisher: String?, shortName: String?) async throws {

@@ -357,11 +357,11 @@ private func seedNavigationUITestData(householdID: UUID, includeCrashList: Bool,
     shortName: "Alpha", pageURL: "https://example.com/list", importedAt: now, createdAt: now, updatedAt: now
   )
   try PlaceList.upsert { PlaceList.Draft(list) }.execute(db)
-  // This invented blurb exceeds the old 520-point card so UI tests can prove actions stay above it.
+  // The long blurb lets UI tests verify that dossier actions remain above list text.
   let entry = PlaceListEntry(
     id: PlaceListEntry.id(listID: listID, placeID: place.id), listID: listID, placeID: place.id,
     rank: 1, nameAsListed: place.name,
-    blurb: String(repeating: "A fictional tasting note for a long card layout. ", count: 24),
+    blurb: String(repeating: "A fictional tasting note for a long dossier. ", count: 24),
     firstSeenOn: now, createdAt: now, updatedAt: now
   )
   try PlaceListEntry.upsert { PlaceListEntry.Draft(entry) }.execute(db)

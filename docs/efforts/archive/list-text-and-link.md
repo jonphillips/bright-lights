@@ -94,7 +94,7 @@ already reads verbatim for pages without structured data.
 
 ## Not in this effort
 
-- Showing the text in more places. [`places-dossier`](../places-dossier.md) puts each list's text in the dossier.
+- Showing the text in more places. [`places-dossier`](places-dossier.md) puts each list's text in the dossier.
 
 ## Done when
 

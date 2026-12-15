@@ -64,7 +64,7 @@ struct ListsModelTests {
   @Test func dismissOnlyClearsTheDestinationThatWasDismissed() {
     let model = ListsModel()
     let place = Place(id: UUID(), householdID: UUID(), name: "Cafe", latitude: 40.7, longitude: -73.9)
-    let card = ListsModel.Destination.card(place.id, .row)
+    let card = ListsModel.Destination.dossier(place.id)
     model.show(card)
 
     model.dismiss(.been(place))
@@ -74,14 +74,16 @@ struct ListsModelTests {
     #expect(model.destination == nil)
   }
 
-  @Test func openPlaceAfterCardDismissalEndsOnThePlace() async {
+  @Test func dossierSwapsAndCloses() {
     let model = ListsModel()
-    let place = Place(id: UUID(), householdID: UUID(), name: "Cafe", latitude: 40.7, longitude: -73.9)
-    model.show(.card(place.id, .pin))
-
-    await model.openPlaceAfterCardDismissal(place)
-
-    #expect(model.destination == .openPlace(place))
+    let first = UUID(), second = UUID()
+    model.show(.dossier(first))
+    model.show(.dossier(second))
+    #expect(model.destination == .dossier(second))
+    model.dismiss(.dossier(first))
+    #expect(model.destination == .dossier(second))
+    model.dismiss(.dossier(second))
+    #expect(model.destination == nil)
   }
 
   @Test func markBeenThenRecordVerdictAndVisitAppliesTheVerdict() async throws {

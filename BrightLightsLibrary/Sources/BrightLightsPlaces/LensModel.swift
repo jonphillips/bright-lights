@@ -10,13 +10,6 @@ public enum PlaceLensBrowseMode: String, CaseIterable, Identifiable, Sendable {
   public var title: String { rawValue.capitalized }
 }
 
-public enum LensCardAnchor: Hashable, Sendable {
-  case pin
-  case shelf(UUID)
-  case remainder
-  case base
-}
-
 @MainActor
 @Observable
 public final class LensModel {
@@ -24,7 +17,7 @@ public final class LensModel {
     case newLens
     case rename(PlaceLens)
     case delete(PlaceLens)
-    case card(Place.ID, LensCardAnchor)
+    case dossier(Place.ID)
     case been(Place)
     case openPlace(Place)
     case query(PlaceQuerySheetModel)
@@ -34,7 +27,7 @@ public final class LensModel {
       case .newLens: "new-lens"
       case let .rename(lens): "rename-\(lens.id)"
       case let .delete(lens): "delete-\(lens.id)"
-      case let .card(id, anchor): "card-\(id)-\(anchor)"
+      case let .dossier(id): "dossier-\(id)"
       case let .been(place): "been-\(place.id)"
       case let .openPlace(place): "place-\(place.id)"
       case let .query(model): "query-\(model.id)"
@@ -54,12 +47,6 @@ public final class LensModel {
 
   public func dismiss(_ destination: Destination) {
     if self.destination == destination { self.destination = nil }
-  }
-
-  public func openPlaceAfterCardDismissal(_ place: Place) async {
-    self.destination = nil
-    await Task.yield()
-    self.destination = .openPlace(place)
   }
 
   public func editButtonTapped() { isEditing = true }

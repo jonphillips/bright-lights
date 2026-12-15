@@ -18,7 +18,7 @@ struct LensModelTests {
   @Test func dismissOnlyClearsTheDestinationThatWasDismissed() {
     let model = LensModel()
     let place = Place(id: UUID(), householdID: UUID(), name: "Cafe", latitude: 40.7, longitude: -73.9)
-    let card = LensModel.Destination.card(place.id, .pin)
+    let card = LensModel.Destination.dossier(place.id)
     model.show(card)
 
     model.dismiss(.openPlace(place))
@@ -28,14 +28,16 @@ struct LensModelTests {
     #expect(model.destination == nil)
   }
 
-  @Test func openPlaceAfterCardDismissalEndsOnThePlace() async {
+  @Test func dossierSwapsAndCloses() {
     let model = LensModel()
-    let place = Place(id: UUID(), householdID: UUID(), name: "Cafe", latitude: 40.7, longitude: -73.9)
-    model.show(.card(place.id, .pin))
-
-    await model.openPlaceAfterCardDismissal(place)
-
-    #expect(model.destination == .openPlace(place))
+    let first = UUID(), second = UUID()
+    model.show(.dossier(first))
+    model.show(.dossier(second))
+    #expect(model.destination == .dossier(second))
+    model.dismiss(.dossier(first))
+    #expect(model.destination == .dossier(second))
+    model.dismiss(.dossier(second))
+    #expect(model.destination == nil)
   }
 
   @Test func lensModelsStartInTheirRouteMode() async throws {
@@ -57,18 +59,6 @@ struct LensModelTests {
     #expect(!model.isEditing)
     model.editButtonTapped()
     #expect(model.isEditing)
-  }
-
-  @Test func placeCardDestinationIsScopedToItsShelf() {
-    let model = LensModel()
-    let placeID = UUID()
-    let firstShelfID = UUID()
-    let secondShelfID = UUID()
-
-    model.show(.card(placeID, .shelf(firstShelfID)))
-
-    #expect(model.destination == .card(placeID, .shelf(firstShelfID)))
-    #expect(model.destination != .card(placeID, .shelf(secondShelfID)))
   }
 
   @Test func addingSuggestionAndRemovingBrokenShelfUseTheModel() async throws {
