@@ -48,6 +48,11 @@ struct BrightLightsApp: App {
               try seedResponsivenessUITestData(householdID: household.id, in: db)
             }
             if ProcessInfo.processInfo.arguments.contains("-BrightLightsNavigationUITest") {
+              if ProcessInfo.processInfo.arguments.contains("-BrightLightsListCleanupUITest") {
+                for id in ["00000000-0000-4000-8000-000000000097", "00000000-0000-4000-8000-000000000105"] {
+                  if let id = UUID(uuidString: id) { try PlaceOperations.deletePlace(id, in: db) }
+                }
+              }
               try seedNavigationUITestData(householdID: household.id,
                 includeCrashList: ProcessInfo.processInfo.arguments.contains("-BrightLightsNavigationCrashTest"), in: db)
             }

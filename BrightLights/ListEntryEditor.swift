@@ -31,6 +31,7 @@ struct ListEntryEditor: View {
       }
       TextField("Rank", value: $fields.rank, format: .number)
       TextField("Rating", text: text(\.ratingAsListed), prompt: Text("★, 8.4, 4.5/5"))
+        .accessibilityIdentifier("list-entry-rating")
       TextField("Details", text: text(\.detailsAsListed))
       TextField("Blurb", text: text(\.blurb), axis: .vertical).lineLimit(3...10)
     }

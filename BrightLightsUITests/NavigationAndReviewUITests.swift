@@ -17,6 +17,58 @@ final class NavigationAndReviewUITests: XCTestCase {
     continueAfterFailure = false
   }
 
+  func testMergePlacesAndAddToList() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsListCleanupUITest"])
+    selectSidebar("Places", in: app)
+    let copy = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", mapPlaceTitle)).firstMatch
+    XCTAssertTrue(copy.waitForExistence(timeout: 10), app.debugDescription)
+    copy.tap()
+    let edit = app.buttons["place-detail-edit"].firstMatch
+    XCTAssertTrue(edit.waitForExistence(timeout: 10), app.debugDescription)
+    edit.tap()
+    let merge = app.buttons["Same place as…"]
+    if !merge.isHittable { app.swipeUp() }
+    XCTAssertTrue(merge.waitForExistence(timeout: 10), app.debugDescription)
+    merge.tap()
+    let search = app.searchFields.firstMatch
+    XCTAssertTrue(search.waitForExistence(timeout: 10), app.debugDescription)
+    search.tap()
+    search.typeText(otherPlaceTitle)
+    let candidate = app.buttons["merge-candidate-00000000-0000-4000-8000-000000000105"]
+    XCTAssertTrue(candidate.waitForExistence(timeout: 10), app.debugDescription)
+    candidate.tap()
+    let keep = app.buttons["Keep \(otherPlaceTitle)"]
+    XCTAssertTrue(keep.waitForExistence(timeout: 10), app.debugDescription)
+    keep.tap()
+    let badge = app.buttons["place-list-badge-00000000-0000-4000-8000-000000000096"]
+    let detail = app.descendants(matching: .any)["place-detail-sheet"].firstMatch
+    XCTAssertTrue(detail.waitForExistence(timeout: 10), app.debugDescription)
+    let scroll = detail.collectionViews.firstMatch
+    for _ in 0..<8 where !badge.isHittable { scroll.swipeUp() }
+    XCTAssertTrue(badge.exists, app.debugDescription)
+    XCTAssertFalse(copy.exists, app.debugDescription)
+    let add = app.buttons["Add to list…"]
+    for _ in 0..<5 where !add.isHittable { scroll.swipeUp() }
+    XCTAssertTrue(add.waitForExistence(timeout: 10), app.debugDescription)
+    add.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
+    let beta = app.descendants(matching: .any)["add-to-list-00000000-0000-4000-8000-000000000098"].firstMatch
+    XCTAssertTrue(beta.waitForExistence(timeout: 5), app.debugDescription)
+    beta.tap()
+    let rating = app.textFields["list-entry-rating"]
+    XCTAssertTrue(rating.waitForExistence(timeout: 10), app.debugDescription)
+    rating.tap()
+    rating.typeText("5/5")
+    app.buttons["Save"].tap()
+    let betaBadge = app.buttons["place-list-badge-00000000-0000-4000-8000-000000000098"]
+    for _ in 0..<5 where !betaBadge.isHittable { scroll.swipeUp() }
+    XCTAssertTrue(betaBadge.waitForExistence(timeout: 10), app.debugDescription)
+    betaBadge.tap()
+    let ratedRow = app.buttons.matching(
+      NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", otherPlaceTitle, "5/5")
+    ).firstMatch
+    XCTAssertTrue(ratedRow.waitForExistence(timeout: 10), app.debugDescription)
+  }
+
   func testLeavingNewAndListsForSettingsDoesNotCrash() {
     let app = launchSeededApp()
 

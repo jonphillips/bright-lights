@@ -50,6 +50,7 @@ struct PlaceMergePicker: View {
               .font(.caption).foregroundStyle(.secondary)
           }
         }
+        .accessibilityIdentifier("merge-candidate-\(candidate.place.id.uuidString)")
       }
     }
     .searchable(text: $query)

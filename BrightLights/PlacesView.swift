@@ -1150,6 +1150,7 @@ struct PlaceDetailView: View {
             Menu("Add to list…") {
               ForEach(addable) { list in
                 Button(PlaceListShortName.value(for: list)) { addingList = list }
+                  .accessibilityIdentifier("add-to-list-\(list.id.uuidString)")
               }
             }
           }
@@ -1343,7 +1344,7 @@ struct PlaceDetailView: View {
             Button("Cancel", action: cancelEditing)
             Button("Save", action: save)
           } else {
-            Button("Edit", action: beginEditing)
+            Button("Edit", action: beginEditing).accessibilityIdentifier("place-detail-edit")
             Button("Close", systemImage: "xmark", action: onClose).labelStyle(.iconOnly)
           }
         }
@@ -1365,7 +1366,7 @@ struct PlaceDetailView: View {
           ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
         } else {
           ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
-          ToolbarItem(placement: .primaryAction) { Button("Edit", action: beginEditing) }
+          ToolbarItem(placement: .primaryAction) { Button("Edit", action: beginEditing).accessibilityIdentifier("place-detail-edit") }
         }
       }
       .onChange(of: noteFocused) { _, focused in if !focused { saveDetailNote() } }
