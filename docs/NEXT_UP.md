@@ -1,6 +1,5 @@
-# Next Up — Near me
+# Next Up — nothing dispatched
 
-**Slices:** effort `near-me`
-**Briefs:** [docs/efforts/near-me.md](efforts/near-me.md)
-**Done when:** per the brief
+Nothing dispatched.
+
 **Owed:** see [device-passes.md](device-passes.md)

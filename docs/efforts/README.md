@@ -9,4 +9,3 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [near-me.md](near-me.md) | [ADR-0021](../decisions/0021-where-we-are.md) | Ready |

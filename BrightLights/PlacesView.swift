@@ -37,6 +37,10 @@ struct PlacesView: View {
   @State private var showingChatInbox = false
   @State private var selectedChatReview: ChatReviewRequest?
   @State private var deletingPlace: Place?
+  #if os(iOS)
+  @State private var location = DeviceLocationModel()
+  @State private var nearbyCoordinate: DeviceCoordinate?
+  #endif
   @State private var mapCamera: MapCameraPosition = .region(Self.initialMapRegion)
   @State private var visibleMapRegion: MKCoordinateRegion? = Self.initialMapRegion
   @State private var mapSearch = MapPlaceSearchModel(viewport: MapPlaceViewport(region: Self.initialMapRegion))
@@ -102,8 +106,20 @@ struct PlacesView: View {
       listChoice: listChoice, memberships: listMemberships, lists: placeLists, today: dateNow,
       selectedLabelIDs: selectedLabelIDs,
       labelIDs: Dictionary(grouping: activeLabelAssignments, by: \.placeID).mapValues { Set($0.map(\.labelID)) },
-      vocabulary: vocabulary, open: openDay
+      vocabulary: vocabulary, open: openDay, near: nearness
     )
+  }
+  #if os(iOS)
+  private var nearRadius: NearRadius? { location.nearRadius }
+  #endif
+
+  private var nearness: PlaceNearness? {
+    #if os(iOS)
+    guard let nearRadius, let nearbyCoordinate else { return nil }
+    return PlaceNearness(latitude: nearbyCoordinate.latitude, longitude: nearbyCoordinate.longitude, radius: nearRadius)
+    #else
+    return nil
+    #endif
   }
   private var assignmentQueryLabelIDs: Set<UUID> {
     guard !selectedLabelIDs.isEmpty, let household else { return [] }
@@ -227,8 +243,41 @@ struct PlacesView: View {
     }
     .onChange(of: framingKey, initial: true) { _, _ in
       let pins = PlaceMapPins.visiblePlaces(filteredPlaces: projection.filteredPlaces, cardPlace: openMapCardPlace)
+      #if os(iOS)
+      if nearRadius != nil, let nearbyCoordinate {
+        if let region = MKCoordinateRegion.framing(pins, including: nearbyCoordinate) {
+          withAnimation { mapCamera = .region(region) }
+        }
+        return
+      }
+      #endif
       if let region = MKCoordinateRegion.framing(pins) { withAnimation { mapCamera = .region(region) } }
     }
+    #if os(iOS)
+    .task(id: location.isFollowing) {
+      if location.isFollowing { await location.followCoordinate() }
+    }
+    .onChange(of: location.coordinate) { _, coordinate in
+      guard let coordinate else { nearbyCoordinate = nil; return }
+      if let old = nearbyCoordinate,
+        !PlaceNearness.shouldRefresh(from: (old.latitude, old.longitude), to: (coordinate.latitude, coordinate.longitude)) {
+        return
+      }
+      let firstFix = nearbyCoordinate == nil
+      nearbyCoordinate = coordinate
+      if firstFix, nearRadius != nil { frameNearby() }
+    }
+    .onChange(of: nearRadius) { _, radius in
+      if radius != nil {
+        frameNearby()
+      } else {
+        nearbyCoordinate = nil
+        if let region = MKCoordinateRegion.framing(projection.filteredPlaces) {
+          withAnimation { mapCamera = .region(region) }
+        }
+      }
+    }
+    #endif
     .onChange(of: selectedPlaceID) { _, _ in
       if let place = openMapCardPlace {
         PlaceMapFocus.pan(to: place, camera: $mapCamera, region: visibleMapRegion)
@@ -328,7 +377,12 @@ struct PlacesView: View {
     }
     .task { await chatInbox.prepare() }
     .onChange(of: scenePhase) { _, phase in
-      if phase == .active { Task { await chatInbox.prepare() } }
+      if phase == .active {
+        #if os(iOS)
+        location.refresh()
+        #endif
+        Task { await chatInbox.prepare() }
+      }
     }
     #if DEBUG
       .task(id: places.count) {
@@ -379,7 +433,15 @@ struct PlacesView: View {
             }
           }
         }
-        if projection.groups.isEmpty {
+        if showsLocationLoading {
+          ProgressView("Finding where you are…")
+        } else if projection.groups.isEmpty, let radius = activeNearRadius {
+          ContentUnavailableView {
+            Label("Nothing within \(radius.title).", systemImage: "location")
+          } actions: {
+            if radius != .mile { widenNearRadius() }
+          }
+        } else if projection.groups.isEmpty {
           ContentUnavailableView {
             Label("No places", systemImage: "mappin.and.ellipse")
           } description: {
@@ -426,6 +488,68 @@ struct PlacesView: View {
     }
   }
 
+  private var activeNearRadius: NearRadius? {
+    #if os(iOS)
+    nearRadius
+    #else
+    nil
+    #endif
+  }
+
+  private var showsLocationLoading: Bool {
+    #if os(iOS)
+    nearRadius != nil && nearbyCoordinate == nil
+    #else
+    false
+    #endif
+  }
+
+  private func widenNearRadius() -> some View {
+    #if os(iOS)
+    Button("Within 1 mi") { location.setNearRadius(.mile) }
+    #else
+    EmptyView()
+    #endif
+  }
+
+  #if os(iOS)
+  private var nearMeChip: some View {
+    Group {
+      switch location.state {
+      case .offered, .asking:
+        PlaceFilterChip(title: "Near me", symbol: "location", isSelected: false) {
+          Task { await location.nearMeTapped() }
+        }
+        .disabled(location.state == .asking)
+      case .tracking:
+        Menu {
+          Button { location.setNearRadius(nil) } label: {
+            if nearRadius == nil { Label("Off", systemImage: "checkmark") } else { Text("Off") }
+          }
+          ForEach(NearRadius.allCases, id: \.self) { radius in
+            Button { location.setNearRadius(radius) } label: {
+              if nearRadius == radius { Label("Within \(radius.title)", systemImage: "checkmark") }
+              else { Text("Within \(radius.title)") }
+            }
+          }
+        } label: {
+          PlaceFilterMenuLabel(title: nearRadius.map { "Within \($0.title)" } ?? "Near me",
+            selected: nearRadius != nil, symbol: "location")
+        }
+      case .withheld:
+        EmptyView()
+      }
+    }
+  }
+
+  private func frameNearby() {
+    guard let coordinate = nearbyCoordinate, nearRadius != nil else { return }
+    let pins = projection.filteredPlaces
+    let region = MKCoordinateRegion.framing(pins, including: coordinate)
+    if let region { withAnimation { mapCamera = .region(region) } }
+  }
+  #endif
+
   private func setListFilter(_ choice: PlaceFilter.ListChoice) {
     $listFilterRaw.withLock { $0 = choice.storedValue }
   }
@@ -447,6 +571,9 @@ struct PlacesView: View {
       .scrollIndicators(.hidden)
       ScrollView(.horizontal) {
         HStack(spacing: 8) {
+          #if os(iOS)
+          nearMeChip
+          #endif
           Picker("Standing", selection: Binding(get: { standingFilter }, set: { standingFilter = $0 })) {
             ForEach(PlaceFilter.Standing.allCases, id: \.self) { filter in Text(filter.title).tag(filter) }
           }
@@ -557,10 +684,14 @@ struct PlacesView: View {
   }
 
   private var hasNarrowingFilters: Bool {
-    mealFilter != .any || openDay != nil || listChoice != .anyPlace || !selectedLabelIDs.isEmpty || includesNotForUs || hidesOutOfSeason
+    mealFilter != .any || openDay != nil || listChoice != .anyPlace || !selectedLabelIDs.isEmpty
+      || includesNotForUs || hidesOutOfSeason || activeNearRadius != nil
   }
 
   private func clearNarrowingFilters() {
+    #if os(iOS)
+    location.setNearRadius(nil)
+    #endif
     mealFilter = .any
     openDay = nil
     setListFilter(.anyPlace)
@@ -590,6 +721,9 @@ struct PlacesView: View {
       }
       MapReader { proxy in
         Map(position: $mapCamera, selection: $mapSelection) {
+          #if os(iOS)
+          if location.state == .tracking { UserAnnotation() }
+          #endif
           ForEach(places.filter { $0.id != selectedPlaceID } + places.filter { $0.id == selectedPlaceID }) { place in
             let coordinate = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
             if selectedPlaceID == place.id || openMapCardPlace?.id == place.id {
@@ -626,6 +760,25 @@ struct PlacesView: View {
             .annotationTitles(.hidden)
           }
         }
+        #if os(iOS)
+        .mapControls {
+          if location.state == .tracking { MapUserLocationButton() }
+        }
+        .overlay(alignment: .topTrailing) {
+          if location.state == .offered || location.state == .asking {
+            Button {
+              Task { await location.locationButtonTapped() }
+            } label: {
+              Image(systemName: "location")
+                .padding(10)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+            }
+            .disabled(location.state == .asking)
+            .accessibilityLabel("Show my location")
+            .padding(.trailing, 10)
+          }
+        }
+        #endif
         .modifier(MapPOIDetailModifier())
         .onMapCameraChange(frequency: .onEnd) { context in
           visibleMapRegion = context.region
@@ -951,6 +1104,7 @@ private struct PlaceCheckSheetRowView: View {
   private var detailParts: [String] {
     var parts: [String] = []
     let meals = Meal.allCases.filter(row.place.meals.values.contains).map(\.title).joined(separator: ", ")
+    if let distance = row.distanceMeters { parts.append(PlaceDistance.text(distance)) }
     if !meals.isEmpty { parts.append(meals) }
     if case .tried = row.place.standing, let date = row.lastVisit {
       parts.append("Last visit \(date.formatted(Date.FormatStyle(timeZone: Calendar.newYork.timeZone).month(.abbreviated).day()))")
@@ -1877,6 +2031,15 @@ struct PlaceMapSplitView<ListContent: View, MapContent: View>: View {
 }
 
 extension MKCoordinateRegion {
+  #if os(iOS)
+  static func framing(_ places: [Place], including coordinate: DeviceCoordinate) -> MKCoordinateRegion? {
+    guard let region = PlaceMapFraming.region(latitudes: places.map(\.latitude) + [coordinate.latitude],
+      longitudes: places.map(\.longitude) + [coordinate.longitude]) else { return nil }
+    return MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: region.latitude, longitude: region.longitude),
+      span: MKCoordinateSpan(latitudeDelta: region.latitudeDelta, longitudeDelta: region.longitudeDelta))
+  }
+  #endif
+
   static func framing(_ places: [Place]) -> MKCoordinateRegion? {
     guard let region = PlaceMapFraming.region(latitudes: places.map(\.latitude), longitudes: places.map(\.longitude))
     else { return nil }

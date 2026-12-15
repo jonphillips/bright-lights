@@ -131,6 +131,7 @@ public struct PlaceFilter: Equatable, Sendable {
   public var selectedLabelIDs: Set<UUID>
   public var labelIDs: [UUID: Set<UUID>]
   public var vocabulary: PlaceVocabulary
+  public var near: PlaceNearness?
   public var open: OpenDay?
 
   public var query: PlaceQuery {
@@ -163,7 +164,8 @@ public struct PlaceFilter: Equatable, Sendable {
     selectedLabelIDs: Set<UUID> = [],
     labelIDs: [UUID: Set<UUID>] = [:],
     vocabulary: PlaceVocabulary = .empty,
-    open: OpenDay? = nil
+    open: OpenDay? = nil,
+    near: PlaceNearness? = nil
   ) {
     self.kind = kind
     self.meal = meal
@@ -177,6 +179,7 @@ public struct PlaceFilter: Equatable, Sendable {
     self.selectedLabelIDs = selectedLabelIDs
     self.labelIDs = labelIDs
     self.vocabulary = vocabulary
+    self.near = near
     self.open = open
   }
 
@@ -216,6 +219,7 @@ public struct PlaceFilter: Equatable, Sendable {
 
   /// Rules that shape the Places screen but are not part of a saved query.
   public func passesScreenChoices(_ place: Place) -> Bool {
+    if let near, near.distance(to: place) > near.radius.meters { return false }
     guard passesOpenDay(place) else { return false }
     let season = PlaceSeason.resolve(place.when, today: today)
     if hidesOutOfSeason, case .outOfSeason = season { return false }

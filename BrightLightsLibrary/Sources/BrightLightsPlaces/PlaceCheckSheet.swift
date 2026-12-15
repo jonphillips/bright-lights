@@ -8,6 +8,7 @@ public struct PlaceCheckSheet: Equatable, Sendable {
     public var season: PlaceSeason
     public var listBadges: [String]
     public var today: Date
+    public var distanceMeters: Double? = nil
     public var hasUnknownHours: Bool
     public var id: UUID { place.id }
   }
@@ -30,7 +31,7 @@ public struct PlaceCheckSheet: Equatable, Sendable {
       kind: filter.kind, meal: .any, standing: filter.standing, includesNotForUs: filter.includesNotForUs,
       hidesOutOfSeason: filter.hidesOutOfSeason, listChoice: filter.listChoice,
       memberships: filter.memberships, lists: filter.lists, today: filter.today, selectedLabelIDs: filter.selectedLabelIDs,
-      labelIDs: filter.labelIDs, vocabulary: filter.vocabulary, open: filter.open
+      labelIDs: filter.labelIDs, vocabulary: filter.vocabulary, open: filter.open, near: filter.near
     )
     let placesMissingMeals = mealIndependentFilter.filtered(places)
       .filter { $0.kind == .food && $0.meals.values.isEmpty }
@@ -50,13 +51,18 @@ public struct PlaceCheckSheet: Equatable, Sendable {
     groups = priorities.compactMap { standing, matches in
       let title = PlaceCardWords.standing(standing)
       let rows = filteredPlaces.filter(matches).sorted {
+        if let near = filter.near {
+          let left = near.distance(to: $0)
+          let right = near.distance(to: $1)
+          if left != right { return left < right }
+        }
         let order = $0.name.localizedStandardCompare($1.name)
         return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
       }.map { place in
         Row(place: place, lastVisit: lastVisits[place.id] ?? nil,
           season: PlaceSeason.resolve(place.when, today: today),
           listBadges: filter.memberships[place.id]?.map(\.badgeText) ?? [], today: today,
-          hasUnknownHours: filter.hasUnknownHours(for: place))
+          distanceMeters: filter.near?.distance(to: place), hasUnknownHours: filter.hasUnknownHours(for: place))
       }
       return rows.isEmpty ? nil : Group(title: title, rows: rows)
     }

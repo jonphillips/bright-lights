@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-15 — Near me (`effort/near-me`)
+
+- **Result:** Added iOS when-in-use location to Places, a blue dot and a transient radius filter with distance sorting and map framing. Location remains on the device.
+- **Verification:** Ran against cd57269 (pushed to origin/effort/near-me). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=9B71339E-7504-418E-918D-7E70412CA9FD -parallel-testing-enabled NO -only-testing:BrightLightsTests/DeviceLocationModelTests -only-testing:BrightLightsTests/LocationClientMappingTests -onlyUsePackage; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. 18 location model and mapping tests passed on iPhone 18 Pro. The platform assigns visual screenshots to Jon.
+- **Owed:** near-me's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-15 — List cleanup (`effort/list-cleanup`)
 
 - **Result:** Added atomic place merging, manual list membership and entry editing, and shared entry coalescing.
