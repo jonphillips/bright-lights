@@ -7,8 +7,8 @@ with gaps re-reads them, and an import that would still miss ranks names them an
 shows where it came from, and tapping that opens the page. Re-importing the existing lists fills them in. No schema
 change.
 
-**Implements:** [ADR-0011](../decisions/0011-place-lists.md) (place lists) and
-[ADR-0004](../decisions/0004-one-extraction-engine.md) (deterministic first, the model last). **Model:**
+**Implements:** [ADR-0011](../../decisions/0011-place-lists.md) (place lists) and
+[ADR-0004](../../decisions/0004-one-extraction-engine.md) (deterministic first, the model last). **Model:**
 `ListRatingsTextExtractor`, which already reads ratings from page text on the same structured path.
 
 ## Why
@@ -94,7 +94,7 @@ already reads verbatim for pages without structured data.
 
 ## Not in this effort
 
-- Showing the text in more places. [`places-dossier`](places-dossier.md) puts each list's text in the dossier.
+- Showing the text in more places. [`places-dossier`](../places-dossier.md) puts each list's text in the dossier.
 
 ## Done when
 

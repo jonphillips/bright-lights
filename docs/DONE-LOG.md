@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-15 — Complete list text and source links (`effort/list-text-and-link`)
+
+- **Result:** Structured lists now read and validate full commentary. Ranked imports reread gaps and ask before importing incomplete results, and list headers open their source pages.
+- **Verification:** Ran against 5d80e28 (pushed to origin/effort/list-text-and-link). Passed: swift build --package-path /Users/jon/code/bright-lights/BrightLightsMCP -c release --product brightlights-mcp; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. BrightLightsLibrary and BrightLightsMCP tests passed, with one known library issue. Drift and report checks passed.
+- **Owed:** list-text-and-link's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-15 — List rating corrections and icon ratings (`effort/list-ratings`)
 
 - **Result:** Added list-row rating editing, preserved stored ratings when re-import finds none, and named and counted icon images for both model readers.
