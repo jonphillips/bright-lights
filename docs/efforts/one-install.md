@@ -57,8 +57,8 @@ build is incremental, so running it on every install costs little.
 
 ## Not in this effort
 
-- jon-todo's after-merge line still says "run install-mcp-helper," which is what caused the miss above. Once this
-  lands, the architect changes it in jon-platform to name the app's own installer when the repo has one.
+- jon-todo's reminder. Done in jon-platform #331: while the app on the mini is behind `main`, the status block
+  shows an install step naming this script, and the step clears itself once the app is reinstalled.
 - Moving "install the helper too" into `install-mac-app` as a config key. Bright Lights is the only app with both a
   Mac app and a helper; add a `SEAM-LEDGER.md` row if a second one appears.
 
