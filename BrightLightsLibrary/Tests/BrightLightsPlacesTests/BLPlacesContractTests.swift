@@ -68,38 +68,39 @@ import Testing
     #expect(CrowdDishLine.text(dishes: contract.places[0].dishes, coverage: .partial) == "Soup dumplings 4+")
 
     let validSource = #""source":{"url":"https://reddit.com/r/FoodNYC/comments/a/thread","publisher":"r/FoodNYC","coverage":"partial"}"#
-    let invalid: [(String, String)] = [
-      (#""source":{"url":"https://reddit.com/r/FoodNYC/s/share","publisher":"r/FoodNYC","coverage":"partial"}"#, "share link"),
-      (validSource, "needs mentions"),
-      (validSource, "needs mentions"),
-      (validSource, "more than three quotes"),
-      (validSource, "more quotes than mentions"),
-      (validSource, "quote must be 1–200 characters"),
-      (validSource, "dish mentions must be 1 or more"),
-      (validSource, "dish name must be 1–60 characters"),
-      (validSource, "more than eight dishes"),
-      (#""source":{"url":"http://reddit.com/thread","publisher":"r/FoodNYC","coverage":"partial"}"#, "https URL")
+    let shareSource = #""source":{"url":"https://reddit.com/r/FoodNYC/s/share","publisher":"r/FoodNYC","coverage":"partial"}"#
+    let httpSource = #""source":{"url":"http://reddit.com/thread","publisher":"r/FoodNYC","coverage":"partial"}"#
+    let valid = #"{"name":"Cafe","why":"Reason","mentions":1}"#
+    let longQuote = String(repeating: "q", count: 201)
+    let longDish = String(repeating: "d", count: 61)
+    let nineDishes = (1...9).map { #"{"name":"\#($0)"}"# }.joined(separator: ",")
+    // (source, place, message): each case breaks exactly one rule, so no earlier check can mask it.
+    let invalid: [(String, String, String)] = [
+      (shareSource, valid, "share link"),
+      (httpSource, valid, "https URL"),
+      (validSource, #"{"name":"Cafe","why":"Reason","mentions":1,"quotes":[{"text":"A","url":"http://reddit.com/comment"}]}"#,
+        "non-https quote URL"),
+      (validSource, #"{"name":"Cafe","why":"Reason"}"#, "needs mentions"),
+      (validSource, #"{"name":"Cafe","why":"Reason","mentions":0}"#, "needs mentions"),
+      (validSource, #"{"name":"Cafe","why":"Reason","mentions":4,"quotes":[{"text":"A"},{"text":"B"},{"text":"C"},{"text":"D"}]}"#,
+        "more than three quotes"),
+      (validSource, #"{"name":"Cafe","why":"Reason","mentions":1,"quotes":[{"text":"A"},{"text":"B"}]}"#,
+        "more quotes than mentions"),
+      (validSource, "{\"name\":\"Cafe\",\"why\":\"Reason\",\"mentions\":1,\"quotes\":[{\"text\":\"\(longQuote)\"}]}",
+        "quote must be 1–200 characters"),
+      (validSource, #"{"name":"Cafe","why":"Reason","mentions":2,"dishes":[{"name":"Soup","mentions":3}]}"#,
+        "dish mentions must be 1 or more"),
+      (validSource, "{\"name\":\"Cafe\",\"why\":\"Reason\",\"mentions\":2,\"dishes\":[{\"name\":\"\(longDish)\"}]}",
+        "dish name must be 1–60 characters"),
+      (validSource, "{\"name\":\"Cafe\",\"why\":\"Reason\",\"mentions\":2,\"dishes\":[\(nineDishes)]}",
+        "more than eight dishes")
     ]
-    let payloads = [
-      #"{"name":"Cafe","why":"Reason","mentions":1,"quotes":[{"text":"A","url":"http://reddit.com/comment"}]}"#,
-      #"{"name":"Cafe","why":"Reason"}"#,
-      #"{"name":"Cafe","why":"Reason","mentions":0}"#,
-      #"{"name":"Cafe","why":"Reason","mentions":4,"quotes":[{"text":"A"},{"text":"B"},{"text":"C"},{"text":"D"}]}"#,
-      #"{"name":"Cafe","why":"Reason","mentions":1,"quotes":[{"text":"A"},{"text":"B"}]}"#,
-      "{\"name\":\"Cafe\",\"why\":\"Reason\",\"mentions\":1,\"quotes\":[{\"text\":\"\(String(repeating: "q", count: 201))\"}]}",
-      #"{"name":"Cafe","why":"Reason","mentions":2,"dishes":[{"name":"Soup","mentions":3}]}"#,
-      #"{"name":"Cafe","why":"Reason","mentions":2,"dishes":[{"name":"1234567890123456789012345678901234567890123456789012345678901"}]}"#,
-      #"{"name":"Cafe","why":"Reason","mentions":2,"dishes":[{"name":"1"},{"name":"2"},{"name":"3"},{"name":"4"},{"name":"5"},{"name":"6"},{"name":"7"},{"name":"8"},{"name":"9"}]}"#,
-      #"{"name":"Cafe","why":"Reason","mentions":1}"#
-    ]
-    for (index, payload) in payloads.enumerated() {
-      let source = invalid[index].0
-      let text = "{\"title\":\"Thread\",\(source),\"places\":[\(payload)]}"
+    for (source, place, message) in invalid {
       do {
-        _ = try BLPlacesContract.decode(text)
-        Issue.record("Expected crowd contract failure: \(invalid[index].1)")
+        _ = try BLPlacesContract.decode("{\"title\":\"Thread\",\(source),\"places\":[\(place)]}")
+        Issue.record("Expected crowd contract failure: \(message)")
       } catch {
-        #expect(error.localizedDescription.contains(invalid[index].1))
+        #expect(error.localizedDescription.contains(message))
       }
     }
     let noSource = #"{"title":"Thread","places":[{"name":"Cafe","why":"Reason","mentions":1}]}"#
@@ -111,6 +112,10 @@ import Testing
     let tooMany = many + #",{"name":"Cafe 151","why":"Reason","mentions":1}"#
     #expect(throws: BLPlacesContract.ContractError("A crowd list must contain 1–150 places.")) {
       try BLPlacesContract.decode("{\"title\":\"Thread\",\(validSource),\"places\":[\(tooMany)]}")
+    }
+    let fiftyOne = (1...51).map { #"{"name":"Cafe \#($0)","why":"Reason"}"# }.joined(separator: ",")
+    #expect(throws: BLPlacesContract.ContractError("A set must contain 1–50 places.")) {
+      try BLPlacesContract.decode("{\"title\":\"Thread\",\"places\":[\(fiftyOne)]}")
     }
   }
 

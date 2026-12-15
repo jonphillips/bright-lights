@@ -95,18 +95,20 @@ struct LabelModelsTests {
       position: 1, createdAt: now, updatedAt: now)
     let labels = [
       PlaceLabel(id: UUID(), householdID: householdID, facetID: cuisine.id, name: "Sichuan", createdAt: now, updatedAt: now),
-      PlaceLabel(id: UUID(), householdID: householdID, facetID: neighborhood.id, name: "Williamsburg", createdAt: now, updatedAt: now)
+      PlaceLabel(id: UUID(), householdID: householdID, facetID: neighborhood.id, name: "Williamsburg", createdAt: now, updatedAt: now),
+      PlaceLabel(id: UUID(), householdID: householdID, facetID: cuisine.id, name: "Cantonese", createdAt: now, updatedAt: now)
     ]
     let vocabulary = PlaceVocabulary.make(householdID: householdID, facets: [cuisine, neighborhood], labels: labels, assignments: [])
     let entry = PlaceListEntry(id: UUID(), listID: UUID(), placeID: UUID(), rank: 1, nameAsListed: "Sample",
       detailsAsListed: "Sichuan, Noodles · $ · Williamsburg", firstSeenOn: now, createdAt: now, updatedAt: now)
     let crowdEntry = PlaceListEntry(id: UUID(), listID: UUID(), placeID: UUID(), rank: nil,
-      nameAsListed: "Crowd Sample", detailsAsListed: "Sichuan · Williamsburg", firstSeenOn: now,
+      nameAsListed: "Crowd Sample", detailsAsListed: "Soup 4+ · Cantonese", firstSeenOn: now,
       createdAt: now, updatedAt: now, mentions: 6)
 
     let suggestions = LabelSuggestions.matchListWords([entry, crowdEntry], vocabulary: vocabulary)
 
-    #expect(suggestions.compactMap { if case let .existing(id) = $0.value { id } else { nil } } == labels.map(\.id))
+    // An uncounted dish named "Cantonese" matches an existing label; a crowd entry's dishes are never suggested.
+    #expect(suggestions.compactMap { if case let .existing(id) = $0.value { id } else { nil } } == labels.prefix(2).map(\.id))
   }
 
   @Test func combiningKeepsMapFirstDropsAssignedAndCollapsesDuplicates() {

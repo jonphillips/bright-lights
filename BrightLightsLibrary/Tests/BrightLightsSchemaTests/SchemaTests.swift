@@ -121,10 +121,10 @@ struct SchemaTests {
     let day2 = Date(timeIntervalSince1970: 200)
     let day3 = Date(timeIntervalSince1970: 300)
     let older = PlaceList(id: UUID(), householdID: household.id, title: "Original", pageURL: "https://example.test/guide",
-      importedAt: day1, createdAt: day1, updatedAt: day1, coverage: .partial)
+      importedAt: day1, createdAt: day1, updatedAt: day1, coverage: .whole)
     let newer = PlaceList(id: UUID(), householdID: household.id, title: "Copy", shortName: "Guide",
       pageURL: "https://EXAMPLE.test/guide/?utm_source=test#top", importedAt: day2, createdAt: day2, updatedAt: day2,
-      coverage: .whole)
+      coverage: .partial)
     let other = PlaceList(id: UUID(), householdID: otherHousehold.id, title: "Other household",
       pageURL: "https://example.test/guide", importedAt: day2, createdAt: day2, updatedAt: day2)
     let places = [
@@ -132,10 +132,10 @@ struct SchemaTests {
       Place(id: UUID(), householdID: household.id, name: "Only copy", latitude: 40, longitude: -73)
     ]
     let current = PlaceListEntry(id: UUID(), listID: older.id, placeID: places[0].id, rank: nil,
-      nameAsListed: "Shared", firstSeenOn: day2, createdAt: day1, updatedAt: day1, mentions: 3)
+      nameAsListed: "Shared", firstSeenOn: day2, createdAt: day1, updatedAt: day1, mentions: 8)
     let sharedCopy = PlaceListEntry(id: UUID(), listID: newer.id, placeID: places[0].id, rank: 8,
       nameAsListed: "Shared copy", ratingAsListed: "4 stars", detailsAsListed: "Details", firstSeenOn: day1,
-      leftOn: day3, createdAt: day2, updatedAt: day2, mentions: 8)
+      leftOn: day3, createdAt: day2, updatedAt: day2, mentions: 3)
     let uniqueCopy = PlaceListEntry(id: UUID(), listID: newer.id, placeID: places[1].id, rank: 3,
       nameAsListed: "Only copy", firstSeenOn: day2, createdAt: day2, updatedAt: day2)
     let lens = PlaceLens(id: UUID(), householdID: household.id, name: "Guide",
@@ -161,6 +161,7 @@ struct SchemaTests {
       let survivor = try #require(try PlaceList.find(older.id).fetchOne(db))
       #expect(survivor.title == "Original")
       #expect(survivor.shortName == "Guide")
+      // The survivor already holds the larger reading; converging keeps it rather than taking the copy's.
       #expect(survivor.coverage == .whole)
       #expect(survivor.importedAt == day2)
       let entries = try PlaceListEntry.fetchAll(db).filter { $0.listID == older.id }
@@ -212,14 +213,16 @@ struct SchemaTests {
     #expect(unique.map(\.id).contains(a.id))
     #expect(!unique.map(\.id).contains(b.id))
     #expect(unique.first(where: { $0.id == a.id })?.coverage == .whole)
-    let placeID = UUID()
-    let entries = [
-      PlaceListEntry(id: UUID(), listID: a.id, placeID: placeID, rank: nil, nameAsListed: "Place",
-        firstSeenOn: date, createdAt: date, updatedAt: date, mentions: 3),
-      PlaceListEntry(id: UUID(), listID: b.id, placeID: placeID, rank: nil, nameAsListed: "Place",
-        firstSeenOn: date, createdAt: date, updatedAt: date, mentions: 8)
-    ]
-    #expect(PlaceListSurvivors.entriesBySurvivor(lists: input, entries: entries)[a.id]?.first?.mentions == 8)
+    // The larger count wins whichever copy holds it: the loser's for one place, the survivor's for the other.
+    let loserLarger = UUID(), survivorLarger = UUID()
+    let entries = [(a.id, loserLarger, 3), (b.id, loserLarger, 8), (a.id, survivorLarger, 9), (b.id, survivorLarger, 2)]
+      .map { listID, placeID, mentions in
+        PlaceListEntry(id: UUID(), listID: listID, placeID: placeID, rank: nil, nameAsListed: "Place",
+          firstSeenOn: date, createdAt: date, updatedAt: date, mentions: mentions)
+      }
+    let merged = PlaceListSurvivors.entriesBySurvivor(lists: input, entries: entries)[a.id] ?? []
+    #expect(merged.first { $0.placeID == loserLarger }?.mentions == 8)
+    #expect(merged.first { $0.placeID == survivorLarger }?.mentions == 9)
   }
 
   @Test func importingDuplicatePageConvergesBeforeUpdatingTheSurvivor() async throws {

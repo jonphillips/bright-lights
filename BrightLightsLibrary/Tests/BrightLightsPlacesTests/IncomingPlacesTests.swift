@@ -240,6 +240,7 @@ struct IncomingPlacesTests {
     #expect(PlaceListMembership(list: partial, rank: nil, mentions: 1).badgeText == "Thread")
     #expect(PlaceListMembership(list: partial, rank: nil, mentions: 6).badgeText == "Thread · 6+")
     #expect(PlaceListMembership(list: whole, rank: nil, mentions: 6).badgeText == "Thread · 6×")
+    #expect(PlaceListMembership(list: whole, rank: nil, mentions: 1).badgeText == "Thread")
   }
 
   @Test func crowdRowsOrderByMentionsThenNameWhileRankedRowsKeepRank() {
