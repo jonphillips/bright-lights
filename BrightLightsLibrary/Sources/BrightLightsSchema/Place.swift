@@ -207,9 +207,9 @@ public struct Place: Identifiable, Equatable, Sendable {
   public var updatedAt: Date
   public internal(set) var businessStatus: PlaceBusinessStatus?
   public internal(set) var priceLevel: Int?
-  @Column("bookingWindow") public private(set) var bookingWindowEncoded: String?
+  @Column("bookingWindow") public internal(set) var bookingWindowEncoded: String?
   public internal(set) var bookingURL: String?
-  @Column("dossier") public private(set) var dossierEncoded: String?
+  @Column("dossier") public internal(set) var dossierEncoded: String?
   public internal(set) var refreshedAt: Date?
   @Column("hours") public private(set) var hoursEncoded: String?
   public private(set) var hoursSource: String?

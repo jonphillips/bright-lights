@@ -193,16 +193,8 @@ public enum PlaceListOperations {
         let loserEntries = try PlaceListEntry.where { $0.listID.eq(loser.id) }.fetchAll(db)
         for entry in loserEntries {
           if let current = entryByPlace[entry.placeID] {
-            let merged = PlaceListEntry(id: current.id, listID: survivor.id, placeID: current.placeID,
-              rank: current.rank ?? entry.rank, nameAsListed: current.nameAsListed,
-              ratingAsListed: current.ratingAsListed ?? entry.ratingAsListed,
-              detailsAsListed: current.detailsAsListed ?? entry.detailsAsListed,
-              addressAsListed: current.addressAsListed ?? entry.addressAsListed,
-              blurb: current.blurb ?? entry.blurb,
-              firstSeenOn: min(current.firstSeenOn, entry.firstSeenOn),
-              leftOn: current.leftOn == nil || entry.leftOn == nil ? nil : min(current.leftOn!, entry.leftOn!),
-              createdAt: current.createdAt, updatedAt: now,
-              mentions: max(current.mentions ?? 0, entry.mentions ?? 0).nonZero, pageURL: current.pageURL ?? entry.pageURL)
+            let merged = PlaceListEntry.coalesced(keeping: current, with: entry, id: current.id,
+              listID: survivor.id, placeID: current.placeID, updatedAt: now)
             try PlaceListEntry.upsert { PlaceListEntry.Draft(merged) }.execute(db)
             entryByPlace[entry.placeID] = merged
           } else {
@@ -355,15 +347,6 @@ public enum PlaceListOperations {
     }.execute(db)
   }
 
-  public static func setRating(_ rating: String?, entryID: UUID, now: Date, in db: Database) throws {
-    let trimmed = rating?.trimmingCharacters(in: .whitespacesAndNewlines)
-    let value = trimmed.flatMap { $0.isEmpty ? nil : $0 }
-    try PlaceListEntry.find(entryID).update {
-      $0.ratingAsListed = #bind(value)
-      $0.updatedAt = #bind(now)
-    }.execute(db)
-  }
-
   public static func delete(_ id: UUID, in db: Database) throws {
     try PlaceList.find(id).delete().execute(db)
   }
@@ -421,15 +404,8 @@ public enum PlaceListSurvivors {
     for entry in orderedEntries {
       guard let survivorID = ids[entry.listID] else { continue }
       if let current = result[survivorID]?[entry.placeID] {
-        result[survivorID]?[entry.placeID] = PlaceListEntry(id: current.id, listID: survivorID, placeID: current.placeID,
-          rank: current.rank ?? entry.rank, nameAsListed: current.nameAsListed,
-          ratingAsListed: current.ratingAsListed ?? entry.ratingAsListed,
-          detailsAsListed: current.detailsAsListed ?? entry.detailsAsListed,
-          addressAsListed: current.addressAsListed ?? entry.addressAsListed,
-          blurb: current.blurb ?? entry.blurb, firstSeenOn: min(current.firstSeenOn, entry.firstSeenOn),
-          leftOn: current.leftOn == nil || entry.leftOn == nil ? nil : min(current.leftOn!, entry.leftOn!),
-          createdAt: current.createdAt, updatedAt: current.updatedAt,
-          mentions: max(current.mentions ?? 0, entry.mentions ?? 0).nonZero, pageURL: current.pageURL ?? entry.pageURL)
+        result[survivorID]?[entry.placeID] = PlaceListEntry.coalesced(keeping: current, with: entry,
+          id: current.id, listID: survivorID, placeID: current.placeID, updatedAt: current.updatedAt)
       } else {
         result[survivorID, default: [:]][entry.placeID] = PlaceListEntry(id: entry.id, listID: survivorID,
           placeID: entry.placeID, rank: entry.rank, nameAsListed: entry.nameAsListed,
@@ -498,3 +474,4 @@ public enum PlaceListPageIdentity {
 private extension Int {
   var nonZero: Int? { self == 0 ? nil : self }
 }
+

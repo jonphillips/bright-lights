@@ -1,0 +1,100 @@
+import Foundation
+import SQLiteData
+
+extension PlaceListEntry {
+  public static func coalesced(keeping current: Self, with other: Self, id: UUID, listID: UUID,
+    placeID: UUID, updatedAt: Date) -> Self {
+    Self(id: id, listID: listID, placeID: placeID, rank: current.rank ?? other.rank,
+      nameAsListed: current.nameAsListed, ratingAsListed: current.ratingAsListed ?? other.ratingAsListed,
+      detailsAsListed: current.detailsAsListed ?? other.detailsAsListed,
+      addressAsListed: current.addressAsListed ?? other.addressAsListed, blurb: current.blurb ?? other.blurb,
+      firstSeenOn: Swift.min(current.firstSeenOn, other.firstSeenOn),
+      leftOn: current.leftOn.flatMap { left in other.leftOn.map { Swift.min(left, $0) } },
+      createdAt: current.createdAt, updatedAt: updatedAt,
+      mentions: { let value = Swift.max(current.mentions ?? 0, other.mentions ?? 0); return value == 0 ? nil : value }(), pageURL: current.pageURL ?? other.pageURL)
+  }
+}
+
+extension PlaceListOperations {
+  public static func addEntry(_ fields: PlaceListEntryFields, placeID: UUID, listID: UUID,
+    now: Date, in db: Database) throws {
+    guard let list = try PlaceList.find(listID).fetchOne(db), list.coverage == nil,
+      let place = try Place.find(placeID).fetchOne(db), place.householdID == list.householdID
+    else { throw PlaceListEntryError.invalidList }
+    let fields = try fields.normalized(for: list)
+    let id = PlaceListEntry.id(listID: listID, placeID: placeID)
+    var entry = try PlaceListEntry.find(id).fetchOne(db) ?? PlaceListEntry(id: id, listID: listID,
+      placeID: placeID, rank: nil, nameAsListed: fields.nameAsListed,
+      firstSeenOn: StayRules.normalized(now, calendar: Calendar(identifier: .gregorian)),
+      createdAt: now, updatedAt: now)
+    entry.leftOn = nil
+    entry.apply(fields, now: now)
+    try PlaceListEntry.upsert { PlaceListEntry.Draft(entry) }.execute(db)
+  }
+
+  public static func editEntry(_ entryID: UUID, fields: PlaceListEntryFields, now: Date, in db: Database) throws {
+    guard var entry = try PlaceListEntry.find(entryID).fetchOne(db),
+      let list = try PlaceList.find(entry.listID).fetchOne(db) else { throw PlaceListEntryError.invalidList }
+    entry.apply(try fields.normalized(for: list), now: now)
+    try PlaceListEntry.upsert { PlaceListEntry.Draft(entry) }.execute(db)
+  }
+
+}
+
+public enum PlaceListEntryError: Error { case blankName, invalidList }
+
+public struct PlaceListEntryFields: Equatable, Sendable {
+  public var nameAsListed: String
+  public var rank: Int? = nil
+  public var ratingAsListed: String? = nil
+  public var detailsAsListed: String? = nil
+  public var blurb: String? = nil
+  public var pageURL: String? = nil
+
+  public init(nameAsListed: String, rank: Int? = nil, ratingAsListed: String? = nil,
+    detailsAsListed: String? = nil, blurb: String? = nil, pageURL: String? = nil) {
+    self.nameAsListed = nameAsListed; self.rank = rank; self.ratingAsListed = ratingAsListed
+    self.detailsAsListed = detailsAsListed; self.blurb = blurb; self.pageURL = pageURL
+  }
+
+  public init(_ entry: PlaceListEntry) {
+    self.init(nameAsListed: entry.nameAsListed, rank: entry.rank, ratingAsListed: entry.ratingAsListed,
+      detailsAsListed: entry.detailsAsListed, blurb: entry.blurb, pageURL: entry.pageURL)
+  }
+
+  fileprivate func normalized(for list: PlaceList) throws -> Self {
+    func clean(_ value: String?) -> String? {
+      value.flatMap {
+        let trimmed = $0.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+      }
+    }
+    guard let name = clean(nameAsListed) else { throw PlaceListEntryError.blankName }
+    var result = self
+    result.nameAsListed = name
+    result.ratingAsListed = clean(ratingAsListed)
+    result.detailsAsListed = clean(detailsAsListed)
+    result.blurb = clean(blurb)
+    let page = clean(pageURL).map(PlaceListPageIdentity.canonical)
+    result.pageURL = page == PlaceListPageIdentity.canonical(list.pageURL) ? nil : page
+    return result
+  }
+}
+
+extension PlaceListEntry {
+  fileprivate mutating func apply(_ fields: PlaceListEntryFields, now: Date) {
+    nameAsListed = fields.nameAsListed; rank = fields.rank; ratingAsListed = fields.ratingAsListed
+    detailsAsListed = fields.detailsAsListed; blurb = fields.blurb; pageURL = fields.pageURL; updatedAt = now
+  }
+}
+
+extension PlaceListPages {
+  public static func pages(of list: PlaceList, entries: [PlaceListEntry]) -> [String] {
+    var pages = [PlaceListPageIdentity.canonical(list.pageURL)]
+    for entry in entries.sorted(by: { $0.firstSeenOn == $1.firstSeenOn
+      ? $0.id.uuidString < $1.id.uuidString : $0.firstSeenOn < $1.firstSeenOn }) {
+      if let page = entry.pageURL.map(PlaceListPageIdentity.canonical), !pages.contains(page) { pages.append(page) }
+    }
+    return pages
+  }
+}

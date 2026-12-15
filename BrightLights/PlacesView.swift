@@ -260,6 +260,12 @@ struct PlacesView: View {
         } label: { Image(systemName: "ellipsis") }
       }
     }
+    .onChange(of: router.pendingPlaceID, initial: true) { _, id in
+      if let id {
+        router.pendingPlaceID = nil
+        destination = .dossier(id)
+      }
+    }
     .sheet(item: searchDestination) { _ in
       NavigationStack { AddPlaceView(householdID: household?.id) { place, isNew in
         destination = .detail(place)
@@ -1067,6 +1073,9 @@ struct PlaceDetailView: View {
   @State private var labelPickerScope: UUID?
   @State private var showingAddToStay = false
   @State private var showingDelete = false
+  @State private var showingMerge = false
+  @State private var addingList: PlaceList?
+  @State private var savingList = false
   @State private var confirmingHoursReset = false
   @State private var errorMessage: String?
   @State private var isEditing = false
@@ -1126,12 +1135,20 @@ struct PlaceDetailView: View {
           ForEach(visits) { visit in visitRow(visit) }
         }
       }
-      if !memberships.isEmpty {
+      if allLists.contains(where: { $0.householdID == place.householdID && $0.coverage == nil }) {
         let ordered = memberships.filter { $0.list.id == listContext } + memberships.filter { $0.list.id != listContext }
         Section("Lists") {
           ForEach(ordered) { membership in
             if let entry = allListEntries.first(where: { $0.listID == membership.list.id && $0.leftOn == nil }) {
               membershipEntry(entry, listID: membership.list.id, title: membership.badgeText)
+            }
+          }
+          Menu("Add to list…") {
+            ForEach(allLists.filter { list in
+              list.householdID == place.householdID && list.coverage == nil &&
+                !allListEntries.contains { $0.listID == list.id && $0.placeID == place.id && $0.leftOn == nil }
+            }.sorted(by: PlaceList.order)) { list in
+              Button(PlaceListShortName.value(for: list)) { addingList = list }
             }
           }
         }
@@ -1189,7 +1206,10 @@ struct PlaceDetailView: View {
           DatePicker("Ends", selection: $onceEnd, in: onceStart..., displayedComponents: .date)
         }
       }
-      Section { Button("Delete place", role: .destructive) { showingDelete = true } }
+      Section {
+        Button("Same place as…", systemImage: "arrow.triangle.merge") { showingMerge = true }
+        Button("Delete place", role: .destructive) { showingDelete = true }
+      }
     }
   }
 
@@ -1352,6 +1372,26 @@ struct PlaceDetailView: View {
         detailNote = saved ?? ""
         lastSubmittedDetailNote = saved ?? ""
       }
+    .sheet(isPresented: $showingMerge) {
+      NavigationStack {
+        PlaceMergePicker(place: currentPlace) { kept in
+          showingMerge = false
+          close()
+          router.openPlace(kept.id)
+        }
+      }
+    }
+    .sheet(item: $addingList) { list in
+      NavigationStack {
+        ListEntryEditor(fields: .init(nameAsListed: currentPlace.name),
+          pages: PlaceListPages.pages(of: list, entries: allListEntries.filter { $0.listID == list.id })) { fields in
+            let date = dateNow, placeID = place.id
+            try await database.write { db in
+              try PlaceListOperations.addEntry(fields, placeID: placeID, listID: list.id, now: date, in: db)
+            }
+          }
+      }
+    }
     .sheet(isPresented: $showingVisit) {
       NavigationStack {
         if let livePlace {
