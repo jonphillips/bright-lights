@@ -50,6 +50,11 @@ struct ListPageModelTests {
       matching: ListMatchingResult(matches: [], throttleRetries: 0), pageURL: "https://example.com/b")
     updating.prepareReimport(lists: lists, entries: allEntries, places: allPlaces)
     #expect(!updating.isAddingPage)
+    let staleTarget = ListImportModel(extraction: ListExtractionResult(entries: [], rung: .itemList),
+      matching: ListMatchingResult(matches: [], throttleRetries: 0), pageURL: "https://example.com/b", addingTo: UUID())
+    staleTarget.prepareReimport(lists: lists, entries: allEntries, places: allPlaces)
+    #expect(staleTarget.updatingList?.id == list.id)
+    #expect(!staleTarget.isAddingPage)
     #expect(Set(updating.leftEntries.map(\.nameAsListed)) == ["Second", "Third"])
   }
 }

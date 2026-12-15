@@ -59,8 +59,9 @@ public final class StagedPlaceMatching {
     var places = places
     if let source = contract.source, savedEntries.isEmpty, places.isEmpty,
       let saved = try? await database.read({ db -> ([PlaceListEntry], [Place]) in
-      let pageURL = PlaceListPageIdentity.canonical(source.url)
-      guard let list = try PlaceList.where({ $0.pageURL.eq(pageURL) }).fetchOne(db) else { return ([], []) }
+      let pagedEntries = try PlaceListEntry.where { $0.pageURL.isNot(nil) }.fetchAll(db)
+      guard let list = PlaceListPages.list(for: source.url, lists: try PlaceList.fetchAll(db), entries: pagedEntries)
+      else { return ([], []) }
       let entries = try PlaceListEntry.where { $0.listID.eq(list.id) && $0.leftOn.is(nil) }.fetchAll(db)
       let placeIDs = Set(entries.map(\.placeID))
       return (entries, try Place.fetchAll(db).filter { placeIDs.contains($0.id) })

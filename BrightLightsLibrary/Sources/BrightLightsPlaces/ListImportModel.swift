@@ -418,8 +418,8 @@ public final class ListImportModel {
 
 extension ListImportModel {
   public var isAddingPage: Bool {
-    guard let updatingList else { return false }
-    return PlaceListPageIdentity.canonical(updatingList.pageURL) != PlaceListPageIdentity.canonical(pageURL) && targetListID != nil
+    guard let updatingList, updatingList.id == targetListID else { return false }
+    return PlaceListPageIdentity.canonical(updatingList.pageURL) != PlaceListPageIdentity.canonical(pageURL)
   }
 }
 

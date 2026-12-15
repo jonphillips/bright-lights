@@ -288,7 +288,7 @@ final class BrowserModel {
       case .importList, .addPage:
         let targetListID: PlaceList.ID? = if case let .addPage(id) = purpose { id } else { nil }
         await self.updateListReadProgress("Matching 0 of \(extraction.entries.count)", id: id)
-        let matching = try await matchListEntries(extraction.entries, pageURL: url, readID: id)
+        let matching = try await matchListEntries(extraction.entries, pageURL: url, addingTo: targetListID, readID: id)
         await self.setListImportPayload(ListImportPayload(id: id, extraction: extraction, matching: matching,
           pageURL: url.absoluteString, targetListID: targetListID))
       case let .listPhotos(listID):
@@ -393,17 +393,15 @@ final class BrowserModel {
     listImportPayload = payload
   }
 
-  private func matchListEntries(_ incoming: [ExtractedListEntry], pageURL: URL, readID: UUID
+  private func matchListEntries(_ incoming: [ExtractedListEntry], pageURL: URL, addingTo targetListID: PlaceList.ID?,
+    readID: UUID
   ) async throws -> ListMatchingResult {
-    let pageKey = PlaceListPageIdentity.canonical(pageURL.absoluteString)
     let (existingEntries, savedPlaces) = try await database.read { db in
       let lists = try PlaceList.fetchAll(db)
-        .filter { PlaceListPageIdentity.canonical($0.pageURL) == pageKey }
-        .sorted { lhs, rhs in
-          if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }
-          return lhs.id.uuidString < rhs.id.uuidString
-        }
-      guard let list = lists.first else { return ([PlaceListEntry](), [Place]()) }
+      let pagedEntries = try PlaceListEntry.where { $0.pageURL.isNot(nil) }.fetchAll(db)
+      guard let list = PlaceListPages.list(for: pageURL.absoluteString, lists: lists, entries: pagedEntries)
+        ?? lists.first(where: { $0.id == targetListID && $0.coverage == nil })
+      else { return ([PlaceListEntry](), [Place]()) }
       return (try PlaceListEntry.where { $0.listID.eq(list.id) }.fetchAll(db), try Place.fetchAll(db))
     }
     let matcher = ListMatching()

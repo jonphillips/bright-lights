@@ -146,8 +146,8 @@ public enum PlaceListOperations {
     try converge(householdID: householdID, now: now, in: db)
     let canonicalURL = PlaceListPageIdentity.canonical(pageURL)
     let allLists = try PlaceList.where { $0.householdID.eq(householdID) }.fetchAll(db)
-    let allEntries = try PlaceListEntry.fetchAll(db)
-    let matched = PlaceListPages.list(for: canonicalURL, lists: allLists, entries: allEntries)
+    let pagedEntries = try PlaceListEntry.where { $0.pageURL.isNot(nil) }.fetchAll(db)
+    let matched = PlaceListPages.list(for: canonicalURL, lists: allLists, entries: pagedEntries)
     let target = allLists.first { $0.id == targetListID && $0.coverage == nil }
     let list = matched ?? target
     let current = list ?? PlaceList(id: listID, householdID: householdID, title: title,

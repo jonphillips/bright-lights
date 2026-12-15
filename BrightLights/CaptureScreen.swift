@@ -20,7 +20,7 @@ struct CaptureScreen: View {
   @FetchAll private var tasteNotes: [TasteNote]
   @FetchAll private var people: [Person]
   @FetchAll private var placeLists: [PlaceList]
-  @FetchAll private var listEntries: [PlaceListEntry]
+  @FetchAll(PlaceListEntry.where { $0.pageURL.isNot(nil) }) private var pagedListEntries
   @State private var choosingPageList = false
   @State private var showingReport = false
   @State private var showingListImport = false
@@ -49,7 +49,7 @@ struct CaptureScreen: View {
       tasteRecordIDs: Set(tasteRecords.map(\.id)), now: .now
     )
     let currentNewCount = model.currentRoundsSource.map { newProjection.count(for: $0.id) } ?? 0
-    let listAction = CaptureListAction.action(for: model.page.url, among: placeLists, entries: listEntries)
+    let listAction = CaptureListAction.action(for: model.page.url, among: placeLists, entries: pagedListEntries)
     WebBrowserView(
       page: model.page,
       accessory: { page in
@@ -486,7 +486,8 @@ struct CaptureScreen: View {
           if compact {
             Image(systemName: model.isReadingList ? "hourglass" : "list.number")
           } else {
-            Label(model.isReadingList ? "Reading…" : "Import list", systemImage: "list.number")
+            Label(model.isReadingList ? "Reading…" : "Import list",
+              systemImage: model.isReadingList ? "hourglass" : "list.number")
           }
         }
         .modifier(CaptureStepButtonStyle(prominent: false))

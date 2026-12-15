@@ -17,6 +17,58 @@ struct ListPageTests {
     }
   }
 
+  @Test func migrationLeavesExistingEntriesOnTheirListsPage() async throws {
+    let legacyDatabase = try SQLiteData.defaultDatabase(configuration: Configuration())
+    let migrator = BrightLightsDatabaseMigrations.makeMigrator()
+    let householdID = UUID()
+    let listID = UUID()
+    try migrator.migrate(legacyDatabase, upTo: "Add crowd lists v20")
+    try await legacyDatabase.write { db in
+      try db.execute(sql: """
+        INSERT INTO households (id, name, createdAt)
+        VALUES ('\(householdID.uuidString)', 'Household', '2026-12-01 00:00:00');
+        INSERT INTO placeLists (id, householdID, title, pageURL, importedAt, createdAt, updatedAt)
+        VALUES ('\(listID.uuidString)', '\(householdID.uuidString)', 'Guide', 'https://example.com/a',
+          '2026-12-01 00:00:00', '2026-12-01 00:00:00', '2026-12-01 00:00:00');
+        INSERT INTO placeListEntries (id, listID, placeID, nameAsListed, firstSeenOn, createdAt, updatedAt)
+        VALUES ('\(UUID().uuidString)', '\(listID.uuidString)', '\(UUID().uuidString)', 'Cafe',
+          '2026-12-01 00:00:00', '2026-12-01 00:00:00', '2026-12-01 00:00:00');
+        """)
+    }
+    try migrator.migrate(legacyDatabase)
+    let entries = try await legacyDatabase.read { db in try PlaceListEntry.fetchAll(db) }
+    #expect(entries.count == 1)
+    #expect(entries.first?.pageURL == nil)
+  }
+
+  @Test func convergeKeepsEachEntrysPage() async throws {
+    let household = Household(id: UUID())
+    let day1 = Date(timeIntervalSince1970: 100)
+    let day2 = Date(timeIntervalSince1970: 200)
+    let older = PlaceList(id: UUID(), householdID: household.id, title: "Guide", pageURL: "https://example.com/a",
+      importedAt: day1, createdAt: day1, updatedAt: day1)
+    let newer = PlaceList(id: UUID(), householdID: household.id, title: "Copy", pageURL: "https://example.com/a/",
+      importedAt: day2, createdAt: day2, updatedAt: day2)
+    let shared = UUID()
+    let movedPlace = UUID()
+    let kept = PlaceListEntry(id: UUID(), listID: older.id, placeID: shared, rank: 1, nameAsListed: "Shared",
+      firstSeenOn: day1, createdAt: day1, updatedAt: day1)
+    let coalesced = PlaceListEntry(id: UUID(), listID: newer.id, placeID: shared, rank: 1, nameAsListed: "Shared",
+      firstSeenOn: day2, createdAt: day2, updatedAt: day2, pageURL: "https://example.com/b")
+    let moved = PlaceListEntry(id: UUID(), listID: newer.id, placeID: movedPlace, rank: 2, nameAsListed: "Moved",
+      firstSeenOn: day2, createdAt: day2, updatedAt: day2, pageURL: "https://example.com/b")
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try PlaceList.insert { [older, newer].map(PlaceList.Draft.init) }.execute(db)
+      try PlaceListEntry.insert { [kept, coalesced, moved].map(PlaceListEntry.Draft.init) }.execute(db)
+      try PlaceListOperations.converge(householdID: household.id, now: day2, in: db)
+      let entries = try PlaceListEntry.fetchAll(db)
+      #expect(entries.allSatisfy { $0.listID == older.id })
+      #expect(entries.first { $0.placeID == shared }?.pageURL == "https://example.com/b")
+      #expect(entries.first { $0.placeID == movedPlace }?.pageURL == "https://example.com/b")
+    }
+  }
+
   @Test func pagesIdentifyTheirOldestListEvenAfterEntriesLeave() {
     let household = UUID()
     let now = Date(timeIntervalSince1970: 1)
