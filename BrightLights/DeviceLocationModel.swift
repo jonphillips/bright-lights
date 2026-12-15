@@ -86,8 +86,8 @@ final class DeviceLocationModel {
   }
 
   /// Consume ephemeral coordinates for a surface that needs to frame the device
-  /// explicitly. The map view owns this task and starts it only while live and
-  /// authorized. Leaving that lifetime clears the last fix.
+  /// explicitly. Places owns this task and runs it only while `isFollowing`: authorized
+  /// and Near me on. Turning Near me off, or losing authorization, clears the last fix.
   func followCoordinate() async {
     guard isFollowing else { return }
     defer { coordinate = nil }
