@@ -49,12 +49,10 @@ public final class ListsModel {
     }
   }
 
-  public func editEntry(entryID: UUID, fields: PlaceListEntryFields) async {
+  public func editEntry(entryID: UUID, fields: PlaceListEntryFields) async throws {
     let now = dateNow
-    do {
-      try await database.write { db in try PlaceListOperations.editEntry(entryID, fields: fields, now: now, in: db) }
-      if case let .editEntry(entry) = destination, entry.id == entryID { destination = nil }
-    } catch { destination = .error(error.localizedDescription) }
+    try await database.write { db in try PlaceListOperations.editEntry(entryID, fields: fields, now: now, in: db) }
+    if case let .editEntry(entry) = destination, entry.id == entryID { destination = nil }
   }
 
   public func addEntry(_ fields: PlaceListEntryFields, placeID: UUID, listID: UUID) async throws {

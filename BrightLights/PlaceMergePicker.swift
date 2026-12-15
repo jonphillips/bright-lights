@@ -17,6 +17,7 @@ struct PlaceMergePicker: View {
   @State private var query = ""
   @State private var picked: Place?
   @State private var preview: PlaceOperations.MergePreview?
+  @State private var reversePreview: PlaceOperations.MergePreview?
   @State private var confirming = false
   @State private var error: String?
 
@@ -30,7 +31,12 @@ struct PlaceMergePicker: View {
           Task {
             do {
               let copyID = place.id, keptID = candidate.place.id
-              preview = try await database.read { db in try PlaceOperations.mergePreview(copyID, into: keptID, in: db) }
+              let previews = try await database.read { db in
+                (try PlaceOperations.mergePreview(copyID, into: keptID, in: db),
+                  try PlaceOperations.mergePreview(keptID, into: copyID, in: db))
+              }
+              preview = previews.0
+              reversePreview = previews.1
               confirming = true
             } catch { self.error = error.localizedDescription }
           }
@@ -57,12 +63,18 @@ struct PlaceMergePicker: View {
       Button("Cancel", role: .cancel) {}
     } message: {
       if let picked, let preview {
-        Text("\(preview.lists.joined(separator: ", ")) · \(preview.visits) visits · \(preview.labels) labels · \(preview.pictures) pictures · \(preview.stays) stay picks move to \(picked.name). The copy is deleted.")
+        Text("Keeping \(picked.name) moves \(summary(preview)). Keeping \(place.name) moves \(reversePreview.map(summary) ?? "nothing"). The copy is deleted.")
       }
     }
     .alert("Couldn't merge places", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
       Button("OK", role: .cancel) { error = nil }
     } message: { Text(error ?? "") }
+  }
+
+  private func summary(_ preview: PlaceOperations.MergePreview) -> String {
+    ([preview.lists.joined(separator: ", ")].filter { !$0.isEmpty } +
+      ["\(preview.visits) visits", "\(preview.labels) labels", "\(preview.pictures) pictures", "\(preview.stays) stay picks"])
+      .joined(separator: " · ")
   }
 
   private func merge(copy: Place, kept: Place) {

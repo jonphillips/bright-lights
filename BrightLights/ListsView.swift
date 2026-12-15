@@ -330,6 +330,7 @@ private struct PlaceListDetailView: View {
   @FetchAll private var everyPlace: [Place]
   @State private var showingAddPlace = false
   @State private var pendingAddPlace: Place?
+  @State private var selectedAddPlace: Place?
   @State private var selectedFilter = ListPlaceFilter.all
   @State private var pendingOpenListID: UUID?
   @Shared(.appStorage("brightLightsPlaceOpenFilter")) private var openFilterRaw = ""
@@ -424,22 +425,19 @@ private struct PlaceListDetailView: View {
       if let list {
         NavigationStack {
           ListEntryEditor(fields: .init(entry), pages: PlaceListPages.pages(of: list, entries: allEntries.filter { $0.listID == list.id })) { fields in
-            await model.editEntry(entryID: entry.id, fields: fields)
+            try await model.editEntry(entryID: entry.id, fields: fields)
           }
         }
       }
     }
-    .sheet(isPresented: $showingAddPlace, onDismiss: {}) {
+    .sheet(isPresented: $showingAddPlace, onDismiss: { pendingAddPlace = selectedAddPlace; selectedAddPlace = nil }) {
       if let list {
         NavigationStack {
           ListPlacePicker(places: everyPlace.filter { $0.householdID == list.householdID },
             currentIDs: Set(allEntries.filter { $0.listID == list.id && $0.leftOn == nil }.map(\.placeID)),
             householdID: list.householdID) { place in
+              selectedAddPlace = place
               showingAddPlace = false
-              Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(400))
-                pendingAddPlace = place
-              }
             }
         }
       }
