@@ -197,7 +197,7 @@ struct PlaceLensDetailView: View {
   private func browseContent(_ lens: PlaceLens, _ evaluation: PlaceLensEvaluation) -> some View {
     let basePlaces: [Place] = if case let .places(rows) = evaluation.base { rows } else { [] }
     let visible = filtered(basePlaces)
-    if horizontalSizeClass != .compact, case .places = evaluation.base {
+    if case .places = evaluation.base {
       return AnyView(PlaceMapSplitView(place: dossierPlace, onClose: { model.show(nil) }, list: {
         browseList(lens, evaluation)
       }, map: {
@@ -221,7 +221,7 @@ struct PlaceLensDetailView: View {
           if canFix(lens.baseQuery) { Button("Fix", systemImage: "wrench") { openBaseEditor(lens) } }
           else { Text("Made by a newer Bright Lights. Update to edit it.").font(.caption).foregroundStyle(.secondary) }
         }
-      } else if model.browseMode == .map {
+      } else if horizontalSizeClass == .compact, model.browseMode == .map {
         lensMap(visible, evaluation: evaluation, lens: lens)
       } else {
         List {
@@ -300,9 +300,11 @@ struct PlaceLensDetailView: View {
           ForEach(PlaceFilter.OpenDay.weekdays, id: \.storedValue) { day in Button(day.title) { $openFilterRaw.withLock { $0 = day.storedValue } } }
         }.fixedSize()
       }
-      Picker("Lens view", selection: $model.browseMode) {
-        ForEach(PlaceLensBrowseMode.allCases) { mode in Text(mode.title).tag(mode) }
-      }.pickerStyle(.segmented)
+      if horizontalSizeClass == .compact {
+        Picker("Lens view", selection: $model.browseMode) {
+          ForEach(PlaceLensBrowseMode.allCases) { mode in Text(mode.title).tag(mode) }
+        }.pickerStyle(.segmented)
+      }
     }
   }
 

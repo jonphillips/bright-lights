@@ -61,8 +61,6 @@ struct LensModelTests {
     #expect(model.isEditing)
   }
 
-
-
   @Test func addingSuggestionAndRemovingBrokenShelfUseTheModel() async throws {
     let household = Household(id: UUID())
     let now = Date(timeIntervalSince1970: 1_800_000_000)

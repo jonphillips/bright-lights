@@ -6,7 +6,7 @@ History, newest first. The PR that completes a dispatch adds its entry naming it
 ## 2026-12-15 — The place's dossier over the map (`effort/places-dossier`)
 
 - **Result:** Places, lists and lenses share a map with a floating dossier or a compact sheet. Filters frame the visible pins and place rows show every list badge.
-- **Verification:** Ran against dfafacc (pushed to origin/effort/places-dossier). Passed: swiftlint lint --strict. Failed: swift test --package-path BrightLightsLibrary (exit 1). BrightLightsLibrary and BrightLightsMCP tests, strict SwiftLint, drift builds, and 30 headless iPad app tests passed. The schema suite reports one existing known issue.
+- **Verification:** The architect reran at the merged head: scripts/check-drift.sh passed (strict SwiftLint, BrightLightsLibrary and BrightLightsMCP tests, iOS test and Release builds, macOS build), and 30 headless app tests passed on the iPad Pro 13-inch simulator. The schema suite reports one existing known issue.
 - **Owed:** places-dossier's device gate, in [device-passes.md](device-passes.md).
 
 ## 2026-12-15 — Complete list text and source links (`effort/list-text-and-link`)

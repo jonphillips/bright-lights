@@ -1151,7 +1151,9 @@ struct PlaceDetailView: View {
       .accessibilityIdentifier("place-list-badge-\(listID.uuidString)")
       Text("\(entry.rank.map { "\($0). " } ?? "")\(entry.nameAsListed)").font(.subheadline.weight(.semibold))
       if let details = entry.detailsAsListed { Text(details).font(.subheadline).foregroundStyle(.secondary) }
-      if let blurb = entry.blurb { Text(blurb).font(.body) }
+      if let blurb = entry.blurb, !blurb.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        Text(blurb).font(.body)
+      }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
@@ -1531,6 +1533,11 @@ struct PlaceDetailView: View {
     }
       catch { errorMessage = error.localizedDescription } }
   }
+  /// A panel isn't a presentation: `dismiss()` there would pop the list or lens screen behind it.
+  private func close() {
+    if case let .panel(onClose) = chrome { onClose() } else { dismiss() }
+  }
+
   private func setStanding(_ value: PlaceStanding) {
     applyStanding(value)
     if case .navigationBar = chrome { dismiss() }
@@ -1637,7 +1644,7 @@ struct PlaceDetailView: View {
     }
   }
   private func deletePlace() {
-    Task { do { try await database.write { db in try PlaceOperations.deletePlace(place.id, in: db) }; dismiss() }
+    Task { do { try await database.write { db in try PlaceOperations.deletePlace(place.id, in: db) }; close() }
       catch { errorMessage = error.localizedDescription } }
   }
 }

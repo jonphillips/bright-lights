@@ -17,6 +17,8 @@ struct PlaceMapFramingTests {
     let narrow = try #require(PlaceMapFraming.region(latitudes: [40.7, 40.701], longitudes: [-73.9, -73.901]))
     #expect(narrow.latitudeDelta == 0.006)
     #expect(narrow.longitudeDelta == 0.006)
+    #expect(abs(narrow.latitude - 40.7005) < 1e-9)
+    #expect(abs(narrow.longitude - -73.9005) < 1e-9)
   }
 
   @Test func empty() {

@@ -49,8 +49,6 @@ public final class LensModel {
     if self.destination == destination { self.destination = nil }
   }
 
-
-
   public func editButtonTapped() { isEditing = true }
   public func doneButtonTapped() { isEditing = false }
   public func newLensButtonTapped() { destination = .newLens }

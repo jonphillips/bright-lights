@@ -40,8 +40,6 @@ public final class ListsModel {
     if self.destination == destination { self.destination = nil }
   }
 
-
-
   public func rename(listID: UUID, title: String, publisher: String?, shortName: String?) async throws {
     let now = dateNow
     try await database.write { db in
