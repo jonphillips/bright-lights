@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-15 — List rating corrections and icon ratings (`effort/list-ratings`)
+
+- **Result:** Added list-row rating editing, preserved stored ratings when re-import finds none, and named and counted icon images for both model readers.
+- **Verification:** Ran against c1f3188 (pushed to origin/effort/list-ratings). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
+- **Owed:** list-ratings's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-14 — Chat sets match in the background (`effort/background-matching`)
 
 - **Result:** Chat sets begin matching as soon as they reach the inbox, with per-place progress cached on-device and review rows updated as results arrive. Crowd restages reuse saved list places, and crowd instructions request neighborhoods for better Maps searches.

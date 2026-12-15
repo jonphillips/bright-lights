@@ -17,6 +17,50 @@ import Testing
 struct ListsModelTests {
   @Dependency(\.defaultDatabase) private var database
 
+  @Test func editingRatingSavesClearsAndDismisses() async throws {
+    let household = Household(id: UUID())
+    let mapPlace = MapPlace(id: UUID(), name: "Cafe", latitude: 40.7, longitude: -73.9)
+    let entry = try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      let result = try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "Cafe list",
+        publisher: nil, pageURL: "https://example.com/cafes", entries: [
+          PlaceListImportEntry(place: mapPlace, kind: .coffee, rank: 1, nameAsListed: "Cafe")
+        ], now: .now, ids: UUID.init, in: db)
+      return try #require(try PlaceListEntry.where { $0.listID.eq(result.list.id) }.fetchOne(db))
+    }
+    let model = ListsModel()
+    model.show(.editRating(entry))
+    await model.editRating(entryID: entry.id, rating: "  ★★  ")
+    #expect(model.destination == nil)
+    let saved = try await database.read { db in try #require(try PlaceListEntry.find(entry.id).fetchOne(db)) }
+    #expect(saved.ratingAsListed == "★★")
+    #expect(saved.updatedAt == Date(timeIntervalSince1970: 1_800_000_000))
+    model.show(.editRating(saved))
+    await model.editRating(entryID: entry.id, rating: "  \n ")
+    #expect(model.destination == nil)
+    #expect(try await database.read { db in try PlaceListEntry.find(entry.id).fetchOne(db)?.ratingAsListed } == nil)
+  }
+
+  @Test func editingRatingShowsErrorWhenWriteFails() async throws {
+    let household = Household(id: UUID())
+    let mapPlace = MapPlace(id: UUID(), name: "Cafe", latitude: 40.7, longitude: -73.9)
+    let entry = try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      let result = try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "Cafe list",
+        publisher: nil, pageURL: "https://example.com/cafes", entries: [
+          PlaceListImportEntry(place: mapPlace, kind: .coffee, rank: 1, nameAsListed: "Cafe", ratingAsListed: "★")
+        ], now: .now, ids: UUID.init, in: db)
+      let entry = try #require(try PlaceListEntry.where { $0.listID.eq(result.list.id) }.fetchOne(db))
+      try db.execute(sql: "CREATE TRIGGER reject_rating BEFORE UPDATE ON placeListEntries BEGIN SELECT RAISE(ABORT, 'rating rejected'); END")
+      return entry
+    }
+    let model = ListsModel()
+    model.show(.editRating(entry))
+    await model.editRating(entryID: entry.id, rating: "★★")
+    guard case .error = model.destination else { Issue.record("Expected an error destination"); return }
+    #expect(try await database.read { db in try PlaceListEntry.find(entry.id).fetchOne(db)?.ratingAsListed } == "★")
+  }
+
   @Test func dismissOnlyClearsTheDestinationThatWasDismissed() {
     let model = ListsModel()
     let place = Place(id: UUID(), householdID: UUID(), name: "Cafe", latitude: 40.7, longitude: -73.9)

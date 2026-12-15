@@ -295,7 +295,10 @@ public enum PlaceListOperations {
     let crowd = isCrowd(kind)
     let mentions = crowd ? max(existing?.mentions ?? 0, incoming.mentions ?? 0) : (incoming.mentions ?? 0)
     return PlaceListEntry(id: id, listID: listID, placeID: placeID, rank: incoming.rank,
-      nameAsListed: incoming.nameAsListed, ratingAsListed: incoming.ratingAsListed,
+      nameAsListed: incoming.nameAsListed,
+      ratingAsListed: incoming.ratingAsListed.flatMap {
+        $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0
+      } ?? existing?.ratingAsListed,
       detailsAsListed: crowd && incoming.detailsAsListed == nil ? existing?.detailsAsListed : incoming.detailsAsListed,
       addressAsListed: incoming.addressAsListed,
       blurb: crowd && incoming.blurb == nil ? existing?.blurb : incoming.blurb,
@@ -329,6 +332,15 @@ public enum PlaceListOperations {
     }
     try PlaceList.find(id).update {
       $0.title = #bind(title); $0.publisher = #bind(publisher); $0.shortName = #bind(storedShortName)
+      $0.updatedAt = #bind(now)
+    }.execute(db)
+  }
+
+  public static func setRating(_ rating: String?, entryID: UUID, now: Date, in db: Database) throws {
+    let trimmed = rating?.trimmingCharacters(in: .whitespacesAndNewlines)
+    let value = trimmed.flatMap { $0.isEmpty ? nil : $0 }
+    try PlaceListEntry.find(entryID).update {
+      $0.ratingAsListed = #bind(value)
       $0.updatedAt = #bind(now)
     }.execute(db)
   }
