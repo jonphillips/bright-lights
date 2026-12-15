@@ -9,3 +9,4 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
+| [list-pages.md](list-pages.md) | [ADR-0011 Amendment 4](../decisions/0011-place-lists.md#amendment-4--a-list-on-several-pages-2026-12-15) | Dispatched |

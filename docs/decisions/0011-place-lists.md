@@ -13,6 +13,8 @@ Infatuation's score.*
 them, and its addresses and coordinates help matching.*
 *Amended 2026-12-14 (Amendment 3, below): Jon can correct an entry's rating by hand, a re-import that reads no
 rating keeps the stored one, and a rating printed as repeated icons is read as a count.*
+*Amended 2026-12-15 (Amendment 4, below): a list can span several pages. **Add page to list** adds a page to a list,
+each entry remembers its page, and re-importing a page retires only that page's entries.*
 *Extended 2026-12-13 by [ADR-0014 Amendment 4](0014-chat-stages-places.md#amendment-4--a-chat-can-stage-a-crowd-list-proposed-2026-12-13):
 a chat can stage a discussion it read, such as a Reddit thread, as a **crowd list**, sorted by mentions and unranked.*
 
@@ -197,3 +199,39 @@ reads, even nothing (D5).
   rating as images.
 - **A column marking a rating as hand-set** so that no re-import could overwrite it. D2's rule covers the misread
   case without a schema change. When a reading disagrees with a hand edit, the newer reading is the list's own word.
+
+## Amendment 4 — A list on several pages (2026-12-15)
+
+**Why.** The Michelin Guide's New York starred list holds 71 restaurants across two pages, `…/all-starred` and
+`…/all-starred/page/2`. Jon, 2026-12-15: "I fear that will come in as two separate lists. Can I 'add' to a list?" D1
+makes a page URL the list's identity, so the second page becomes a second list with its own score. Making both pages
+one URL wouldn't help, because D5 would then treat every entry missing from a page as gone: re-importing page 2 would
+move all of page 1 to *Formerly on the list*.
+
+**Decision (Jon chose Add page, 2026-12-15).**
+
+1. **A list can have several pages.** In the Capture tab, **Add page to list…** reads the current page and adds it to
+   a published list Jon picks. The review is the same as an import's (D8), headed with the list it's adding to.
+   Crowd lists aren't offered: a thread is one page.
+2. **An entry remembers the page it was read from,** in a new column, `placeListEntries.pageURL`. It holds the page's
+   canonical URL, and nil means the list's own page, so every existing entry is already correct. An entry that turns
+   up on another page moves to it, since a list's entries shift between pages as it changes.
+3. **Any of a list's pages identifies it.** On a page that's already one of a list's pages, Capture offers **Update
+   list**, as it does on the list's own page now. D1 still holds for the first page.
+4. **Re-importing a page retires only that page's entries.** D5 applies page by page: an entry counts as missing only
+   when it was on the page being read. The score, the check marks and *Formerly on the list* cover the whole list,
+   as before.
+5. **A page that's already its own list can't be added.** Jon deletes that list first. Its places and their standings
+   stay, so nothing he checked is lost.
+
+**Rejected:**
+
+- **Following a "next page" link automatically.** Pages are numbered differently on each site, and it would mean
+  reading pages Jon hasn't opened. Lists that span pages are rare, and adding one page by hand takes a minute.
+- **Merging two lists after the fact** (**Merge into…**). Jon chose Add page alone. A page imported as its own list
+  is deleted and added again.
+- **A `placeListPages` table.** The page is a fact about each entry, and a page with no entries has nothing to
+  reconcile. One nullable column covers it.
+- **Adding entries without ever marking any as left,** as a crowd list does. That would give up D5 for every
+  multi-page list.
+
