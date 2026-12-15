@@ -1,4 +1,5 @@
 #if os(iOS)
+import BrightLightsPlaces
 import Dependencies
 import Foundation
 import Observation
@@ -37,6 +38,9 @@ struct DeviceCoordinate: Equatable, Sendable {
 final class DeviceLocationModel {
   private(set) var state: DeviceLocationState
   private(set) var coordinate: DeviceCoordinate?
+  private(set) var nearRadius: NearRadius?
+
+  var isFollowing: Bool { state == .tracking && nearRadius != nil }
 
   @ObservationIgnored @Dependency(\.locationClient) private var locationClient
 
@@ -49,7 +53,18 @@ final class DeviceLocationModel {
   /// Settings while the app was away. Leaves a live prompt alone.
   func refresh() {
     guard state != .asking else { return }
-    state = Self.state(for: locationClient.authorization())
+    updateState(Self.state(for: locationClient.authorization()))
+  }
+
+  func setNearRadius(_ radius: NearRadius?) {
+    guard radius == nil || state == .tracking else { return }
+    nearRadius = radius
+    if radius == nil { coordinate = nil }
+  }
+
+  func nearMeTapped() async {
+    await locationButtonTapped()
+    if state == .tracking { setNearRadius(.halfMile) }
   }
 
   /// The user tapped "show my location". Starting the stream is what raises the
@@ -67,26 +82,33 @@ final class DeviceLocationModel {
       if reading == .awaitingAuthorization { continue }
       break
     }
-    state = Self.state(for: locationClient.authorization())
+    updateState(Self.state(for: locationClient.authorization()))
   }
 
   /// Consume ephemeral coordinates for a surface that needs to frame the device
   /// explicitly. The map view owns this task and starts it only while live and
   /// authorized. Leaving that lifetime clears the last fix.
   func followCoordinate() async {
-    guard state == .tracking else { return }
+    guard isFollowing else { return }
     defer { coordinate = nil }
     for await reading in locationClient.updates() {
-      guard !Task.isCancelled else { return }
+      guard !Task.isCancelled, isFollowing else { return }
       switch reading {
       case let .located(latitude, longitude):
         coordinate = DeviceCoordinate(latitude: latitude, longitude: longitude)
       case .denied, .restricted:
-        state = .withheld
+        updateState(.withheld)
         return
       case .awaitingAuthorization, .unavailable:
         break
       }
+    }
+  }
+
+  private func updateState(_ newState: DeviceLocationState) {
+    state = newState
+    if newState != .tracking {
+      setNearRadius(nil)
     }
   }
 

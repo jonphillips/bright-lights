@@ -1,4 +1,5 @@
 #if os(iOS)
+import BrightLightsPlaces
 import CoreLocation
 import Dependencies
 import Foundation
@@ -128,6 +129,61 @@ struct DeviceLocationModelTests {
     #expect(model.state == .withheld)
   }
 
+  @Test func nearMeTappedWhileOfferedAsksAndTurnsOnHalfMile() async {
+    let answered = Box(false)
+    let client = LocationClient(
+      authorization: { answered.value ? .authorized : .notDetermined },
+      updates: {
+        AsyncStream { continuation in
+          answered.value = true
+          continuation.yield(.located(latitude: 40.7144, longitude: -73.9614))
+          continuation.finish()
+        }
+      })
+    let model = withDependencies { $0.locationClient = client } operation: {
+      DeviceLocationModel()
+    }
+    await model.nearMeTapped()
+    #expect(model.state == .tracking)
+    #expect(model.nearRadius == .halfMile)
+    #expect(model.isFollowing)
+  }
+
+  @Test func nearMeTappedAndRefusedStaysOff() async {
+    let answered = Box(false)
+    let client = LocationClient(
+      authorization: { answered.value ? .denied : .notDetermined },
+      updates: {
+        AsyncStream { continuation in
+          answered.value = true
+          continuation.yield(.denied)
+          continuation.finish()
+        }
+      })
+    let model = withDependencies { $0.locationClient = client } operation: {
+      DeviceLocationModel()
+    }
+    await model.nearMeTapped()
+    #expect(model.state == .withheld)
+    #expect(model.nearRadius == nil)
+    #expect(!model.isFollowing)
+  }
+
+  @Test func withholdingTurnsNearMeOffWhenSettingsChange() {
+    let authorization = Box(LocationAuthorization.authorized)
+    let client = Self.client(authorization: { authorization.value })
+    let model = withDependencies { $0.locationClient = client } operation: {
+      DeviceLocationModel()
+    }
+    model.setNearRadius(.halfMile)
+    #expect(model.isFollowing)
+    authorization.value = .denied
+    model.refresh()
+    #expect(model.state == .withheld)
+    #expect(model.nearRadius == nil)
+    #expect(!model.isFollowing)
+  }
+
   /// Once the question is settled, the button is the system's and the app's own
   /// prompting path is closed — a stray call must not reopen a session.
   @Test func tappingOnceSettledDoesNotAskAgain() async {
@@ -172,6 +228,7 @@ struct DeviceLocationModelTests {
     let model = withDependencies { $0.locationClient = client } operation: {
       DeviceLocationModel()
     }
+    model.setNearRadius(.halfMile)
     let task = Task { await model.followCoordinate() }
     while continuation.value == nil { await Task.yield() }
 
@@ -197,6 +254,7 @@ struct DeviceLocationModelTests {
     let model = withDependencies { $0.locationClient = client } operation: {
       DeviceLocationModel()
     }
+    model.setNearRadius(.halfMile)
     let task = Task { await model.followCoordinate() }
     while continuation.value == nil { await Task.yield() }
     continuation.value?.yield(.located(latitude: 40.7144, longitude: -73.9614))
@@ -204,7 +262,25 @@ struct DeviceLocationModelTests {
     continuation.value?.yield(.denied)
     await task.value
     #expect(model.state == .withheld)
+    #expect(model.nearRadius == nil)
+    #expect(!model.isFollowing)
     #expect(model.coordinate == nil)
+  }
+
+  @Test func authorizedWithoutNearMeDoesNotStartFollowing() async {
+    let started = Box(0)
+    let client = LocationClient(
+      authorization: { .authorized },
+      updates: {
+        started.value += 1
+        return AsyncStream { $0.finish() }
+      })
+    let model = withDependencies { $0.locationClient = client } operation: {
+      DeviceLocationModel()
+    }
+    await model.followCoordinate()
+    #expect(started.value == 0)
+    #expect(!model.isFollowing)
   }
 
   /// A user who flips the switch in Settings while the app is away is picked up

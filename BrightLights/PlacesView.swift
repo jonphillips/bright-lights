@@ -39,7 +39,6 @@ struct PlacesView: View {
   @State private var deletingPlace: Place?
   #if os(iOS)
   @State private var location = DeviceLocationModel()
-  @State private var nearRadius: NearRadius?
   @State private var nearbyCoordinate: DeviceCoordinate?
   #endif
   @State private var mapCamera: MapCameraPosition = .region(Self.initialMapRegion)
@@ -110,6 +109,10 @@ struct PlacesView: View {
       vocabulary: vocabulary, open: openDay, near: nearness
     )
   }
+  #if os(iOS)
+  private var nearRadius: NearRadius? { location.nearRadius }
+  #endif
+
   private var nearness: PlaceNearness? {
     #if os(iOS)
     guard let nearRadius, let nearbyCoordinate else { return nil }
@@ -251,8 +254,8 @@ struct PlacesView: View {
       if let region = MKCoordinateRegion.framing(pins) { withAnimation { mapCamera = .region(region) } }
     }
     #if os(iOS)
-    .task(id: location.state) {
-      if location.state == .tracking { await location.followCoordinate() }
+    .task(id: location.isFollowing) {
+      if location.isFollowing { await location.followCoordinate() }
     }
     .onChange(of: location.coordinate) { _, coordinate in
       guard let coordinate else { nearbyCoordinate = nil; return }
@@ -264,14 +267,14 @@ struct PlacesView: View {
       nearbyCoordinate = coordinate
       if firstFix, nearRadius != nil { frameNearby() }
     }
-    .onChange(of: location.state) { _, state in
-      if state == .withheld { nearRadius = nil; nearbyCoordinate = nil }
-    }
     .onChange(of: nearRadius) { _, radius in
       if radius != nil {
         frameNearby()
-      } else if let region = MKCoordinateRegion.framing(projection.filteredPlaces) {
-        withAnimation { mapCamera = .region(region) }
+      } else {
+        nearbyCoordinate = nil
+        if let region = MKCoordinateRegion.framing(projection.filteredPlaces) {
+          withAnimation { mapCamera = .region(region) }
+        }
       }
     }
     #endif
@@ -503,7 +506,7 @@ struct PlacesView: View {
 
   private func widenNearRadius() -> some View {
     #if os(iOS)
-    Button("Within 1 mi") { nearRadius = .mile }
+    Button("Within 1 mi") { location.setNearRadius(.mile) }
     #else
     EmptyView()
     #endif
@@ -515,19 +518,16 @@ struct PlacesView: View {
       switch location.state {
       case .offered, .asking:
         PlaceFilterChip(title: "Near me", symbol: "location", isSelected: false) {
-          Task {
-            await location.locationButtonTapped()
-            if location.state == .tracking { nearRadius = .halfMile }
-          }
+          Task { await location.nearMeTapped() }
         }
         .disabled(location.state == .asking)
       case .tracking:
         Menu {
-          Button { nearRadius = nil } label: {
+          Button { location.setNearRadius(nil) } label: {
             if nearRadius == nil { Label("Off", systemImage: "checkmark") } else { Text("Off") }
           }
           ForEach(NearRadius.allCases, id: \.self) { radius in
-            Button { nearRadius = radius } label: {
+            Button { location.setNearRadius(radius) } label: {
               if nearRadius == radius { Label("Within \(radius.title)", systemImage: "checkmark") }
               else { Text("Within \(radius.title)") }
             }
@@ -690,7 +690,7 @@ struct PlacesView: View {
 
   private func clearNarrowingFilters() {
     #if os(iOS)
-    nearRadius = nil
+    location.setNearRadius(nil)
     #endif
     mealFilter = .any
     openDay = nil
