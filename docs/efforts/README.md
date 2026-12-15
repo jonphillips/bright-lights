@@ -9,5 +9,6 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [A list's every entry and full text, and its page from its header](list-text-and-link.md) | ADR-0011, ADR-0004 | Ready, after background-matching |
+| [Correct a list entry's rating, and read ratings printed as icons](list-ratings.md) | ADR-0011 | Ready |
+| [A list's every entry and full text, and its page from its header](list-text-and-link.md) | ADR-0011, ADR-0004 | Ready |
 | [The place's dossier over the map](places-dossier.md) | ADR-0007 | Ready, after list-text-and-link |

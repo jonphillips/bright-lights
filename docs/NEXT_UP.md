@@ -1,6 +1,6 @@
-# Next Up — A list's every entry and full text, and its page one tap from its header
+# Next Up — Correct a list entry's rating, and read ratings printed as icons
 
-**Slices:** effort `list-text-and-link`
-**Briefs:** [docs/efforts/list-text-and-link.md](efforts/list-text-and-link.md)
+**Slices:** effort `list-ratings`
+**Briefs:** [docs/efforts/list-ratings.md](efforts/list-ratings.md)
 **Done when:** per the brief
 **Owed:** see [device-passes.md](device-passes.md)
