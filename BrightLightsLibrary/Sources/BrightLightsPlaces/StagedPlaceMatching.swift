@@ -6,29 +6,29 @@ import MapPlacesKit
 import Observation
 import SQLiteData
 
+public struct StagedPlaceMatchResult: Equatable, Sendable {
+  public var match: IncomingPlaceMatch
+  public var foundAt: ListSearchStep?
+
+  public init(match: IncomingPlaceMatch, foundAt: ListSearchStep?) {
+    self.match = match; self.foundAt = foundAt
+  }
+}
+
 public struct StagedPlaceMatchProgress: Equatable, Sendable {
   public var done: Int
   public var total: Int
-  public var results: [Int: (match: IncomingPlaceMatch, foundAt: ListSearchStep?)]
+  public var results: [Int: StagedPlaceMatchResult]
 
-  public init(done: Int, total: Int, results: [Int: (match: IncomingPlaceMatch, foundAt: ListSearchStep?)]) {
+  public init(done: Int, total: Int, results: [Int: StagedPlaceMatchResult]) {
     self.done = done; self.total = total; self.results = results
   }
 
   /// Rows Jon must settle by hand: uncertain, not found, or failed.
   public var toCheck: Int {
-    results.values.count { value in
-      switch value.match { case .uncertain, .notFound, .searchFailed: true; default: false }
+    results.values.count { result in
+      switch result.match { case .uncertain, .notFound, .searchFailed: true; default: false }
     }
-  }
-
-  public static func == (lhs: Self, rhs: Self) -> Bool {
-    lhs.done == rhs.done && lhs.total == rhs.total
-      && lhs.results.keys.sorted() == rhs.results.keys.sorted()
-      && lhs.results.allSatisfy { index, value in
-        guard let other = rhs.results[index] else { return false }
-        return value.match == other.match && value.foundAt == other.foundAt
-      }
   }
 }
 
@@ -41,14 +41,24 @@ public final class StagedPlaceMatching {
   @ObservationIgnored private var worker: Task<Void, Never>?
   @ObservationIgnored private var runningURL: URL?
   @ObservationIgnored private var jobs: [URL: Job] = [:]
+  @ObservationIgnored private var enqueuing = Set<URL>()
+  @ObservationIgnored private var generations: [URL: Int] = [:]
   public private(set) var progress: [URL: StagedPlaceMatchProgress] = [:]
 
   public init() {}
 
-  public func enqueue(_ contract: BLPlacesContract, fileURL: URL?, savedEntries: [PlaceListEntry] = [], places: [Place] = []) async {
+  public func enqueue(_ contract: BLPlacesContract, fileURL: URL?, stagedAt: Date? = nil,
+    savedEntries: [PlaceListEntry] = [], places: [Place] = [], startWorker: Bool = true) async {
+    let key = fileURL ?? URL(fileURLWithPath: "chat-paste")
+    guard !Task.isCancelled, !isScheduled(key, contract: contract), enqueuing.insert(key).inserted else { return }
+    let generation = generations[key, default: 0]
+    defer {
+      if generations[key, default: 0] == generation { enqueuing.remove(key) }
+    }
     var savedEntries = savedEntries
     var places = places
-    if let source = contract.source, let saved = try? await database.read({ db -> ([PlaceListEntry], [Place]) in
+    if let source = contract.source, savedEntries.isEmpty, places.isEmpty,
+      let saved = try? await database.read({ db -> ([PlaceListEntry], [Place]) in
       let pageURL = PlaceListPageIdentity.canonical(source.url)
       guard let list = try PlaceList.where({ $0.pageURL.eq(pageURL) }).fetchOne(db) else { return ([], []) }
       let entries = try PlaceListEntry.where { $0.listID.eq(list.id) && $0.leftOn.is(nil) }.fetchAll(db)
@@ -58,11 +68,15 @@ public final class StagedPlaceMatching {
       savedEntries = saved.0
       places = saved.1
     }
-    let job = Job(contract: contract, fileURL: fileURL, savedEntries: savedEntries, places: places)
-    let key = fileURL ?? URL(fileURLWithPath: "chat-paste")
-    jobs[key] = job
+    guard !Task.isCancelled, generations[key, default: 0] == generation else { return }
+    let job = Job(contract: contract, fileURL: fileURL, stagedAt: stagedAt ?? .distantPast,
+      savedEntries: savedEntries, places: places)
     let results = await readCache(for: job)
-    progress[key] = StagedPlaceMatchProgress(done: results.count, total: contract.places.count, results: results)
+    guard !Task.isCancelled, generations[key, default: 0] == generation,
+      !isScheduled(key, contract: contract) else { return }
+    jobs[key] = job
+    progress[key] = StagedPlaceMatchProgress(done: results.count, total: contract.places.count,
+      results: results.mapValues { StagedPlaceMatchResult(match: $0.match, foundAt: $0.foundAt) })
     if contract.source != nil, !savedEntries.isEmpty {
       let known = IncomingPlaces.existingEntries(for: contract.places.map {
         ExtractedListEntry(name: $0.name, area: $0.area, address: $0.address)
@@ -80,8 +94,10 @@ public final class StagedPlaceMatching {
     queued.removeAll { $0.key == key }
     queued.append(job)
     queued.sort { $0.stagedAt > $1.stagedAt }
-    startWorkerIfNeeded()
+    if startWorker { startWorkerIfNeeded() }
   }
+
+  public func startQueuedMatching() { startWorkerIfNeeded() }
 
   public func prioritize(_ fileURL: URL) {
     guard let job = jobs[fileURL] else { return }
@@ -96,6 +112,8 @@ public final class StagedPlaceMatching {
   }
 
   public func cancel(_ fileURL: URL) async {
+    generations[fileURL, default: 0] += 1
+    enqueuing.remove(fileURL)
     queued.removeAll { $0.key == fileURL }
     jobs[fileURL] = nil
     progress[fileURL] = nil
@@ -116,6 +134,11 @@ public final class StagedPlaceMatching {
       guard let worker else { return }
       await worker.value
     }
+  }
+
+  private func isScheduled(_ key: URL, contract: BLPlacesContract) -> Bool {
+    guard let job = jobs[key], job.contract == contract else { return false }
+    return runningURL == key || queued.contains { $0.key == key }
   }
 
   private func startWorkerIfNeeded() {
@@ -172,28 +195,28 @@ public final class StagedPlaceMatching {
   }
 
   private func record(_ match: IncomingPlaceMatch, entry: ExtractedListEntry, index: Int, job: Job) async {
-    guard jobs[job.key] != nil else { return }
+    guard !Task.isCancelled, jobs[job.key]?.contract == job.contract else { return }
     var snapshot = progress[job.key] ?? StagedPlaceMatchProgress(done: 0, total: job.contract.places.count, results: [:])
-    snapshot.results[index] = (match, foundBy(match))
+    snapshot.results[index] = StagedPlaceMatchResult(match: match, foundAt: foundBy(match))
     snapshot.done = snapshot.results.count
     progress[job.key] = snapshot
     if match != .searchFailed, let url = job.fileURL {
-      let cache = snapshot.results.filter { $0.value.match != .searchFailed }.map { index, value in CachedResult(index: index,
-        entry: Self.entry(for: job.contract.places[index]), match: CachedMatch(value.match), foundAt: value.foundAt) }
+      let cache = snapshot.results.filter { $0.value.match != .searchFailed }.map { index, result in CachedResult(index: index,
+        entry: Self.entry(for: job.contract.places[index]), match: CachedMatch(result.match), foundAt: result.foundAt) }
       try? await files.write(cache, url)
     }
   }
 
-  private func readCache(for job: Job) async -> [Int: (match: IncomingPlaceMatch, foundAt: ListSearchStep?)] {
+  private func readCache(for job: Job) async -> [Int: StagedPlaceMatchResult] {
     guard let url = job.fileURL, let values = try? await files.read(url) else { return [:] }
-    var output: [Int: (IncomingPlaceMatch, ListSearchStep?)] = [:]
+    var output: [Int: StagedPlaceMatchResult] = [:]
     for value in values where job.contract.places.indices.contains(value.index)
       && value.entry == Self.entry(for: job.contract.places[value.index]) {
       guard let match = value.match.value, match != .searchFailed else { continue }
       if case let .matched(place, _) = match {
-        output[value.index] = (.matched(place, foundBy: value.foundAt), value.foundAt)
+        output[value.index] = StagedPlaceMatchResult(match: .matched(place, foundBy: value.foundAt), foundAt: value.foundAt)
       } else {
-        output[value.index] = (match, value.foundAt)
+        output[value.index] = StagedPlaceMatchResult(match: match, foundAt: value.foundAt)
       }
     }
     return output
@@ -221,13 +244,10 @@ public final class StagedPlaceMatching {
   private struct Job: Sendable {
     var contract: BLPlacesContract
     var fileURL: URL?
+    var stagedAt: Date
     var savedEntries: [PlaceListEntry]
     var places: [Place]
     var key: URL { fileURL ?? URL(fileURLWithPath: "chat-paste") }
-    var stagedAt: Date {
-      guard let fileURL else { return .distantPast }
-      return (try? fileURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-    }
   }
 }
 

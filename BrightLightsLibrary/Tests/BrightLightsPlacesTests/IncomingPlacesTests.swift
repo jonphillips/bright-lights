@@ -1,5 +1,5 @@
 import BrightLightsExtraction
-import BrightLightsPlaces
+@testable import BrightLightsPlaces
 import BrightLightsSchema
 import Clocks
 import Dependencies
@@ -322,16 +322,13 @@ struct IncomingPlacesTests {
     let search = MapPlaceSearchClient(search: { _, _ in [] }, searchPointsOfInterest: { _, _ in [mapResult] },
       complete: { _, _ in [] }, resolve: { _ in nil })
     let model = ListImportModel(chatContract: contract, fileURL: nil)
-    let matching = StagedPlaceMatching()
     await withDependencies {
       $0.mapPlaceSearch = search
       $0.continuousClock = ImmediateClock()
     } operation: {
       await model.prepareChatReview(facets: [], labels: [], assignments: [], places: [stored],
-        householdID: householdID, matching: matching)
-      for _ in 0..<100 where matching.progress[URL(fileURLWithPath: "chat-paste")]?.done != 1 {
-        await Task.yield()
-      }
+        householdID: householdID)
+      await model.waitForBackgroundMatching()
       model.applyBackgroundMatches()
     }
     let row = try #require(model.incoming.rows.first)
@@ -341,6 +338,82 @@ struct IncomingPlacesTests {
     #expect(row.matchedPlace?.address == stored.address)
     #expect(row.standing == .notForUs)
     #expect(!row.been)
+  }
+
+  @Test func pastesKeepTheirOwnMatchingEvenWhenGivenTheInboxMatcher() async throws {
+    let firstContract = try BLPlacesContract.decode(#"{"title":"First","places":[{"name":"First Cafe","why":"Try it"}]}"#)
+    let secondContract = try BLPlacesContract.decode(#"{"title":"Second","places":[{"name":"Second Cafe","why":"Try it"}]}"#)
+    let first = ListImportModel(chatContract: firstContract, fileURL: nil)
+    let second = ListImportModel(chatContract: secondContract, fileURL: nil)
+    let inboxMatching = StagedPlaceMatching()
+    let search = ControlledSearch()
+    await withDependencies {
+      $0.mapPlaceSearch = search.client
+      $0.continuousClock = ImmediateClock()
+    } operation: {
+      await first.prepareChatReview(facets: [], labels: [], assignments: [], places: [],
+        householdID: UUID(), matching: inboxMatching)
+      await first.waitForBackgroundMatching()
+      first.applyBackgroundMatches()
+      await second.prepareChatReview(facets: [], labels: [], assignments: [], places: [],
+        householdID: UUID(), matching: inboxMatching)
+      await second.waitForBackgroundMatching()
+      second.applyBackgroundMatches()
+      #expect(first.incoming.rows.first?.matchedPlace?.name == "First Cafe")
+      #expect(second.incoming.rows.first?.matchedPlace?.name == "Second Cafe")
+      #expect(inboxMatching.progress.isEmpty)
+      #expect(await search.queries == ["First Cafe", "Second Cafe"])
+    }
+  }
+
+  @Test func closingPasteCancelsItsSearchAndLeavesTheRowSearching() async throws {
+    let contract = try BLPlacesContract.decode(#"{"title":"Paste","places":[{"name":"Slow Cafe","why":"Try it"}]}"#)
+    let model = ListImportModel(chatContract: contract, fileURL: nil)
+    let search = ControlledSearch(blocking: ["Slow Cafe"])
+    await withDependencies {
+      $0.mapPlaceSearch = search.client
+      $0.continuousClock = ImmediateClock()
+    } operation: {
+      await model.prepareChatReview(facets: [], labels: [], assignments: [], places: [], householdID: UUID())
+      await search.waitForQuery("Slow Cafe")
+      await model.cancelPasteMatching()
+      await search.release("Slow Cafe")
+      await model.waitForBackgroundMatching()
+      model.applyBackgroundMatches()
+      #expect(model.incoming.rows.first?.match == .searching)
+      #expect(!model.incoming.canImport)
+    }
+  }
+
+  @Test func reviewShowsProgressAndPreservesManualChoices() async throws {
+    let contract = try BLPlacesContract.decode(#"{"title":"Inbox","places":[{"name":"First Cafe","why":"Try it"},{"name":"Manual Cafe","why":"Try it"},{"name":"Skip Cafe","why":"Try it"}]}"#)
+    let fileURL = URL(fileURLWithPath: "/inbox/review.blplaces")
+    let model = ListImportModel(chatContract: contract, fileURL: fileURL)
+    let matching = StagedPlaceMatching()
+    let search = ControlledSearch(blocking: ["Manual Cafe"])
+    let manual = MapPlace(id: UUID(), name: "Chosen Cafe", latitude: 40.7, longitude: -73.9)
+    #expect(model.incoming.rows.allSatisfy { $0.match == .searching })
+    #expect(!model.incoming.canImport)
+    await withDependencies {
+      $0.mapPlaceSearch = search.client
+      $0.continuousClock = ImmediateClock()
+    } operation: {
+      await model.prepareChatReview(facets: [], labels: [], assignments: [], places: [],
+        householdID: UUID(), matching: matching)
+      await search.waitForQuery("Manual Cafe")
+      model.applyBackgroundMatches()
+      #expect(model.incoming.rows[0].matchedPlace?.name == "First Cafe")
+      #expect(model.incoming.rows[1].match == .searching)
+      #expect(!model.incoming.canImport)
+      model.resolve(rowID: model.incoming.rows[1].id, to: manual)
+      model.skip(rowID: model.incoming.rows[2].id)
+      await search.release("Manual Cafe")
+      await model.waitForBackgroundMatching()
+      model.applyBackgroundMatches()
+      #expect(model.incoming.rows[1].matchedPlace?.id == manual.id)
+      #expect(model.incoming.rows[2].match == .skipped)
+      #expect(model.incoming.canImport)
+    }
   }
 
   @Test func nameOnlyBadgeRequiresAnAddressAndUnrankedRowsSortLastByName() {
@@ -389,7 +462,10 @@ struct IncomingPlacesTests {
   @Test func countsUncertainMissingAndFailedRowsToCheck() {
     let place = MapPlace(id: UUID(), name: "Cafe", latitude: 40.7, longitude: -73.9)
     let progress = StagedPlaceMatchProgress(done: 4, total: 4, results: [
-      0: (.matched(place, foundBy: nil), nil), 1: (.uncertain([place]), nil), 2: (.notFound, nil), 3: (.searchFailed, nil),
+      0: .init(match: .matched(place, foundBy: nil), foundAt: nil),
+      1: .init(match: .uncertain([place]), foundAt: nil),
+      2: .init(match: .notFound, foundAt: nil),
+      3: .init(match: .searchFailed, foundAt: nil)
     ])
     #expect(progress.toCheck == 3)
   }

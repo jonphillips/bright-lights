@@ -146,6 +146,9 @@ struct ListImportReviewView: View {
       }
     }
     .onChange(of: model.matchingProgress) { model.applyBackgroundMatches() }
+    .onDisappear {
+      if model.isPasteChat { Task { await model.cancelPasteMatching() } }
+    }
     .sheet(item: Binding(get: { model.destination }, set: { if $0 == nil { model.dismissDestination() } })) { destination in
       NavigationStack {
         if case let .search(rowID) = destination,

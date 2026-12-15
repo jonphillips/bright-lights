@@ -71,6 +71,7 @@ public final class ListImportModel {
     return changeCount == 0 ? "Update" : "Update \(changeCount)"
   }
   public var isChat: Bool { if case .chat = incoming.origin { true } else { false } }
+  public var isPasteChat: Bool { isChat && incomingFileURL == nil }
   public var matchingProgress: StagedPlaceMatchProgress? { stagedMatching?.progress[incomingFileKey] }
   public var isCrowdList: Bool { chatContract?.source != nil }
   public var crowdSource: BLPlacesContract.Source? { chatContract?.source }
@@ -121,7 +122,11 @@ public final class ListImportModel {
     places: [Place], householdID: UUID, matching: StagedPlaceMatching? = nil) async {
     guard let chatContract else { return }
     preparedPlaces = places
-    stagedMatching = matching ?? StagedPlaceMatching()
+    if incomingFileURL == nil {
+      if stagedMatching == nil { stagedMatching = StagedPlaceMatching() }
+    } else {
+      stagedMatching = matching ?? stagedMatching ?? StagedPlaceMatching()
+    }
 
     let vocabulary = PlaceVocabulary.make(householdID: householdID, facets: facets, labels: labels,
       assignments: assignments)
@@ -141,13 +146,14 @@ public final class ListImportModel {
       incoming.setChatLabels(rowID: row.id, reviewedLabels)
     }
     cacheNeighborhoods()
-    chatImages = await ChatStagedImageFetcher().fetch(chatContract)
+    guard !Task.isCancelled else { return }
     if let stagedMatching {
       if stagedMatching.progress[incomingFileKey] == nil {
         await stagedMatching.enqueue(chatContract, fileURL: incomingFileURL)
       }
       applyBackgroundMatches()
     }
+    chatImages = await ChatStagedImageFetcher().fetch(chatContract)
   }
 
   public func applyBackgroundMatches() {
@@ -163,6 +169,16 @@ public final class ListImportModel {
       }
       incoming.setMatch(rowID: row.id, match)
     }
+  }
+
+  public func cancelPasteMatching() async {
+    guard isPasteChat, let stagedMatching else { return }
+    await stagedMatching.cancel(incomingFileKey)
+  }
+
+  func waitForBackgroundMatching() async {
+    guard let stagedMatching else { return }
+    await stagedMatching.waitForMatching(incomingFileKey)
   }
 
   private var incomingFileURL: URL? {

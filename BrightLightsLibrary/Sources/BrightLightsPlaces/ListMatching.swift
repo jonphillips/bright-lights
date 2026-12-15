@@ -128,14 +128,12 @@ public struct ListMatching: Sendable {
               }
             }
             candidates = Array(try searchResult.get().prefix(3))
+            try Task.checkCancellation()
           } catch is CancellationError {
             throw CancellationError()
           } catch {
             guard Self.isThrottled(error), attempt < 2 else {
-              if Self.isPlacemarkNotFound(error) {
-                candidates = []
-                break
-              }
+              if Self.isPlacemarkNotFound(error) { candidates = []; break }
               result = .searchFailed
               break
             }

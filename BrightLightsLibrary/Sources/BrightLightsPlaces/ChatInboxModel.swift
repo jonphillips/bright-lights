@@ -54,6 +54,8 @@ public final class ChatInboxModel {
   @ObservationIgnored private var folder: ChatAccessFolder?
   @ObservationIgnored private var reading = Set<URL>()
   @ObservationIgnored private var claimed = Set<URL>()
+  @ObservationIgnored private var pendingMatches: [URL: (contract: BLPlacesContract, stagedAt: Date)] = [:]
+  @ObservationIgnored private var preparingMatchBatch = false
   public let matching = StagedPlaceMatching()
   private var snapshots: [ChatInboxSnapshot] = []
   private var cache: [URL: ChatInboxEntry] = [:]
@@ -85,8 +87,11 @@ public final class ChatInboxModel {
       try await files.maintain(folder, Self.itemKinds, now)
       recentRefreshes = await Self.loadRecentRefreshes(from: folder, using: files, refreshFiles: refreshFiles, now: now)
       for entry in entries {
-        if case let .places(contract, _, url) = entry { await matching.enqueue(contract, fileURL: url) }
+        if case let .places(contract, stagedAt, url) = entry {
+          await matching.enqueue(contract, fileURL: url, stagedAt: stagedAt, startWorker: false)
+        }
       }
+      matching.startQueuedMatching()
       message = nil
     } catch { message = error.localizedDescription }
   }
@@ -107,8 +112,8 @@ public final class ChatInboxModel {
       claimed.remove(url)
       snapshots = previousSnapshots
       cache[url] = previousEntry
-      if case let .places(contract, _, fileURL)? = previousEntry {
-        await matching.enqueue(contract, fileURL: fileURL)
+      if case let .places(contract, stagedAt, fileURL)? = previousEntry {
+        await matching.enqueue(contract, fileURL: fileURL, stagedAt: stagedAt)
       }
       throw error
     }
@@ -127,28 +132,49 @@ public final class ChatInboxModel {
     }
     Task { await matching.maintain(availableFiles: Set(snapshots.map(\.url))) }
     for snapshot in snapshots where snapshot.isCurrent && cache[snapshot.url] == nil && reading.insert(snapshot.url).inserted {
-      Task {
-        defer { reading.remove(snapshot.url) }
-        do {
-          let text = try await files.read(snapshot.url)
-          guard snapshots.contains(where: { $0.url == snapshot.url }), !claimed.contains(snapshot.url) else { return }
-          do {
-            let date = (try? snapshot.url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-            if snapshot.url.pathExtension == Self.refreshKind.fileExtension {
-              cache[snapshot.url] = .refresh(try BLRefreshContract.decode(text), staged: date, fileURL: snapshot.url)
-            } else {
-              cache[snapshot.url] = .places(try BLPlacesContract.decode(text), staged: date, fileURL: snapshot.url)
-              if case let .places(contract, _, fileURL) = cache[snapshot.url] {
-                await matching.enqueue(contract, fileURL: fileURL)
-              }
-            }
-          } catch { cache[snapshot.url] = .unreadable(fileURL: snapshot.url, reason: error.localizedDescription) }
-        } catch {
-          guard snapshots.contains(where: { $0.url == snapshot.url }), !claimed.contains(snapshot.url) else { return }
-          cache[snapshot.url] = .unreadable(fileURL: snapshot.url, reason: error.localizedDescription)
+      Task { await read(snapshot) }
+    }
+  }
+
+  private func read(_ snapshot: ChatInboxSnapshot) async {
+    let date = (try? snapshot.url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+    do {
+      let text = try await files.read(snapshot.url)
+      guard snapshots.contains(where: { $0.url == snapshot.url }), !claimed.contains(snapshot.url) else {
+        reading.remove(snapshot.url)
+        await enqueueReadyMatches()
+        return
+      }
+      do {
+        if snapshot.url.pathExtension == Self.refreshKind.fileExtension {
+          cache[snapshot.url] = .refresh(try BLRefreshContract.decode(text), staged: date, fileURL: snapshot.url)
+        } else {
+          let contract = try BLPlacesContract.decode(text)
+          cache[snapshot.url] = .places(contract, staged: date, fileURL: snapshot.url)
+          pendingMatches[snapshot.url] = (contract, date)
         }
+      } catch { cache[snapshot.url] = .unreadable(fileURL: snapshot.url, reason: error.localizedDescription) }
+    } catch {
+      if snapshots.contains(where: { $0.url == snapshot.url }), !claimed.contains(snapshot.url) {
+        cache[snapshot.url] = .unreadable(fileURL: snapshot.url, reason: error.localizedDescription)
       }
     }
+    reading.remove(snapshot.url)
+    await enqueueReadyMatches()
+  }
+
+  private func enqueueReadyMatches() async {
+    guard !preparingMatchBatch, reading.isEmpty, !pendingMatches.isEmpty else { return }
+    preparingMatchBatch = true
+    let batch = pendingMatches.sorted { $0.value.stagedAt > $1.value.stagedAt }
+    pendingMatches.removeAll()
+    for (url, value) in batch {
+      guard !claimed.contains(url), snapshots.contains(where: { $0.url == url }) else { continue }
+      await matching.enqueue(value.contract, fileURL: url, stagedAt: value.stagedAt, startWorker: false)
+    }
+    matching.startQueuedMatching()
+    preparingMatchBatch = false
+    if reading.isEmpty, !pendingMatches.isEmpty { await enqueueReadyMatches() }
   }
 
   private static func loadRecentRefreshes(from folder: ChatAccessFolder, using files: ChatInboxFileClient,
