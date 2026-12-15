@@ -16,7 +16,7 @@ The app is a multiplatform SwiftUI shell with its SQLiteData schema and the seed
 ## Install on the Mac
 
 Run `scripts/install-bright-lights` from a clean `main` checkout on the Mac that will check sources. The script builds
-and verifies the app, then installs it in `/Applications`. After installation, open Bright Lights and turn on
+and verifies the app, installs it in `/Applications`, then installs the chat helper. After installation, open Bright Lights and turn on
 **Check sources on this Mac** once in Settings. If Bright Lights is running, the script asks in the terminal before
 quitting it; over SSH, add `--yes` to skip the question.
 

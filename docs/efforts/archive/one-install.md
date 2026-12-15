@@ -4,7 +4,7 @@
 so a schema change can't leave one ahead of the other. The helper's two version-mismatch errors both name that one
 command, and the "snapshot is behind" error no longer says that opening the app is enough. No schema change.
 
-**Implements:** [ADR-0014](../decisions/0014-chat-stages-places.md) (the helper reads the app's snapshot) and the
+**Implements:** [ADR-0014](../../decisions/0014-chat-stages-places.md) (the helper reads the app's snapshot) and the
 [Install on the Mac](mac-installer.md) effort's script. **Model:** the current `scripts/install-bright-lights`, and
 `jon-platform/scripts/install-mcp-helper`.
 

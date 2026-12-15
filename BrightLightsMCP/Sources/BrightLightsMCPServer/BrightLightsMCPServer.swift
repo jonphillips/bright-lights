@@ -388,10 +388,10 @@ public enum BrightLightsMCPServer {
     let applied = try migrator.appliedIdentifiers(db)
     let known = Set(migrator.migrations)
     if !applied.isSubset(of: known) {
-      throw ReadError("Bright Lights on the Mac is newer than its chat helper. Run install-mcp-helper in the bright-lights checkout on the mini.")
+      throw ReadError("Bright Lights on the mini is newer than its chat helper. Run scripts/install-bright-lights in the bright-lights checkout on the mini.")
     }
     if !known.isSubset(of: applied) {
-      throw ReadError("Bright Lights on the mini hasn't written a snapshot since an update. Open Bright Lights on the mini, then try again.")
+      throw ReadError("Bright Lights on the mini is older than its chat helper, or hasn't run since an update. Run scripts/install-bright-lights in the bright-lights checkout on the mini; it installs the app and reopens it.")
     }
   }
 
