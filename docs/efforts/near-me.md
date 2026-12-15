@@ -6,7 +6,7 @@ first tap, is never stored or synced, and is silent when denied. The pattern is 
 client. No schema change.
 
 **Implements:** [ADR-0021](../decisions/0021-where-we-are.md). Branch `effort/near-me`. Queued after
-[list-cleanup](list-cleanup.md).
+[list-cleanup](archive/list-cleanup.md).
 **Model:** Galavant's `Galavant/LocationClient.swift` and `Galavant/DeviceLocationModel.swift`, with their tests,
 and its map control in `Galavant/Trips/TripCanvasMapView.swift`. Mine them, never import them. Here:
 `PlaceFilter` and `PlaceCheckSheet` (`BrightLightsPlaces`), `PlacesView`'s `filterBar`, `Map` and `framing`, and

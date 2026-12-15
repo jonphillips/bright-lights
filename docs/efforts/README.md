@@ -9,5 +9,4 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [list-cleanup.md](list-cleanup.md) | [ADR-0007 Amendment 1](../decisions/0007-places-and-the-check-sheet.md#amendment-1--two-places-that-are-one-proposed-2026-12-15); [ADR-0011 Amendment 5](../decisions/0011-place-lists.md#amendment-5--putting-a-place-on-a-list-by-hand-proposed-2026-12-15) | Dispatched |
 | [near-me.md](near-me.md) | [ADR-0021](../decisions/0021-where-we-are.md) | Ready |

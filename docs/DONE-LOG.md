@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-15 — List cleanup (`effort/list-cleanup`)
+
+- **Result:** Added atomic place merging, manual list membership and entry editing, and shared entry coalescing.
+- **Verification:** Ran against 91c4f53 (pushed to origin/effort/list-cleanup). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build; swift test --package-path BrightLightsLibrary; swiftlint lint --quiet. Failed: none. Package tests passed with one existing known issue. iOS simulator build and SwiftLint passed.
+- **Owed:** list-cleanup, then effort near-me's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-15 — A list on several pages (`effort/list-pages`)
 
 - **Result:** Capture can add a page to a published list. Entries retain their source page, and updates retire only entries from the page being read.
