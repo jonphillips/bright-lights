@@ -7,6 +7,9 @@ not for us. Visits are a dated log under the place. A place can have a **season*
 the Cyclone, and then it behaves like a listing with a closing date. Food places record which meals they serve, so
 the map can filter to Food, then Lunch or Dinner. Venues aren't places and don't join the check sheet.*
 
+*Amended 2026-12-15 (Amendment 1, below): two places that turn out to be one restaurant can be merged. **Same place
+as…** moves everything on one place to the other and deletes the copy.*
+
 ## Context
 
 Jon wants a map and an ideas list soon. Bright Lights is about a place they live in for a week each month, not a
@@ -123,3 +126,40 @@ Jon settled these on 2026-11-21:
 - Pinning a place to a stay is ADR-0008's stay plan.
 - Later work, kept in `open-questions.md`: opening hours and "open tonight," progress by
   neighborhood, travel time from the apartment (BRAINSTORM's "getting home"), and places in chat access.
+
+## Amendment 1 — Two places that are one (proposed 2026-12-15)
+
+**Why.** Jon, 2026-12-15, after importing the Michelin Guide's starred list: "I have two versions of the same
+restaurant." A list import links each entry to a place by its Apple Maps identity (ADR-0011 D2). When the import's
+search finds a different Apple Maps result than the one we saved, it adds a second place. The list's entry, with its
+stars and blurb, sits on the copy, and our standing, visits and labels sit on the original. Nothing can join them.
+Deleting the copy deletes its entry (ADR-0011 Consequences), so the stars are lost.
+
+**Decision (Jon chose merging places over moving one list entry, 2026-12-15).**
+
+1. **Same place as…** on a place picks another of the household's places and merges the two. The picker lists our
+   places nearest first, with a search field. The confirmation names what moves and offers both directions: **Keep
+   *other place*** (the default) or **Keep this one**.
+2. **Everything on the copy moves to the place kept:** its list entries, visits, labels, pictures and stay-plan
+   picks. Then the copy is deleted. It's one write, so a merge can't half happen.
+3. **Where both have a value, the kept place's wins.** Where the kept place has none, it takes the copy's. That
+   covers the address, Apple Maps identity, website, hours, booking rule and link, price and dossier. Meals are
+   combined, and both notes are kept, the copy's after the kept place's.
+4. **Standing:** the kept place's, unless it's **to try** and the copy's isn't. Then the copy's wins, since "we've
+   been" or "not for us" is something we said and "to try" is where every import starts.
+5. **Two rows for one thing become one.** If both places are on the same list, or both are pinned to the same stay,
+   the rows join. The kept place's values win, and the copy's fill its gaps. An entry that's current on either place
+   stays current. This is the rule list convergence already uses for a list's entries, and it's written once.
+6. **A merge sticks across re-imports.** A re-import finds an existing entry by the name the list printed
+   (`IncomingPlaces.existingEntries`) and keeps that entry's place. So the next Michelin update finds the merged
+   place.
+
+**Rejected:**
+
+- **Moving only the list entry.** Smaller, but the copy's visits, labels and pictures would be lost when it's
+  deleted, and a copy on two lists needs two moves. Jon chose the merge.
+- **Finding duplicates automatically,** such as a "these look like the same place" list. One manual merge per
+  duplicate is enough while they're rare, and matching on import already uses the Apple Maps identity. Revisit if
+  imports keep making copies.
+- **Undo.** The confirmation names what moves. A wrong merge is fixed by hand, as a wrong delete is.
+

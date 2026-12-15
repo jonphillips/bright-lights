@@ -11,11 +11,11 @@ jon-platform `docs/adr/`.
 | [0004](0004-one-extraction-engine.md) | One extraction engine, deterministic first, with a model as the last resort | accepted |
 | [0005](0005-rounds-and-browser-capture.md) | Rounds: a due-list of sources, captured in the in-app browser while Jon reads; the Capture tab (Amendment 2); fixing a source from the app (Amendment 3); room to read and logging in (Amendment 4) | accepted |
 | [0006](0006-screening-and-the-taste-record.md) | Screening: new listings are kept or cleared, and a taste record outlives them | accepted |
-| [0007](0007-places-and-the-check-sheet.md) | Places: a map and an ideas list, with one shared standing per place (the check sheet) and an optional season | accepted |
+| [0007](0007-places-and-the-check-sheet.md) | Places: a map and an ideas list, with one shared standing per place (the check sheet) and an optional season; two places that are one are merged (Amendment 1, proposed) | accepted |
 | [0008](0008-the-stay-plan.md) | The stay plan: a list and the days, with errands from a shared Reminders list | accepted |
 | [0009](0009-production-and-wendy.md) | Production starts empty; registry writes gated by version; a shared household survives; Wendy joins through a share; one store per environment (Amendment 1) | accepted |
 | [0010](0010-taste-suggests-jon-decides.md) | Taste: counts sort a screen, the model suggests keep or clear with a reason, and only a tap decides; taste notes; the suggestion kept beside the decision | proposed |
-| [0011](0011-place-lists.md) | Place lists: a published list we follow, every entry a place, the check mark is the place's standing, and our score on it; the rating a list prints (Amendment 1), and correcting it by hand (Amendment 3); a list on several pages (Amendment 4) | accepted |
+| [0011](0011-place-lists.md) | Place lists: a published list we follow, every entry a place, the check mark is the place's standing, and our score on it; the rating a list prints (Amendment 1), and correcting it by hand (Amendment 3); a list on several pages (Amendment 4); putting a place on a list by hand, and editing an entry (Amendment 5, proposed) | accepted |
 | [0012](0012-place-pictures.md) | Place pictures: Galavant's image tiers, from a list, the website, a chat or Photos, processed by a lifted `ImagingKit`; the website's pictures found by a lifted `PageImagesKit` (Amendment 1) | proposed |
 | [0013](0013-facets-and-labels.md) | Facets and labels: facets are rows, a label belongs to one or none, and the model only suggests against our vocabulary; labels for a whole list (Amendment 2) | proposed |
 | [0014](0014-chat-stages-places.md) | Chat stages places: an MCP helper on the mini reads our vocabulary and stages labeled places for review; the chat also plans (Amendment 1); the helper is its own package (Amendment 2); a chat can stage a crowd list, such as a Reddit thread, sorted by how many recommended each place, with what to order (Amendment 4, revised) | proposed |
@@ -25,5 +25,6 @@ jon-platform `docs/adr/`.
 | [0018](0018-chat-refreshes-places.md) | Chat refreshes places: a chat reads which places are due and stages hours, status, price, ratings and booking rules with sources; Jon accepts a diff, flags first, in one tap, and can undo it; booking openings go on a calendar | proposed |
 | [0019](0019-the-calendar-and-stays.md) | The calendar and stays: one chosen calendar read live, nothing stored; a stay's days show it; matches and flights offer changes, and only a tap makes them; reading and writing lifted to jon-platform `CalendarKit` | proposed |
 | [0020](0020-when-to-come-next.md) | When to come next: the app scores each possible week from what's only on then, weighted by reactions and taste counts; home commitments on the calendar rule weeks out; a tap adds the stay | proposed |
+| [0021](0021-where-we-are.md) | Where we are: the blue dot on the Places map and a Near me filter; location is Galavant's ADR-0046 (when-in-use, asked on use, never stored or synced) and never leaves the device | proposed |
 
 Status changes to **accepted** when Jon merges the plan PR that proposes it.
