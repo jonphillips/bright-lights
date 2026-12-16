@@ -68,7 +68,7 @@ struct ListPlacePicker: View {
   var body: some View {
     List {
       ForEach(places.filter { query.isEmpty || $0.name.localizedStandardContains(query) }
-        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) { place in
+        .sorted { NameOrder.areInIncreasingOrder($0.name, $1.name) }) { place in
         Button { onSelect(place) } label: {
           VStack(alignment: .leading) {
             Text(place.name)

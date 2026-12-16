@@ -59,14 +59,14 @@ public struct PlaceLensEvaluation: Equatable, Sendable {
           state: .broken(Self.resolutionProblems(shelfQuery.resolve(in: context))))
       }
       let matches = basePlaces.filter { resolvedShelf.includes($0, context: context) }
-        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        .sorted { NameOrder.areInIncreasingOrder($0.name, $1.name) }
       return PlaceLensShelfEvaluation(shelf: shelf, title: title, state: matches.isEmpty ? .empty : .places(matches))
     }
     let covered = Set(self.shelves.flatMap { evaluation -> [UUID] in
       if case let .places(rows) = evaluation.state { rows.map(\.id) } else { [] }
     })
     remainder = basePlaces.filter { !covered.contains($0.id) }.sorted {
-      $0.name.localizedStandardCompare($1.name) == .orderedAscending
+      NameOrder.areInIncreasingOrder($0.name, $1.name)
     }
   }
 
@@ -87,7 +87,7 @@ public struct PlaceLensEvaluation: Equatable, Sendable {
     let listSurvivors = PlaceListSurvivors.survivorIDs(in: context.lists)
     let listIDs = Set(query.listIDs.map { listSurvivors[$0] ?? $0 })
     let lists = context.lists.filter { listIDs.contains($0.id) }.map(PlaceListShortName.value(for:))
-      .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+      .sorted { NameOrder.areInIncreasingOrder($0, $1) }
     let missingLists = listIDs.filter { id in !context.lists.contains(where: { $0.id == id }) }.map { _ in "Missing list" }
     let parts = names + missingLabels + query.kinds.sorted { $0.rawValue < $1.rawValue }.map { $0.rawValue.capitalized }
       + query.meals.sorted { $0.rawValue < $1.rawValue }.map(\.title)
@@ -157,7 +157,7 @@ public enum PlaceLensSuggestions {
     func append(_ group: PlaceLensSuggestionGroup, _ candidates: [(String, UUID?, PlaceQuery)], _ count: (PlaceQuery) -> Int) {
       for (name, _, query) in candidates.sorted(by: { left, right in
         let lhs = count(left.2), rhs = count(right.2)
-        return lhs == rhs ? left.0.localizedStandardCompare(right.0) == .orderedAscending : lhs > rhs
+        return lhs == rhs ? NameOrder.areInIncreasingOrder(left.0, right.0) : lhs > rhs
       }) {
         let value = count(query)
         guard value > 0, value < basePlaces.count, !existing.contains((try? query.encode()) ?? "") else { continue }

@@ -120,7 +120,7 @@ final class BrowserModel {
       pendingSources = sources.filter { $0.retiredAt == nil }.sorted {
         if $0.id == currentRoundsSource?.id { return true }
         if $1.id == currentRoundsSource?.id { return false }
-        return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        return NameOrder.areInIncreasingOrder($0.name, $1.name)
       }
       return
     }

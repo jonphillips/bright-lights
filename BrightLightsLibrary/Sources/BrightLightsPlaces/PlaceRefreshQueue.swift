@@ -98,7 +98,7 @@ public struct PlaceRefreshQueue: Sendable {
       if let leftPinned, let rightPinned {
         let left = leftPinned.stay?.arrivesOn ?? .distantFuture, right = rightPinned.stay?.arrivesOn ?? .distantFuture
         if left != right { return left < right }
-        return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+        return NameOrder.areInIncreasingOrder(lhs.name, rhs.name)
       }
       if leftPinned != nil || rightPinned != nil { return leftPinned != nil }
       let leftTier = tier(lhs)
@@ -108,7 +108,7 @@ public struct PlaceRefreshQueue: Sendable {
       if leftTier == 3, lhs.facts.refreshedAt != rhs.facts.refreshedAt {
         return (lhs.facts.refreshedAt ?? .distantPast) < (rhs.facts.refreshedAt ?? .distantPast)
       }
-      return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+      return NameOrder.areInIncreasingOrder(lhs.name, rhs.name)
     }.map { place in byID[place.id] ?? Candidate(place: place) }
   }
 

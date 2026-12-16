@@ -67,7 +67,7 @@ public enum PlaceMapSearchResult: Identifiable, Equatable, Sendable {
         let leftPrefix = fold($0.name).hasPrefix(foldedQuery)
         let rightPrefix = fold($1.name).hasPrefix(foldedQuery)
         if leftPrefix != rightPrefix { return leftPrefix }
-        let comparison = fold($0.name).localizedStandardCompare(fold($1.name))
+        let comparison = NameOrder.compare($0.name, $1.name)
         if comparison != .orderedSame { return comparison == .orderedAscending }
         return $0.id.uuidString < $1.id.uuidString
       }

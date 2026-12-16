@@ -64,7 +64,7 @@ public struct BookingOpening: Equatable, Identifiable, Sendable {
       return Self(place: place, stay: stay, planItem: item, opensAt: opensAt, scope: scope, hasPassed: opensAt < now)
     }.sorted {
       if $0.opensAt != $1.opensAt { return $0.opensAt < $1.opensAt }
-      return $0.place.name.localizedStandardCompare($1.place.name) == .orderedAscending
+      return NameOrder.areInIncreasingOrder($0.place.name, $1.place.name)
     }
   }
 

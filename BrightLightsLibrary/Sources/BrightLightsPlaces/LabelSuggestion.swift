@@ -200,7 +200,7 @@ public enum PlaceLabelSuggestionOperations {
   public static func unlabeledPlaces(_ places: [Place], assignments: [PlaceLabelAssignment], householdID: UUID) -> [Place] {
     let assignedPlaceIDs = Set(assignments.map(\.placeID))
     return places.filter { $0.householdID == householdID && $0.standing != .notForUs && !assignedPlaceIDs.contains($0.id) }
-      .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+      .sorted { NameOrder.areInIncreasingOrder($0.name, $1.name) }
   }
 
   public static func accept(_ suggestion: LabelSuggestion, placeID: UUID, authorID: UUID?, now: Date,

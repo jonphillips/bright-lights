@@ -99,7 +99,7 @@ public struct IncomingPlaces: Sendable, Equatable {
       case let (left?, right?) where left != right: return left < right
       case (_?, nil): return true
       case (nil, _?): return false
-      default: return lhs.entry.name.localizedStandardCompare(rhs.entry.name) == .orderedAscending
+      default: return NameOrder.areInIncreasingOrder(lhs.entry.name, rhs.entry.name)
       }
     }
   }
@@ -201,7 +201,7 @@ public struct IncomingPlaces: Sendable, Equatable {
     case let (left?, right?) where left != right: return left < right
     case (_?, nil): return true
     case (nil, _?): return false
-    default: return lhs.entry.name.localizedStandardCompare(rhs.entry.name) == .orderedAscending
+    default: return NameOrder.areInIncreasingOrder(lhs.entry.name, rhs.entry.name)
     }
   }
 
@@ -313,20 +313,20 @@ public struct PlaceListProjection: Sendable {
         let left = $0.entry.mentions ?? 0
         let right = $1.entry.mentions ?? 0
         if left != right { return left > right }
-        return $0.entry.nameAsListed.localizedStandardCompare($1.entry.nameAsListed) == .orderedAscending
+        return NameOrder.areInIncreasingOrder($0.entry.nameAsListed, $1.entry.nameAsListed)
       }
       return switch ($0.entry.rank, $1.entry.rank) {
       case let (left?, right?) where left != right: left < right
       case (_?, nil): true
       case (nil, _?): false
-      default: $0.entry.nameAsListed.localizedStandardCompare($1.entry.nameAsListed) == .orderedAscending
+      default: NameOrder.areInIncreasingOrder($0.entry.nameAsListed, $1.entry.nameAsListed)
       }
     }
     rows = current
     notYetRows = current.filter { if case .toTry = $0.place.standing { true } else { false } }
     formerRows = entries.filter { $0.leftOn != nil }.sorted {
       if $0.leftOn != $1.leftOn { return ($0.leftOn ?? .distantPast) > ($1.leftOn ?? .distantPast) }
-      return $0.nameAsListed.localizedStandardCompare($1.nameAsListed) == .orderedAscending
+      return NameOrder.areInIncreasingOrder($0.nameAsListed, $1.nameAsListed)
     }
     score = PlaceListScore(places: current.map(\.place))
   }

@@ -18,6 +18,13 @@ struct RoundsAndBrowserCaptureTests {
   }
   @Dependency(\.defaultDatabase) var database
 
+  @Test func roundsSortEqualDueDatesByFiledName() {
+    let now = Date(timeIntervalSince1970: 1_900_000_000)
+    let sources = ["Gage & Tollner", "The Four Horsemen", "Eataly"].map { source($0, mode: .manual) }
+    #expect(RoundsProjection(sources: sources, stays: [], now: now).due.map(\.name)
+      == ["Eataly", "The Four Horsemen", "Gage & Tollner"])
+  }
+
   @Test func roundsOrderNeverCheckedOverdueAndUpToDateSources() {
     let now = Date(timeIntervalSince1970: 1_900_000_000)
     let never = source("Never", mode: .manual)
@@ -34,8 +41,8 @@ struct RoundsAndBrowserCaptureTests {
 
   @Test func nextSourceSkipsCurrentAndMovesFromDueToManualLook() {
     let now = Date(timeIntervalSince1970: 1_900_000_000)
-    let first = source("A due", mode: .manual)
-    let current = source("B due", mode: .manual)
+    let first = source("Alpha due", mode: .manual)
+    let current = source("Beta due", mode: .manual)
     var failed = source("C failed", mode: .automated)
     failed.consecutiveFailures = Source.manualLookFailureThreshold
     let result = RoundsProjection(sources: [first, current, failed], stays: [], now: now)

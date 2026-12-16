@@ -9,7 +9,7 @@ Eventbrite page for its time: up to 30 a pass, new and soon first. No schema cha
 (following an event's own page) and
 [ADR-0005 Amendment 1](../decisions/0005-rounds-and-browser-capture.md#amendment-1--capture-helpers-2026-11-19)
 (capture helpers, designed and never built). Branch `effort/union-hall-calendar`. Queued after
-[names-and-the-dossier](names-and-the-dossier.md).
+[names-and-the-dossier](archive/names-and-the-dossier.md).
 **Model:** `eventbriteOrganizerListings` (`ExtractionEngine+Helpers.swift`) for an adapter, `SourceChecker`'s
 pagination and `pacedFetch` for paced fetches, and `RenderedDOMFetcher` (jon-platform `WebExtractorKit`).
 

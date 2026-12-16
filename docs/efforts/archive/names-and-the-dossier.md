@@ -6,9 +6,9 @@ Horsemen files under F. The place dossier then leads with what kind of place it 
 and neighborhood, come all its labels, then what each list says about it, before the note, hours and facts. No
 schema change.
 
-**Implements:** [ADR-0007](../decisions/0007-places-and-the-check-sheet.md) (places) and the dossier from
-[places-dossier](archive/places-dossier.md). Branch `effort/names-and-the-dossier`. Runs first, before
-[union-hall-calendar](union-hall-calendar.md).
+**Implements:** [ADR-0007](../../decisions/0007-places-and-the-check-sheet.md) (places) and the dossier from
+[places-dossier](places-dossier.md). Branch `effort/names-and-the-dossier`. Runs first, before
+[union-hall-calendar](../union-hall-calendar.md).
 **Model:** `PlaceDetailView.placeForm` and `placeMetadata` and `PlaceDetailLabels` (`BrightLights/PlacesView.swift`),
 and the `localizedStandardCompare` call sites listed in A3.
 

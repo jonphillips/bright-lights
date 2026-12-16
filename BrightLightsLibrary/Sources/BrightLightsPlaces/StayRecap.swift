@@ -95,7 +95,7 @@ public struct StayRecap: Equatable, Sendable {
         regularVisitNumber: total >= 3 ? total : nil,
         meals: Set(rows.compactMap(\.meal))
       )
-    }.sorted { $0.place.name.localizedCaseInsensitiveCompare($1.place.name) == .orderedAscending }
+    }.sorted { NameOrder.areInIncreasingOrder($0.place.name, $1.place.name) }
 
     let neighborhoods = newLabels(for: .neighborhood, visitedIDs: visitedIDs, priorVisits: before,
       facets: facets, labels: labels, assignments: assignments)

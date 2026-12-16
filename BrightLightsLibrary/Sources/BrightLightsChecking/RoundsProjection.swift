@@ -32,21 +32,21 @@ public struct RoundsProjection: Sendable, Equatable {
       return now.timeIntervalSince(checkedAt) > SourceCadence.interval(for: source, at: now, stays: stays)
     }.sorted {
       switch ($0.lastCheckedAt, $1.lastCheckedAt) {
-      case (nil, nil): $0.name.localizedStandardCompare($1.name) == .orderedAscending
+      case (nil, nil): NameOrder.areInIncreasingOrder($0.name, $1.name)
       case (nil, _): true
       case (_, nil): false
       case let (lhs?, rhs?): lhs == rhs
-        ? $0.name.localizedStandardCompare($1.name) == .orderedAscending : lhs < rhs
+        ? NameOrder.areInIncreasingOrder($0.name, $1.name) : lhs < rhs
       }
     }
     notReadingAutomatically = active.filter { $0.mode == .automated && $0.needsManualLook }
       .sorted {
         $0.consecutiveFailures == $1.consecutiveFailures
-          ? $0.name.localizedStandardCompare($1.name) == .orderedAscending
+          ? NameOrder.areInIncreasingOrder($0.name, $1.name)
           : $0.consecutiveFailures > $1.consecutiveFailures
       }
     let dueIDs = Set(due.map(\.id))
     upToDate = active.filter { $0.mode == .manual && !dueIDs.contains($0.id) }
-      .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+      .sorted { NameOrder.areInIncreasingOrder($0.name, $1.name) }
   }
 }

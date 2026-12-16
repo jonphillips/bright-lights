@@ -132,6 +132,6 @@ public actor BrowserCapture {
       skippedNames.insert(venue.name)
       return false
     }
-    return (filtered, skippedNames.sorted())
+    return (filtered, skippedNames.sorted(by: NameOrder.areInIncreasingOrder))
   }
 }

@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-15 — Names and the dossier (`effort/names-and-the-dossier`)
+
+- **Result:** Displayed names now follow natural filing order, and place dossiers show their labels, Known for, and list write-ups before notes and hours.
+- **Verification:** Ran against 4894302 (pushed to origin/effort/names-and-the-dossier). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -derivedDataPath .build/DerivedData -destination generic/platform=macOS -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -derivedDataPath .build/DerivedData -destination generic/platform=iOS Simulator -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile build; swiftlint lint --strict; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -parallel-testing-enabled NO -skipMacroValidation -onlyUsePackageVersionsFromResolvedFile -only-testing:BrightLightsUITests/NavigationAndReviewUITests/testFiled. Failed: none. The iPad landscape test testFiledPlaceNamesAndDossierOrder captured both screenshots and verified dossier scrolling. The library reports one existing known issue.
+- **Owed:** names-and-the-dossier's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-15 — Near me (`effort/near-me`)
 
 - **Result:** Added iOS when-in-use location to Places, a blue dot and a transient radius filter with distance sorting and map framing. Location remains on the device.

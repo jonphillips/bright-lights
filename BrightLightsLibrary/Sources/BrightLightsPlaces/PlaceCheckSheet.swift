@@ -56,7 +56,7 @@ public struct PlaceCheckSheet: Equatable, Sendable {
           let right = near.distance(to: $1)
           if left != right { return left < right }
         }
-        let order = $0.name.localizedStandardCompare($1.name)
+        let order = NameOrder.compare($0.name, $1.name)
         return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
       }.map { place in
         Row(place: place, lastVisit: lastVisits[place.id] ?? nil,

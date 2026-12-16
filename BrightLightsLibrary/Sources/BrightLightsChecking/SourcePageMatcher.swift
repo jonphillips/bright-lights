@@ -13,14 +13,14 @@ public enum SourcePageMatcher {
       let left = URL(string: lhs.pageURL).map { sameHostAndPrefix(pageURL, $0) } ?? false
       let right = URL(string: rhs.pageURL).map { sameHostAndPrefix(pageURL, $0) } ?? false
       if left != right { return left }
-      return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+      return NameOrder.areInIncreasingOrder(lhs.name, rhs.name)
     }.first
   }
 
   public static func candidates(for pageURL: URL, among sources: [Source]) -> [Source] {
     sources
       .filter { $0.retiredAt == nil && host(pageURL.host, matches: $0) }
-      .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+      .sorted { NameOrder.areInIncreasingOrder($0.name, $1.name) }
   }
 
   public static func isListingPage(_ pageURL: URL, for source: Source) -> Bool {
