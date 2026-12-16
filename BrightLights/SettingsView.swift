@@ -14,6 +14,24 @@ import SwiftUI
 import ServiceManagement
 #endif
 
+private enum SettingsPane: String, Identifiable {
+  case sources = "Sources"
+  case sourceChecking = "Source checking"
+  case sync = "Sync"
+  case household = "Household"
+  case people = "People"
+  case labels = "Labels"
+  case taste = "Taste"
+  case errands = "Errands"
+  case calendar = "Calendar"
+  case model = "Model"
+  case chatAccess = "Chat access"
+  case about = "About"
+  case debug = "Debug"
+
+  var id: Self { self }
+}
+
 struct SettingsView: View {
   @FetchAll private var households: [Household]
   @FetchAll private var people: [Person]
@@ -24,13 +42,14 @@ struct SettingsView: View {
   @Dependency(\.defaultDatabase) private var db
   @Dependency(\.defaultSyncEngine) private var syncEngine
   @Dependency(\.apiKeyStore) private var apiKeyStore
+  #if os(macOS)
+  @Environment(CheckerRuntime.self) private var checker
+  #endif
   @State private var modelKey = ""
   @State private var savedModelKeyStatus: String?
   @State private var modelProvider: FrontierProvider = .anthropic
   @State private var showTakeover = false
   @State private var statusNote: String?
-  @State private var lastPassReports: [SourceCheckReport] = []
-  @State private var lastPassDuration: TimeInterval?
   @State private var syncStatusSummary = "Checking sync status…"
   @Shared(.appStorage(BrightLightsStorage.migrationNoticeDefaultsKey)) private var storeMigrationNotice = ""
   @State private var sharedRecord: SharedRecord?
@@ -60,20 +79,127 @@ struct SettingsView: View {
   }
 
   var body: some View {
-    Form {
-      Section {
-        NavigationLink {
-          SourcesView()
-        } label: {
-          HStack {
-            Text("Sources")
-            Spacer()
-            if flaggedSourceCount > 0 {
-              Text("\(flaggedSourceCount) flagged").foregroundStyle(.secondary)
-            }
+    List {
+      Section("Sources and checking") { paneRows([.sources, .sourceChecking]) }
+      Section("Household") { paneRows([.sync, .household, .people]) }
+      Section("Taste and labels") { paneRows([.labels, .taste]) }
+      Section("Errands and calendar") {
+        #if os(iOS)
+        paneRows([.errands, .calendar])
+        #else
+        paneRows([.errands])
+        #endif
+      }
+      Section { paneRows([.model]) }
+      Section { paneRows([.chatAccess]) }
+      Section("About and debug") { paneRows([.about, .debug]) }
+    }
+    .navigationTitle("Settings")
+    .task { await refreshSyncStatus(); errandsModel.refreshLists() }
+    .onChange(of: syncEngine.isSynchronizing) { _, _ in
+      Task { await refreshSyncStatus() }
+    }
+  }
+
+  private func paneRows(_ panes: [SettingsPane]) -> some View {
+    ForEach(panes) { pane in
+      NavigationLink {
+        paneView(pane)
+      } label: {
+        HStack {
+          Text(pane.rawValue)
+          Spacer()
+          if let summary = paneSummary(pane) {
+            Text(summary).foregroundStyle(.secondary)
           }
         }
       }
+      .accessibilityIdentifier("settings-pane-\(pane.rawValue)")
+    }
+  }
+
+  private func paneSummary(_ pane: SettingsPane) -> String? {
+    switch pane {
+    case .sources: flaggedSourceCount > 0 ? "\(flaggedSourceCount) flagged" : nil
+    case .sync: syncStatusSummary
+    case .model: suggestionProviderName
+    default: nil
+    }
+  }
+
+  @ViewBuilder
+  private func paneView(_ pane: SettingsPane) -> some View {
+    switch pane {
+    case .sources:
+      SourcesView()
+    case .labels:
+      if let household {
+        LabelsSettingsView(householdID: household.id)
+      } else {
+        ContentUnavailableView("Household unavailable", systemImage: "person.2")
+      }
+    default:
+      paneForm(pane)
+    }
+  }
+
+  private func paneForm(_ pane: SettingsPane) -> some View {
+    Form {
+      paneSections(pane)
+      if let statusNote { Text(statusNote).foregroundStyle(.secondary) }
+    }
+    .formStyle(.grouped)
+    .navigationTitle(pane.rawValue)
+    .onAppear {
+      if pane == .people { loadCurrentPersonName() }
+      if pane == .model { refreshSavedModelKeyStatus() }
+    }
+    .onDisappear {
+      if pane == .people { saveCurrentPersonName() }
+    }
+    .onChange(of: currentPerson?.id) { _, _ in
+      if pane == .people { loadCurrentPersonName() }
+    }
+    .onChange(of: currentPerson?.displayName) { _, value in
+      guard pane == .people, let value, savedPersonName == currentPersonNameDraft else { return }
+      currentPersonNameDraft = value
+      savedPersonName = value
+    }
+    .onChange(of: modelProvider) {
+      if pane == .model { refreshSavedModelKeyStatus() }
+    }
+    .onChange(of: syncEngine.isSynchronizing) { _, _ in
+      if pane == .sync { Task { await refreshSyncStatus() } }
+    }
+    #if os(iOS)
+    .sheet(item: $sharedRecord) { CloudSharingView(sharedRecord: $0) }
+    #endif
+    .sheet(isPresented: $showingErrandsListPicker) {
+      RemindersListPicker(lists: errandsModel.lists) { errandsModel.listSelected($0) }
+    }
+    .alert("Reminders", isPresented: Binding(
+      get: { errandsModel.errorMessage != nil }, set: { if !$0 { errandsModel.errorMessage = nil } }
+    )) {
+      Button("OK", role: .cancel) { errandsModel.errorMessage = nil }
+    } message: { Text(errandsModel.errorMessage ?? "") }
+    #if os(macOS)
+    .confirmationDialog(
+      "\(household?.checkerDeviceName ?? "Another Mac") is checking now. Make this Mac the checker?",
+      isPresented: $showTakeover,
+      titleVisibility: .visible
+    ) {
+      Button("Make this Mac the checker", role: .destructive) { enableChecker() }
+      Button("Cancel", role: .cancel) {}
+    }
+    #endif
+  }
+
+  @ViewBuilder
+  private func paneSections(_ pane: SettingsPane) -> some View {
+    switch pane {
+    case .sources, .labels:
+      EmptyView()
+    case .sync:
       Section("Sync") {
         LabeledContent("Build", value: "\(BuildStamp.fromMainBundle().displayValue) · \(BrightLightsSyncPolicy.environmentName)")
         LabeledContent("Status", value: syncStatusSummary)
@@ -86,6 +212,7 @@ struct SettingsView: View {
           LabeledContent("iCloud sync", value: "On")
         #endif
       }
+    case .household:
       Section("Household") {
         switch sharing {
         case .sharedWithMe:
@@ -97,6 +224,7 @@ struct SettingsView: View {
           #endif
         }
       }
+    case .people:
       Section("People") {
         if currentPerson != nil {
           VStack(alignment: .leading, spacing: 6) {
@@ -109,37 +237,73 @@ struct SettingsView: View {
           personRow(person)
         }
       }
-      .onAppear(perform: loadCurrentPersonName)
-      .onDisappear(perform: saveCurrentPersonName)
-      .onChange(of: currentPerson?.id) { _, _ in loadCurrentPersonName() }
-      .onChange(of: currentPerson?.displayName) { _, value in
-        guard let value, savedPersonName == currentPersonNameDraft else { return }
-        currentPersonNameDraft = value
-        savedPersonName = value
-      }
-      Section("Labels") {
-        if let household {
-          NavigationLink("Labels") { LabelsSettingsView(householdID: household.id) }
-        }
-      }
-      Section("Errands") {
-        Button {
-          Task {
-            showingErrandsListPicker = await errandsModel.prepareRemindersListPicker()
-          }
-        } label: {
-          LabeledContent("Reminders list", value: errandsModel.selectedListName
-            ?? (errandsModel.selectedListID.isEmpty ? "None" : "Unavailable"))
-        }
-      }
-      #if os(iOS)
-      bookingRemindersSection
-      #endif
+    case .taste:
       Section("Taste") {
         NavigationLink("Taste notes") { TasteNotesView() }
         LabeledContent("Suggestion provider", value: suggestionProviderName)
         LabeledContent("Last 30 days", value: tasteAgreementSummary)
       }
+    case .errands:
+      Section("Errands") {
+        Button {
+          Task { showingErrandsListPicker = await errandsModel.prepareRemindersListPicker() }
+        } label: {
+          LabeledContent("Reminders list", value: errandsModel.selectedListName
+            ?? (errandsModel.selectedListID.isEmpty ? "None" : "Unavailable"))
+        }
+      }
+    case .calendar:
+      #if os(iOS)
+      bookingRemindersSection
+      #else
+      EmptyView()
+      #endif
+    case .sourceChecking:
+      sourceCheckingSection
+    case .model:
+      Section("Model") {
+        Picker("Provider", selection: $modelProvider) {
+          ForEach(FrontierProvider.allCases) { provider in Text(provider.displayName).tag(provider) }
+        }
+        VStack(alignment: .leading, spacing: 6) {
+          Text("\(modelProvider.displayName) API key")
+          SecureField("\(modelProvider.displayName) API key", text: $modelKey)
+            .accessibilityIdentifier("settings-model-key")
+        }
+        Text(savedModelKeyStatus ?? "No key saved")
+          .font(.caption).foregroundStyle(.secondary)
+        Button("Save model key") { saveModelKey() }
+        if savedModelKeyStatus != nil {
+          Button("Remove key", role: .destructive) { removeModelKey() }
+        }
+      }
+    case .chatAccess:
+      Section("Chat access") {
+        if let snapshotFailure {
+          LabeledContent("Last snapshot failure", value: snapshotFailure + (snapshotFailureDate.map { " · \($0.formatted())" } ?? ""))
+            .foregroundStyle(.secondary)
+        } else if let snapshotLastWritten {
+          TimelineView(.everyMinute) { _ in
+            LabeledContent("Snapshot written", value: snapshotLastWritten.formatted(.relative(presentation: .named)))
+          }
+        } else {
+          LabeledContent("Snapshot", value: "Not written yet")
+        }
+      }
+    case .about:
+      Section("About") {
+        LabeledContent("App", value: "Bright Lights")
+        LabeledContent("Neighborhood boundaries", value: "NYC Department of City Planning")
+      }
+    case .debug:
+      Section("Debug") {
+        NavigationLink("Place facts") { PlaceFactsDebugView() }
+      }
+    }
+  }
+
+  private var sourceCheckingSection: some View {
+    Group {
       #if os(macOS)
       Section("Source checking") {
         Toggle("Check sources on this Mac", isOn: Binding(
@@ -162,100 +326,46 @@ struct SettingsView: View {
           Text("Could not register Bright Lights as a login item: \(checkerRegistrationError)")
             .font(.caption).foregroundStyle(.secondary)
         }
+        switch checker.state {
+        case .idle:
+          LabeledContent("Status", value: "Idle")
+        case let .checking(startedAt, trigger):
+          HStack {
+            ProgressView().controlSize(.small)
+            Text("Checking now, started \(startedAt.formatted(date: .omitted, time: .shortened)) (\(trigger.rawValue))")
+          }
+        }
         if syncIsEnabled, household?.checkerDeviceID == deviceID {
-          Button("Check all now") {
-            Task {
-              let startedAt = Date.now
-              lastPassReports = await CheckerRuntime.checkNow(all: true)
-              lastPassDuration = Date.now.timeIntervalSince(startedAt)
-            }
-          }
+          Button("Check all now") { Task { await checker.checkNow(all: true) } }
+            .disabled(checker.state != .idle)
         }
       }
-      Section("Chat access") {
-        if let snapshotFailure {
-          LabeledContent("Last snapshot failure", value: snapshotFailure + (snapshotFailureDate.map { " · \($0.formatted())" } ?? ""))
-            .foregroundStyle(.secondary)
-        } else if let snapshotLastWritten {
-          TimelineView(.everyMinute) { _ in
-            LabeledContent("Snapshot written", value: snapshotLastWritten.formatted(.relative(presentation: .named)))
-          }
-        } else {
-          LabeledContent("Snapshot", value: "Not written yet")
-        }
-      }
-      if !lastPassReports.isEmpty {
-        Section("Last manual pass") {
-          if let lastPassDuration {
-            LabeledContent("Duration", value: lastPassDuration.formatted(.number.precision(.fractionLength(1))) + " s")
-          }
-          LabeledContent("Model calls", value: String(lastPassReports.reduce(0) { $0 + $1.modelCalls }))
-          LabeledContent("Listing rows written", value: String(lastPassReports.reduce(0) { $0 + $1.rowsWritten }))
-          ForEach(lastPassReports) { report in
+      if let pass = checker.lastPass {
+        Section("Last pass") {
+          LabeledContent("Trigger", value: pass.trigger.rawValue)
+          LabeledContent("Started", value: pass.startedAt.formatted())
+          LabeledContent("Duration", value: pass.duration.formatted(.number.precision(.fractionLength(1))) + " s")
+          LabeledContent("Sources checked", value: String(pass.reports.count))
+          LabeledContent("Failures", value: String(pass.reports.filter { $0.outcome == .failed }.count))
+          LabeledContent("Model calls", value: String(pass.reports.reduce(0) { $0 + $1.modelCalls }))
+          LabeledContent("Listing rows written", value: String(pass.reports.reduce(0) { $0 + $1.rowsWritten }))
+          ForEach(pass.reports) { report in
             VStack(alignment: .leading, spacing: 2) {
               Text(sources.first { $0.id == report.sourceID }?.name ?? report.sourceID.uuidString)
               Text("\(report.outcome.rawValue) · \(report.listingCount) listings · \(report.rungs.map(\.rawValue).joined(separator: ", ")) · \(report.pagesRead) pages · \(report.modelCalls) model calls · \(report.rowsWritten) rows written")
                 .font(.caption).foregroundStyle(.secondary)
               if let note = report.note { Text(note).font(.caption).foregroundStyle(.secondary) }
-              }
             }
           }
         }
+      }
       #else
       Section("Source checking") {
         LabeledContent("Checking Mac", value: household?.checkerDeviceName ?? "Not configured")
         LabeledContent("Last household check", value: sources.compactMap(\.lastCheckedAt).max()?.formatted() ?? "Never")
       }
       #endif
-      Section("About") {
-        LabeledContent("App", value: "Bright Lights")
-        LabeledContent("Neighborhood boundaries", value: "NYC Department of City Planning")
-      }
-      Section("Debug") {
-        NavigationLink("Place facts") { PlaceFactsDebugView() }
-      }
-      Section("Model") {
-        Picker("Provider", selection: $modelProvider) {
-          ForEach(FrontierProvider.allCases) { provider in Text(provider.displayName).tag(provider) }
-        }
-        SecureField("\(modelProvider.displayName) API key", text: $modelKey)
-        Text(savedModelKeyStatus ?? "No key saved")
-          .font(.caption).foregroundStyle(.secondary)
-        Button("Save model key") { saveModelKey() }
-        if savedModelKeyStatus != nil {
-          Button("Remove key", role: .destructive) { removeModelKey() }
-        }
-      }
-      if let statusNote { Text(statusNote).foregroundStyle(.secondary) }
     }
-    .navigationTitle("Settings")
-    .onAppear { refreshSavedModelKeyStatus() }
-#if os(iOS)
-    .sheet(item: $sharedRecord) { CloudSharingView(sharedRecord: $0) }
-#endif
-    .task { await refreshSyncStatus(); errandsModel.refreshLists() }
-    .sheet(isPresented: $showingErrandsListPicker) {
-      RemindersListPicker(lists: errandsModel.lists) { errandsModel.listSelected($0) }
-    }
-    .alert("Reminders", isPresented: Binding(
-      get: { errandsModel.errorMessage != nil }, set: { if !$0 { errandsModel.errorMessage = nil } }
-    )) {
-      Button("OK", role: .cancel) { errandsModel.errorMessage = nil }
-    } message: { Text(errandsModel.errorMessage ?? "") }
-    .onChange(of: syncEngine.isSynchronizing) { _, _ in
-      Task { await refreshSyncStatus() }
-    }
-    .onChange(of: modelProvider) { refreshSavedModelKeyStatus() }
-#if os(macOS)
-    .confirmationDialog(
-      "\(household?.checkerDeviceName ?? "Another Mac") is checking now. Make this Mac the checker?",
-      isPresented: $showTakeover,
-      titleVisibility: .visible
-    ) {
-      Button("Make this Mac the checker", role: .destructive) { enableChecker() }
-      Button("Cancel", role: .cancel) {}
-    }
-#endif
   }
 
   private var flaggedSourceCount: Int { activeSources.filter { $0.flaggedAt != nil }.count }
@@ -373,8 +483,8 @@ struct SettingsView: View {
       }
       $checkerEnabled.withLock { $0 = true }
       statusNote = nil
-      CheckerRuntime.startIfEnabled()
-      Task { await CheckerRuntime.checkNow(all: true) }
+      checker.startIfEnabled()
+      Task { await checker.checkNow(all: true) }
     } catch { statusNote = error.localizedDescription }
   }
 
@@ -383,7 +493,7 @@ struct SettingsView: View {
       try SMAppService.mainApp.unregister()
       $checkerRegistrationError.withLock { $0 = "" }
       $checkerEnabled.withLock { $0 = false }
-      CheckerRuntime.stop()
+      checker.stop()
     } catch { statusNote = error.localizedDescription }
   }
 #endif

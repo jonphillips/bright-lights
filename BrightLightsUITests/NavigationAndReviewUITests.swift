@@ -313,6 +313,34 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Sources"].waitForExistence(timeout: 10), app.debugDescription)
   }
 
+  func testSettingsPanesOpenAndModelKeyIsReachable() {
+    let app = launchSeededApp()
+    selectSidebar("Settings", in: app)
+    XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+    let panes = ["Sources", "Source checking", "Sync", "Household", "People", "Labels", "Taste",
+      "Errands", "Calendar", "Model", "Chat access", "About", "Debug"]
+    for pane in panes {
+      let row = app.descendants(matching: .any)["settings-pane-\(pane)"].firstMatch
+      for _ in panes {
+        if row.isHittable { break }
+        app.swipeUp()
+      }
+      XCTAssertTrue(row.isHittable, "Missing pane: \(pane)")
+      row.tap()
+      XCTAssertTrue(app.navigationBars[pane].waitForExistence(timeout: 10), app.debugDescription)
+      if pane == "Model" {
+        let key = app.secureTextFields["settings-model-key"]
+        for _ in panes {
+          if key.isHittable { break }
+          app.swipeUp()
+        }
+        XCTAssertTrue(key.isHittable, app.debugDescription)
+      }
+      app.navigationBars[pane].buttons.firstMatch.tap()
+      XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+    }
+  }
+
   func testCapturePagesInSourceSettingsCanBeRenamedAndDeleted() {
     let app = launchSeededApp()
     selectSidebar("Settings", in: app)

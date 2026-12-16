@@ -18,6 +18,45 @@ struct RoundsAndBrowserCaptureTests {
   }
   @Dependency(\.defaultDatabase) var database
 
+  @Test func calendarReadByMacNeedsNoKeyAndLeavesSourceUntouched() async throws {
+    let householdID = try await database.write { try Household.ensureDefault(in: $0, sharing: { _ in .private }).id }
+    let priorCheck = Date(timeIntervalSince1970: 1_899_000_000)
+    let source = Source(id: UUID(), householdID: householdID, registryID: "invented-calendar", name: "Invented Hall",
+      type: "venue", priority: "core", area: "NYC", mode: .automated, method: "rendered_scrape",
+      adapter: "spacecraftEvents", listingURL: "https://hall.example/calendar",
+      registeredHosts: "[\"hall.example\"]", cadence: "weekly", lastCheckedAt: priorCheck,
+      lastCheckOutcome: .failed, consecutiveFailures: 3, lastCheckNote: "prior failure")
+    try await database.write { db in try Source.insert { Source.Draft(source) }.execute(db) }
+    let html = """
+      <div class="eventColl-item"><span class="eventColl-month">Mar</span><span class="eventColl-date">4</span>
+      <h2 class="eventColl-eventInfo"><a href="https://tickets.example/e/show">Invented Show</a></h2></div>
+      """
+    let calls = CaptureModelCallCounter()
+    let report = try await withDependencies {
+      $0.apiKeyStore = APIKeyStore(read: { _ in nil }, write: { _, _ in })
+      $0.modelClient = StubModelClient { _ in
+        await calls.increment()
+        return ModelResponse(text: #"{"listings":[]}"#)
+      }
+    } operation: {
+      try await BrowserCapture().capture(source: source, pageURL: URL(string: source.listingURL)!,
+        html: html, in: database, now: Date(timeIntervalSince1970: 1_900_000_000))
+    }
+    #expect(report.readByMac)
+    #expect(report.listings.isEmpty)
+    #expect(report.modelCalls == 0)
+    #expect(report.rowsWritten == 0)
+    #expect(await calls.count() == 0)
+    let stored = try await database.read { db in
+      (try Source.find(source.id).fetchOne(db), try Listing.where { $0.sourceID.eq(source.id) }.fetchAll(db))
+    }
+    #expect(stored.0?.lastCheckedAt == priorCheck)
+    #expect(stored.0?.lastCheckOutcome == .failed)
+    #expect(stored.0?.consecutiveFailures == 3)
+    #expect(stored.0?.lastCheckNote == "prior failure")
+    #expect(stored.1.isEmpty)
+  }
+
   @Test func roundsSortEqualDueDatesByFiledName() {
     let now = Date(timeIntervalSince1970: 1_900_000_000)
     let sources = ["Gage & Tollner", "The Four Horsemen", "Eataly"].map { source($0, mode: .manual) }
