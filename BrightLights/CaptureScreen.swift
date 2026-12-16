@@ -317,10 +317,10 @@ struct CaptureScreen: View {
     VStack(spacing: 6) {
       if model.report != nil {
         Button(captureStatus(currentNewCount: currentNewCount, isSourceChecked: isChecked)) { showingReport = true }
-          .font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+          .font(.subheadline).foregroundStyle(.secondary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
       } else {
         Text(captureStatus(currentNewCount: currentNewCount, isSourceChecked: isChecked))
-          .font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+          .font(.subheadline).foregroundStyle(.secondary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
       }
       ViewThatFits(in: .horizontal) {
         captureSteps(
@@ -349,6 +349,7 @@ struct CaptureScreen: View {
     if model.isReading { return "Reading…" }
     if model.capturePageWalkFinished { return captureWalkSummary }
     if let report = model.report {
+      if report.readByMac { return "\(report.sourceName) · the mini reads this calendar" }
       let skipped = report.skippedCovered > 0
         ? " · \(report.skippedCovered) skipped: the mini reads \(report.skippedCoveredVenueNames.joined(separator: ", "))" : ""
       if report.listings.isEmpty { return "\(report.sourceName) · no listings on this page\(skipped)" }
@@ -378,6 +379,7 @@ struct CaptureScreen: View {
     switch outcome {
     case .pending: return "Waiting"
     case .reading: return "Reading…"
+    case .readByMac: return "✓ the mini reads this calendar"
     case let .captured(shows, new, skipped, venues):
       var text = "✓ \(shows) shows · \(new) new"
       if skipped > 0 { text += " · \(skipped) skipped: the mini reads \(venues.joined(separator: ", "))" }

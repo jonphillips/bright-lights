@@ -2,12 +2,12 @@
 
 **Status:** Dispatched · **Summary:** In the in-app browser, Union Hall's calendar reads as "no listings on this
 page" and costs a model call, when the truth is that the mini reads it: the calendar has no times, and only the Mac
-follows each show's Eventbrite page ([union-hall-calendar](archive/union-hall-calendar.md)). The capture now says
+follows each show's Eventbrite page ([union-hall-calendar](union-hall-calendar.md)). The capture now says
 "the mini reads Union Hall", with no model key or call. The capture status line, where this and Eventbrite's
 "skipped: the mini reads Union Hall" appear, moves up from caption size and stops cutting off. No schema change.
 
-**Implements:** [ADR-0005](../decisions/0005-rounds-and-browser-capture.md) (browser capture) after
-[ADR-0003 Amendment 2](../decisions/0003-the-mac-checks-the-sources.md#amendment-2--following-an-events-own-page-proposed-2026-12-15).
+**Implements:** [ADR-0005](../../decisions/0005-rounds-and-browser-capture.md) (browser capture) after
+[ADR-0003 Amendment 2](../../decisions/0003-the-mac-checks-the-sources.md#amendment-2--following-an-events-own-page-proposed-2026-12-15).
 Branch `effort/mini-reads-calendar`.
 **Model:** `BrowserCapture.capture` and `filterCoveredListings` (`BrightLightsChecking/BrowserCapture.swift`), the
 covered-venue wording in `CaptureScreen.captureStatus` and `capturePageOutcome`.

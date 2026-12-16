@@ -28,7 +28,7 @@ enum ListPhotoRunState {
 }
 
 enum CapturePageOutcome: Equatable {
-  case pending, reading, captured(shows: Int, new: Int, skipped: Int, venues: [String]), failed(String)
+  case pending, reading, readByMac, captured(shows: Int, new: Int, skipped: Int, venues: [String]), failed(String)
 }
 
 struct CapturePageProgress: Identifiable, Equatable {
@@ -226,7 +226,9 @@ final class BrowserModel {
         try checkWalkContinues()
         guard let html = await page.currentDOM(), !html.isEmpty else { throw WalkError.emptyPage }
         let report = try await captureEngine.capture(source: source, pageURL: url, html: html, in: database)
-        if report.listings.isEmpty && report.skippedCovered == 0 {
+        if report.readByMac {
+          capturePageProgress[index].outcome = .readByMac
+        } else if report.listings.isEmpty && report.skippedCovered == 0 {
           capturePageProgress[index].outcome = .failed("No listings on this page")
         } else {
           capturePageProgress[index].outcome = .captured(shows: report.listings.count,

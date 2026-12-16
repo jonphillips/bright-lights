@@ -1,43 +1,63 @@
-#if os(macOS)
-import AppKit
 import BrightLightsChecking
 import BrightLightsSchema
 import Dependencies
+import Foundation
+import Observation
 import OSLog
 import SQLiteData
 import Sharing
+#if os(macOS)
+import AppKit
 import ServiceManagement
 
 @MainActor
 final class BrightLightsMacDelegate: NSObject, NSApplicationDelegate {
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
+#endif
 
 @MainActor
-enum CheckerRuntime {
+@Observable
+final class CheckerRuntime {
+  enum State: Equatable {
+    case idle
+    case checking(startedAt: Date, trigger: CheckReportTrigger)
+  }
+
+  struct Pass {
+    var trigger: CheckReportTrigger
+    var startedAt: Date
+    var duration: TimeInterval
+    var reports: [SourceCheckReport]
+  }
+
+  @ObservationIgnored @Dependency(\.date.now) private var dateNow
+  private(set) var state: State = .idle
+  private(set) var lastPass: Pass?
+
+  #if os(macOS)
   private static let scheduleInterval: TimeInterval = 60 * 60 // M1 S3 specifies an hourly scheduler tick.
   private static let scheduleTolerance = scheduleInterval / 4 // A quarter-tick grace is 15 minutes.
-  private static var scheduler: NSBackgroundActivityScheduler?
-  private static var isChecking = false
+  @ObservationIgnored private var scheduler: NSBackgroundActivityScheduler?
 
-  static func startIfEnabled() {
+  func startIfEnabled() {
     @Shared(.checkerEnabled) var checkerEnabled
     guard checkerEnabled else { return }
     guard scheduler == nil else { return }
     let activity = NSBackgroundActivityScheduler(identifier: "com.jonphillips.BrightLights.check-sources")
-    activity.interval = scheduleInterval
-    activity.tolerance = scheduleTolerance
+    activity.interval = Self.scheduleInterval
+    activity.tolerance = Self.scheduleTolerance
     activity.repeats = true
-    activity.schedule { completion in
+    activity.schedule { [weak self] completion in
       Task { @MainActor in
-        _ = await check(all: false, trigger: .scheduled)
+        await self?.check(all: false, trigger: .scheduled)
         completion(.finished)
       }
     }
     scheduler = activity
   }
 
-  static func restoreLoginItemIfNeeded() async {
+  func restoreLoginItemIfNeeded() async {
     @Shared(.checkerEnabled) var checkerEnabled
     @Shared(.checkerDeviceID) var deviceID
     @Shared(.checkerRegistrationError) var checkerRegistrationError
@@ -63,27 +83,41 @@ enum CheckerRuntime {
     }
   }
 
-  static func stop() {
+  func stop() {
     scheduler?.invalidate()
     scheduler = nil
   }
 
-  static func checkNow(all: Bool) async -> [SourceCheckReport] {
+  func checkNow(all: Bool) async {
     await check(all: all, trigger: .manual)
   }
+  #endif
 
-  private static func check(all: Bool, trigger: CheckReportTrigger) async -> [SourceCheckReport] {
-    guard !isChecking else { return [] }
-    isChecking = true
-    defer { isChecking = false }
+  @discardableResult
+  func runPass(trigger: CheckReportTrigger, operation: () async -> [SourceCheckReport]?) async -> Bool {
+    guard state == .idle else { return false }
+    let startedAt = dateNow
+    state = .checking(startedAt: startedAt, trigger: trigger)
+    defer { state = .idle }
+    guard let reports = await operation() else { return false }
+    lastPass = Pass(trigger: trigger, startedAt: startedAt, duration: dateNow.timeIntervalSince(startedAt), reports: reports)
+    return true
+  }
+
+  #if os(macOS)
+  private func check(all: Bool, trigger: CheckReportTrigger) async {
+    await runPass(trigger: trigger) { await performCheck(all: all, trigger: trigger) }
+  }
+
+  private func performCheck(all: Bool, trigger: CheckReportTrigger) async -> [SourceCheckReport]? {
     let syncEnabled = BrightLightsSyncPolicy.isEnabled(
       debugOptIn: UserDefaults.standard.bool(forKey: "BrightLightsCloudKitSyncEnabled")
     )
     @Shared(.checkerEnabled) var checkerEnabled
     let checkerIsEnabled = checkerEnabled
-    guard syncEnabled, checkerIsEnabled else { return [] }
+    guard syncEnabled, checkerIsEnabled else { return nil }
     @Shared(.checkerDeviceID) var deviceID
-    guard let id = UUID(uuidString: deviceID) else { return [] }
+    guard let id = UUID(uuidString: deviceID) else { return nil }
     @Dependency(\.defaultDatabase) var db
     @Dependency(\.defaultSyncEngine) var syncEngine
     @Dependency(\.checkReportClient) var checkReportClient
@@ -94,7 +128,7 @@ enum CheckerRuntime {
         sharing: sharing, in: $0
       )
     }) == true
-    guard mayCheck else { return [] }
+    guard mayCheck else { return nil }
     let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep], reason: "Checking Bright Lights sources")
     defer { ProcessInfo.processInfo.endActivity(activity) }
     do {
@@ -134,5 +168,5 @@ enum CheckerRuntime {
     }
     return passReport.sources
   }
+  #endif
 }
-#endif

@@ -309,13 +309,43 @@ final class NavigationAndReviewUITests: XCTestCase {
     let app = launchSeededApp()
     selectSidebar("Settings", in: app)
     XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), app.debugDescription)
+    openSettingsPane("Sources and checking", in: app)
     app.buttons["Sources"].tap()
     XCTAssertTrue(app.navigationBars["Sources"].waitForExistence(timeout: 10), app.debugDescription)
+  }
+
+  func testSettingsPanesOpenAndModelKeyIsReachable() {
+    let app = launchSeededApp()
+    selectSidebar("Settings", in: app)
+    XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+    let panes = ["Sources and checking", "Household", "Taste and labels", "Errands and calendar", "Model",
+      "Chat access", "About and debug"]
+    for pane in panes {
+      let row = app.descendants(matching: .any)["settings-pane-\(pane)"].firstMatch
+      for _ in panes {
+        if row.isHittable { break }
+        app.swipeUp()
+      }
+      XCTAssertTrue(row.isHittable, "Missing pane: \(pane)")
+      row.tap()
+      XCTAssertTrue(app.navigationBars[pane].waitForExistence(timeout: 10), app.debugDescription)
+      if pane == "Model" {
+        let key = app.secureTextFields["settings-model-key"]
+        for _ in panes {
+          if key.isHittable { break }
+          app.swipeUp()
+        }
+        XCTAssertTrue(key.isHittable, app.debugDescription)
+      }
+      app.navigationBars[pane].buttons.firstMatch.tap()
+      XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+    }
   }
 
   func testCapturePagesInSourceSettingsCanBeRenamedAndDeleted() {
     let app = launchSeededApp()
     selectSidebar("Settings", in: app)
+    openSettingsPane("Sources and checking", in: app)
     app.buttons["Sources"].tap()
     XCTAssertTrue(app.navigationBars["Sources"].waitForExistence(timeout: 10), app.debugDescription)
     let source = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fictional Settings Test Source")).firstMatch
@@ -352,6 +382,7 @@ final class NavigationAndReviewUITests: XCTestCase {
   func testCapturePagesCanBeAddedFromAURLInSourceSettings() {
     let app = launchSeededApp()
     selectSidebar("Settings", in: app)
+    openSettingsPane("Sources and checking", in: app)
     app.buttons["Sources"].tap()
     let source = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fictional Settings Test Source")).firstMatch
     for _ in 0..<8 where !source.exists { app.swipeUp() }
@@ -731,9 +762,17 @@ final class NavigationAndReviewUITests: XCTestCase {
     compactItem.tap()
   }
 
+  private func openSettingsPane(_ title: String, in app: XCUIApplication) {
+    let row = app.descendants(matching: .any)["settings-pane-\(title)"].firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    row.tap()
+    XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10), app.debugDescription)
+  }
+
   private func openSettingsAndRelaunch(in app: XCUIApplication) {
     let settings = app.navigationBars["Settings"]
     XCTAssertTrue(settings.waitForExistence(timeout: 10), "Settings root not visible after selecting its sidebar row")
+    openSettingsPane("Sources and checking", in: app)
     app.buttons["Sources"].tap()
     XCTAssertTrue(app.navigationBars["Sources"].waitForExistence(timeout: 10))
     app.terminate()
@@ -745,9 +784,7 @@ final class NavigationAndReviewUITests: XCTestCase {
   private func openLabelsSettings(in app: XCUIApplication) {
     selectSidebar("Settings", in: app)
     XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), app.debugDescription)
-    app.buttons["Sources"].tap()
-    XCTAssertTrue(app.navigationBars["Sources"].waitForExistence(timeout: 10), app.debugDescription)
-    app.navigationBars.buttons["BackButton"].tap()
+    openSettingsPane("Taste and labels", in: app)
     let labels = app.buttons["Labels"]
     XCTAssertTrue(labels.waitForExistence(timeout: 10), app.debugDescription)
     labels.tap()

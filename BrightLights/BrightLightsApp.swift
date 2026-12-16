@@ -21,6 +21,7 @@ import UIKit
 struct BrightLightsApp: App {
 #if os(macOS)
   @NSApplicationDelegateAdaptor(BrightLightsMacDelegate.self) private var macDelegate
+  private let checker = CheckerRuntime()
 #elseif os(iOS)
   @UIApplicationDelegateAdaptor(BrightLightsIOSDelegate.self) private var iosDelegate
 #endif
@@ -108,19 +109,35 @@ struct BrightLightsApp: App {
           .error("Chat Access inbox could not be prepared: \(error.localizedDescription, privacy: .public)")
       }
     }
+    let checker = self.checker
     Task {
-      await CheckerRuntime.restoreLoginItemIfNeeded()
-      CheckerRuntime.startIfEnabled()
+      await checker.restoreLoginItemIfNeeded()
+      checker.startIfEnabled()
     }
 #endif
   }
 
   var body: some Scene {
+    #if os(macOS)
+    WindowGroup { AppContainer().environment(checker) }
+      .commands { CommandGroup(replacing: .appSettings) { SettingsCommand() } }
+    #else
     WindowGroup { AppContainer() }
+    #endif
   }
 }
 
 #if os(macOS)
+private struct SettingsCommand: View {
+  @FocusedValue(AppRouter.self) private var router
+
+  var body: some View {
+    Button("Settings…") { router?.selection = .settings }
+      .keyboardShortcut(",", modifiers: .command)
+      .disabled(router == nil)
+  }
+}
+
 @MainActor
 private enum TerminationSignalHandler {
   private static var source: DispatchSourceSignal?

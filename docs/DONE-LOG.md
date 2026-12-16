@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-16 — The app says the mini reads Union Hall, then Settings in panes (`effort/mini-reads-calendar`)
+
+- **Result:** Calendar captures now report when the Mac follows event links, and Settings opens in grouped panes with live checker status and the last pass.
+- **Verification:** Ran against 59df26a (pushed to origin/effort/mini-reads-calendar). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -xctestrun /Users/jon/Library/Developer/Xcode/DerivedData/BrightLights-csgnknbcquizodfifdivgeyvclhk/Build/Products/BrightLights_iphonesimulator27.2-arm64-x86_64.xctestrun -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -parallel-testing-enabled NO -only-testing; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. The iPad simulator passed the checker-state and Settings navigation tests. The package suite reported its existing unknown-standing known issue.
+- **Owed:** mini-reads-calendar, then effort settings-panes's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-16 — Union Hall's whole calendar (`effort/union-hall-calendar`)
 
 - **Result:** Union Hall now scrolls its rendered calendar and reads up to 30 Eventbrite detail pages per pass. Canonical listing rows retain their reactions across the route change.

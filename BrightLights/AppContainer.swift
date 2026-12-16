@@ -138,6 +138,7 @@ struct AppContainer: View {
     .environment(sourceFixesModel)
     .environment(labelSuggestionsModel)
     .environment(router)
+    .focusedSceneValue(router)
     .onAppear {
       #if DEBUG
       if ResponsivenessWorkload.current != nil {
