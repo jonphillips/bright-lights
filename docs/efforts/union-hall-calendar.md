@@ -114,8 +114,8 @@ Then closeout (ADR-0005 D16), appending the device gate below.
 
 ## Device gate (Jon)
 
-On the mini, after the next nightly pass and the one after:
+On the mini, once Union Hall's check no longer warns of pages left for the next pass (64 events at 30 a pass, so about the third nightly pass):
 
 1. What's on → Union Hall shows shows into March, with times.
 2. A show you'd reacted to before the switch still has your reaction.
-3. Sources → Union Hall's last check has no failure, and its warnings name any pages left for the next pass.
+3. Sources → Union Hall's last check has no failure.

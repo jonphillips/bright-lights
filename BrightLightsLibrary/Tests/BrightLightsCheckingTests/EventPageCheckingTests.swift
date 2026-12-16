@@ -67,6 +67,32 @@ struct EventPageCheckingTests {
     #expect(reactions.first { $0.listingID == farID }?.kind == .interested)
   }
 
+  @Test("An older browser alias never takes a read from the canonical row")
+  func canonicalRowWinsOverOlderAlias() async throws {
+    let source = try await insertSource()
+    let canonicalID = UUID(); let aliasID = UUID()
+    let startsAt = ISO8601DateFormatter().date(from: "2026-12-17T01:00:00Z")!
+    try await database.write { db in
+      let alias = Listing(id: aliasID, sourceID: source.id, stableKey: "union-hall:https://www.eventbrite.com/e/new?aff=calendar",
+        title: "Alias", startsAt: startsAt, status: .missing, rung: .model, capturedBy: .browser,
+        firstSeenAt: now.addingTimeInterval(-86_400 * 7))
+      let canonical = Listing(id: canonicalID, sourceID: source.id, stableKey: "union-hall:https://www.eventbrite.com/e/new",
+        title: "Canonical", startsAt: startsAt, rung: .adapter, capturedBy: .mac, firstSeenAt: now.addingTimeInterval(-86_400))
+      try Listing.insert { Listing.Draft(alias) }.execute(db)
+      try Listing.insert { Listing.Draft(canonical) }.execute(db)
+      try Reaction.insert { Reaction.Draft(Reaction(id: UUID(), listingID: canonicalID, kind: .interested)) }.execute(db)
+    }
+    let recorder = EventFetchRecorder()
+    let report = try #require(await run(Self.client(html: Self.card("Dec", 16, "new"), stop: "done", items: 1,
+      recorder: recorder)).first)
+    #expect(report.outcome == .succeeded)
+    #expect(await recorder.paths() == ["/e/new"])
+    let rows = try await database.read { db in try Listing.fetchAll(db) }
+    #expect(rows.first { $0.id == canonicalID }?.title == "new")
+    #expect(rows.first { $0.id == aliasID }?.title == "Alias")
+    #expect(rows.first { $0.id == aliasID }?.status == .missing)
+  }
+
   @Test("A capped pass warns and an incomplete calendar never marks missing")
   func cappedAndIncomplete() async throws {
     let source = try await insertSource()

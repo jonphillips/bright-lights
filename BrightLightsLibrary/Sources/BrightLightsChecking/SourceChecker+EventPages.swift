@@ -87,17 +87,26 @@ extension SourceChecker {
     let rows: [Listing] = try await database.read { db in
       try Listing.where { $0.sourceID.eq(sourceID) }.fetchAll(db)
     }
-    let existing = rows.sorted { $0.firstSeenAt == $1.firstSeenAt ? $0.id.uuidString < $1.id.uuidString : $0.firstSeenAt < $1.firstSeenAt }
-    var known = KnownEventPages(storedKeys: Set(existing.map(\.stableKey)))
+    var known = KnownEventPages(storedKeys: Set(rows.map(\.stableKey)))
     let prefix = "\(source.registryID):"
-    for row in existing {
+    let keyed: [(key: String, row: Listing)] = rows.compactMap { row in
       guard row.stableKey.hasPrefix(prefix), let oldURL = URL(string: String(row.stableKey.dropFirst(prefix.count))),
-        oldURL.host != nil else { continue }
-      let key = EventPageLink(url: oldURL, day: row.startsAt, title: row.title).stableKey(sourceID: source.registryID)
-      if known.originalKeys[key] == nil {
-        known.originalKeys[key] = row.stableKey
-        if row.status != .missing { known.days[key] = row.startsAt }
-      }
+        oldURL.host != nil else { return nil }
+      return (EventPageLink(url: oldURL, day: row.startsAt, title: row.title).stableKey(sourceID: source.registryID), row)
+    }
+    // One event can have several rows (a browser capture once kept `?aff=`). The row already on the
+    // canonical key wins, then one still listed, then the oldest, so a page read updates the row
+    // that carries the household's reactions.
+    let ranked = keyed.sorted { lhs, rhs in
+      let left = (lhs.row.stableKey == lhs.key ? 0 : 1, lhs.row.status == .missing ? 1 : 0)
+      let right = (rhs.row.stableKey == rhs.key ? 0 : 1, rhs.row.status == .missing ? 1 : 0)
+      if left != right { return left < right }
+      if lhs.row.firstSeenAt != rhs.row.firstSeenAt { return lhs.row.firstSeenAt < rhs.row.firstSeenAt }
+      return lhs.row.id.uuidString < rhs.row.id.uuidString
+    }
+    for (key, row) in ranked where known.originalKeys[key] == nil {
+      known.originalKeys[key] = row.stableKey
+      if row.status != .missing { known.days[key] = row.startsAt }
     }
     return known
   }
