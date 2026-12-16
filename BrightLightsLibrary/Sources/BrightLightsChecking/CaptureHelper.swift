@@ -23,7 +23,7 @@ enum CaptureHelper {
 
   static func script(named name: String, maxSteps: Int?) -> String? {
     guard name == "spacecraftScroll",
-      let url = Bundle.module.url(forResource: name, withExtension: "js", subdirectory: "Resources"),
+      let url = Bundle.module.url(forResource: name, withExtension: "js"),
       let script = try? String(contentsOf: url, encoding: .utf8)
     else { return nil }
     let steps = min(max(maxSteps ?? maximumSteps, 0), maximumSteps)

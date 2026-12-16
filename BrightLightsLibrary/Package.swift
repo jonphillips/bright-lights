@@ -46,7 +46,7 @@ let package = Package(
         .product(name: "LLMClientKit", package: "LLMClientKit"),
         .product(name: "OpeningHoursKit", package: "OpeningHoursKit")
       ],
-      resources: [.copy("Resources")]
+      resources: [.copy("Resources/spacecraftScroll.js")]
     ),
     .target(
       name: "BrightLightsTaste",
