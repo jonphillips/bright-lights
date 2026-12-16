@@ -63,7 +63,10 @@ public final class ListImportModel {
     return preparedEntries.filter {
       $0.listID == updatingList.id && PlaceListPages.page(of: $0, in: updatingList) == PlaceListPageIdentity.canonical(pageURL) && $0.leftOn == nil
         && !existingEntryIDs.contains($0.id) && !referencedIDs.contains($0.placeID)
-    }.sorted { ($0.rank ?? Int.max, $0.nameAsListed) < ($1.rank ?? Int.max, $1.nameAsListed) }
+    }.sorted {
+      if $0.rank != $1.rank { return ($0.rank ?? Int.max) < ($1.rank ?? Int.max) }
+      return NameOrder.areInIncreasingOrder($0.nameAsListed, $1.nameAsListed)
+    }
   }
   public var knownUpdateCount: Int { incoming.rows.filter { $0.existingListEntry != nil }.count }
   public var importButtonTitle: String {

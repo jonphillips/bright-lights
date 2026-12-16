@@ -18,6 +18,13 @@ struct RoundsAndBrowserCaptureTests {
   }
   @Dependency(\.defaultDatabase) var database
 
+  @Test func roundsSortEqualDueDatesByFiledName() {
+    let now = Date(timeIntervalSince1970: 1_900_000_000)
+    let sources = ["Gage & Tollner", "The Four Horsemen", "Eataly"].map { source($0, mode: .manual) }
+    #expect(RoundsProjection(sources: sources, stays: [], now: now).due.map(\.name)
+      == ["Eataly", "The Four Horsemen", "Gage & Tollner"])
+  }
+
   @Test func roundsOrderNeverCheckedOverdueAndUpToDateSources() {
     let now = Date(timeIntervalSince1970: 1_900_000_000)
     let never = source("Never", mode: .manual)

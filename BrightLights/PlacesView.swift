@@ -612,8 +612,8 @@ struct PlacesView: View {
               if listChoice == .onAnyList { Label("On any list", systemImage: "checkmark") } else { Text("On any list") }
             }
             if !placeLists.isEmpty { Divider() }
-            ForEach(uniquePlaceLists.sorted { PlaceListShortName.value(for: $0).localizedStandardCompare(
-              PlaceListShortName.value(for: $1)) == .orderedAscending }) { list in
+            ForEach(uniquePlaceLists.sorted { NameOrder.areInIncreasingOrder(PlaceListShortName.value(for: $0),
+              PlaceListShortName.value(for: $1)) }) { list in
               Button { setListFilter(.list(list.id)) } label: {
                 let title = PlaceListShortName.value(for: list)
                 if case let .list(id) = listChoice, id == list.id { Label(title, systemImage: "checkmark") } else { Text(title) }
@@ -1267,10 +1267,21 @@ struct PlaceDetailView: View {
       Section {
         if case .navigationBar = chrome { Text(currentPlace.name).font(.title2.weight(.semibold)) }
         Text(placeMetadata(labels: labels)).font(.subheadline).foregroundStyle(.secondary)
+        let otherLabels = labels.labeledFacets.filter { $0.seedKey != .neighborhood }
+          .flatMap(\.labels).filter { labels.assignedIDs.contains($0.id) }.map(\.name)
+          + labels.looseLabels.map(\.name)
+        if !otherLabels.isEmpty {
+          Text(otherLabels.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+        }
+        if let knownFor = currentPlace.facts.dossier.knownFor {
+          PlaceFactRow(value: "Known for: \(knownFor.value)", source: knownFor.source,
+            websiteURL: currentPlace.websiteURL) { removeFact(.knownFor) }
+        }
         PlaceActionRow(place: currentPlace, onSetStanding: applyStanding, onLogVisit: { showingVisit = true },
           onAddToStay: { showingAddToStay = true }, onMaps: { if let mapsURL { openURL(mapsURL) } },
           onWebsite: currentPlace.websiteURL.flatMap(URL.init(string:)).map { url in { openURL(url) } })
       }
+      if !memberships.isEmpty { listsSection }
       Section("Note") {
         TextField("Add a note", text: $detailNote, axis: .vertical)
           .lineLimit(2...6)
@@ -1288,7 +1299,13 @@ struct PlaceDetailView: View {
           ForEach(visits) { visit in visitRow(visit) }
         }
       }
-      if !memberships.isEmpty || allLists.contains(where: { $0.householdID == place.householdID && $0.coverage == nil }) {
+      if memberships.isEmpty { listsSection }
+      PlacePicturesSection(place: currentPlace)
+    }
+  }
+
+  @ViewBuilder private var listsSection: some View {
+    if !memberships.isEmpty || allLists.contains(where: { $0.householdID == place.householdID && $0.coverage == nil }) {
         let ordered = memberships.filter { $0.list.id == listContext } + memberships.filter { $0.list.id != listContext }
         let addable = allLists.filter { list in
           list.householdID == place.householdID && list.coverage == nil &&
@@ -1309,8 +1326,6 @@ struct PlaceDetailView: View {
             }
           }
         }
-      }
-      PlacePicturesSection(place: currentPlace)
     }
   }
 
@@ -1412,7 +1427,7 @@ struct PlaceDetailView: View {
   private func placeMetadata(labels: PlaceDetailLabels) -> String {
     var parts = [currentPlace.kind.rawValue.capitalized]
     if currentPlace.kind == .food { parts += Meal.allCases.filter(currentPlace.meals.values.contains).map(\.title) }
-    if let neighborhood = labels.labeledFacets.first(where: { $0.name.localizedCaseInsensitiveCompare("Neighborhood") == .orderedSame })?
+    if let neighborhood = labels.labeledFacets.first(where: { $0.seedKey == .neighborhood })?
       .labels.first(where: { labels.assignedIDs.contains($0.id) })?.name { parts.append(neighborhood) }
     if let season = PlaceCardWords.season(PlaceSeason.resolve(currentWhen, today: dateNow, calendar: .newYork), today: dateNow) {
       parts.append(season)

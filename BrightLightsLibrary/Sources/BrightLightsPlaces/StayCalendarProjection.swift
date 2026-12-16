@@ -266,7 +266,7 @@ public struct StayCalendarProjection: Sendable {
     return (calendarRows + bookingRows + placeRows).sorted {
       if $0.date != $1.date { return $0.date < $1.date }
       if $0.rank != $1.rank { return $0.rank < $1.rank }
-      let comparison = $0.tieBreak.localizedStandardCompare($1.tieBreak)
+      let comparison = NameOrder.compare($0.tieBreak, $1.tieBreak)
       return comparison == .orderedSame ? $0.row.id < $1.row.id : comparison == .orderedAscending
     }.map(\.row)
   }

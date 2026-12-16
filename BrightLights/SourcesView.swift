@@ -8,7 +8,8 @@ struct SourcesView: View {
   @FetchAll(Source.active.order(by: \.name)) private var sources
   var body: some View {
     List {
-      let flagged = sources.filter { $0.flaggedAt != nil }
+      let ordered = sources.sorted { NameOrder.areInIncreasingOrder($0.name, $1.name) }
+      let flagged = ordered.filter { $0.flaggedAt != nil }
       if !flagged.isEmpty {
         Section("Flagged") {
           ForEach(flagged) { source in
@@ -24,12 +25,12 @@ struct SourcesView: View {
         }
       }
       Section("Automated") {
-        ForEach(sources.filter { $0.mode == .automated && $0.flaggedAt == nil }) { source in
+        ForEach(ordered.filter { $0.mode == .automated && $0.flaggedAt == nil }) { source in
           NavigationLink { SourceDetailView(source: source) } label: { SourceRow(source: source) }
         }
       }
       Section("Manual") {
-        ForEach(sources.filter { $0.mode == .manual && $0.flaggedAt == nil }) { source in
+        ForEach(ordered.filter { $0.mode == .manual && $0.flaggedAt == nil }) { source in
           NavigationLink { SourceDetailView(source: source) } label: { SourceRow(source: source) }
         }
       }

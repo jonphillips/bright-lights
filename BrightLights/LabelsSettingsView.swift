@@ -376,7 +376,7 @@ private struct LabelDetailView: View {
   }
   private var placeNames: [String] {
     let placeIDs = Set(assignments.filter { $0.labelID == labelID }.map(\.placeID))
-    return places.filter { placeIDs.contains($0.id) }.map(\.name).sorted()
+    return places.filter { placeIDs.contains($0.id) }.map(\.name).sorted(by: NameOrder.areInIncreasingOrder)
   }
   private var deleteTitle: String { "Delete \(label?.name ?? "label")?" }
   private var deleteMessage: String { "Leaves \(placeNames.count) places." }

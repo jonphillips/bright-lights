@@ -240,7 +240,7 @@ public struct StayPlanProjection: Sendable {
   }
 
   private static func nameOrder(_ lhs: Place, _ rhs: Place) -> Bool {
-    let order = lhs.name.localizedStandardCompare(rhs.name)
+    let order = NameOrder.compare(lhs.name, rhs.name)
     return order == .orderedSame ? lhs.id.uuidString < rhs.id.uuidString : order == .orderedAscending
   }
 }

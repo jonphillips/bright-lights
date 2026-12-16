@@ -75,7 +75,7 @@ struct ListsView: View {
   }
 
   private var visibleLists: [PlaceList] {
-    PlaceListSurvivors.uniqueLists(lists).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    PlaceListSurvivors.uniqueLists(lists).sorted { NameOrder.areInIncreasingOrder($0.title, $1.title) }
   }
 
   private var entriesByList: [UUID: [PlaceListEntry]] {

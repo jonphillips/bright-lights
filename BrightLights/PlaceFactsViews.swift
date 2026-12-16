@@ -31,8 +31,8 @@ struct PlaceFactsDebugView: View {
   @State private var errorMessage: String?
 
   private var filteredPlaces: [Place] {
-    guard !searchText.isEmpty else { return places }
-    return places.filter { $0.name.localizedStandardContains(searchText) }
+    places.filter { searchText.isEmpty || $0.name.localizedStandardContains(searchText) }
+      .sorted { NameOrder.areInIncreasingOrder($0.name, $1.name) }
   }
 
   var body: some View {
@@ -92,10 +92,6 @@ struct PlaceFactsDetailSections: View {
           PlaceFactRow(value: "Price: \(String(repeating: "$", count: price))", source: source,
             websiteURL: place.websiteURL) { removeFact(.priceLevel) }
         }
-        if let knownFor = facts.dossier.knownFor {
-          PlaceFactRow(value: "Known for: \(knownFor.value)", source: knownFor.source,
-            websiteURL: place.websiteURL) { removeFact(.knownFor) }
-        }
         if let firstDish = facts.dossier.dishes.first {
           PlaceFactRow(value: "Dishes: \(facts.dossier.dishes.map(\.value).formatted(.list(type: .and)))",
             source: firstDish.source, websiteURL: place.websiteURL) { removeFact(.dishes) }
@@ -151,7 +147,7 @@ struct PlaceFactsDetailSections: View {
   }
 
   private func hasAbout(_ facts: PlaceFacts) -> Bool {
-    facts.priceLevel != nil || facts.dossier.knownFor != nil || !facts.dossier.dishes.isEmpty
+    facts.priceLevel != nil || !facts.dossier.dishes.isEmpty
       || !facts.dossier.ratings.isEmpty || facts.dossier.menuURL != nil
   }
 
@@ -252,7 +248,7 @@ private struct StackedFormField<Content: View>: View {
   }
 }
 
-private struct PlaceFactRow: View {
+struct PlaceFactRow: View {
   let value: String
   let source: PlaceSource?
   let websiteURL: String?

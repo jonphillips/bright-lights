@@ -300,7 +300,7 @@ public enum BrightLightsMCPServer {
               entries: score.total, been: score.been, of: score.total,
               crowd: rows.contains { $0.mentions != nil }, coverage: list.coverage?.rawValue)
           }
-          return .json(projection.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending })
+          return .json(projection.sorted { NameOrder.areInIncreasingOrder($0.title, $1.title) })
         }
       },
       MCPTool(name: "stage_places", description: "Validate and stage a complete BL-PLACES v1 text for review in Bright Lights. Ask Jon before calling.",
@@ -515,7 +515,7 @@ public enum BrightLightsMCPServer {
         if assigned.isDisjoint(with: facetIDs) { return false }
       }
       return true
-    }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }.sorted { NameOrder.areInIncreasingOrder($0.name, $1.name) }
     let lastVisits = try PlaceVisit.fetchAll(db).reduce(into: [UUID: Date]()) { latest, visit in
       latest[visit.placeID] = max(latest[visit.placeID] ?? visit.day, visit.day)
     }
@@ -676,7 +676,7 @@ public enum BrightLightsMCPServer {
       if lhs.metres != rhs.metres { return lhs.metres < rhs.metres }
       let lhsPlace = placesByID[lhs.id]
       let rhsPlace = placesByID[rhs.id]
-      let order = (lhsPlace?.name ?? "").localizedStandardCompare(rhsPlace?.name ?? "")
+      let order = NameOrder.compare(lhsPlace?.name ?? "", rhsPlace?.name ?? "")
       return order == .orderedSame ? lhs.id.uuidString < rhs.id.uuidString : order == .orderedAscending
     }
     let selected = Array(inRadius.prefix(25))
@@ -695,7 +695,7 @@ public enum BrightLightsMCPServer {
       return (place, minutes, estimated)
     }.sorted { lhs, rhs in
       if lhs.1 != rhs.1 { return lhs.1 < rhs.1 }
-      let order = lhs.0.name.localizedStandardCompare(rhs.0.name)
+      let order = NameOrder.compare(lhs.0.name, rhs.0.name)
       return order == .orderedSame ? lhs.0.id.uuidString < rhs.0.id.uuidString : order == .orderedAscending
     }
     let capped = Array(survived.prefix(40))

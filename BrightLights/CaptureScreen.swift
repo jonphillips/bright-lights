@@ -216,7 +216,7 @@ struct CaptureScreen: View {
     }
     .sheet(isPresented: $choosingPageList) {
       NavigationStack {
-        List(placeLists.filter { $0.coverage == nil }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }) { list in
+        List(placeLists.filter { $0.coverage == nil }.sorted { NameOrder.areInIncreasingOrder($0.title, $1.title) }) { list in
           Button(list.title) {
             choosingPageList = false
             model.readCurrentPageAsList(purpose: .addPage(list.id))

@@ -773,7 +773,7 @@ struct PlaceQuerySheet: View {
     }
     if !model.context.lists.isEmpty {
       Section("Lists") {
-        chipGrid(model.context.lists.sorted { PlaceListShortName.value(for: $0).localizedStandardCompare(PlaceListShortName.value(for: $1)) == .orderedAscending }
+        chipGrid(model.context.lists.sorted { NameOrder.areInIncreasingOrder(PlaceListShortName.value(for: $0), PlaceListShortName.value(for: $1)) }
           .map { list in
             QueryChoiceChip(id: "list-\(list.id)", title: PlaceListShortName.value(for: list), count: counts.lists[list.id, default: 0],
               isSelected: model.query.listIDs.contains(list.id), action: { model.toggleList(list.id) })

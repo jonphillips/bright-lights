@@ -38,7 +38,7 @@ public struct NewProjection: Sendable {
         return $0.id.uuidString < $1.id.uuidString
       })
     }.sorted {
-      if $0.source.name != $1.source.name { return $0.source.name.localizedStandardCompare($1.source.name) == .orderedAscending }
+      if $0.source.name != $1.source.name { return NameOrder.areInIncreasingOrder($0.source.name, $1.source.name) }
       return $0.source.id.uuidString < $1.source.id.uuidString
     }
   }

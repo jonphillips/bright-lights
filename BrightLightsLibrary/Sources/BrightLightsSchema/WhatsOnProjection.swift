@@ -228,7 +228,7 @@ public struct WhatsOnProjection: Sendable {
       return (place, endsOn, staysBefore(endsOn, stays: stays, today: today))
     }.sorted {
       if $0.1 != $1.1 { return $0.1 < $1.1 }
-      let order = $0.0.name.localizedStandardCompare($1.0.name)
+      let order = NameOrder.compare($0.0.name, $1.0.name)
       return order == .orderedSame ? $0.0.id.uuidString < $1.0.id.uuidString : order == .orderedAscending
     }
     return WhatsOnDeadlines(onSale: onSale, closing: closing, ending: ending)

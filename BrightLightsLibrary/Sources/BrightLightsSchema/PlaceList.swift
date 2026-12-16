@@ -357,7 +357,7 @@ public enum PlaceListOperations {
     case let (left?, right?) where left != right: return left < right
     case (_?, nil): return true
     case (nil, _?): return false
-    default: return lhs.nameAsListed.localizedStandardCompare(rhs.nameAsListed) == .orderedAscending
+    default: return NameOrder.areInIncreasingOrder(lhs.nameAsListed, rhs.nameAsListed)
     }
   }
 }
