@@ -320,12 +320,12 @@ struct SchemaTests {
     #expect(RegistryVersion(rawValue: "one.two") == nil)
   }
 
-  @Test func registry15SeedsReviewedSources() async throws {
+  @Test func registry16SeedsReviewedSources() async throws {
     try await database.write { db in
       try Source.syncFromRegistry(in: db, sharing: { _ in .private })
       let sources = try Source.fetchAll(db)
       let byID = Dictionary(uniqueKeysWithValues: sources.map { ($0.registryID, $0) })
-      #expect(try Household.fetchAll(db).first?.registryVersion == "1.5")
+      #expect(try Household.fetchAll(db).first?.registryVersion == "1.6")
       for id in ["babys-all-right", "forest-hills", "brooklyn-paramount", "irving-plaza", "bell-house",
         "playwrights-horizons", "timeout-ny", "vulture", "new-yorker"] {
         let source = try #require(byID[id])
@@ -2077,8 +2077,10 @@ struct SchemaTests {
       #expect(sources.first { $0.registryID == "ny-comedy-club" }?.pagination?.contains("months_ahead") == true)
       #expect(sources.first { $0.registryID == "brooklyn-steel" }?.feedURL == "https://aegwebprod.blob.core.windows.net/json/resources/8/events/d099bg4x01/events.json")
       #expect(sources.first { $0.registryID == "caveat" }?.feedURL == "https://caveat.nyc/api/events/listings")
-      #expect(sources.first { $0.registryID == "union-hall" }?.adapter == "eventbriteOrganizer")
-      #expect(sources.first { $0.registryID == "union-hall" }?.listingURL == "https://www.eventbrite.com/o/union-hall-17899496497")
+      #expect(sources.first { $0.registryID == "union-hall" }?.adapter == "spacecraftEvents")
+      #expect(sources.first { $0.registryID == "union-hall" }?.listingURL == "https://unionhallny.com/calendar")
+      #expect(Source.checkingOptions(for: "union-hall")?.captureHelper == "spacecraftScroll")
+      #expect(Source.checkingOptions(for: "union-hall")?.detailPages?.maxPerPass == 30)
       #expect(sources.first { $0.registryID == "greene-space" }?.listingURL == "https://wnyc.org/events")
       #expect(sources.first { $0.registryID == "ucb" }?.mode == .manual)
       #expect(sources.first { $0.registryID == "ucb" }?.method == "manual")
@@ -2561,7 +2563,7 @@ struct SchemaTests {
     #expect(applied.contains("Add listing event URL v17"))
   }
 
-  private func registryData(id: String, name: String, listingURL: String, version: String = "1.5") -> Data {
+  private func registryData(id: String, name: String, listingURL: String, version: String = "1.6") -> Data {
     let registry: [String: Any] = ["registry_version": version, "sources": [[
       "id": id, "name": name, "source_type": "venue", "area": "NYC", "priority": "core",
       "listing_url": listingURL, "registered_hosts": ["thetownhall.org"], "mode": "manual",

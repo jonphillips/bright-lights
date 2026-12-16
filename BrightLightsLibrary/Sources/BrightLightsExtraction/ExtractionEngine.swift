@@ -42,7 +42,7 @@ enum ExtractedListingFactory {
       onSaleDate: onSaleDate, status: status, rung: rung)
   }
 
-  private static func canonicalIdentity(_ value: String, relativeTo sourceURL: URL?) -> String {
+  static func canonicalIdentity(_ value: String, relativeTo sourceURL: URL?) -> String {
     let components = URLComponents(string: value)
     let isRelativePath = components?.scheme == nil && components?.host == nil
       && (value.hasPrefix("/") || value.contains("/"))
@@ -51,6 +51,10 @@ enum ExtractedListingFactory {
       : value
     guard var components = URLComponents(string: resolved), let host = components.host else { return resolved }
     components.host = host.lowercased()
+    if (host.lowercased() == "eventbrite.com" || host.lowercased().hasSuffix(".eventbrite.com")),
+      components.path.hasPrefix("/e/") {
+      components.query = nil
+    }
     components.percentEncodedPath = components.percentEncodedPath
       .replacingOccurrences(of: #"/{2,}"#, with: "/", options: .regularExpression)
     if components.percentEncodedPath.count > 1, components.percentEncodedPath.hasSuffix("/") {
@@ -72,50 +76,12 @@ public struct ExtractionEngine: Sendable {
 
   public init() {}
 
-  public func extract(
-    _ document: PageDocument,
-    sourceURL: URL,
-    source: SourceDescriptor,
-    now: Date = .now
-  ) async throws -> ExtractionResult {
-    var warnings: [String] = []
-    if let adapter = source.adapter {
-      let listings = Self.adapterListings(
-        adapter, document: document, sourceURL: sourceURL, source: source
-      )
-      if !listings.isEmpty { return .init(listings: Self.deduplicated(listings), warnings: warnings) }
-      warnings.append("The \(adapter.rawValue) adapter found no usable listings.")
-    }
-
-    var jsonLDEvents: [[String: Any]] = []
-    do {
-      jsonLDEvents = try Self.jsonLDEvents(in: document)
-    } catch {
-      warnings.append("JSON-LD parsing failed; continuing to the next rung.")
-    }
-    if !jsonLDEvents.isEmpty {
-      let listings = jsonLDEvents.compactMap {
-        Self.listing(from: $0, sourceURL: sourceURL, source: source, rung: .jsonLD)
-      }
-      if !listings.isEmpty { return .init(listings: Self.deduplicated(listings), warnings: warnings) }
-      warnings.append("JSON-LD Event data was present but did not contain usable listings.")
-    }
-
-    let modelResult = try await extractWithModel(document, sourceURL: sourceURL, source: source, now: now)
-    warnings.append(contentsOf: Self.warnings(for: modelResult))
-    if modelResult.listings.isEmpty { warnings.append("Model extraction returned no usable listings.") }
-    if modelResult.truncatedParts > 0 {
-      warnings.append("Model output hit the token limit; some listings may be missing.")
-    }
-    return .init(listings: Self.deduplicated(modelResult.listings), warnings: warnings, complete: modelResult.complete)
-  }
-
   public static func pageHash(for document: PageDocument) -> String {
     let visible = normalizedVisibleText(document.rawValue)
     return SHA256.hash(data: Data(visible.utf8)).map { String(format: "%02x", $0) }.joined()
   }
 
-  private func extractWithModel(
+  func extractWithModel(
     _ document: PageDocument,
     sourceURL: URL,
     source: SourceDescriptor,
@@ -274,6 +240,8 @@ public struct ExtractionEngine: Sendable {
       }
     case .eventbriteOrganizer:
       return eventbriteOrganizerListings(document, sourceURL: sourceURL, source: source)
+    case .spacecraftEvents:
+      return []
     }
   }
 
@@ -417,7 +385,7 @@ public struct ExtractionEngine: Sendable {
     return object["listings"] as? [[String: Any]]
   }
 
-  private static func cleanHTML(_ value: String) -> String {
+  static func cleanHTML(_ value: String) -> String {
     let stripped = value.replacingOccurrences(of: #"(?s)<[^>]+>"#, with: " ", options: .regularExpression)
     return normalize(decodeEntities(stripped))
   }
@@ -447,7 +415,7 @@ public struct ExtractionEngine: Sendable {
     value.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
   }
 
-  private static func warnings(for result: (
+  static func warnings(for result: (
     listings: [ExtractedListing], droppedExcludedHosts: Int, droppedMissingTitles: Int,
     droppedDateOnlyStarts: Int, droppedInvalidDates: Int, invalidResponseParts: Int, truncatedParts: Int,
     complete: Bool

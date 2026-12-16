@@ -267,7 +267,7 @@ struct SourceCheckingTests {
           mode: .automated, method: "structured_html", listingURL: "https://thestandnyc.com/shows",
           registeredHosts: "[\"thestandnyc.com\"]", cadence: "nightly",
           pagination: #"{"kind":"months","template":"https://thestandnyc.com/shows/{yyyy-MM}","months_ahead":1}"#),
-        Source(id: unionID, householdID: household.id, registryID: "union-hall",
+        Source(id: unionID, householdID: household.id, registryID: "invented-union",
           name: "Union Hall", type: "venue", priority: "core", area: "Park Slope",
           mode: .automated, method: "platform_feed", listingURL: "https://unionhallny.com/events",
           registeredHosts: "[\"unionhallny.com\"]", cadence: "weekly")

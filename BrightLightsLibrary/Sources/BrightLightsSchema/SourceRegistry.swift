@@ -28,6 +28,9 @@ private struct RegistrySource: Decodable {
   var operationalStatus: String?
   var pagination: RegistryPagination?
   var feedURL: String?
+  var captureHelper: String?
+  var captureHelperMaxSteps: Int?
+  var detailPages: SourceDetailPages?
 
   enum CodingKeys: String, CodingKey {
     case id, name, area, priority, mode, method, adapter, cadence
@@ -38,11 +41,31 @@ private struct RegistrySource: Decodable {
     case adapterVenue = "adapter_venue"
     case operationalStatus = "operational_status"
     case feedURL = "feed_url"
+    case captureHelper = "capture_helper"
+    case captureHelperMaxSteps = "capture_helper_max_steps"
+    case detailPages = "detail_pages"
     case pagination
   }
 
   var isSeedable: Bool { mode != "skip" && priority != "retired" && operationalStatus != "retired" }
   var sourceMode: SourceMode? { SourceMode(rawValue: mode) }
+}
+
+/// Checker configuration belongs to the bundled registry and never enters the synced schema.
+public struct SourceDetailPages: Decodable, Sendable, Equatable {
+  public var hosts: [String]
+  public var maxPerPass: Int
+
+  enum CodingKeys: String, CodingKey {
+    case hosts
+    case maxPerPass = "max_per_pass"
+  }
+}
+
+public struct SourceCheckingOptions: Sendable, Equatable {
+  public var captureHelper: String?
+  public var captureHelperMaxSteps: Int?
+  public var detailPages: SourceDetailPages?
 }
 
 private struct RegistryPagination: Codable {
@@ -105,6 +128,21 @@ public struct RegistryVersion: RawRepresentable, Comparable, Sendable, Equatable
 }
 
 public extension Source {
+  static func checkingOptions(for registryID: String) -> SourceCheckingOptions? {
+    checkingOptionsByID[registryID]
+  }
+
+  private static let checkingOptionsByID: [String: SourceCheckingOptions] = {
+    guard let url = Bundle.module.url(forResource: "registry", withExtension: "json"),
+      let data = try? Data(contentsOf: url),
+      let registry = try? JSONDecoder().decode(SourceRegistryFile.self, from: data)
+    else { return [:] }
+    return Dictionary(registry.sources.map {
+      ($0.id, SourceCheckingOptions(captureHelper: $0.captureHelper,
+        captureHelperMaxSteps: $0.captureHelperMaxSteps, detailPages: $0.detailPages))
+    }, uniquingKeysWith: { first, _ in first })
+  }()
+
   /// Reconcile registry-owned configuration without changing check history.
   /// Offline duplicate seeds converge on their oldest `(createdAt, id)` row.
   static func syncFromRegistry(in db: Database, sharing: (Household) -> HouseholdSharing) throws {

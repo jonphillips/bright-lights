@@ -1,6 +1,5 @@
-# Next Up — Union Hall's whole calendar
+# Next Up — nothing dispatched
 
-**Slices:** effort `union-hall-calendar`
-**Briefs:** [docs/efforts/union-hall-calendar.md](efforts/union-hall-calendar.md)
-**Done when:** per the brief
+Nothing dispatched.
+
 **Owed:** see [device-passes.md](device-passes.md)

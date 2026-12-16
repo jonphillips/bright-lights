@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-16 — Union Hall's whole calendar (`effort/union-hall-calendar`)
+
+- **Result:** Union Hall now scrolls its rendered calendar and reads up to 30 Eventbrite detail pages per pass. Canonical listing rows retain their reactions across the route change.
+- **Verification:** Ran against ff2ad10 (pushed to origin/effort/union-hall-calendar). Passed: scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; swift test --package-path BrightLightsLibrary --filter EventPageCheckingTests. Failed: none. Live Mac check reached 64 cards through April 18 and read 30 detail pages. The schema suite reports one existing known issue.
+- **Owed:** union-hall-calendar's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-15 — Names and the dossier (`effort/names-and-the-dossier`)
 
 - **Result:** Displayed names now follow natural filing order, and place dossiers show their labels, Known for, and list write-ups before notes and hours.
