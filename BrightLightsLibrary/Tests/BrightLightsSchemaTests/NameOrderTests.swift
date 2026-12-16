@@ -18,6 +18,6 @@ import Testing
     #expect(NameOrder.areInIncreasingOrder("4 Charles", "21 Club"))
     #expect(NameOrder.areInIncreasingOrder("The Smile", "Smile") != NameOrder.areInIncreasingOrder("Smile", "The Smile"))
     #expect(NameOrder.compare("café", "Café") != .orderedSame)
-    #expect(["The Four Horsemen", "the four horsemen", "Five"].sorted(by: NameOrder.areInIncreasingOrder).last == "Five")
+    #expect(["The Four Horsemen", "the four horsemen", "Gage"].sorted(by: NameOrder.areInIncreasingOrder).last == "Gage")
   }
 }

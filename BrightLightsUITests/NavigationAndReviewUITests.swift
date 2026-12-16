@@ -17,6 +17,40 @@ final class NavigationAndReviewUITests: XCTestCase {
     continueAfterFailure = false
   }
 
+  func testFiledPlaceNamesAndDossierOrder() {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let app = launchSeededApp(extraArguments: ["-BrightLightsDossierUITest"])
+    selectSidebar("Places", in: app)
+    func row(_ name: String) -> XCUIElement {
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+    }
+    let eagle = row("Eagle Room")
+    let fable = row("The Fable Room")
+    let garnet = row("Garnet Room")
+    XCTAssertTrue(fable.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(eagle.exists && garnet.exists, app.debugDescription)
+    XCTAssertLessThan(eagle.frame.minY, fable.frame.minY)
+    XCTAssertLessThan(fable.frame.minY, garnet.frame.minY)
+    attachScreenshot("Places filed by name", from: app, screen: true)
+    fable.tap()
+    let metadata = app.staticTexts["place-detail-metadata"]
+    let labels = app.staticTexts["place-detail-labels"]
+    let known = app.staticTexts["Known for: A fictional supper club."]
+    let badge = app.buttons["place-list-badge-00000000-0000-4000-8000-000000000610"]
+    let note = app.descendants(matching: .any)["place-note-field"].firstMatch
+    XCTAssertTrue(labels.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertEqual(labels.label, "Fable cuisine · Cozy · Late night")
+    XCTAssertTrue(metadata.exists && known.exists && badge.exists, app.debugDescription)
+    XCTAssertLessThan(metadata.frame.minY, labels.frame.minY)
+    XCTAssertLessThan(labels.frame.minY, known.frame.minY)
+    XCTAssertLessThan(known.frame.minY, badge.frame.minY)
+    attachScreenshot("Dossier labels and lists", from: app, screen: true)
+    let detail = app.descendants(matching: .any)["place-detail-sheet"].firstMatch
+    for _ in 0..<4 where !note.isHittable { detail.swipeUp() }
+    XCTAssertTrue(note.waitForExistence(timeout: 5), app.debugDescription)
+  }
+
   func testMergePlacesAndAddToList() {
     let app = launchSeededApp(extraArguments: ["-BrightLightsListCleanupUITest"])
     selectSidebar("Places", in: app)
@@ -655,8 +689,8 @@ final class NavigationAndReviewUITests: XCTestCase {
     return app
   }
 
-  private func attachScreenshot(_ name: String, from app: XCUIApplication) {
-    let attachment = XCTAttachment(screenshot: app.screenshot())
+  private func attachScreenshot(_ name: String, from app: XCUIApplication, screen: Bool = false) {
+    let attachment = XCTAttachment(screenshot: screen ? XCUIScreen.main.screenshot() : app.screenshot())
     attachment.name = name
     attachment.lifetime = .keepAlways
     XCTContext.runActivity(named: name) { activity in activity.add(attachment) }

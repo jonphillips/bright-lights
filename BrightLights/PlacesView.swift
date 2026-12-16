@@ -1267,11 +1267,13 @@ struct PlaceDetailView: View {
       Section {
         if case .navigationBar = chrome { Text(currentPlace.name).font(.title2.weight(.semibold)) }
         Text(placeMetadata(labels: labels)).font(.subheadline).foregroundStyle(.secondary)
+          .accessibilityIdentifier("place-detail-metadata")
         let otherLabels = labels.labeledFacets.filter { $0.seedKey != .neighborhood }
           .flatMap(\.labels).filter { labels.assignedIDs.contains($0.id) }.map(\.name)
           + labels.looseLabels.map(\.name)
         if !otherLabels.isEmpty {
           Text(otherLabels.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+            .accessibilityIdentifier("place-detail-labels")
         }
         if let knownFor = currentPlace.facts.dossier.knownFor {
           PlaceFactRow(value: "Known for: \(knownFor.value)", source: knownFor.source,

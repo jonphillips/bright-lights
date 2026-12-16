@@ -41,8 +41,8 @@ struct RoundsAndBrowserCaptureTests {
 
   @Test func nextSourceSkipsCurrentAndMovesFromDueToManualLook() {
     let now = Date(timeIntervalSince1970: 1_900_000_000)
-    let first = source("A due", mode: .manual)
-    let current = source("B due", mode: .manual)
+    let first = source("Alpha due", mode: .manual)
+    let current = source("Beta due", mode: .manual)
     var failed = source("C failed", mode: .automated)
     failed.consecutiveFailures = Source.manualLookFailureThreshold
     let result = RoundsProjection(sources: [first, current, failed], stays: [], now: now)

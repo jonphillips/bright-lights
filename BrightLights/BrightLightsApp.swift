@@ -55,6 +55,9 @@ struct BrightLightsApp: App {
               }
               try seedNavigationUITestData(householdID: household.id,
                 includeCrashList: ProcessInfo.processInfo.arguments.contains("-BrightLightsNavigationCrashTest"), in: db)
+              if ProcessInfo.processInfo.arguments.contains("-BrightLightsDossierUITest") {
+                try seedDossierUITestData(householdID: household.id, in: db)
+              }
             }
           #endif
         }
@@ -304,6 +307,68 @@ private func seedResponsivenessUITestData(householdID: UUID, in db: Database) th
       try PlaceImage.upsert { PlaceImage.Draft(image) }.execute(db)
     }
   }
+}
+
+// UI-test fixture for the filing order and dossier layout.
+private func seedDossierUITestData(householdID: UUID, in db: Database) throws {
+  let now = Date.now
+  func id(_ value: Int) -> UUID { UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", value))! }
+  let source = PlaceSource(url: "https://example.com/fable/about", at: now)
+  let facts = PlaceFacts(dossier: PlaceDossier(knownFor: .init(value: "A fictional supper club.", source: source)))!
+  let places = [
+    Place(id: id(600), householdID: householdID, name: "Eagle Room", latitude: 40.71, longitude: -73.95,
+      kind: .food, createdAt: now, updatedAt: now),
+    Place(id: id(601), householdID: householdID, name: "The Fable Room", latitude: 40.72, longitude: -73.95,
+      kind: .food, meals: Meals([.dinner]), createdAt: now, updatedAt: now, facts: facts),
+    Place(id: id(602), householdID: householdID, name: "Garnet Room", latitude: 40.73, longitude: -73.95,
+      kind: .food, createdAt: now, updatedAt: now),
+  ]
+  try Place.upsert { places.map(Place.Draft.init) }.execute(db)
+  let facets = try PlaceFacet.fetchAll(db).filter { $0.householdID == householdID }
+  let atmosphere = PlaceFacet(id: id(603), householdID: householdID, name: "Atmosphere", position: 2,
+    createdAt: now, updatedAt: now)
+  try PlaceFacet.upsert { PlaceFacet.Draft(atmosphere) }.execute(db)
+  let labels = [
+    PlaceLabel(id: id(604), householdID: householdID, facetID: facets.first { $0.seedKey == .neighborhood }?.id,
+      name: "Greenpoint", createdAt: now, updatedAt: now),
+    PlaceLabel(id: id(605), householdID: householdID, facetID: facets.first { $0.seedKey == .cuisine }?.id,
+      name: "Fable cuisine", createdAt: now, updatedAt: now),
+    PlaceLabel(id: id(606), householdID: householdID, facetID: atmosphere.id,
+      name: "Cozy", createdAt: now, updatedAt: now),
+    PlaceLabel(id: id(607), householdID: householdID, name: "Late night", createdAt: now, updatedAt: now),
+  ]
+  try PlaceLabel.upsert { labels.map(PlaceLabel.Draft.init) }.execute(db)
+  let assignments = labels.map {
+    PlaceLabelAssignment(id: PlaceLabelAssignment.id(placeID: places[1].id, labelID: $0.id),
+      placeID: places[1].id, labelID: $0.id, createdAt: now)
+  }
+  try PlaceLabelAssignment.upsert { assignments.map(PlaceLabelAssignment.Draft.init) }.execute(db)
+  for (index, title) in ["Fictional Supper Guide", "Fictional Night Guide"].enumerated() {
+    let list = PlaceList(id: id(610 + index), householdID: householdID, title: title,
+      pageURL: "https://example.com/fable-guide-\(index)", importedAt: now, createdAt: now, updatedAt: now)
+    try PlaceList.upsert { PlaceList.Draft(list) }.execute(db)
+    let entry = PlaceListEntry(id: PlaceListEntry.id(listID: list.id, placeID: places[1].id),
+      listID: list.id, placeID: places[1].id, rank: index + 1, nameAsListed: places[1].name,
+      blurb: "A fictional recommendation from the guide.", firstSeenOn: now, createdAt: now, updatedAt: now)
+    try PlaceListEntry.upsert { PlaceListEntry.Draft(entry) }.execute(db)
+  }
+  #if os(iOS)
+    let size = CGSize(width: 600, height: 240)
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    let image = UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+      UIColor.systemIndigo.setFill()
+      context.fill(CGRect(origin: .zero, size: size))
+      UIColor.systemTeal.setFill()
+      context.fill(CGRect(x: 0, y: 170, width: 600, height: 70))
+      UIColor.systemOrange.setFill()
+      context.fill(CGRect(x: 245, y: 42, width: 110, height: 110))
+    }
+    let photo = PlaceImage(id: id(612), placeID: places[1].id,
+      image: ProcessedImage(display: image, thumbnail: image, width: 600, height: 240),
+      sourceKind: .photos, position: 0, createdAt: now)
+    try PlaceImage.upsert { PlaceImage.Draft(photo) }.execute(db)
+  #endif
 }
 
 // UI-test fixture only: Release builds, TestFlight included, never contain it.
