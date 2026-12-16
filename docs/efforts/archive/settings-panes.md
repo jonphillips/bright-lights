@@ -6,7 +6,7 @@ panes, each a grouped form that scrolls, the same on every device. On the checki
 whether a pass is running and what the last one did, scheduled or manual, so Jon can tell whether the mini is checking.
 No schema change.
 
-**Implements:** [ADR-0001](../decisions/0001-house-stack-and-targets.md) (one app on iPad, iPhone and Mac) and
+**Implements:** [ADR-0001](../../decisions/0001-house-stack-and-targets.md) (one app on iPad, iPhone and Mac) and
 jon-platform `docs/ios/ui-and-platforms.md` § A screen inside the app shell brings no navigation container of its own.
 Branch `effort/settings-panes`. Queued after [mini-reads-calendar](mini-reads-calendar.md).
 **Model:** `SettingsView` (`BrightLights/SettingsView.swift`) and `CheckerRuntime` (`BrightLights/CheckerRuntime.swift`).
