@@ -5,11 +5,11 @@ the next 12 of 64 events (about two weeks), to the venue's own calendar. The Mac
 helper scrolls until every event has loaded. The calendar's cards have no times, so the Mac reads each new event's
 Eventbrite page for its time: up to 30 a pass, new and soon first. No schema change: the new settings stay in the bundled registry.
 
-**Implements:** [ADR-0003 Amendment 2](../decisions/0003-the-mac-checks-the-sources.md#amendment-2--following-an-events-own-page-proposed-2026-12-15)
+**Implements:** [ADR-0003 Amendment 2](../../decisions/0003-the-mac-checks-the-sources.md#amendment-2--following-an-events-own-page-proposed-2026-12-15)
 (following an event's own page) and
-[ADR-0005 Amendment 1](../decisions/0005-rounds-and-browser-capture.md#amendment-1--capture-helpers-2026-11-19)
+[ADR-0005 Amendment 1](../../decisions/0005-rounds-and-browser-capture.md#amendment-1--capture-helpers-2026-11-19)
 (capture helpers, designed and never built). Branch `effort/union-hall-calendar`. Queued after
-[names-and-the-dossier](archive/names-and-the-dossier.md).
+[names-and-the-dossier](names-and-the-dossier.md).
 **Model:** `eventbriteOrganizerListings` (`ExtractionEngine+Helpers.swift`) for an adapter, `SourceChecker`'s
 pagination and `pacedFetch` for paced fetches, and `RenderedDOMFetcher` (jon-platform `WebExtractorKit`).
 

@@ -8,7 +8,7 @@ schema change.
 
 **Implements:** [ADR-0007](../../decisions/0007-places-and-the-check-sheet.md) (places) and the dossier from
 [places-dossier](places-dossier.md). Branch `effort/names-and-the-dossier`. Runs first, before
-[union-hall-calendar](../union-hall-calendar.md).
+[union-hall-calendar](union-hall-calendar.md).
 **Model:** `PlaceDetailView.placeForm` and `placeMetadata` and `PlaceDetailLabels` (`BrightLights/PlacesView.swift`),
 and the `localizedStandardCompare` call sites listed in A3.
 
