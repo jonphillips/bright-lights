@@ -33,9 +33,12 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertLessThan(eagle.frame.minY, fable.frame.minY)
     XCTAssertLessThan(fable.frame.minY, garnet.frame.minY)
     attachScreenshot("Places filed by name", from: app, screen: true)
-    fable.tap()
     let metadata = app.staticTexts["place-detail-metadata"]
     let labels = app.staticTexts["place-detail-labels"]
+    eagle.tap()
+    XCTAssertTrue(metadata.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertFalse(labels.exists, "A place with no labels has no labels line")
+    fable.tap()
     let known = app.staticTexts["Known for: A fictional supper club."]
     let badge = app.buttons["place-list-badge-00000000-0000-4000-8000-000000000610"]
     let note = app.descendants(matching: .any)["place-note-field"].firstMatch
