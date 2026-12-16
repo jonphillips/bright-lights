@@ -1,0 +1,175 @@
+import BrightLightsExtraction
+import BrightLightsSchema
+import Foundation
+import SQLiteData
+
+private struct EventCalendar {
+  var links: [EventPageLink]
+  var detail: SourceDetailPages
+  var complete: Bool
+  var warnings: [String]
+}
+
+private struct KnownEventPages {
+  var days: [String: Date] = [:]
+  var originalKeys: [String: String] = [:]
+  var storedKeys: Set<String> = []
+}
+
+private struct ReadEventPages {
+  var listings: [ExtractedListing] = []
+  var pagesRead = 1
+  var emptyPages = 0
+}
+
+extension SourceChecker {
+  func checkEventCalendar(
+    _ source: Source, in database: any DatabaseWriter, now: Date, pacer: PassPacer, startedAt: Date
+  ) async throws -> SourceCheckReport {
+    var calendar = try await loadEventCalendar(source, now: now, pacer: pacer)
+    let known = try await knownEventPages(source, in: database)
+    let selected = Self.selectedEventPages(calendar.links, knownDays: known.days, sourceID: source.registryID,
+      now: now, limit: calendar.detail.maxPerPass)
+    let eligible = Self.selectedEventPages(calendar.links, knownDays: known.days, sourceID: source.registryID,
+      now: now, limit: calendar.links.count)
+    if eligible.count > selected.count { calendar.warnings.append("\(eligible.count - selected.count) event pages left for the next pass") }
+    let keys = Set(calendar.links.map { $0.stableKey(sourceID: source.registryID) })
+    let seenKeys = keys.union(keys.compactMap { known.originalKeys[$0] })
+    let read = try await readEventPages(selected, source: source, hosts: calendar.detail.hosts, known: known, pacer: pacer)
+    if read.emptyPages > 0 { calendar.warnings.append("\(read.emptyPages) linked pages yielded no listing") }
+    let note = String(calendar.warnings.joined(separator: "; ").prefix(Source.checkNoteCharacterLimit))
+    let readKeys = Set(read.listings.map(\.stableKey))
+    let listingCount = readKeys.union(seenKeys.intersection(known.storedKeys)).count
+    let counts = try await recordSuccess(read.listings, source: source, complete: calendar.complete, database: database,
+      now: now, contentHash: nil, note: note, seenKeys: seenKeys, listingCount: listingCount)
+    return SourceCheckReport(sourceID: source.id, outcome: .succeeded, listingCount: listingCount,
+      pagesRead: read.pagesRead, rungs: read.listings.isEmpty ? [] : [.jsonLD], modelCalls: 0, note: note,
+      rowsWritten: counts.written, newListings: counts.new, changedListings: counts.changed,
+      markedMissing: counts.markedMissing, complete: calendar.complete, unchanged: false, durationSeconds: elapsedSeconds(since: startedAt))
+  }
+
+  private func loadEventCalendar(_ source: Source, now: Date, pacer: PassPacer) async throws -> EventCalendar {
+    guard let options = Source.checkingOptions(for: source.registryID), let name = options.captureHelper,
+      let script = CaptureHelper.script(named: name, maxSteps: options.captureHelperMaxSteps),
+      let detail = options.detailPages, detail.maxPerPass > 0,
+      let url = URL(string: source.feedURL ?? source.pageURL)
+    else { throw SourceCheckError.fetchFailed("Missing calendar checker configuration") }
+
+    let calendarPage = try await allowedFetch(url, render: true, script: script, pacer: pacer)
+    try Self.validatePage(calendarPage)
+    let helper = CaptureHelperReport(json: calendarPage.scriptResult)
+    if helper?.stop == .challenge { throw SourceCheckError.challenge("The calendar showed a bot challenge") }
+    let extraction = ExtractionEngine.spacecraftEventPages(.html(calendarPage.document), now: now)
+    var warnings = extraction.warnings
+    if let helper {
+      warnings.insert("capture \(helper.stop.rawValue): \(helper.steps) steps, \(helper.items) cards", at: 0)
+    } else {
+      warnings.insert("capture helper failed; using the rendered page", at: 0)
+    }
+    var complete = helper?.stop == .done && helper?.items == extraction.eventPages.count && extraction.complete
+    if helper?.stop == .done && helper?.items != extraction.eventPages.count {
+      warnings.append("calendar card count differs from extracted links")
+    }
+
+    var links: [EventPageLink] = []
+    var seenURLs = Set<URL>()
+    var rejected = 0
+    for link in extraction.eventPages {
+      guard Self.allowsDetailURL(link.url, hosts: detail.hosts) else { rejected += 1; complete = false; continue }
+      if seenURLs.insert(link.url).inserted { links.append(link) }
+    }
+    if rejected > 0 { warnings.append("Dropped \(rejected) event pages on undeclared hosts") }
+    return EventCalendar(links: links, detail: detail, complete: complete, warnings: warnings)
+  }
+
+  private func knownEventPages(_ source: Source, in database: any DatabaseWriter) async throws -> KnownEventPages {
+    let sourceID = source.id
+    let rows: [Listing] = try await database.read { db in
+      try Listing.where { $0.sourceID.eq(sourceID) }.fetchAll(db)
+    }
+    let existing = rows.sorted { $0.firstSeenAt == $1.firstSeenAt ? $0.id.uuidString < $1.id.uuidString : $0.firstSeenAt < $1.firstSeenAt }
+    var known = KnownEventPages(storedKeys: Set(existing.map(\.stableKey)))
+    let prefix = "\(source.registryID):"
+    for row in existing {
+      guard row.stableKey.hasPrefix(prefix), let oldURL = URL(string: String(row.stableKey.dropFirst(prefix.count))),
+        oldURL.host != nil else { continue }
+      let key = EventPageLink(url: oldURL, day: row.startsAt, title: row.title).stableKey(sourceID: source.registryID)
+      if known.originalKeys[key] == nil {
+        known.originalKeys[key] = row.stableKey
+        if row.status != .missing { known.days[key] = row.startsAt }
+      }
+    }
+    return known
+  }
+
+  private func readEventPages(
+    _ selected: [EventPageLink], source: Source, hosts: [String], known: KnownEventPages, pacer: PassPacer
+  ) async throws -> ReadEventPages {
+    var result = ReadEventPages()
+    var descriptor = source.extractionDescriptor
+    descriptor.adapter = nil
+    let engine = ExtractionEngine()
+    for link in selected {
+      try Task.checkCancellation()
+      do {
+        let page = try await allowedFetch(link.url, render: false, pacer: pacer)
+        result.pagesRead += 1
+        guard Self.allowsDetailURL(page.effectiveURL, hosts: hosts) else { result.emptyPages += 1; continue }
+        try Self.validatePage(page)
+        let key = link.stableKey(sourceID: source.registryID)
+        guard var listing = engine.deterministicListings(.html(page.document), sourceURL: page.effectiveURL,
+          source: descriptor).first(where: { $0.stableKey == key })
+        else { result.emptyPages += 1; continue }
+        listing.stableKey = known.originalKeys[key] ?? key
+        result.listings.append(listing)
+      } catch let error as SourceCheckError {
+        if case .challenge = error { throw PaginatedFetchError(note: error.localizedDescription, pagesRead: result.pagesRead) }
+        result.emptyPages += 1
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        result.emptyPages += 1
+      }
+    }
+    return result
+  }
+
+  static func selectedEventPages(
+    _ links: [EventPageLink], knownDays: [String: Date], sourceID: String, now: Date, limit: Int
+  ) -> [EventPageLink] {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/New_York")!
+    let today = calendar.startOfDay(for: now)
+    let end = calendar.date(byAdding: .day, value: 7, to: today) ?? today
+    let ranked: [(EventPageLink, Int)] = links.compactMap { link in
+      guard let stored = knownDays[link.stableKey(sourceID: sourceID)] else { return (link, 0) }
+      if !calendar.isDate(stored, inSameDayAs: link.day) { return (link, 1) }
+      if link.day >= today && link.day <= end { return (link, 2) }
+      return nil
+    }
+    return ranked.sorted {
+      if $0.1 != $1.1 { return $0.1 < $1.1 }
+      if $0.0.day != $1.0.day { return $0.0.day < $1.0.day }
+      return $0.0.url.absoluteString < $1.0.url.absoluteString
+    }.prefix(max(0, limit)).map(\.0)
+  }
+
+  private static func allowsDetailURL(_ url: URL, hosts: [String]) -> Bool {
+    guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil,
+      url.port == nil || url.port == 443, let host = url.host?.lowercased() else { return false }
+    return hosts.contains { allowed in
+      let name = allowed.lowercased()
+      return host == name || host.hasSuffix(".\(name)")
+    }
+  }
+
+  private static func validatePage(_ page: FetchedPage) throws {
+    if page.statusCode == 403 || page.statusCode == 429 || isChallengePage(page.document) {
+      throw SourceCheckError.challenge("The site showed a bot challenge or returned HTTP \(page.statusCode)")
+    }
+    guard (200..<300).contains(page.statusCode) else { throw SourceCheckError.fetchFailed("HTTP \(page.statusCode)") }
+    if page.effectiveURL.path.localizedCaseInsensitiveContains("login") {
+      throw SourceCheckError.challenge("redirected to a login page")
+    }
+  }
+}

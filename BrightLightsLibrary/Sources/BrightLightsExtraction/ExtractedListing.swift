@@ -57,13 +57,29 @@ public struct ExtractedListing: Codable, Sendable, Equatable, Identifiable {
 
 public struct ExtractionResult: Sendable, Equatable {
   public var listings: [ExtractedListing]
+  public var eventPages: [EventPageLink]
   public var warnings: [String]
   public var complete: Bool
 
-  public init(listings: [ExtractedListing], warnings: [String] = [], complete: Bool = true) {
+  public init(listings: [ExtractedListing], eventPages: [EventPageLink] = [], warnings: [String] = [], complete: Bool = true) {
     self.listings = listings
+    self.eventPages = eventPages
     self.warnings = warnings
     self.complete = complete
+  }
+}
+
+public struct EventPageLink: Sendable, Equatable {
+  public var url: URL
+  public var day: Date
+  public var title: String
+
+  public init(url: URL, day: Date, title: String) {
+    self.url = url; self.day = day; self.title = title
+  }
+
+  public func stableKey(sourceID: String) -> String {
+    "\(sourceID):\(ExtractedListingFactory.canonicalIdentity(url.absoluteString, relativeTo: nil))"
   }
 }
 
@@ -73,6 +89,7 @@ public struct SourceDescriptor: Sendable, Equatable {
     case aegAXS
     case caveatJSON
     case eventbriteOrganizer
+    case spacecraftEvents
   }
 
   public var id: String

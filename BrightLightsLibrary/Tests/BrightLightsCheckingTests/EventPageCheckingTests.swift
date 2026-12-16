@@ -1,0 +1,171 @@
+@testable import BrightLightsChecking
+import BrightLightsExtraction
+import BrightLightsSchema
+import Dependencies
+import DependenciesTestSupport
+import Foundation
+import SQLiteData
+import Testing
+
+@Suite(.serialized, .dependencies { try $0.bootstrapBrightLightsDatabase() })
+struct EventPageCheckingTests {
+  @Dependency(\.defaultDatabase) var database
+  private let now = ISO8601DateFormatter().date(from: "2026-12-15T17:00:00Z")!
+
+  @Test("New pages precede changed days and near shows, with a cap")
+  func selection() {
+    let day = { (value: String) in ISO8601DateFormatter().date(from: value)! }
+    let links = [
+      link("far", day: day("2027-03-04T05:00:00Z")),
+      link("near", day: day("2026-12-17T05:00:00Z")),
+      link("changed", day: day("2026-12-18T05:00:00Z")),
+      link("new-later", day: day("2027-02-01T05:00:00Z")),
+      link("new-sooner", day: day("2026-12-20T05:00:00Z"))
+    ]
+    let known = [links[0].stableKey(sourceID: "union-hall"): links[0].day,
+      links[1].stableKey(sourceID: "union-hall"): links[1].day,
+      links[2].stableKey(sourceID: "union-hall"): now]
+    let selected = SourceChecker.selectedEventPages(links, knownDays: known, sourceID: "union-hall", now: now, limit: 3)
+    #expect(selected.map(\.title) == ["new-sooner", "new-later", "changed"])
+    #expect(SourceChecker.selectedEventPages(links, knownDays: known, sourceID: "union-hall", now: now, limit: 9).map(\.title)
+      == ["new-sooner", "new-later", "changed", "near"])
+  }
+
+  @Test("Unread calendar links retain listings and old keys retain reactions")
+  func preservesIdentityAndMissing() async throws {
+    let source = try await insertSource()
+    let changedKey = "union-hall:https://www.eventbrite.com/e/changed?aff=old"
+    let farKey = "union-hall:https://www.eventbrite.com/e/far"
+    let absentKey = "union-hall:https://www.eventbrite.com/e/absent"
+    let changedID = UUID(); let farID = UUID()
+    try await database.write { db in
+      for (id, key, date) in [(changedID, changedKey, "2026-12-19T01:00:00Z"),
+        (farID, farKey, "2027-03-05T01:00:00Z"), (UUID(), absentKey, "2027-02-04T01:00:00Z")] {
+        let row = Listing(id: id, sourceID: source.id, stableKey: key, title: "Old", startsAt: ISO8601DateFormatter().date(from: date)!,
+          rung: .adapter, capturedBy: .mac)
+        try Listing.insert { Listing.Draft(row) }.execute(db)
+      }
+      try Reaction.insert { Reaction.Draft(Reaction(id: UUID(), listingID: changedID, kind: .booked)) }.execute(db)
+      try Reaction.insert { Reaction.Draft(Reaction(id: UUID(), listingID: farID, kind: .interested)) }.execute(db)
+    }
+    let html = Self.card("Dec", 16, "new") + Self.card("Dec", 17, "changed") + Self.card("Mar", 4, "far")
+    let recorder = EventFetchRecorder()
+    let client = Self.client(html: html, stop: "done", items: 3, recorder: recorder)
+    let report = try #require(await run(client).first)
+    #expect(report.outcome == .succeeded)
+    #expect(report.complete)
+    #expect(report.pagesRead == 3)
+    #expect(report.markedMissing == 1)
+    #expect(await recorder.paths() == ["/e/new", "/e/changed"])
+    let rows = try await database.read { db in try Listing.fetchAll(db) }
+    let reactions = try await database.read { db in try Reaction.fetchAll(db) }
+    #expect(rows.first { $0.id == changedID }?.stableKey == changedKey)
+    #expect(rows.first { $0.id == changedID }?.title == "changed")
+    #expect(rows.first { $0.id == farID }?.status == .listed)
+    #expect(rows.first { $0.stableKey == absentKey }?.status == .missing)
+    #expect(reactions.first { $0.listingID == changedID }?.kind == .booked)
+    #expect(reactions.first { $0.listingID == farID }?.kind == .interested)
+  }
+
+  @Test("A capped pass warns and an incomplete calendar never marks missing")
+  func cappedAndIncomplete() async throws {
+    let source = try await insertSource()
+    let absent = Listing(id: UUID(), sourceID: source.id, stableKey: "union-hall:https://www.eventbrite.com/e/absent",
+      title: "Absent", startsAt: now.addingTimeInterval(86_400), rung: .adapter, capturedBy: .mac)
+    try await database.write { db in try Listing.insert { Listing.Draft(absent) }.execute(db) }
+    let html = (0..<31).map { Self.card("Dec", 20, "show-\($0)") }.joined()
+      + Self.card("Dec", 20, "outside", host: "untrusted.example")
+    let recorder = EventFetchRecorder()
+    let report = try #require(await run(Self.client(html: html, stop: "limit", items: 32, recorder: recorder)).first)
+    #expect(report.outcome == .succeeded)
+    #expect(!report.complete)
+    #expect(report.pagesRead == 31)
+    #expect(report.note?.contains("1 event pages left for the next pass") == true)
+    #expect(report.note?.contains("undeclared hosts") == true)
+    #expect(await recorder.paths().count == 30)
+    let stored = try await database.read { db in try Listing.find(absent.id).fetchOne(db) }
+    #expect(stored?.status == .listed)
+  }
+
+  @Test("A challenge fails the check and a missing helper result stays incomplete")
+  func helperFailure() async throws {
+    _ = try await insertSource()
+    let html = Self.card("Dec", 16, "new")
+    let challenged = try #require(await run(Self.client(html: html, stop: "challenge", items: 1, recorder: EventFetchRecorder())).first)
+    #expect(challenged.outcome == .failed)
+    let fallback = try #require(await run(Self.client(html: html, stop: nil, items: 1, recorder: EventFetchRecorder())).first)
+    #expect(fallback.outcome == .succeeded)
+    #expect(!fallback.complete)
+    #expect(fallback.note?.contains("using the rendered page") == true)
+  }
+
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["BRIGHT_LIGHTS_LIVE_UNION_HALL"] == "1"))
+  func liveUnionHall() async throws {
+    _ = try await insertSource()
+    let report = try #require(await run(.live, at: .now).first)
+    let rows = try await database.read { db in try Listing.fetchAll(db) }
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/New_York")!
+    let furthest = rows.map(\.startsAt).max()
+    let horizon = furthest.flatMap { calendar.dateComponents([.day], from: calendar.startOfDay(for: .now),
+      to: calendar.startOfDay(for: $0)).day }
+    print("LIVE_UNION_HALL outcome=\(report.outcome.rawValue) note=\(report.note ?? "none") detailPages=\(max(0, report.pagesRead - 1)) furthest=\(furthest?.ISO8601Format() ?? "none") horizonDays=\(horizon.map(String.init) ?? "unknown") listings=\(report.listingCount)")
+    #expect(report.outcome == .succeeded)
+  }
+
+  private func insertSource() async throws -> Source {
+    try await database.write { db in
+      let household = try Household.ensureDefault(in: db, sharing: { _ in .private })
+      let source = Source(id: UUID(), householdID: household.id, registryID: "union-hall", name: "Union Hall", type: "venue",
+        priority: "core", area: "Park Slope", mode: .automated, method: "rendered_scrape", adapter: "spacecraftEvents",
+        listingURL: "https://unionhallny.com/calendar", registeredHosts: "[\"unionhallny.com\"]", cadence: "nightly")
+      try Source.insert { Source.Draft(source) }.execute(db)
+      return source
+    }
+  }
+
+  private func run(_ client: SourceCheckClient, at date: Date? = nil) async -> [SourceCheckReport] {
+    let date = date ?? now
+    return await withDependencies {
+      $0.sourceCheckClient = client
+      $0.date.now = date
+    } operation: {
+      await SourceChecker().runPass(in: database, checkAll: true, now: date)
+    }
+  }
+
+  private func link(_ name: String, day: Date) -> EventPageLink {
+    .init(url: URL(string: "https://www.eventbrite.com/e/\(name)")!, day: day, title: name)
+  }
+
+  private static func card(_ month: String, _ day: Int, _ name: String, host: String = "www.eventbrite.com") -> String {
+    """
+    <div class="eventColl-item"><span class="eventColl-month">\(month)</span><span class="eventColl-date">\(day)</span>
+    <h2 class="eventColl-eventInfo"><a href="https://\(host)/e/\(name)?aff=calendar">\(name)</a></h2></div>
+    """
+  }
+
+  private static func client(html: String, stop: String?, items: Int, recorder: EventFetchRecorder) -> SourceCheckClient {
+    SourceCheckClient(fetch: { url, _ in
+      if url.path == "/robots.txt" {
+        return FetchedPage(document: "User-agent: *", statusCode: 200, effectiveURL: url)
+      }
+      await recorder.record(url.path)
+      let name = url.lastPathComponent
+      let start = name == "changed" ? "2026-12-17T20:00:00-05:00" : "2026-12-16T20:00:00-05:00"
+      let page = """
+      <script type="application/ld+json">{"@type":"Event","name":"\(name)","startDate":"\(start)","url":"\(url.absoluteString)"}</script>
+      """
+      return FetchedPage(document: page, statusCode: 200, effectiveURL: url)
+    }, fetchWithScript: { url, _ in
+      let result = stop.map { #"{"stop":"\#($0)","steps":1,"items":\#(items)}"# }
+      return FetchedPage(document: html, statusCode: 200, effectiveURL: url, scriptResult: result)
+    }, wait: { _ in })
+  }
+}
+
+private actor EventFetchRecorder {
+  private var recorded: [String] = []
+  func record(_ path: String) { recorded.append(path) }
+  func paths() -> [String] { recorded }
+}

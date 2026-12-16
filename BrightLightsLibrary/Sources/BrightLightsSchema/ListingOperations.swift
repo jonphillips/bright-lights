@@ -21,13 +21,14 @@ public extension Listing {
     sourceID: Source.ID,
     capturedBy: ListingCaptureSource = .mac,
     complete: Bool,
+    seenKeys: Set<String> = [],
     now: Date,
     makeID: () -> UUID,
     in db: Database
   ) throws -> ListingReconcileCounts {
     let existing = try Listing.where { $0.sourceID.eq(sourceID) }.fetchAll(db)
     let grouped = Dictionary(grouping: existing, by: \.stableKey)
-    var returnedKeys = Set<String>()
+    var returnedKeys = seenKeys
     var counts = ListingReconcileCounts()
 
     for item in extracted {

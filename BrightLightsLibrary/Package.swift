@@ -45,7 +45,8 @@ let package = Package(
         .product(name: "WebExtractorKit", package: "WebExtractorKit"),
         .product(name: "LLMClientKit", package: "LLMClientKit"),
         .product(name: "OpeningHoursKit", package: "OpeningHoursKit")
-      ]
+      ],
+      resources: [.copy("Resources")]
     ),
     .target(
       name: "BrightLightsTaste",

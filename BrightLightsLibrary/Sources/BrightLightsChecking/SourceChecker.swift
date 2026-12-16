@@ -18,7 +18,7 @@ private enum PaginationRule {
   case months(template: String, monthsAhead: Int)
 }
 
-private struct PaginatedFetchError: LocalizedError {
+struct PaginatedFetchError: LocalizedError {
   var note: String
   var pagesRead: Int
   var errorDescription: String? { note }
@@ -119,6 +119,9 @@ public struct SourceChecker: Sendable {
     var calls = 0
     var rungs: [ExtractionRung] = []
     do {
+      if source.extractionDescriptor.adapter == .spacecraftEvents {
+        return try await checkEventCalendar(source, in: database, now: now, pacer: pacer, startedAt: startedAt)
+      }
       let pageResult = try await fetchPages(source, now: now, pacer: pacer)
       let pages = pageResult.pages
       pagesRead = pages.count
@@ -160,23 +163,30 @@ public struct SourceChecker: Sendable {
         newListings: counts.new, changedListings: counts.changed, markedMissing: counts.markedMissing,
         complete: complete, unchanged: false, durationSeconds: elapsedSeconds(since: startedAt))
     } catch {
-      let fetchFailure = error as? PaginatedFetchError
-      let note = String((fetchFailure?.note ?? error.localizedDescription).prefix(Source.checkNoteCharacterLimit))
-      pagesRead = max(pagesRead, fetchFailure?.pagesRead ?? 0)
-      try? await database.write { db in
-        try Source.find(source.id).update {
-          $0.lastCheckedAt = #bind(now); $0.lastCheckOutcome = #bind(SourceCheckOutcome.failed)
-          $0.consecutiveFailures = #bind(source.consecutiveFailures + 1); $0.lastCheckNote = #bind(note)
-        }.execute(db)
-      }
-      return SourceCheckReport(sourceID: source.id, outcome: .failed, listingCount: 0,
-        pagesRead: pagesRead, rungs: rungs, modelCalls: calls, note: note, rowsWritten: 0,
-        newListings: 0, changedListings: 0, markedMissing: 0,
-        complete: false, unchanged: false, durationSeconds: elapsedSeconds(since: startedAt))
+      return await recordFailure(error, source: source, database: database, now: now,
+        pagesRead: pagesRead, rungs: rungs, calls: calls, startedAt: startedAt)
     }
   }
 
-  private func elapsedSeconds(since start: Date) -> Double {
+  private func recordFailure(
+    _ error: any Error, source: Source, database: any DatabaseWriter, now: Date,
+    pagesRead: Int, rungs: [ExtractionRung], calls: Int, startedAt: Date
+  ) async -> SourceCheckReport {
+    let failure = error as? PaginatedFetchError
+    let note = String((failure?.note ?? error.localizedDescription).prefix(Source.checkNoteCharacterLimit))
+    try? await database.write { db in
+      try Source.find(source.id).update {
+        $0.lastCheckedAt = #bind(now); $0.lastCheckOutcome = #bind(SourceCheckOutcome.failed)
+        $0.consecutiveFailures = #bind(source.consecutiveFailures + 1); $0.lastCheckNote = #bind(note)
+      }.execute(db)
+    }
+    return SourceCheckReport(sourceID: source.id, outcome: .failed, listingCount: 0,
+      pagesRead: max(pagesRead, failure?.pagesRead ?? 0), rungs: rungs, modelCalls: calls, note: note, rowsWritten: 0,
+      newListings: 0, changedListings: 0, markedMissing: 0,
+      complete: false, unchanged: false, durationSeconds: elapsedSeconds(since: startedAt))
+  }
+
+  func elapsedSeconds(since start: Date) -> Double {
     max(0, dateNow.timeIntervalSince(start))
   }
 
@@ -231,17 +241,18 @@ public struct SourceChecker: Sendable {
       .info("source=\(source.id.uuidString, privacy: .public) outcome=\(report.outcome.rawValue, privacy: .public) listings=\(report.listingCount, privacy: .public) rungs=\(rungs, privacy: .public) pages=\(report.pagesRead, privacy: .public) modelCalls=\(report.modelCalls, privacy: .public) rowsWritten=\(report.rowsWritten, privacy: .public) note=\(report.note ?? "", privacy: .private)")
   }
 
-  private func recordSuccess(
+  func recordSuccess(
     _ listings: [ExtractedListing], source: Source, complete: Bool, database: any DatabaseWriter,
-    now: Date, contentHash: String?, note: String?
+    now: Date, contentHash: String?, note: String?, seenKeys: Set<String> = [], listingCount: Int? = nil
   ) async throws -> ListingReconcileCounts {
     try await database.write { db in
       let counts = try Listing.reconcile(
-        listings, sourceID: source.id, capturedBy: .mac, complete: complete, now: now, makeID: UUID.init, in: db
+        listings, sourceID: source.id, capturedBy: .mac, complete: complete, seenKeys: seenKeys,
+        now: now, makeID: UUID.init, in: db
       )
       try Source.find(source.id).update {
         $0.lastCheckedAt = #bind(now); $0.lastCheckOutcome = #bind(SourceCheckOutcome.succeeded)
-        $0.lastListingCount = #bind(listings.count); $0.consecutiveFailures = #bind(0)
+        $0.lastListingCount = #bind(listingCount ?? listings.count); $0.consecutiveFailures = #bind(0)
         $0.lastContentHash = #bind(contentHash); $0.lastCheckNote = #bind(note)
       }.execute(db)
       return counts
@@ -256,25 +267,9 @@ public struct SourceChecker: Sendable {
     var partialFailure = false
     do {
     for (index, url) in urls.enumerated() {
-      guard let host = url.host?.lowercased() else { throw SourceCheckError.fetchFailed("URL has no host") }
-      if await pacer.rules(for: host) == nil {
-        guard let robotsURL = URL(string: "\(url.scheme ?? "https")://\(host)/robots.txt") else {
-          throw SourceCheckError.fetchFailed("invalid robots.txt URL")
-        }
-        let robotsPage = try? await pacedFetch(
-          robotsURL, render: false, delay: SourceCheckingPolicy.requestInterval, pacer: pacer
-        )
-        if robotsPage?.statusCode == 403 || robotsPage?.statusCode == 429 {
-          throw SourceCheckError.challenge("robots.txt returned HTTP \(robotsPage?.statusCode ?? 0)")
-        }
-        await pacer.cache(RobotsRules(text: robotsPage?.statusCode == 200 ? robotsPage?.document ?? "" : ""), for: host)
-      }
-      let rules = await pacer.rules(for: host) ?? RobotsRules(text: "")
-      guard rules.allows(url) else { throw SourceCheckError.disallowed(url) }
-      let delay = max(SourceCheckingPolicy.requestInterval, rules.crawlDelay ?? 0)
       let rendered = source.method == "rendered_scrape"
       let page: FetchedPage
-      do { page = try await pacedFetch(url, render: rendered, delay: delay, pacer: pacer) }
+      do { page = try await allowedFetch(url, render: rendered, pacer: pacer) }
       catch {
         if index == 0 { throw error }
         complete = false; partialFailure = true
@@ -347,10 +342,35 @@ public struct SourceChecker: Sendable {
     return ["access denied", "verify you are human", "just a moment...", "just a moment…"].contains(title)
   }
 
-  private func pacedFetch(_ url: URL, render: Bool, delay: TimeInterval, pacer: PassPacer) async throws -> FetchedPage {
+  func allowedFetch(_ url: URL, render: Bool, script: String? = nil, pacer: PassPacer) async throws -> FetchedPage {
+    guard let host = url.host?.lowercased() else { throw SourceCheckError.fetchFailed("URL has no host") }
+    if await pacer.rules(for: host) == nil {
+      guard let robotsURL = URL(string: "\(url.scheme ?? "https")://\(host)/robots.txt") else {
+        throw SourceCheckError.fetchFailed("invalid robots.txt URL")
+      }
+      let robots = try await pacedFetch(robotsURL, render: false, delay: SourceCheckingPolicy.requestInterval, pacer: pacer)
+      if robots.statusCode == 403 || robots.statusCode == 429 || Self.isChallengePage(robots.document) {
+        throw SourceCheckError.challenge("robots.txt returned HTTP \(robots.statusCode) or a challenge")
+      }
+      guard (200..<300).contains(robots.statusCode) || robots.statusCode == 404 else {
+        throw SourceCheckError.fetchFailed("robots.txt returned HTTP \(robots.statusCode)")
+      }
+      await pacer.cache(RobotsRules(text: robots.statusCode == 404 ? "" : robots.document), for: host)
+    }
+    let rules = await pacer.rules(for: host) ?? RobotsRules(text: "")
+    guard rules.allows(url) else { throw SourceCheckError.disallowed(url) }
+    let delay = max(SourceCheckingPolicy.requestInterval, rules.crawlDelay ?? 0)
+    return try await pacedFetch(url, render: render, script: script, delay: delay, pacer: pacer)
+  }
+
+  private func pacedFetch(
+    _ url: URL, render: Bool, script: String? = nil, delay: TimeInterval, pacer: PassPacer
+  ) async throws -> FetchedPage {
     try await pacer.wait(for: delay, using: client.wait)
     do {
-      let page = try await client.fetch(url, render)
+      let page: FetchedPage
+      if let script { page = try await client.fetchWithScript(url, script) }
+      else { page = try await client.fetch(url, render) }
       await pacer.recordRequestEnd()
       return page
     } catch {

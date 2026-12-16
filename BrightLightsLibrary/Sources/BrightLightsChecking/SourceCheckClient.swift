@@ -7,24 +7,29 @@ public struct FetchedPage: Sendable, Equatable {
   public var statusCode: Int
   public var effectiveURL: URL
   public var contentType: String?
+  public var scriptResult: String?
 
-  public init(document: String, statusCode: Int, effectiveURL: URL, contentType: String? = nil) {
+  public init(document: String, statusCode: Int, effectiveURL: URL, contentType: String? = nil, scriptResult: String? = nil) {
     self.document = document
     self.statusCode = statusCode
     self.effectiveURL = effectiveURL
     self.contentType = contentType
+    self.scriptResult = scriptResult
   }
 }
 
 public struct SourceCheckClient: Sendable {
   public var fetch: @Sendable (URL, Bool) async throws -> FetchedPage
+  public var fetchWithScript: @Sendable (URL, String) async throws -> FetchedPage
   public var wait: @Sendable (Duration) async throws -> Void
 
   public init(
     fetch: @escaping @Sendable (URL, Bool) async throws -> FetchedPage,
+    fetchWithScript: (@Sendable (URL, String) async throws -> FetchedPage)? = nil,
     wait: @escaping @Sendable (Duration) async throws -> Void
   ) {
     self.fetch = fetch
+    self.fetchWithScript = fetchWithScript ?? { url, _ in try await fetch(url, true) }
     self.wait = wait
   }
 
@@ -41,15 +46,7 @@ public struct SourceCheckClient: Sendable {
     return SourceCheckClient(
       fetch: { url, rendered in
         if rendered {
-          guard let document = await RenderedDOMFetcher.renderedDocument(
-            of: url, options: .init(userAgent: userAgent)
-          ) else {
-            throw SourceCheckError.fetchFailed("rendered page could not be loaded")
-          }
-          return FetchedPage(
-            document: document.html, statusCode: document.statusCode ?? 200,
-            effectiveURL: document.effectiveURL, contentType: "text/html"
-          )
+          return try await renderedPage(url, userAgent: userAgent, script: nil)
         }
         var request = URLRequest(url: url)
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
@@ -62,8 +59,19 @@ public struct SourceCheckClient: Sendable {
           effectiveURL: finalURL, contentType: http.value(forHTTPHeaderField: "Content-Type")
         )
       },
+      fetchWithScript: { url, script in
+        try await renderedPage(url, userAgent: userAgent, script: script)
+      },
       wait: { try await Task.sleep(for: $0) }
     )
+  }
+
+  private static func renderedPage(_ url: URL, userAgent: String, script: String?) async throws -> FetchedPage {
+    guard let document = await RenderedDOMFetcher.renderedDocument(
+      of: url, options: .init(userAgent: userAgent, afterLoadScript: script)
+    ) else { throw SourceCheckError.fetchFailed("rendered page could not be loaded") }
+    return FetchedPage(document: document.html, statusCode: document.statusCode ?? 200,
+      effectiveURL: document.effectiveURL, contentType: "text/html", scriptResult: document.scriptResult)
   }
 }
 
