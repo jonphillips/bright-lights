@@ -99,6 +99,23 @@ struct EventPageCheckingTests {
     #expect(fallback.note?.contains("using the rendered page") == true)
   }
 
+  @Test("Calendar checks stop when robots cannot be read")
+  func unavailableRobots() async throws {
+    _ = try await insertSource()
+    let recorder = EventFetchRecorder()
+    let client = SourceCheckClient(fetch: { url, _ in
+      if url.path == "/robots.txt" { throw SourceCheckError.fetchFailed("robots unavailable") }
+      await recorder.record(url.path)
+      return FetchedPage(document: "", statusCode: 200, effectiveURL: url)
+    }, fetchWithScript: { url, _ in
+      await recorder.record(url.path)
+      return FetchedPage(document: "", statusCode: 200, effectiveURL: url)
+    }, wait: { _ in })
+    let report = try #require(await run(client).first)
+    #expect(report.outcome == .failed)
+    #expect(await recorder.paths().isEmpty)
+  }
+
   @Test(.enabled(if: ProcessInfo.processInfo.environment["BRIGHT_LIGHTS_LIVE_UNION_HALL"] == "1"))
   func liveUnionHall() async throws {
     _ = try await insertSource()

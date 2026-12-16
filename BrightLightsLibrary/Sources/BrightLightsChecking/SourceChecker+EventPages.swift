@@ -55,7 +55,7 @@ extension SourceChecker {
       let url = URL(string: source.feedURL ?? source.pageURL)
     else { throw SourceCheckError.fetchFailed("Missing calendar checker configuration") }
 
-    let calendarPage = try await allowedFetch(url, render: true, script: script, pacer: pacer)
+    let calendarPage = try await allowedFetch(url, render: true, script: script, requireRobots: true, pacer: pacer)
     try Self.validatePage(calendarPage)
     let helper = CaptureHelperReport(json: calendarPage.scriptResult)
     if helper?.stop == .challenge { throw SourceCheckError.challenge("The calendar showed a bot challenge") }
@@ -112,7 +112,7 @@ extension SourceChecker {
     for link in selected {
       try Task.checkCancellation()
       do {
-        let page = try await allowedFetch(link.url, render: false, pacer: pacer)
+        let page = try await allowedFetch(link.url, render: false, requireRobots: true, pacer: pacer)
         result.pagesRead += 1
         guard Self.allowsDetailURL(page.effectiveURL, hosts: hosts) else { result.emptyPages += 1; continue }
         try Self.validatePage(page)

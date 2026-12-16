@@ -342,20 +342,31 @@ public struct SourceChecker: Sendable {
     return ["access denied", "verify you are human", "just a moment...", "just a moment…"].contains(title)
   }
 
-  func allowedFetch(_ url: URL, render: Bool, script: String? = nil, pacer: PassPacer) async throws -> FetchedPage {
+  func allowedFetch(
+    _ url: URL, render: Bool, script: String? = nil, requireRobots: Bool = false, pacer: PassPacer
+  ) async throws -> FetchedPage {
     guard let host = url.host?.lowercased() else { throw SourceCheckError.fetchFailed("URL has no host") }
     if await pacer.rules(for: host) == nil {
       guard let robotsURL = URL(string: "\(url.scheme ?? "https")://\(host)/robots.txt") else {
         throw SourceCheckError.fetchFailed("invalid robots.txt URL")
       }
-      let robots = try await pacedFetch(robotsURL, render: false, delay: SourceCheckingPolicy.requestInterval, pacer: pacer)
-      if robots.statusCode == 403 || robots.statusCode == 429 || Self.isChallengePage(robots.document) {
-        throw SourceCheckError.challenge("robots.txt returned HTTP \(robots.statusCode) or a challenge")
+      let robots: FetchedPage?
+      do {
+        robots = try await pacedFetch(robotsURL, render: false, delay: SourceCheckingPolicy.requestInterval, pacer: pacer)
+      } catch {
+        if requireRobots || error is CancellationError { throw error }
+        robots = nil
       }
-      guard (200..<300).contains(robots.statusCode) || robots.statusCode == 404 else {
-        throw SourceCheckError.fetchFailed("robots.txt returned HTTP \(robots.statusCode)")
+      if let robots, robots.statusCode == 403 || robots.statusCode == 429 {
+        throw SourceCheckError.challenge("robots.txt returned HTTP \(robots.statusCode)")
       }
-      await pacer.cache(RobotsRules(text: robots.statusCode == 404 ? "" : robots.document), for: host)
+      if requireRobots, let robots {
+        if Self.isChallengePage(robots.document) { throw SourceCheckError.challenge("robots.txt showed a bot challenge") }
+        guard robots.statusCode == 200 || robots.statusCode == 404 else {
+          throw SourceCheckError.fetchFailed("robots.txt returned HTTP \(robots.statusCode)")
+        }
+      }
+      await pacer.cache(RobotsRules(text: robots?.statusCode == 200 ? robots?.document ?? "" : ""), for: host)
     }
     let rules = await pacer.rules(for: host) ?? RobotsRules(text: "")
     guard rules.allows(url) else { throw SourceCheckError.disallowed(url) }
