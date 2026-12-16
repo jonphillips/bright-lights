@@ -7,6 +7,9 @@ listings into the shared database. It's Jon's own device running his own app, so
 *Amended 2026-11-18 (Amendment 1, below) while planning M1 S3: the checker runs inside the app process, not as a
 separate launchd agent, and the lease is three synced columns on `Household`.*
 
+*Amended 2026-12-15 (Amendment 2, below, proposed): a calendar that lists events without their times can name each
+event's own page, and the Mac reads those pages for the times, a capped number per pass, new and soon first.*
+
 ## Context
 
 Phone background refresh can't reliably check about 20 sites. Jon agreed the Mac mini (arriving late November 2026)
@@ -58,4 +61,49 @@ Planning M1 S3 showed that two parts of Vinyl Fever's pattern don't carry over.
 3. **The Mac needs CloudKit pushes,** because the old holder should see a takeover promptly. The Mac build declares
    the macOS push entitlement, `com.apple.developer.aps-environment`. The iOS key doesn't apply on macOS (S2 review).
    Even without a push, the next pass still reads the lease before doing anything.
+
+## Amendment 2 — Following an event's own page (proposed 2026-12-15)
+
+### Context
+
+Union Hall's check reads the Eventbrite organizer page, which embeds 12 of the room's upcoming events
+(`upcomingEventsTotal` said 64 on 2026-12-15). The rest load from Eventbrite's `showmore` endpoint, which answers a
+direct request with 403. So Bright Lights sees about two weeks ahead, and Jon missed March shows he'd have booked.
+
+The venue's own calendar, `unionhallny.com/calendar`, lists every event: 16 cards in the page, then more as the
+reader scrolls (a Spacecraft collection). Its robots.txt allows everything. But a card carries only the month, the
+day and a link to the event's Eventbrite page, with no year and no time. A start without a time can't be a listing
+(ADR-0004 drops date-only starts), and guessing a time would be inventing a fact. Each event's own Eventbrite page has
+schema.org `Event` JSON-LD with the full start, the status and the same canonical URL the organizer page gives, and a
+direct request with the app's user agent reads it.
+
+### Decision
+
+1. **An adapter can return event pages as well as listings.** For a calendar whose entries lack times, the adapter
+   returns `EventPageLink`s: the page's canonical URL (query string removed), the day the calendar shows, and the
+   title. The engine stays pure: it returns them and fetches nothing.
+2. **The Mac follows them, politely.** The checker reads a linked page through the usual ladder (its JSON-LD rung),
+   on hosts the source declares in `detail_hosts`, under point 4's rules: robots.txt, at least a second between
+   requests, every page counted. Per pass it follows, in this order, up to the source's `max_per_pass`:
+   - links that aren't yet a listing of the source;
+   - links whose calendar day differs from the stored listing's New York day;
+   - links in the next 7 days, so near shows pick up time changes and cancellations.
+
+   Soonest first within each group. Links left over wait for the next pass, and the check's warnings count them.
+3. **A link on the calendar counts as seen.** A listing whose link is on the calendar isn't marked missing because its
+   page wasn't read this pass. The pass is complete (ADR-0002 Amendment 1) only when the calendar was read to its end.
+4. **A listing read from its page keeps its identity.** Its stable key comes from the canonical event URL, as the
+   organizer adapter's did, so reactions and taste records carry over when a source changes route.
+5. **The Mac only.** The in-app browser doesn't follow links. Capturing an event's own page there still works through
+   JSON-LD.
+6. **Registry-owned, not synced.** `detail_pages` (hosts and `max_per_pass`), and a source's `capture_helper`, are
+   read from the bundled registry by `registryID`, not stored on `Source`. `sources` is a synced table, and settings
+   only the code reads don't need a CloudKit field. This narrows ADR-0005 Amendment 1 §1's `Source.captureHelper`.
+
+### Consequences
+
+- Union Hall's first pass after the change reads about 50 event pages over two nights, then a handful a night.
+- A time change on a show more than a week out is missed until it comes within 7 days, unless the date also changes.
+- Other venues whose calendars list without times (comedy rooms often do) can use the same route with a new adapter
+  and a registry change.
 
