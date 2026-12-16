@@ -14,22 +14,28 @@ import SwiftUI
 import ServiceManagement
 #endif
 
-private enum SettingsPane: String, Identifiable {
-  case sources = "Sources"
-  case sourceChecking = "Source checking"
-  case sync = "Sync"
-  case household = "Household"
-  case people = "People"
-  case labels = "Labels"
-  case taste = "Taste"
-  case errands = "Errands"
-  case calendar = "Calendar"
-  case model = "Model"
-  case chatAccess = "Chat access"
-  case about = "About"
-  case debug = "Debug"
+#if os(iOS)
+private let errandsPaneTitle = "Errands and calendar"
+#else
+private let errandsPaneTitle = "Errands"
+#endif
+
+private enum SettingsPane: CaseIterable, Identifiable {
+  case sourcesAndChecking, household, tasteAndLabels, errandsAndCalendar, model, chatAccess, aboutAndDebug
 
   var id: Self { self }
+
+  var title: String {
+    switch self {
+    case .sourcesAndChecking: "Sources and checking"
+    case .household: "Household"
+    case .tasteAndLabels: "Taste and labels"
+    case .errandsAndCalendar: errandsPaneTitle
+    case .model: "Model"
+    case .chatAccess: "Chat access"
+    case .aboutAndDebug: "About and debug"
+    }
+  }
 }
 
 struct SettingsView: View {
@@ -79,20 +85,19 @@ struct SettingsView: View {
   }
 
   var body: some View {
-    List {
-      Section("Sources and checking") { paneRows([.sources, .sourceChecking]) }
-      Section("Household") { paneRows([.sync, .household, .people]) }
-      Section("Taste and labels") { paneRows([.labels, .taste]) }
-      Section("Errands and calendar") {
-        #if os(iOS)
-        paneRows([.errands, .calendar])
-        #else
-        paneRows([.errands])
-        #endif
+    List(SettingsPane.allCases) { pane in
+      NavigationLink {
+        paneForm(pane)
+      } label: {
+        HStack {
+          Text(pane.title)
+          Spacer()
+          if let summary = paneSummary(pane) {
+            Text(summary).foregroundStyle(.secondary)
+          }
+        }
       }
-      Section { paneRows([.model]) }
-      Section { paneRows([.chatAccess]) }
-      Section("About and debug") { paneRows([.about, .debug]) }
+      .accessibilityIdentifier("settings-pane-\(pane.title)")
     }
     .navigationTitle("Settings")
     .task { await refreshSyncStatus(); errandsModel.refreshLists() }
@@ -101,45 +106,12 @@ struct SettingsView: View {
     }
   }
 
-  private func paneRows(_ panes: [SettingsPane]) -> some View {
-    ForEach(panes) { pane in
-      NavigationLink {
-        paneView(pane)
-      } label: {
-        HStack {
-          Text(pane.rawValue)
-          Spacer()
-          if let summary = paneSummary(pane) {
-            Text(summary).foregroundStyle(.secondary)
-          }
-        }
-      }
-      .accessibilityIdentifier("settings-pane-\(pane.rawValue)")
-    }
-  }
-
   private func paneSummary(_ pane: SettingsPane) -> String? {
     switch pane {
-    case .sources: flaggedSourceCount > 0 ? "\(flaggedSourceCount) flagged" : nil
-    case .sync: syncStatusSummary
+    case .sourcesAndChecking: flaggedSourceCount > 0 ? "\(flaggedSourceCount) flagged" : nil
+    case .household: syncStatusSummary
     case .model: suggestionProviderName
-    default: nil
-    }
-  }
-
-  @ViewBuilder
-  private func paneView(_ pane: SettingsPane) -> some View {
-    switch pane {
-    case .sources:
-      SourcesView()
-    case .labels:
-      if let household {
-        LabelsSettingsView(householdID: household.id)
-      } else {
-        ContentUnavailableView("Household unavailable", systemImage: "person.2")
-      }
-    default:
-      paneForm(pane)
+    case .tasteAndLabels, .errandsAndCalendar, .chatAccess, .aboutAndDebug: nil
     }
   }
 
@@ -149,19 +121,19 @@ struct SettingsView: View {
       if let statusNote { Text(statusNote).foregroundStyle(.secondary) }
     }
     .formStyle(.grouped)
-    .navigationTitle(pane.rawValue)
+    .navigationTitle(pane.title)
     .onAppear {
-      if pane == .people { loadCurrentPersonName() }
+      if pane == .household { loadCurrentPersonName() }
       if pane == .model { refreshSavedModelKeyStatus() }
     }
     .onDisappear {
-      if pane == .people { saveCurrentPersonName() }
+      if pane == .household { saveCurrentPersonName() }
     }
     .onChange(of: currentPerson?.id) { _, _ in
-      if pane == .people { loadCurrentPersonName() }
+      if pane == .household { loadCurrentPersonName() }
     }
     .onChange(of: currentPerson?.displayName) { _, value in
-      guard pane == .people, let value, savedPersonName == currentPersonNameDraft else { return }
+      guard pane == .household, let value, savedPersonName == currentPersonNameDraft else { return }
       currentPersonNameDraft = value
       savedPersonName = value
     }
@@ -169,7 +141,7 @@ struct SettingsView: View {
       if pane == .model { refreshSavedModelKeyStatus() }
     }
     .onChange(of: syncEngine.isSynchronizing) { _, _ in
-      if pane == .sync { Task { await refreshSyncStatus() } }
+      if pane == .household { Task { await refreshSyncStatus() } }
     }
     #if os(iOS)
     .sheet(item: $sharedRecord) { CloudSharingView(sharedRecord: $0) }
@@ -197,53 +169,37 @@ struct SettingsView: View {
   @ViewBuilder
   private func paneSections(_ pane: SettingsPane) -> some View {
     switch pane {
-    case .sources, .labels:
-      EmptyView()
-    case .sync:
-      Section("Sync") {
-        LabeledContent("Build", value: "\(BuildStamp.fromMainBundle().displayValue) · \(BrightLightsSyncPolicy.environmentName)")
-        LabeledContent("Status", value: syncStatusSummary)
-        if !storeMigrationNotice.isEmpty {
-          Text(storeMigrationNotice).font(.caption).foregroundStyle(.orange)
-        }
-        #if DEBUG
-          Toggle("iCloud sync", isOn: Binding(get: { syncEnabled }, set: { setSync($0) }))
-        #else
-          LabeledContent("iCloud sync", value: "On")
-        #endif
-      }
-    case .household:
-      Section("Household") {
-        switch sharing {
-        case .sharedWithMe:
-          LabeledContent("Sharing", value: "Shared by \(householdOwnerName)")
-        case .private, .sharedByMe:
-          LabeledContent("Sharing", value: sharing == .sharedByMe ? "Shared by you" : "Private")
-          #if os(iOS)
-          Button("Share household") { shareHousehold() }
-          #endif
-        }
-      }
-    case .people:
-      Section("People") {
-        if currentPerson != nil {
-          VStack(alignment: .leading, spacing: 6) {
-            Text("Your name")
-            TextField("Your name", text: $currentPersonNameDraft)
-              .onSubmit(saveCurrentPersonName)
+    case .sourcesAndChecking:
+      Section {
+        NavigationLink {
+          SourcesView()
+        } label: {
+          HStack {
+            Text("Sources")
+            Spacer()
+            if flaggedSourceCount > 0 {
+              Text("\(flaggedSourceCount) flagged").foregroundStyle(.secondary)
+            }
           }
         }
-        ForEach(people.sorted { $0.createdAt < $1.createdAt }) { person in
-          personRow(person)
+      }
+      sourceCheckingSection
+    case .household:
+      syncSection
+      householdSection
+      peopleSection
+    case .tasteAndLabels:
+      Section("Labels") {
+        if let household {
+          NavigationLink("Labels") { LabelsSettingsView(householdID: household.id) }
         }
       }
-    case .taste:
       Section("Taste") {
         NavigationLink("Taste notes") { TasteNotesView() }
         LabeledContent("Suggestion provider", value: suggestionProviderName)
         LabeledContent("Last 30 days", value: tasteAgreementSummary)
       }
-    case .errands:
+    case .errandsAndCalendar:
       Section("Errands") {
         Button {
           Task { showingErrandsListPicker = await errandsModel.prepareRemindersListPicker() }
@@ -252,52 +208,98 @@ struct SettingsView: View {
             ?? (errandsModel.selectedListID.isEmpty ? "None" : "Unavailable"))
         }
       }
-    case .calendar:
       #if os(iOS)
       bookingRemindersSection
-      #else
-      EmptyView()
       #endif
-    case .sourceChecking:
-      sourceCheckingSection
     case .model:
-      Section("Model") {
-        Picker("Provider", selection: $modelProvider) {
-          ForEach(FrontierProvider.allCases) { provider in Text(provider.displayName).tag(provider) }
-        }
-        VStack(alignment: .leading, spacing: 6) {
-          Text("\(modelProvider.displayName) API key")
-          SecureField("\(modelProvider.displayName) API key", text: $modelKey)
-            .accessibilityIdentifier("settings-model-key")
-        }
-        Text(savedModelKeyStatus ?? "No key saved")
-          .font(.caption).foregroundStyle(.secondary)
-        Button("Save model key") { saveModelKey() }
-        if savedModelKeyStatus != nil {
-          Button("Remove key", role: .destructive) { removeModelKey() }
-        }
-      }
+      modelSection
     case .chatAccess:
-      Section("Chat access") {
-        if let snapshotFailure {
-          LabeledContent("Last snapshot failure", value: snapshotFailure + (snapshotFailureDate.map { " · \($0.formatted())" } ?? ""))
-            .foregroundStyle(.secondary)
-        } else if let snapshotLastWritten {
-          TimelineView(.everyMinute) { _ in
-            LabeledContent("Snapshot written", value: snapshotLastWritten.formatted(.relative(presentation: .named)))
-          }
-        } else {
-          LabeledContent("Snapshot", value: "Not written yet")
-        }
-      }
-    case .about:
+      chatAccessSection
+    case .aboutAndDebug:
       Section("About") {
         LabeledContent("App", value: "Bright Lights")
         LabeledContent("Neighborhood boundaries", value: "NYC Department of City Planning")
       }
-    case .debug:
       Section("Debug") {
         NavigationLink("Place facts") { PlaceFactsDebugView() }
+      }
+    }
+  }
+
+  private var syncSection: some View {
+    Section("Sync") {
+      LabeledContent("Build", value: "\(BuildStamp.fromMainBundle().displayValue) · \(BrightLightsSyncPolicy.environmentName)")
+      LabeledContent("Status", value: syncStatusSummary)
+      if !storeMigrationNotice.isEmpty {
+        Text(storeMigrationNotice).font(.caption).foregroundStyle(.orange)
+      }
+      #if DEBUG
+        Toggle("iCloud sync", isOn: Binding(get: { syncEnabled }, set: { setSync($0) }))
+      #else
+        LabeledContent("iCloud sync", value: "On")
+      #endif
+    }
+  }
+
+  private var householdSection: some View {
+    Section("Household") {
+      switch sharing {
+      case .sharedWithMe:
+        LabeledContent("Sharing", value: "Shared by \(householdOwnerName)")
+      case .private, .sharedByMe:
+        LabeledContent("Sharing", value: sharing == .sharedByMe ? "Shared by you" : "Private")
+        #if os(iOS)
+        Button("Share household") { shareHousehold() }
+        #endif
+      }
+    }
+  }
+
+  private var peopleSection: some View {
+    Section("People") {
+      if currentPerson != nil {
+        VStack(alignment: .leading, spacing: 6) {
+          Text("Your name")
+          TextField("Your name", text: $currentPersonNameDraft)
+            .onSubmit(saveCurrentPersonName)
+        }
+      }
+      ForEach(people.sorted { $0.createdAt < $1.createdAt }) { person in
+        personRow(person)
+      }
+    }
+  }
+
+  private var modelSection: some View {
+    Section("Model") {
+      Picker("Provider", selection: $modelProvider) {
+        ForEach(FrontierProvider.allCases) { provider in Text(provider.displayName).tag(provider) }
+      }
+      VStack(alignment: .leading, spacing: 6) {
+        Text("\(modelProvider.displayName) API key")
+        SecureField("\(modelProvider.displayName) API key", text: $modelKey)
+          .accessibilityIdentifier("settings-model-key")
+      }
+      Text(savedModelKeyStatus ?? "No key saved")
+        .font(.caption).foregroundStyle(.secondary)
+      Button("Save model key") { saveModelKey() }
+      if savedModelKeyStatus != nil {
+        Button("Remove key", role: .destructive) { removeModelKey() }
+      }
+    }
+  }
+
+  private var chatAccessSection: some View {
+    Section("Chat access") {
+      if let snapshotFailure {
+        LabeledContent("Last snapshot failure", value: snapshotFailure + (snapshotFailureDate.map { " · \($0.formatted())" } ?? ""))
+          .foregroundStyle(.secondary)
+      } else if let snapshotLastWritten {
+        TimelineView(.everyMinute) { _ in
+          LabeledContent("Snapshot written", value: snapshotLastWritten.formatted(.relative(presentation: .named)))
+        }
+      } else {
+        LabeledContent("Snapshot", value: "Not written yet")
       }
     }
   }
