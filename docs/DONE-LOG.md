@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-17 — Stay windows in screening (`effort/stays-in-view`)
+
+- **Result:** Events to Review, Capture and source screening now show the stay ribbon. Listing tags and Coming up share New York stay windows and titles.
+- **Verification:** Ran against bce12c1 (pushed to origin/effort/stays-in-view). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; swift test --package-path BrightLightsLibrary --filter StayWindowsTests. Failed: none. The schema suite reports one existing known issue. The drift gate reported an existing documentation-length warning.
+- **Owed:** stays-in-view's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-16 — The app says the mini reads Union Hall, then Settings in panes (`effort/mini-reads-calendar`)
 
 - **Result:** Calendar captures now report when the Mac follows event links, and Settings opens in grouped panes with live checker status and the last pass.
