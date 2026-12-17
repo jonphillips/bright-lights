@@ -179,13 +179,14 @@ struct ScreenList: View {
   @ViewBuilder private func placementTag(for listing: Listing) -> some View {
     switch StayWindows.placement(of: listing.startsAt, in: stays, calendar: .current) {
     case let .inStay(stay):
-      Text("\(StayWindows.title(stay, calendar: .current)) stay")
+      let title = StayWindows.title(stay, calendar: .current)
+      Text("\(title) stay")
         .font(.caption.weight(.medium))
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
         .background(Color.accentColor.opacity(0.14), in: Capsule())
         .foregroundStyle(Color.accentColor)
-        .accessibilityLabel("In the \(StayWindows.title(stay, calendar: .current)) stay")
+        .accessibilityLabel("In the \(title) stay")
     case .away:
       Text("Away").font(.caption).foregroundStyle(.secondary)
     case .unplanned:

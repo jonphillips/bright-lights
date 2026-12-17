@@ -44,6 +44,10 @@ struct StayWindowsTests {
     expectNoDifference(placement(date(3, 19)), .inStay(first))
     expectNoDifference(placement(date(3, 20)), .away)
     expectNoDifference(placement(date(3, 19, 23, 30)), .inStay(first))
+    var utc = ny
+    utc.timeZone = TimeZone(identifier: "UTC")!
+    // 11:30 PM in New York is already Mar 20 in UTC; the stay's last day still holds it.
+    expectNoDifference(StayWindows.placement(of: date(3, 19, 23, 30), in: stays, calendar: utc), .inStay(first))
     expectNoDifference(placement(date(3, 25)), .away)
     expectNoDifference(placement(date(4, 7)), .unplanned)
     expectNoDifference(StayWindows.placement(of: date(3, 12), in: [], calendar: ny), .unplanned)
