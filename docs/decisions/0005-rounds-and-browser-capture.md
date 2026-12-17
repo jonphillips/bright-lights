@@ -5,6 +5,9 @@
 browser, which captures the listings on every page Jon views on that source's site through the same extraction
 engine. Looking is capturing.*
 
+*Amended 2026-12-16 (Amendment 5, below, proposed): the Capture list shows every source, with the ones the mini
+reads last, and each row says in words what state its source is in. Decision 1's due-list is its top part.*
+
 *Item 5 is narrowed by [ADR-0016](0016-map-search-and-the-share-sheet.md) (2026-12-05): places come in from the
 share sheet, and listings still don't.*
 
@@ -222,4 +225,40 @@ also found no Passwords help when he logged in to the Times.
 
 - M5 S1 builds it, with a device pass on the iPad.
 - Amendment 2's note about hiding the sidebar by hand no longer applies.
+
+## Amendment 5 — every source, and what state it's in (proposed 2026-12-16)
+
+### Context
+
+Jon, 2026-12-16: "I feel like we need a *much* better sense of what sources are automatically taken care of by the
+Mac mini. So Capture should be listing a full set of sources, reminding me at the bottom of the list what's
+automatically captured. And is there any better status row?"
+
+Decision 1 lists only what's due. A source the mini reads without trouble never appears in Capture, so about 19 of
+the registry's sources are invisible there, and nothing shows that the mini is working. If the mini stopped, every
+automated source would quietly age and no screen would say so: an automated source reaches the list only after
+three failed checks, and a mini that's off doesn't fail. Each row's facts ("3 days ago · 42 listings") don't say
+whether that's fine, and Settings → Sources shows raw values ("Checks nightly · succeeded").
+
+### Decision
+
+1. **The list shows every active source.** Its sections, in order: **Ready to review**, **Needs you** (manual
+   sources that are due, and automated ones the mini can't read: decision 1's list, in its order), **Up to date**
+   (manual), and last **The mini reads these**, every automated source not in Needs you. **Next** and the badge
+   still cover only Needs you.
+2. **The mini section's header says when the mini last read anything**, the latest check across its sources: "The
+   mini reads these · 19 · last read 3:10 AM". When that's more than two days ago, the header says so in orange
+   ("Nothing read since Mon 3:10 AM. Is the mini running?"). That's the mini's heartbeat, with no new record.
+3. **Each source has one status, a pure function** over the source, its listings, the stays and the time, shown in
+   words as the row's first line: up to date, due, behind (automated, not read in more than twice its cadence),
+   failing (with its note in full), or empty (read, with no shows). The second line is facts: when it was last
+   read, how many upcoming shows it holds, how far ahead they go, and how many fall in the current or next stay
+   (Amendment 1 of ADR-0008 decides which stay).
+4. **Settings → Sources uses the same status**, so the two screens never describe a source differently.
+
+### Consequences
+
+- No schema change: every fact is a stored field or a count over stored listings.
+- A behind source stays in the mini section rather than raising the badge. A mini that's down makes all of them
+  behind at once, and the fix is the mini, which the header names, not capturing 19 sites by hand.
 

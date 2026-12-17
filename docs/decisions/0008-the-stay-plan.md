@@ -6,6 +6,9 @@ to do sometime during the stay: places pinned to it, and errands. Seasonal place
 offered there, and one tap pins them. Errands stay in a shared Apple **Reminders** list, which Bright Lights reads
 and can tick off but never copies. It's a menu with a few fixed points, not an itinerary.*
 
+*Amended 2026-12-16 (Amendment 1, below, proposed): the next stays show as a ribbon where Jon screens and captures,
+and each listing being screened says whether it falls in a stay.*
+
 ## Context
 
 Jon wants a calendar view of an upcoming stay that can hold things to do as well as shows, and he doesn't want to
@@ -103,3 +106,33 @@ is a list beside the days.
   should link to on the iPad. The slice plan decides how the two screens meet.
 - Wendy's errands work through Reminders sharing, outside Bright Lights' share, so a list shared with only one of
   them shows errands on only that person's devices. Setting it up is a step in inviting Wendy (M2).
+
+## Amendment 1 — the next stays where Jon screens (proposed 2026-12-16)
+
+### Context
+
+Jon, 2026-12-16: "I feel like I need some sort of ribbon at the top reminding me of upcoming stays … certainly when
+I'm looking at Capture, Events to Review." Coming up groups listings by stay, but Events to Review, the Capture list
+and the screen of a source's new listings never mention stays. Deciding keep or clear on a show means remembering
+whether we'll be in town that week. The open question "Interested in a listing we'll be away for" is the same gap
+seen from the other side.
+
+### Decision
+
+1. **A stays ribbon** sits at the top of Events to Review, the Capture list, and the screen of a source's new
+   listings. It names the stay we're in, if any, and up to three more that start within 120 days: "Here now · Jan
+   8–15", "Next · Feb 5–12 · Mar 12–19?". A tentative departure ends in "?", and an open one reads "Mar 12 →". With
+   none, it reads "No stay planned" with **Add a stay**. Tapping it opens Stays.
+2. **Each listing being screened says where it falls**, from its New York date: inside a stay, "Jan 8–15 stay"
+   in the accent color; before the end of the last stay entered but inside none, "Away"; after the last stay
+   entered, nothing, since we can't know yet.
+3. **One pure function decides both**, in the library, from the stays and the date. The stay's days are the ones
+   What's on already uses: arrival through departure, an open departure counting as seven days. No schema, no
+   model, nothing stored.
+
+### Consequences
+
+- What's on keeps its own groups. The date logic it holds privately moves to the shared function, so the ribbon
+  and Coming up can't disagree about a stay's last day.
+- "Away" makes the open question's case visible while screening, without a new reaction. That question stays open.
+
