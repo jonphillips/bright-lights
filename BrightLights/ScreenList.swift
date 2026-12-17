@@ -8,6 +8,7 @@ import Sharing
 
 struct ScreenList: View {
   @Environment(\.openURL) private var openURL
+  @FetchAll(Stay.order(by: \.arrivesOn)) private var stays
   let source: Source
   let listings: [Listing]
   let tasteRecords: [TasteRecord]
@@ -81,11 +82,14 @@ struct ScreenList: View {
       }
     }
     .safeAreaInset(edge: .top, spacing: 0) {
-      HStack {
-        if let onCancel { Button("Back", action: onCancel) }
-        Text(source.name).font(.headline).lineLimit(1)
-        Spacer(minLength: 8)
-        sortMenu
+      VStack(alignment: .leading, spacing: 4) {
+        HStack {
+          if let onCancel { Button("Back", action: onCancel) }
+          Text(source.name).font(.headline).lineLimit(1)
+          Spacer(minLength: 8)
+          sortMenu
+        }
+        StayRibbonView(stays: stays)
       }
       .padding(.horizontal)
       .padding(.vertical, 10)
@@ -149,6 +153,7 @@ struct ScreenList: View {
       VStack(alignment: .leading, spacing: 3) {
         Text(listing.title).font(.headline)
         Text(metadata(for: listing)).font(.subheadline).foregroundStyle(.secondary)
+        placementTag(for: listing)
         let performers = ListingDisplay.performerNames(listing.performers)
         if !performers.isEmpty { Text(performers).font(.subheadline).foregroundStyle(.secondary) }
         if let evidence = tasteCounts.result(for: listing, sourceRegistryID: source.registryID).evidence {
@@ -169,6 +174,23 @@ struct ScreenList: View {
       Spacer(minLength: 0)
     }
     .contentShape(.rect)
+  }
+
+  @ViewBuilder private func placementTag(for listing: Listing) -> some View {
+    switch StayWindows.placement(of: listing.startsAt, in: stays, calendar: .current) {
+    case let .inStay(stay):
+      Text("\(StayWindows.title(stay, calendar: .current)) stay")
+        .font(.caption.weight(.medium))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(Color.accentColor.opacity(0.14), in: Capsule())
+        .foregroundStyle(Color.accentColor)
+        .accessibilityLabel("In the \(StayWindows.title(stay, calendar: .current)) stay")
+    case .away:
+      Text("Away").font(.caption).foregroundStyle(.secondary)
+    case .unplanned:
+      EmptyView()
+    }
   }
 
   private func eventPageURL(for listing: Listing) -> URL? {
