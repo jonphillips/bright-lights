@@ -5,6 +5,7 @@ import SwiftUI
 
 struct RoundsList: View {
   @Environment(BrowserModel.self) private var browser
+  @Environment(AppRouter.self) private var router
   @FetchAll(Source.active.order(by: \.name)) private var sources
   @FetchAll(Stay.order(by: \.arrivesOn)) private var stays
   let newProjection: NewProjection
@@ -15,6 +16,7 @@ struct RoundsList: View {
 
   var body: some View {
     List {
+      StayRibbonView(stays: stays) { router.selection = .stays }
       sourceSection("Ready to review", sources: newProjection.groups.map(\.source), ready: true)
       let readyIDs = Set(newProjection.groups.map(\.source.id))
       sourceSection("Due", sources: projection.due.filter { !readyIDs.contains($0.id) })

@@ -1,6 +1,6 @@
-# Next Up — Stays in view, then every source in Capture
+# Next Up — Every source in Capture, and what state it's in
 
-**Slices:** effort `stays-in-view`, then effort `every-source`
-**Briefs:** [docs/efforts/stays-in-view.md](efforts/stays-in-view.md), then [docs/efforts/every-source.md](efforts/every-source.md)
-**Done when:** per each brief
+**Slices:** effort `every-source`
+**Briefs:** [docs/efforts/every-source.md](efforts/every-source.md)
+**Done when:** per the brief
 **Owed:** see [device-passes.md](device-passes.md)

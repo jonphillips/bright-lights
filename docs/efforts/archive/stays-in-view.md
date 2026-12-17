@@ -5,7 +5,7 @@ stay we're in and the next ones ("Here now · Jan 8–15 · Next · Feb 5–12 �
 screened says "Jan 8–15 stay" or "Away". One pure function in the library decides both, and What's on moves onto
 it. No schema change, no model.
 
-**Implements:** [ADR-0008 Amendment 1](../decisions/0008-the-stay-plan.md#amendment-1--the-next-stays-where-jon-screens-proposed-2026-12-16).
+**Implements:** [ADR-0008 Amendment 1](../../decisions/0008-the-stay-plan.md#amendment-1--the-next-stays-where-jon-screens-proposed-2026-12-16).
 Branch `effort/stays-in-view`.
 **Model:** `WhatsOnProjection` (`BrightLightsSchema/WhatsOnProjection.swift`: `currentStay`, `endDate`, `stayTitle`),
 `StayRules.departureDate`, `ScreenList` (`BrightLights/ScreenList.swift`), `NewScreen` (`BrightLights/AppContainer.swift`),

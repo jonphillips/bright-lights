@@ -241,6 +241,8 @@ struct AppContainer: View {
 private enum WhatsOnMode { case whileHere, comingUp }
 
 private struct NewScreen: View {
+  @Environment(AppRouter.self) private var router
+  @FetchAll(Stay.order(by: \.arrivesOn)) private var stays
   @Binding var path: [Source.ID]
   @FetchAll(Listing.canonical.order(by: \.startsAt)) private var listings: [Listing]
   @FetchAll(Source.active.order(by: \.name)) private var sources: [Source]
@@ -268,6 +270,12 @@ private struct NewScreen: View {
           }
         }
       }
+    }
+    .safeAreaInset(edge: .top, spacing: 0) {
+      StayRibbonView(stays: stays) { router.selection = .stays }
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+        .background(.bar)
     }
     .navigationTitle("Events to Review")
     .toolbar {

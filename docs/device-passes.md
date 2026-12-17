@@ -29,6 +29,7 @@ D15).
 - **union-hall-calendar:** On the mini, once Union Hall’s check no longer warns of pages left for the next pass (about the third nightly pass), check What’s on → Union Hall for shows into March with times, confirm a prior reaction survives, and check Sources → Union Hall for no failure. ([brief](efforts/archive/union-hall-calendar.md))
 - **mini-reads-calendar:** TestFlight on iPad → Capture → open unionhallny.com/calendar and check the readable mini status. Open Union Hall on Eventbrite and check the full skipped-venue message. ([brief](efforts/archive/mini-reads-calendar.md))
 - **settings-panes:** On the mini → Settings, open each pane and check scrolling and the Command-comma shortcut. In Sources and checking, run Check all now and check progress, disabled button, and Last pass. On iPad, check the panes and Share household. ([brief](efforts/archive/settings-panes.md))
+- **stays-in-view:** On iPad, open Events to Review and tap the ribbon → Stays opens. Open a source → ribbon stays under its name and each listing says the matching stay or Away. Open Capture → ribbon is the first row. Open Coming up → stay titles match the ribbon. ([brief](efforts/archive/stays-in-view.md))
 
 ## Setup steps held for Jon
 
