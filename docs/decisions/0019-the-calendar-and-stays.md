@@ -85,3 +85,44 @@ and reads one shared Reminders list without copying it (ADR-0008 D7). Stays are 
   out of scope here.
 - Book-it events gain a last line in their notes, "Added by Bright Lights", so a device reading the calendar
   can leave them out (D4) even when Book-it is off on it.
+
+## Amendment 1 — the Stays screen at a glance, and our trips between stays (proposed 2026-12-17)
+
+### Context
+
+Jon, 2026-12-17, looking at the Stays screen on the iPad: "I still want to be able to tap through and look at a
+visit as you have it today, but it would be nice if this page was a bit more at-a-glance … 1) Have each stay be a
+set of day boxes, à la a calendar, which shows the scheduled items for that day. Maybe the visits don't need to
+align on a Sunday-Saturday grid … 2) if there are multi-day items on our calendar between the stays, I'd like those
+mentioned briefly … so I have a good sense of when we are actually home."
+
+Today each upcoming stay is one row with its dates and "Tentative". What's planned on its days is a tap away, in
+the stay plan (ADR-0008 D2, D4 above). The calendar is already read on the Stays screen, six months ahead, for D6's
+offers and ADR-0020's ruled-out weeks.
+
+### Decision
+
+1. **Each upcoming or current stay is a card of day boxes.** One box per day of the stay (D3's days), laid out in
+   order and wrapping to the width, not on a Sunday–Saturday grid. Above each box, its weekday and date ("Sat 3").
+   Inside, what the stay plan shows for that day, in its order: the calendar's events (all-day first), bookings,
+   and places pinned to that day. Short lines, a few per box, then "+2 more". Offers, errands and places not on a
+   day stay in the stay plan. Today's box is marked.
+2. **Tapping the card opens the stay plan**, as the row does now. Editing and deleting stay in its context menu.
+   Past stays keep their one-line rows.
+3. **Trips between stays.** A multi-day event on the calendar that falls between today and the end of the last
+   stay, outside the stays, shows as one quiet line in date order among the cards: "Jan 12–15 · Boston". Multi-day
+   means an all-day event of two or more days, or a timed one of 12 hours or more crossing midnight (a hotel night
+   counts; a red-eye doesn't). Free or busy doesn't matter, since all-day events default to free. New York events,
+   Bright Lights' own and repeating ones are left out, as in ADR-0020's home commitments. The lines aren't tappable,
+   and nothing about them is stored (D2).
+4. **The read reaches the last stay.** The Stays screen reads the calendar through the later of six months ahead
+   and the last stay's last day, so a far stay's boxes have their events too.
+5. **Deterministic, no model, no schema change.** The boxes come from the same projections the stay plan uses, so
+   both screens always agree.
+
+### Considered and rejected
+
+- **A week grid aligned Sunday to Saturday.** Jon didn't want it, and stays rarely start on a Sunday.
+- **A "home N days" line between stays.** It would claim more than one chosen calendar knows. The trip lines and
+  the gaps between cards say it without the claim. It can come later if the trips alone feel thin.
+- **Showing trips after the last stay.** Jon asked for between stays; weeks further out are ADR-0020's job.
