@@ -68,9 +68,11 @@ struct SourceStatusTests {
       == .init(text: "Last read failed · trying again", tone: .normal))
     #expect(SourceStatus.empty(lastReadAt: recent).statusLine(source: item, stays: [], now: now)
       == .init(text: "Read 3 hours ago, but no shows were on the page", tone: .warning))
-    let next = now.addingTimeInterval(8 * 86_400)
-    #expect(SourceStatus.upToDate(lastCapturedAt: recent, nextDueAt: next)
-      .statusLine(source: item, stays: [], now: now).text.hasPrefix("Up to date · next due "))
+    // `now` is Sun Mar 17 2030, 1:46 PM in New York: within a week the weekday, else the date.
+    #expect(SourceStatus.upToDate(lastCapturedAt: recent, nextDueAt: now.addingTimeInterval(3 * 86_400))
+      .statusLine(source: item, stays: [], now: now) == .init(text: "Up to date · next due Wed", tone: .normal))
+    #expect(SourceStatus.upToDate(lastCapturedAt: recent, nextDueAt: now.addingTimeInterval(8 * 86_400))
+      .statusLine(source: item, stays: [], now: now) == .init(text: "Up to date · next due Mar 25", tone: .normal))
   }
 
   @Test func roundsIncludeAutomatedSourcesWithoutChangingNextOrBadge() {
@@ -91,10 +93,11 @@ struct SourceStatusTests {
     #expect(projection.lastMiniRead == failing.lastCheckedAt)
     #expect(projection.badgeCount == 2)
     #expect(projection.next(after: due.id)?.id == failing.id)
-    #expect(projection.miniHeader(now: now).tone == .normal)
+    #expect(projection.miniHeader(now: now)
+      == .init(text: "The mini reads these · 4 · last read 1:47 PM", tone: .normal))
     let stale = RoundsProjection(sources: [source(checked: now.addingTimeInterval(-48 * 3_600 - 1))], stays: [], now: now)
-    #expect(stale.miniHeader(now: now).tone == .warning)
-    #expect(stale.miniHeader(now: now).text.hasSuffix("Is the mini running?"))
+    #expect(stale.miniHeader(now: now)
+      == .init(text: "Nothing read since Fri 1:46 PM. Is the mini running?", tone: .warning))
     #expect(RoundsProjection(sources: [behind], stays: [], now: now).miniHeader(now: now)
       == .init(text: "The mini hasn't read anything yet", tone: .warning))
   }
