@@ -53,13 +53,19 @@ public enum StayWindows {
   public static func title(_ stay: Stay, calendar: Calendar) -> String {
     let calendar = newYork(calendar)
     let arrival = calendar.startOfDay(for: stay.arrivesOn)
-    let from = monthDay(arrival, calendar: calendar)
-    guard stay.departureKind != .open else { return "\(from) →" }
+    guard stay.departureKind != .open else { return "\(monthDay(arrival, calendar: calendar)) →" }
     let end = lastDay(of: stay, calendar: calendar)
-    let sameMonth = calendar.isDate(arrival, equalTo: end, toGranularity: .month)
-    let to = sameMonth ? String(calendar.component(.day, from: end)) : monthDay(end, calendar: calendar)
     let tentative = stay.departureKind == .tentative ? "?" : ""
-    return "\(from)–\(to)\(tentative)"
+    return rangeTitle(first: arrival, last: end, calendar: calendar) + tentative
+  }
+
+  public static func rangeTitle(first: Date, last: Date, calendar: Calendar) -> String {
+    let calendar = newYork(calendar)
+    let from = monthDay(first, calendar: calendar)
+    if calendar.isDate(first, inSameDayAs: last) { return from }
+    let sameMonth = calendar.isDate(first, equalTo: last, toGranularity: .month)
+    let to = sameMonth ? String(calendar.component(.day, from: last)) : monthDay(last, calendar: calendar)
+    return "\(from)–\(to)"
   }
 
   private static func newYork(_ calendar: Calendar) -> Calendar {

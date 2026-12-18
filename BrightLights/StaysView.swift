@@ -12,6 +12,7 @@ import BrightLightsSchema
 struct StaysView: View {
   @FetchAll(Stay.order(by: \.arrivesOn)) private var stays
   @FetchAll private var places: [Place]
+  @FetchAll private var planItems: [StayPlanItem]
   @FetchAll private var visits: [PlaceVisit]
   @FetchAll(Listing.canonical) private var listings: [Listing]
   @FetchAll(Source.canonical) private var sources: [Source]
@@ -44,8 +45,27 @@ struct StaysView: View {
     if showEditorOnAppear { _isCreating = State(initialValue: true) }
   }
 
-  private var future: [Stay] { stays.filter { Calendar.newYork.startOfDay(for: $0.arrivesOn) >= Calendar.newYork.startOfDay(for: .now) } }
-  private var past: [Stay] { stays.filter { stay in !future.contains(where: { $0.id == stay.id }) } }
+  private var today: Date { Calendar.newYork.startOfDay(for: dateNow) }
+  private var future: [Stay] { stays.filter { StayWindows.lastDay(of: $0, calendar: .newYork) >= today } }
+  private var past: [Stay] { stays.filter { StayWindows.lastDay(of: $0, calendar: .newYork) < today } }
+
+  private var calendarRequest: CalendarRequest {
+    let lastDay = stays.map { StayWindows.lastDay(of: $0, calendar: .newYork) }.max() ?? today
+    let days = Calendar.newYork.dateComponents([.day], from: today, to: lastDay).day ?? 0
+    return CalendarRequest(id: readCalendarID, start: today, dayCount: max(183, days + 1))
+  }
+
+  private var timeline: [StaysEntry] {
+    var entries = future.map(StaysEntry.stay)
+    #if os(iOS)
+      entries += AwayTrips.trips(from: calendarRead, stays: stays, today: today, calendar: .newYork).map(StaysEntry.trip)
+    #endif
+    return entries.sorted {
+      if $0.firstDay != $1.firstDay { return $0.firstDay < $1.firstDay }
+      if $0.isStay != $1.isStay { return $0.isStay }
+      return $0.id < $1.id
+    }
+  }
 
   var body: some View {
     List {
@@ -70,7 +90,12 @@ struct StaysView: View {
         if future.isEmpty {
           ContentUnavailableView("No stays planned", systemImage: "house", description: Text("Add a stay to see what's on while you're in New York."))
         }
-        ForEach(future) { stay in stayRow(stay) }
+        ForEach(timeline) { entry in
+          switch entry {
+          case let .stay(stay): stayCard(stay)
+          case let .trip(trip): AwayTripRow(trip: trip)
+          }
+        }
       }
       if !past.isEmpty {
         Section {
@@ -81,7 +106,7 @@ struct StaysView: View {
       }
     }
     .navigationTitle("Stays")
-    .task(id: readCalendarID) { await readCalendar() }
+    .task(id: calendarRequest) { await readCalendar() }
     .onChange(of: scenePhase) { _, phase in
       if phase == .active { Task { await readCalendar() } }
     }
@@ -155,12 +180,14 @@ struct StaysView: View {
 
   private func readCalendar() async {
     #if os(iOS)
-      let today = Calendar.newYork.startOfDay(for: dateNow)
-      guard let span = CalendarDaySpan(start: CalendarCivilDate(today, calendar: .newYork), dayCount: 183) else {
+      let request = calendarRequest
+      guard let span = CalendarDaySpan(
+        start: CalendarCivilDate(request.start, calendar: .newYork), dayCount: request.dayCount
+      ) else {
         calendarRead = .unavailable(.failed("The requested calendar span is invalid."))
         return
       }
-      calendarRead = calendarReader.read(span: span, calendarID: readCalendarID, in: Calendar.newYork.timeZone)
+      calendarRead = calendarReader.read(span: span, calendarID: request.id, in: Calendar.newYork.timeZone)
       pruneDismissals()
     #else
       calendarRead = .unavailable(.noCalendarChosen)
@@ -228,6 +255,21 @@ struct StaysView: View {
     saveDismissals(StayCalendarProjection.prunedDismissals(readDismissals(), now: dateNow, calendar: .newYork))
   }
 
+  private func stayCard(_ stay: Stay) -> some View {
+    let plan = StayPlanProjection(
+      stay: stay, stays: stays, places: places, planItems: planItems, visits: visits,
+      listings: listings, sources: sources, reactions: reactions, now: dateNow, calendar: .newYork
+    )
+    let calendar = StayCalendarProjection(
+      read: calendarRead, stay: stay, plan: plan, places: places, listings: listings, sources: sources,
+      reactions: reactions, dismissed: Set(readDismissals().keys), calendar: .newYork
+    )
+    return StayGlanceCard(
+      stay: stay, days: StayGlance.days(plan: plan, calendar: calendar, newYork: .newYork), today: today,
+      onEdit: { editingStay = stay }, onDelete: { requestDelete(stay) }
+    )
+  }
+
   private func stayRow(_ stay: Stay) -> some View {
     let ended = stay.dayRange(calendar: .newYork).upperBound < Calendar.newYork.startOfDay(for: dateNow)
     let recap = ended ? StayRecap.make(
@@ -237,7 +279,7 @@ struct StaysView: View {
     ) : nil
     return NavigationLink { StayPlanView(stay: stay) } label: {
       VStack(alignment: .leading, spacing: 4) {
-        Text(stayTitle(stay)).font(.headline)
+        Text(StayWindows.title(stay, calendar: .newYork)).font(.headline)
         Text(stay.departureKind == .booked ? "Booked" : stay.departureKind == .tentative ? "Tentative" : "Open departure")
           .font(.subheadline).foregroundStyle(.secondary)
         if let recap, !recap.isEmpty { Text(recap.headline).font(.caption).foregroundStyle(.secondary) }
@@ -247,17 +289,13 @@ struct StaysView: View {
     }
     .contextMenu {
       Button("Edit stay", systemImage: "pencil") { editingStay = stay }
-      Button("Delete stay", systemImage: "trash", role: .destructive) {
-        deletingStay = stay
-        showingDeleteConfirmation = true
-      }
+      Button("Delete stay", systemImage: "trash", role: .destructive) { requestDelete(stay) }
     }
   }
 
-  private func stayTitle(_ stay: Stay) -> String {
-    let arrival = nyMonthDay(stay.arrivesOn)
-    guard let end = stay.departsOn else { return "\(arrival)–Open" }
-    return "\(arrival)–\(nyMonthDay(end))"
+  private func requestDelete(_ stay: Stay) {
+    deletingStay = stay
+    showingDeleteConfirmation = true
   }
 
   private func delete(_ stay: Stay) {
@@ -266,6 +304,35 @@ struct StaysView: View {
       do { try await database.write { db in try Stay.find(stay.id).delete().execute(db) } }
       catch { deleteError = error.localizedDescription; showingDeleteError = true }
     }
+  }
+}
+
+private struct CalendarRequest: Equatable {
+  let id: String
+  let start: Date
+  let dayCount: Int
+}
+
+private enum StaysEntry: Identifiable {
+  case stay(Stay)
+  case trip(AwayTrips.AwayTrip)
+
+  var id: String {
+    switch self {
+    case let .stay(stay): "stay|\(stay.id.uuidString)"
+    case let .trip(trip): "trip|\(trip.id)"
+    }
+  }
+
+  var firstDay: Date {
+    switch self {
+    case let .stay(stay): Calendar.newYork.startOfDay(for: stay.arrivesOn)
+    case let .trip(trip): trip.firstDay
+    }
+  }
+
+  var isStay: Bool {
+    if case .stay = self { true } else { false }
   }
 }
 

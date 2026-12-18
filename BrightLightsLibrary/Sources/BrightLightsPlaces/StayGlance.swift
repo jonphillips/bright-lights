@@ -1,0 +1,49 @@
+import BrightLightsSchema
+import Foundation
+
+/// The day boxes use the same ordering and matches as the stay plan.
+public enum StayGlance {
+  public enum Item: Equatable, Sendable {
+    case event(title: String, time: Date?)
+    case booking(title: String, time: Date)
+    case place(name: String, meal: Meal?)
+  }
+
+  public struct Day: Identifiable, Equatable, Sendable {
+    public let date: Date
+    public let items: [Item]
+    public var id: Date { date }
+  }
+
+  public static func days(
+    plan: StayPlanProjection, calendar: StayCalendarProjection, newYork: Calendar
+  ) -> [Day] {
+    let calendarDays = Dictionary(uniqueKeysWithValues: calendar.days.map { ($0.date, $0.events) })
+    return plan.days.map { day in
+      let bookings = Set(day.bookings.map(\.listing.id))
+      let places = Set(day.places.map(\.place.id))
+      let timeline = StayCalendarProjection.timelineRows(
+        calendarEvents: calendarDays[day.date] ?? [], bookings: day.bookings, places: day.places,
+        on: day.date, calendar: newYork
+      )
+      var items: [Item] = timeline.compactMap { row in
+        switch row {
+        case let .calendar(event):
+          if let id = event.matchedListingID, bookings.contains(id) { return nil }
+          if let id = event.matchedPlaceID, places.contains(id) { return nil }
+          return .event(title: event.event.title, time: event.start)
+        case let .booking(item):
+          return .booking(title: item.listing.title, time: item.listing.startsAt)
+        case let .place(item):
+          return .place(name: item.place.name, meal: item.item.meal)
+        }
+      }
+      let unmealed = day.places.filter { $0.item.meal == nil }.sorted {
+        let order = NameOrder.compare($0.place.name, $1.place.name)
+        return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
+      }
+      items += unmealed.map { .place(name: $0.place.name, meal: nil) }
+      return Day(date: day.date, items: items)
+    }
+  }
+}

@@ -1,0 +1,81 @@
+import BrightLightsPlaces
+import BrightLightsSchema
+import CalendarKit
+import CalendarKitEventKit
+import CustomDump
+import Foundation
+import Testing
+
+@Suite struct StayGlanceTests {
+  private var ny: Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/New_York")!
+    return calendar
+  }
+
+  private func date(_ day: Int, _ hour: Int = 0) -> Date {
+    ny.date(from: DateComponents(year: 2027, month: 1, day: day, hour: hour))!
+  }
+
+  @Test func daysFollowThePlanAndRemoveMatchedEvents() {
+    let household = UUID()
+    let stay = Stay(id: UUID(), householdID: household, arrivesOn: date(12), departure: .booked(date(13)))
+    let listing = Listing(
+      id: UUID(), sourceID: UUID(), stableKey: "show", title: "Matinee", startsAt: date(12, 13),
+      rung: .model, capturedBy: .mac
+    )
+    let reaction = Reaction(id: UUID(), listingID: listing.id, kind: .booked)
+    let dinner = Place(id: UUID(), householdID: household, name: "Lilia", latitude: 40.7, longitude: -73.95)
+    let alpha = Place(id: UUID(), householdID: household, name: "Alpha", latitude: 40.7, longitude: -73.95)
+    let zebra = Place(id: UUID(), householdID: household, name: "Zebra", latitude: 40.7, longitude: -73.95)
+    let pins = [
+      StayPlanItem(id: UUID(), stayID: stay.id, placeID: dinner.id, day: date(12), meal: .dinner),
+      StayPlanItem(id: UUID(), stayID: stay.id, placeID: zebra.id, day: date(12)),
+      StayPlanItem(id: UUID(), stayID: stay.id, placeID: alpha.id, day: date(12)),
+    ]
+    let events = [
+      CalendarObservedEvent(id: "all", title: "Exhibition", temporal: .allDay(
+        start: CalendarCivilDate(year: 2027, month: 1, day: 12)!,
+        endExclusive: CalendarCivilDate(year: 2027, month: 1, day: 13)!
+      ), calendarTitle: "Shared"),
+      CalendarObservedEvent(id: "talk", title: "Talk", temporal: .absolute(
+        start: date(12, 10), end: date(12, 11), timeZone: ny.timeZone
+      ), calendarTitle: "Shared"),
+      CalendarObservedEvent(id: "show", title: "Matinee", temporal: .absolute(
+        start: date(12, 13), end: date(12, 14), timeZone: ny.timeZone
+      ), calendarTitle: "Shared"),
+    ]
+    let places = [dinner, alpha, zebra]
+    let plan = StayPlanProjection(
+      stay: stay, stays: [stay], places: places, planItems: pins, visits: [], listings: [listing],
+      sources: [], reactions: [reaction], now: date(10), calendar: ny
+    )
+    let calendar = StayCalendarProjection(
+      read: .events(events), stay: stay, plan: plan, places: places, listings: [listing], sources: [],
+      reactions: [reaction], dismissed: [], calendar: ny
+    )
+    let days = StayGlance.days(plan: plan, calendar: calendar, newYork: ny)
+    expectNoDifference(days.map(\.date), [date(12), date(13)])
+    expectNoDifference(days.first?.items, [
+      .event(title: "Exhibition", time: nil), .event(title: "Talk", time: date(12, 10)),
+      .booking(title: "Matinee", time: date(12, 13)), .place(name: "Lilia", meal: .dinner),
+      .place(name: "Alpha", meal: nil), .place(name: "Zebra", meal: nil),
+    ])
+    expectNoDifference(days.last?.items, [])
+  }
+
+  @Test func openDepartureIncludesEveryPlanDayWithoutCalendarAccess() {
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(12), departure: .open)
+    let plan = StayPlanProjection(
+      stay: stay, stays: [stay], places: [], planItems: [], visits: [], listings: [], sources: [],
+      reactions: [], now: date(12), calendar: ny
+    )
+    let calendar = StayCalendarProjection(
+      read: .unavailable(.noAccess), stay: stay, plan: plan, places: [], listings: [], sources: [],
+      reactions: [], dismissed: [], calendar: ny
+    )
+    let days = StayGlance.days(plan: plan, calendar: calendar, newYork: ny)
+    expectNoDifference(days.map(\.date), (12...19).map { date($0) })
+    #expect(days.allSatisfy { $0.items.isEmpty })
+  }
+}

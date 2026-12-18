@@ -30,6 +30,12 @@ struct StayWindowsTests {
     )
   }
 
+  @Test func rangeTitlesHandleOneDayAndMonthChanges() {
+    expectNoDifference(StayWindows.rangeTitle(first: date(1, 12), last: date(1, 15), calendar: ny), "Jan 12–15")
+    expectNoDifference(StayWindows.rangeTitle(first: date(1, 29), last: date(2, 3), calendar: ny), "Jan 29–Feb 3")
+    expectNoDifference(StayWindows.rangeTitle(first: date(1, 12), last: date(1, 12), calendar: ny), "Jan 12")
+  }
+
   @Test func placementUsesInclusiveNewYorkDays() {
     var otherCalendar = ny
     otherCalendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!

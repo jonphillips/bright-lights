@@ -32,11 +32,11 @@ public enum HomeCommitments {
     return result
   }
 
-  private static func isBrightLightsEvent(_ event: CalendarObservedEvent) -> Bool {
+  static func isBrightLightsEvent(_ event: CalendarObservedEvent) -> Bool {
     event.notes?.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(BookingCalendarPlan.marker) == true
   }
 
-  private static func days(for temporal: CalendarEventTime, calendar: Calendar) -> [Date] {
+  static func days(for temporal: CalendarEventTime, calendar: Calendar) -> [Date] {
     let start: Date
     let end: Date
     switch temporal {
@@ -61,8 +61,8 @@ public enum HomeCommitments {
   private static func civilDays(from start: Date, until end: Date, calendar: Calendar) -> [Date] {
     guard end > start else { return [] }
     let first = calendar.startOfDay(for: start)
-    let lastInstant = end.addingTimeInterval(-0.001)
-    let last = calendar.startOfDay(for: lastInstant)
+    let endDay = calendar.startOfDay(for: end)
+    let last = end == endDay ? calendar.date(byAdding: .day, value: -1, to: endDay) ?? first : endDay
     var result: [Date] = []
     var day = first
     while day <= last {
