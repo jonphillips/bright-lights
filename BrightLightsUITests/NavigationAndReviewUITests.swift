@@ -443,33 +443,29 @@ final class NavigationAndReviewUITests: XCTestCase {
   func testCaptureAndSettingsDescribeEverySource() {
     let app = launchSeededApp(extraArguments: ["-BrightLightsEverySourceUITest"])
     selectSidebar("Capture", in: app)
-    func reveal(_ element: XCUIElement) {
-      for _ in 0..<30 where !element.isHittable { app.swipeUp() }
-      XCTAssertTrue(element.exists, app.debugDescription)
-    }
-    reveal(app.staticTexts["Needs you"].firstMatch)
-    reveal(app.staticTexts["Up to date"].firstMatch)
-    let manual = app.buttons.matching(NSPredicate(
-      format: "label BEGINSWITH %@ AND label CONTAINS %@", "Fictional Current Manual", "Up to date"
-    )).firstMatch
-    reveal(manual)
-    let header = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "The mini reads these ·")).firstMatch
-    reveal(header)
-    for name in ["Fictional Mini Alpha", "Fictional Mini Beta"] {
-      let row = app.buttons.matching(NSPredicate(
-        format: "label BEGINSWITH %@ AND label CONTAINS %@", name, "The mini reads this · nightly"
-      )).firstMatch
-      reveal(row)
+    XCTAssertTrue(app.staticTexts["Needs you"].waitForExistence(timeout: 10))
+    let manual = app.buttons["capture-source-fictional-every-source-701"].firstMatch
+    revealInDetailPane(manual, in: app)
+    XCTAssertTrue(manual.label.contains("Up to date"))
+    XCTAssertTrue(app.staticTexts["Up to date"].exists)
+    let header = app.staticTexts["capture-mini-header"].firstMatch
+    revealInDetailPane(header, in: app)
+    XCTAssertTrue(header.label.hasPrefix("The mini reads these ·"))
+    for suffix in ["702", "703"] {
+      let row = app.buttons["capture-source-fictional-every-source-\(suffix)"].firstMatch
+      revealInDetailPane(row, in: app)
+      XCTAssertTrue(row.label.contains("The mini reads this · nightly"))
+      XCTAssertTrue(row.label.contains("1 show through"))
     }
 
     selectSidebar("Settings", in: app)
     openSettingsPane("Sources and checking", in: app)
     app.buttons["Sources"].tap()
     XCTAssertTrue(app.navigationBars["Sources"].waitForExistence(timeout: 10), app.debugDescription)
-    reveal(app.staticTexts["Fictional Mini Alpha"].firstMatch)
+    revealInDetailPane(app.staticTexts["Fictional Mini Alpha"].firstMatch, in: app)
     XCTAssertTrue(app.staticTexts["✓ The mini reads this · nightly"].exists, app.debugDescription)
-    reveal(app.staticTexts["Fictional Mini Beta"].firstMatch)
-    reveal(app.staticTexts["Fictional Current Manual"].firstMatch)
+    revealInDetailPane(app.staticTexts["Fictional Mini Beta"].firstMatch, in: app)
+    revealInDetailPane(app.staticTexts["Fictional Current Manual"].firstMatch, in: app)
   }
 
   func testCaptureCurrentSourceActionsOpenSettings() {
@@ -477,10 +473,8 @@ final class NavigationAndReviewUITests: XCTestCase {
     selectSidebar("Capture", in: app)
     XCTAssertFalse(app.buttons["Source actions"].exists, app.debugDescription)
     // Capture's row, not Settings → Sources' row for the same source, which stays in the hierarchy.
-    let source = app.buttons.matching(NSPredicate(
-      format: "label BEGINSWITH %@ AND label CONTAINS %@", "Fictional Settings Test Source", "Due"
-    )).firstMatch
-    XCTAssertTrue(source.waitForExistence(timeout: 10), app.debugDescription)
+    let source = app.buttons["capture-source-fictional-settings-ui-test"].firstMatch
+    revealInDetailPane(source, in: app)
     source.tap()
 
     let settings = app.buttons["Fictional Settings Test Source settings"]
@@ -791,6 +785,16 @@ final class NavigationAndReviewUITests: XCTestCase {
     let compactItem = app.tables.cells.containing(.staticText, identifier: title).firstMatch
     XCTAssertTrue(compactItem.waitForExistence(timeout: 5), "Missing compact tab: \(title)")
     compactItem.tap()
+  }
+
+  private func revealInDetailPane(_ element: XCUIElement, in app: XCUIApplication) {
+    let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.72))
+    let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.38))
+    for _ in 0..<12 {
+      if element.exists && element.isHittable { return }
+      start.press(forDuration: 0.05, thenDragTo: end)
+    }
+    XCTAssertTrue(element.exists && element.isHittable, app.debugDescription)
   }
 
   private func openSettingsPane(_ title: String, in app: XCUIApplication) {

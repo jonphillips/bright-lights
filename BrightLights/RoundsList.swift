@@ -29,6 +29,7 @@ struct RoundsList: View {
         sourceRows(projection.miniReads.filter { !readyIDs.contains($0.id) }, facts: facts, now: now)
       } header: {
         Text(header.text).foregroundStyle(header.tone == .warning ? Color.orange : Color.secondary)
+          .accessibilityIdentifier("capture-mini-header")
       }
     }
   }
@@ -58,6 +59,7 @@ struct RoundsList: View {
         .contentShape(.rect)
       }
       .buttonStyle(.plain)
+      .accessibilityIdentifier("capture-source-\(source.registryID)")
       if source.mode == .manual {
         row.swipeActions(edge: .trailing) {
           Button { browser.markChecked(source) } label: {
