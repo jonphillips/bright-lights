@@ -78,4 +78,25 @@ import Testing
     expectNoDifference(days.map(\.date), (12...19).map { date($0) })
     #expect(days.allSatisfy { $0.items.isEmpty })
   }
+
+  @Test(arguments: [Meal?.none, .dinner])
+  func aReservationKeepsItsTimeWhenThePlaceIsPinned(meal: Meal?) {
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(12), departure: .booked(date(13)))
+    let lilia = Place(id: UUID(), householdID: stay.householdID, name: "Lilia", latitude: 40.7, longitude: -73.95)
+    let pin = StayPlanItem(id: UUID(), stayID: stay.id, placeID: lilia.id, day: date(12), meal: meal)
+    let reservation = date(12, 19).addingTimeInterval(30 * 60)
+    let event = CalendarObservedEvent(id: "reservation", title: "Lilia", temporal: .absolute(
+      start: reservation, end: date(12, 21), timeZone: ny.timeZone
+    ), calendarTitle: "Shared")
+    let plan = StayPlanProjection(
+      stay: stay, stays: [stay], places: [lilia], planItems: [pin], visits: [], listings: [], sources: [],
+      reactions: [], now: date(12), calendar: ny
+    )
+    let calendar = StayCalendarProjection(
+      read: .events([event]), stay: stay, plan: plan, places: [lilia], listings: [], sources: [],
+      reactions: [], dismissed: [], calendar: ny
+    )
+    let days = StayGlance.days(plan: plan, calendar: calendar, newYork: ny)
+    expectNoDifference(days.first?.items, [.event(title: "Lilia", time: reservation)])
+  }
 }

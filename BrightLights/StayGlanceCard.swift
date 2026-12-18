@@ -6,6 +6,7 @@ struct StayGlanceCard: View {
   let stay: Stay
   let days: [StayGlance.Day]
   let today: Date
+  let calendar: Calendar
   let onEdit: () -> Void
   let onDelete: () -> Void
 
@@ -15,12 +16,15 @@ struct StayGlanceCard: View {
     } label: {
       VStack(alignment: .leading, spacing: 10) {
         HStack(alignment: .firstTextBaseline) {
-          Text(StayWindows.title(stay, calendar: GlanceFormat.calendar)).font(.headline)
+          Text(StayWindows.title(stay, calendar: calendar)).font(.headline)
           Text(departureLabel).font(.subheadline).foregroundStyle(.secondary)
         }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 8)], alignment: .leading, spacing: 8) {
           ForEach(days) { day in
-            StayDayBox(day: day, isToday: day.date == today, isFirst: day.id == days.first?.id)
+            StayDayBox(
+              day: day, isToday: day.date == today, isFirst: day.id == days.first?.id,
+              format: GlanceFormat(calendar: calendar)
+            )
           }
         }
       }
@@ -48,15 +52,16 @@ private struct StayDayBox: View {
   let day: StayGlance.Day
   let isToday: Bool
   let isFirst: Bool
+  let format: GlanceFormat
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text(GlanceFormat.dayHeading(day.date, first: isFirst))
+      Text(format.dayHeading(day.date, first: isFirst))
         .font(.caption.weight(.semibold))
         .foregroundStyle(isToday ? Color.accentColor : Color.secondary)
       VStack(alignment: .leading, spacing: 2) {
         ForEach(Array(day.items.prefix(4).enumerated()), id: \.offset) { _, item in
-          Text(GlanceFormat.line(item)).font(.caption).lineLimit(1).truncationMode(.tail)
+          Text(format.line(item)).font(.caption).lineLimit(1).truncationMode(.tail)
         }
         if day.items.count > 4 {
           Text("+\(day.items.count - 4) more").font(.caption).foregroundStyle(.secondary)
@@ -70,47 +75,43 @@ private struct StayDayBox: View {
       }
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(GlanceFormat.accessibilityDay(day))
+    .accessibilityLabel(format.accessibilityDay(day))
   }
 }
 
 struct AwayTripRow: View {
   let trip: AwayTrips.AwayTrip
+  let calendar: Calendar
 
   var body: some View {
     HStack {
       Image(systemName: "suitcase")
-      Text("\(StayWindows.rangeTitle(first: trip.firstDay, last: trip.lastDay, calendar: GlanceFormat.calendar)) · \(trip.title)")
+      Text("\(StayWindows.rangeTitle(first: trip.firstDay, last: trip.lastDay, calendar: calendar)) · \(trip.title)")
         .lineLimit(1).truncationMode(.tail)
     }
     .font(.subheadline)
     .foregroundStyle(.secondary)
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(GlanceFormat.accessibilityTrip(trip))
+    .accessibilityLabel(GlanceFormat(calendar: calendar).accessibilityTrip(trip))
   }
 }
 
-private enum GlanceFormat {
-  static var calendar: Calendar {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(identifier: "America/New_York")!
-    return calendar
+private struct GlanceFormat {
+  let calendar: Calendar
+
+  private var style: Date.FormatStyle {
+    Date.FormatStyle(
+      date: .omitted, time: .omitted, locale: Locale(identifier: "en_US_POSIX"), timeZone: calendar.timeZone
+    )
   }
 
-  static func date(_ date: Date, format: String) -> String {
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.calendar = calendar
-    formatter.timeZone = calendar.timeZone
-    formatter.dateFormat = format
-    return formatter.string(from: date)
+  func dayHeading(_ day: Date, first: Bool) -> String {
+    let weekday = day.formatted(style.weekday(.abbreviated))
+    let month = first || calendar.component(.day, from: day) == 1 ? day.formatted(style.month(.abbreviated)) + " " : ""
+    return "\(weekday) \(month)\(calendar.component(.day, from: day))"
   }
 
-  static func dayHeading(_ day: Date, first: Bool) -> String {
-    date(day, format: first || calendar.component(.day, from: day) == 1 ? "EEE MMM d" : "EEE d")
-  }
-
-  static func line(_ item: StayGlance.Item) -> String {
+  func line(_ item: StayGlance.Item) -> String {
     switch item {
     case let .event(title, time): time.map { "\(shortTime($0)) \(title)" } ?? title
     case let .booking(title, time): "\(shortTime(time)) \(title)"
@@ -118,27 +119,36 @@ private enum GlanceFormat {
     }
   }
 
-  static func shortTime(_ time: Date) -> String {
-    let format = calendar.component(.minute, from: time) == 0 ? "ha" : "h:mma"
-    return String(date(time, format: format).lowercased().dropLast())
+  func shortTime(_ time: Date) -> String {
+    let parts = time.formatted(style.hour().minute()).split(whereSeparator: \.isWhitespace)
+    guard let clock = parts.first, parts.count == 2, let period = parts.last else {
+      return time.formatted(style.hour().minute())
+    }
+    let digits = clock.hasSuffix(":00") ? String(clock.dropLast(3)) : String(clock)
+    return digits + period.lowercased().prefix(1)
   }
 
-  static func accessibilityDay(_ day: StayGlance.Day) -> String {
-    let heading = date(day.date, format: "EEEE, MMMM d")
+  func accessibilityDay(_ day: StayGlance.Day) -> String {
+    let weekday = day.date.formatted(style.weekday(.wide))
+    let month = day.date.formatted(style.month(.wide))
+    let heading = "\(weekday), \(month) \(calendar.component(.day, from: day.date))"
     let items = day.items.map { item in
       switch item {
-      case let .event(title, time): time.map { "\(date($0, format: "h:mm a")) \(title)" } ?? title
-      case let .booking(title, time): "\(date(time, format: "h:mm a")) \(title)"
+      case let .event(title, time): time.map { "\($0.formatted(style.hour().minute())) \(title)" } ?? title
+      case let .booking(title, time): "\(time.formatted(style.hour().minute())) \(title)"
       case let .place(name, _): name
       }
     }
     return "\(heading): \(items.isEmpty ? "nothing planned" : items.joined(separator: ", "))"
   }
 
-  static func accessibilityTrip(_ trip: AwayTrips.AwayTrip) -> String {
-    let first = date(trip.firstDay, format: "MMMM d")
+  func accessibilityTrip(_ trip: AwayTrips.AwayTrip) -> String {
+    func monthDay(_ day: Date) -> String {
+      "\(day.formatted(style.month(.wide))) \(calendar.component(.day, from: day))"
+    }
+    let first = monthDay(trip.firstDay)
     let last = calendar.isDate(trip.firstDay, equalTo: trip.lastDay, toGranularity: .month)
-      ? date(trip.lastDay, format: "d") : date(trip.lastDay, format: "MMMM d")
+      ? String(calendar.component(.day, from: trip.lastDay)) : monthDay(trip.lastDay)
     return "Away, \(first) to \(last), \(trip.title)"
   }
 }

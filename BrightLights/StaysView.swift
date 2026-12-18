@@ -93,7 +93,7 @@ struct StaysView: View {
         ForEach(timeline) { entry in
           switch entry {
           case let .stay(stay): stayCard(stay)
-          case let .trip(trip): AwayTripRow(trip: trip)
+          case let .trip(trip): AwayTripRow(trip: trip, calendar: .newYork)
           }
         }
       }
@@ -265,7 +265,7 @@ struct StaysView: View {
       reactions: reactions, dismissed: Set(readDismissals().keys), calendar: .newYork
     )
     return StayGlanceCard(
-      stay: stay, days: StayGlance.days(plan: plan, calendar: calendar, newYork: .newYork), today: today,
+      stay: stay, days: StayGlance.days(plan: plan, calendar: calendar, newYork: .newYork), today: today, calendar: .newYork,
       onEdit: { editingStay = stay }, onDelete: { requestDelete(stay) }
     )
   }

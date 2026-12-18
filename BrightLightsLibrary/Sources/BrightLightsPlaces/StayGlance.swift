@@ -21,24 +21,25 @@ public enum StayGlance {
     let calendarDays = Dictionary(uniqueKeysWithValues: calendar.days.map { ($0.date, $0.events) })
     return plan.days.map { day in
       let bookings = Set(day.bookings.map(\.listing.id))
-      let places = Set(day.places.map(\.place.id))
+      let events = calendarDays[day.date] ?? []
+      let matchedPlaces = Set(events.compactMap(\.matchedPlaceID))
       let timeline = StayCalendarProjection.timelineRows(
-        calendarEvents: calendarDays[day.date] ?? [], bookings: day.bookings, places: day.places,
+        calendarEvents: events, bookings: day.bookings, places: day.places,
         on: day.date, calendar: newYork
       )
       var items: [Item] = timeline.compactMap { row in
         switch row {
         case let .calendar(event):
           if let id = event.matchedListingID, bookings.contains(id) { return nil }
-          if let id = event.matchedPlaceID, places.contains(id) { return nil }
           return .event(title: event.event.title, time: event.start)
         case let .booking(item):
           return .booking(title: item.listing.title, time: item.listing.startsAt)
         case let .place(item):
+          if matchedPlaces.contains(item.place.id) { return nil }
           return .place(name: item.place.name, meal: item.item.meal)
         }
       }
-      let unmealed = day.places.filter { $0.item.meal == nil }.sorted {
+      let unmealed = day.places.filter { $0.item.meal == nil && !matchedPlaces.contains($0.place.id) }.sorted {
         let order = NameOrder.compare($0.place.name, $1.place.name)
         return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
       }
