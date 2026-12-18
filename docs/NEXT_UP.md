@@ -1,6 +1,5 @@
-# Next Up — The Stays screen at a glance
+# Next Up — nothing dispatched
 
-**Slices:** effort `stays-at-a-glance`
-**Briefs:** [docs/efforts/stays-at-a-glance.md](efforts/stays-at-a-glance.md)
-**Done when:** per the brief
+Nothing dispatched.
+
 **Owed:** see [device-passes.md](device-passes.md)
