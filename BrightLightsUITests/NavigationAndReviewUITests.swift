@@ -440,17 +440,48 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts[listingTitle].waitForExistence(timeout: 10), app.debugDescription)
   }
 
+  func testCaptureAndSettingsDescribeEverySource() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsEverySourceUITest"])
+    selectSidebar("Capture", in: app)
+    func reveal(_ element: XCUIElement) {
+      for _ in 0..<30 where !element.isHittable { app.swipeUp() }
+      XCTAssertTrue(element.exists, app.debugDescription)
+    }
+    reveal(app.staticTexts["Needs you"].firstMatch)
+    reveal(app.staticTexts["Up to date"].firstMatch)
+    let manual = app.buttons.matching(NSPredicate(
+      format: "label BEGINSWITH %@ AND label CONTAINS %@", "Fictional Current Manual", "Up to date"
+    )).firstMatch
+    reveal(manual)
+    let header = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "The mini reads these ·")).firstMatch
+    reveal(header)
+    for name in ["Fictional Mini Alpha", "Fictional Mini Beta"] {
+      let row = app.buttons.matching(NSPredicate(
+        format: "label BEGINSWITH %@ AND label CONTAINS %@", name, "The mini reads this · nightly"
+      )).firstMatch
+      reveal(row)
+    }
+
+    selectSidebar("Settings", in: app)
+    openSettingsPane("Sources and checking", in: app)
+    app.buttons["Sources"].tap()
+    XCTAssertTrue(app.navigationBars["Sources"].waitForExistence(timeout: 10), app.debugDescription)
+    reveal(app.staticTexts["Fictional Mini Alpha"].firstMatch)
+    XCTAssertTrue(app.staticTexts["✓ The mini reads this · nightly"].exists, app.debugDescription)
+    reveal(app.staticTexts["Fictional Mini Beta"].firstMatch)
+    reveal(app.staticTexts["Fictional Current Manual"].firstMatch)
+  }
+
   func testCaptureCurrentSourceActionsOpenSettings() {
     let app = launchSeededApp()
     selectSidebar("Capture", in: app)
     XCTAssertFalse(app.buttons["Source actions"].exists, app.debugDescription)
     // Capture's row, not Settings → Sources' row for the same source, which stays in the hierarchy.
     let source = app.buttons.matching(NSPredicate(
-      format: "label BEGINSWITH %@ AND label CONTAINS %@", "Fictional Settings Test Source", "listings"
+      format: "label BEGINSWITH %@ AND label CONTAINS %@", "Fictional Settings Test Source", "Due"
     )).firstMatch
     XCTAssertTrue(source.waitForExistence(timeout: 10), app.debugDescription)
-    // The row is last in the list and its lower half sits under the Capture bar; tap its top.
-    source.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+    source.tap()
 
     let settings = app.buttons["Fictional Settings Test Source settings"]
     XCTAssertTrue(settings.waitForExistence(timeout: 5), app.debugDescription)

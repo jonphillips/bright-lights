@@ -59,6 +59,9 @@ struct BrightLightsApp: App {
               if ProcessInfo.processInfo.arguments.contains("-BrightLightsDossierUITest") {
                 try seedDossierUITestData(householdID: household.id, in: db)
               }
+              if ProcessInfo.processInfo.arguments.contains("-BrightLightsEverySourceUITest") {
+                try seedEverySourceUITestData(householdID: household.id, in: db)
+              }
             }
           #endif
         }
@@ -389,6 +392,32 @@ private func seedDossierUITestData(householdID: UUID, in db: Database) throws {
 }
 
 // UI-test fixture only: Release builds, TestFlight included, never contain it.
+private func seedEverySourceUITestData(householdID: UUID, in db: Database) throws {
+  let now = Date.now
+  for (suffix, name, mode) in [
+    ("701", "Fictional Current Manual", SourceMode.manual),
+    ("702", "Fictional Mini Alpha", .automated),
+    ("703", "Fictional Mini Beta", .automated),
+  ] {
+    let id = UUID(uuidString: "00000000-0000-4000-8000-000000000\(suffix)")!
+    let source = Source(id: id, householdID: householdID, registryID: "fictional-every-source-\(suffix)",
+      name: name, type: "venue", priority: "core", area: "Example", mode: mode, method: "fixture",
+      listingURL: "https://example.com/\(suffix)", registeredHosts: "[]", cadence: "nightly",
+      lastCheckedAt: now.addingTimeInterval(-3_600), lastCheckOutcome: .succeeded,
+      lastListingCount: mode == .automated ? 1 : nil, createdAt: now)
+    try Source.upsert { Source.Draft(source) }.execute(db)
+    if mode == .automated {
+      let listingID = UUID(uuidString: "00000000-0000-4000-8000-0000000008\(suffix.suffix(2))")!
+      let listing = Listing(id: listingID, sourceID: id, stableKey: "fictional-\(suffix)",
+        title: "\(name) Show", startsAt: now.addingTimeInterval(2 * 86_400),
+        rung: .adapter, capturedBy: .mac, firstSeenAt: now, updatedAt: now)
+      try Listing.upsert { Listing.Draft(listing) }.execute(db)
+      let reaction = Reaction(id: listingID, listingID: listingID, kind: .cleared, updatedAt: now)
+      try Reaction.upsert { Reaction.Draft(reaction) }.execute(db)
+    }
+  }
+}
+
 private func seedNavigationUITestData(householdID: UUID, includeCrashList: Bool, in db: Database) throws {
   let now = Date.now
   let sourceID = UUID(uuidString: "00000000-0000-4000-8000-000000000094")!

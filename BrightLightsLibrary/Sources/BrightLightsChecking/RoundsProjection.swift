@@ -12,6 +12,8 @@ public struct RoundsProjection: Sendable, Equatable {
   public var due: [Source]
   public var notReadingAutomatically: [Source]
   public var upToDate: [Source]
+  public var miniReads: [Source]
+  public var lastMiniRead: Date?
   public var badgeCount: Int { due.count + notReadingAutomatically.count }
 
   public func next(after currentSourceID: Source.ID?) -> Source? {
@@ -48,5 +50,21 @@ public struct RoundsProjection: Sendable, Equatable {
     let dueIDs = Set(due.map(\.id))
     upToDate = active.filter { $0.mode == .manual && !dueIDs.contains($0.id) }
       .sorted { NameOrder.areInIncreasingOrder($0.name, $1.name) }
+    let automated = active.filter { $0.mode == .automated }
+    miniReads = automated.filter { !$0.needsManualLook }
+      .sorted { NameOrder.areInIncreasingOrder($0.name, $1.name) }
+    lastMiniRead = automated.compactMap(\.lastCheckedAt).max()
+  }
+
+  public func miniHeader(now: Date) -> SourceStatus.Line {
+    let count = miniReads.count
+    guard let lastMiniRead else {
+      return .init(text: "The mini hasn't read anything yet", tone: .warning)
+    }
+    let time = SourceDisplayDate.format(lastMiniRead, pattern: now.timeIntervalSince(lastMiniRead) < 86_400 ? "h:mm a" : "EEE h:mm a")
+    if now.timeIntervalSince(lastMiniRead) > 48 * 60 * 60 {
+      return .init(text: "Nothing read since \(time). Is the mini running?", tone: .warning)
+    }
+    return .init(text: "The mini reads these · \(count) · last read \(time)", tone: .normal)
   }
 }
