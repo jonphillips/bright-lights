@@ -1,4 +1,5 @@
 import BrightLightsSchema
+import BrightLightsChecking
 import Dependencies
 import SQLiteData
 import SwiftUI
@@ -6,7 +7,11 @@ import Sharing
 
 struct SourcesView: View {
   @FetchAll(Source.active.order(by: \.name)) private var sources
+  @FetchAll(Stay.order(by: \.arrivesOn)) private var stays
+  @FetchAll(Listing.canonical.order(by: \.startsAt)) private var listings
   var body: some View {
+    let now = Date.now
+    let facts = SourceFacts.make(listings: listings, sources: sources, stays: stays, now: now)
     List {
       let ordered = sources.sorted { NameOrder.areInIncreasingOrder($0.name, $1.name) }
       let flagged = ordered.filter { $0.flaggedAt != nil }
@@ -15,7 +20,7 @@ struct SourcesView: View {
           ForEach(flagged) { source in
             NavigationLink { SourceDetailView(source: source) } label: {
               VStack(alignment: .leading, spacing: 3) {
-                SourceRow(source: source)
+                SourceRow(source: source, facts: facts[source.id] ?? SourceFacts(), stays: stays, now: now)
                 if let note = source.flagNote {
                   Text(note).font(.caption).foregroundStyle(.secondary)
                 }
@@ -26,12 +31,16 @@ struct SourcesView: View {
       }
       Section("Automated") {
         ForEach(ordered.filter { $0.mode == .automated && $0.flaggedAt == nil }) { source in
-          NavigationLink { SourceDetailView(source: source) } label: { SourceRow(source: source) }
+          NavigationLink { SourceDetailView(source: source) } label: {
+            SourceRow(source: source, facts: facts[source.id] ?? SourceFacts(), stays: stays, now: now)
+          }
         }
       }
       Section("Manual") {
         ForEach(ordered.filter { $0.mode == .manual && $0.flaggedAt == nil }) { source in
-          NavigationLink { SourceDetailView(source: source) } label: { SourceRow(source: source) }
+          NavigationLink { SourceDetailView(source: source) } label: {
+            SourceRow(source: source, facts: facts[source.id] ?? SourceFacts(), stays: stays, now: now)
+          }
         }
       }
     }
@@ -41,6 +50,9 @@ struct SourcesView: View {
 
 private struct SourceRow: View {
   let source: Source
+  let facts: SourceFacts
+  let stays: [Stay]
+  let now: Date
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
@@ -48,16 +60,8 @@ private struct SourceRow: View {
       if source.flaggedAt != nil { Image(systemName: "flag.fill").font(.caption).foregroundStyle(.orange) }
       Text("\(source.area) · \(source.methodLabel)")
         .font(.subheadline).foregroundStyle(.secondary)
-      Text("Checks \(source.cadence) · \(source.lastCheckOutcome.rawValue)")
-        .font(.caption).foregroundStyle(.secondary)
-      if let checked = source.lastCheckedAt {
-        Text("Checked \(checked, style: .relative) ago")
-          .font(.caption).foregroundStyle(.secondary)
-      }
-      if source.needsManualLook {
-        Label("Needs a manual look", systemImage: "exclamationmark.triangle.fill")
-          .font(.caption).foregroundStyle(.orange)
-      }
+      SourceStatusDetails(status: SourceStatus(source: source, stays: stays, now: now),
+        source: source, facts: facts, stays: stays, now: now)
     }
     .padding(.vertical, 3)
   }

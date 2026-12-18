@@ -8,40 +8,66 @@ struct RoundsList: View {
   @Environment(AppRouter.self) private var router
   @FetchAll(Source.active.order(by: \.name)) private var sources
   @FetchAll(Stay.order(by: \.arrivesOn)) private var stays
+  @FetchAll(Listing.canonical.order(by: \.startsAt)) private var listings
   let newProjection: NewProjection
   let onSelect: (Source) -> Void
   let onReview: (Source) -> Void
 
-  private var projection: RoundsProjection { RoundsProjection(sources: sources, stays: stays, now: .now) }
-
   var body: some View {
+    let now = Date.now
+    let projection = RoundsProjection(sources: sources, stays: stays, now: now)
+    let facts = SourceFacts.make(listings: listings, sources: sources, stays: stays, now: now)
+    let readyIDs = Set(newProjection.groups.map(\.source.id))
+    let header = projection.miniHeader(now: now)
     List {
       StayRibbonView(stays: stays) { router.selection = .stays }
-      sourceSection("Ready to review", sources: newProjection.groups.map(\.source), ready: true)
-      let readyIDs = Set(newProjection.groups.map(\.source.id))
-      sourceSection("Due", sources: projection.due.filter { !readyIDs.contains($0.id) })
-      sourceSection("Not reading automatically", sources: projection.notReadingAutomatically.filter { !readyIDs.contains($0.id) })
-      sourceSection("Up to date", sources: projection.upToDate.filter { !readyIDs.contains($0.id) })
+      sourceSection("Ready to review", sources: newProjection.groups.map(\.source), facts: facts, now: now, ready: true)
+      sourceSection("Needs you", sources: (projection.due + projection.notReadingAutomatically)
+        .filter { !readyIDs.contains($0.id) }, facts: facts, now: now)
+      sourceSection("Up to date", sources: projection.upToDate.filter { !readyIDs.contains($0.id) }, facts: facts, now: now)
+      Section {
+        sourceRows(projection.miniReads.filter { !readyIDs.contains($0.id) }, facts: facts, now: now)
+      } header: {
+        Text(header.text).foregroundStyle(header.tone == .warning ? Color.orange : Color.secondary)
+          .accessibilityIdentifier("capture-mini-header")
+      }
     }
   }
 
-  @ViewBuilder private func sourceSection(_ title: String, sources: [Source], ready: Bool = false) -> some View {
+  @ViewBuilder private func sourceSection(
+    _ title: String, sources: [Source], facts: [Source.ID: SourceFacts], now: Date, ready: Bool = false
+  ) -> some View {
     if !sources.isEmpty {
       Section(title) {
-        ForEach(sources) { source in
-          Button { ready ? onReview(source) : onSelect(source) } label: {
-            SourceRoundRow(source: source, isCurrent: browser.currentRoundsSource?.id == source.id,
-              reviewCount: ready ? newProjection.count(for: source.id) : nil)
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .contentShape(.rect)
-          }
-          .buttonStyle(.plain)
-          .swipeActions(edge: .trailing) {
-            Button { browser.markChecked(source) } label: {
-              Label("Mark as checked", systemImage: "checkmark")
-            }.tint(.blue)
-          }
+        sourceRows(sources, facts: facts, now: now, ready: ready)
+      }
+    }
+  }
+
+  private func sourceRows(
+    _ sources: [Source], facts: [Source.ID: SourceFacts], now: Date, ready: Bool = false
+  ) -> some View {
+    ForEach(sources) { source in
+      let row = Button { ready ? onReview(source) : onSelect(source) } label: {
+        SourceRoundRow(
+          source: source, status: SourceStatus(source: source, stays: stays, now: now),
+          facts: facts[source.id] ?? SourceFacts(), stays: stays, now: now,
+          isCurrent: browser.currentRoundsSource?.id == source.id,
+          reviewCount: ready ? newProjection.count(for: source.id) : nil
+        )
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("capture-source-\(source.registryID)")
+      if source.mode == .manual {
+        row.swipeActions(edge: .trailing) {
+          Button { browser.markChecked(source) } label: {
+            Label("Mark as checked", systemImage: "checkmark")
+          }.tint(.blue)
         }
+      } else {
+        row
       }
     }
   }
@@ -49,6 +75,10 @@ struct RoundsList: View {
 
 private struct SourceRoundRow: View {
   let source: Source
+  let status: SourceStatus
+  let facts: SourceFacts
+  let stays: [Stay]
+  let now: Date
   let isCurrent: Bool
   let reviewCount: Int?
 
@@ -78,11 +108,26 @@ private struct SourceRoundRow: View {
             .foregroundStyle(Color.accentColor)
         }
       }
-      Text("\(source.lastCheckedAt.map { $0.formatted(.relative(presentation: .named)) + " ago" } ?? "never") · \(source.lastListingCount.map(String.init) ?? "—") listings")
-        .font(.caption).foregroundStyle(.secondary)
-      if source.needsManualLook, let note = source.lastCheckNote {
-        Text(note).font(.caption).foregroundStyle(.orange)
-      }
+      SourceStatusDetails(status: status, source: source, facts: facts, stays: stays, now: now)
     }.padding(.vertical, 3)
+  }
+}
+
+struct SourceStatusDetails: View {
+  let status: SourceStatus
+  let source: Source
+  let facts: SourceFacts
+  let stays: [Stay]
+  let now: Date
+
+  var body: some View {
+    let line = status.statusLine(source: source, stays: stays, now: now)
+    VStack(alignment: .leading, spacing: 3) {
+      Text(line.text)
+        .font(.subheadline)
+        .foregroundStyle(line.tone == .warning ? Color.orange : Color.primary)
+      Text(facts.line(source: source, now: now))
+        .font(.caption).foregroundStyle(.secondary)
+    }
   }
 }

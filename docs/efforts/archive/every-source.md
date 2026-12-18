@@ -6,8 +6,8 @@ in words what state the source is in (up to date, due, behind, failing, empty), 
 last read, upcoming shows, how far ahead, and how many fall in the next stay. Settings → Sources uses the same rows.
 No schema change.
 
-**Implements:** [ADR-0005 Amendment 5](../decisions/0005-rounds-and-browser-capture.md#amendment-5--every-source-and-what-state-its-in-proposed-2026-12-16).
-Branch `effort/every-source`. Queued after [stays-in-view](archive/stays-in-view.md), whose `StayWindows` it uses.
+**Implements:** [ADR-0005 Amendment 5](../../decisions/0005-rounds-and-browser-capture.md#amendment-5--every-source-and-what-state-its-in-proposed-2026-12-16).
+Branch `effort/every-source`. Queued after [stays-in-view](stays-in-view.md), whose `StayWindows` it uses.
 **Model:** `RoundsProjection` (`BrightLightsChecking`), `SourceCadence.interval`, `CoveredListing.isCovered`,
 `RoundsList` and `SourceRoundRow` (`BrightLights/RoundsList.swift`), `SourcesView`'s row (`BrightLights/SourcesView.swift`).
 
