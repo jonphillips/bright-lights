@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-17 — Every source in Capture (`effort/every-source`)
+
+- **Result:** Capture now groups all active sources by checking state and shows the mini heartbeat. Capture and Settings share source status and upcoming listing facts, including counts for the current or next stay.
+- **Verification:** Ran against 8672bac (pushed to origin/effort/every-source). Passed: git commit -m Make Capture UI rows identifiable and test pane scrolling; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled NO -only-testing:BrightLightsUITests/NavigationAndReviewUITests/testCaptureAndSettingsDescribe; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. Two targeted iPad simulator UI tests passed. The library suite reports one existing known issue.
+- **Owed:** every-source's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-17 — Stay windows in screening (`effort/stays-in-view`)
 
 - **Result:** Events to Review, Capture and source screening now show the stay ribbon. Listing tags and Coming up share New York stay windows and titles.

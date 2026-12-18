@@ -30,6 +30,7 @@ D15).
 - **mini-reads-calendar:** TestFlight on iPad → Capture → open unionhallny.com/calendar and check the readable mini status. Open Union Hall on Eventbrite and check the full skipped-venue message. ([brief](efforts/archive/mini-reads-calendar.md))
 - **settings-panes:** On the mini → Settings, open each pane and check scrolling and the Command-comma shortcut. In Sources and checking, run Check all now and check progress, disabled button, and Last pass. On iPad, check the panes and Share household. ([brief](efforts/archive/settings-panes.md))
 - **stays-in-view:** On iPad, open Events to Review and tap the ribbon → Stays opens. Open a source → ribbon stays under its name and each listing says the matching stay or Away. Open Capture → ribbon is the first row. Open Coming up → stay titles match the ribbon. ([brief](efforts/archive/stays-in-view.md))
+- **every-source:** TestFlight, iPad, after the mini has run a nightly pass. Open Capture → every source is listed and The mini reads these is last with its count and an overnight read time. Find Brooklyn Steel there → its row shows the number of shows, how far ahead they go, and the count in the next stay. Open a manual source → it says Due or Up to date with its next due time. Open Settings → Sources → the same rows show the same status and facts. ([brief](efforts/archive/every-source.md))
 
 ## Setup steps held for Jon
 
