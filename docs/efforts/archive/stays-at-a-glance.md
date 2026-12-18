@@ -5,8 +5,8 @@
 Tapping a card still opens the stay plan. Multi-day trips on the calendar between stays show as one quiet line each
 ("Jan 12–15 · Boston"), so the time at home reads at a glance. No schema change, no model.
 
-**Implements:** [ADR-0019 Amendment 1](../decisions/0019-the-calendar-and-stays.md#amendment-1--the-stays-screen-at-a-glance-and-our-trips-between-stays-proposed-2026-12-17).
-Branch `effort/stays-at-a-glance`. Queued after [every-source](archive/every-source.md).
+**Implements:** [ADR-0019 Amendment 1](../../decisions/0019-the-calendar-and-stays.md#amendment-1--the-stays-screen-at-a-glance-and-our-trips-between-stays-proposed-2026-12-17).
+Branch `effort/stays-at-a-glance`. Queued after [every-source](every-source.md).
 **Model:** `StaysView` (`BrightLights/StaysView.swift`: `stayRow`, `readCalendar`, `stayTitle`),
 `StayPlanProjection` and `Stay.dayRange` (`BrightLightsSchema/StayPlan.swift`), `StayCalendarProjection` and its
 `timelineRows` (`BrightLightsPlaces/StayCalendarProjection.swift`), `HomeCommitments` (its day arithmetic and its

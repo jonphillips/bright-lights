@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-17 — The Stays screen at a glance (`effort/stays-at-a-glance`)
+
+- **Result:** Upcoming and current stays show day boxes drawn from the stay plan, with multi-day trips between stays shown in date order. Calendar reads extend through the last stay.
+- **Verification:** Ran against 4495269 (pushed to origin/effort/stays-at-a-glance). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; swift test --package-path BrightLightsLibrary --filter StayGlanceTests|AwayTripsTests|StayWindowsTests. Failed: none. The full scripts/check-drift.sh gate passed. The existing SchemaTests known issue and vendored SQLiteData deprecation warnings remain.
+- **Owed:** stays-at-a-glance's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-17 — Every source in Capture (`effort/every-source`)
 
 - **Result:** Capture now groups all active sources by checking state and shows the mini heartbeat. Capture and Settings share source status and upcoming listing facts, including counts for the current or next stay.

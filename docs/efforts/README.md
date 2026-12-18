@@ -9,4 +9,3 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [stays-at-a-glance.md](stays-at-a-glance.md) | [ADR-0019](../decisions/0019-the-calendar-and-stays.md) | Ready |
