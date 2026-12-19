@@ -10,12 +10,6 @@ import Testing
 
 @Suite(.serialized, .dependencies { try $0.bootstrapBrightLightsDatabase() })
 struct RoundsAndBrowserCaptureTests {
-  @Test func roundProminenceFollowsReviewDoneNextOrderAndReadingHasNone() {
-    #expect(RoundsProjection.nextStep(isReading: true, unscreenedCount: 2, sourceIsChecked: false) == nil)
-    #expect(RoundsProjection.nextStep(isReading: false, unscreenedCount: 2, sourceIsChecked: false) == .review)
-    #expect(RoundsProjection.nextStep(isReading: false, unscreenedCount: 0, sourceIsChecked: false) == .done)
-    #expect(RoundsProjection.nextStep(isReading: false, unscreenedCount: 0, sourceIsChecked: true) == .next)
-  }
   @Dependency(\.defaultDatabase) var database
 
   @Test func calendarReadByMacNeedsNoKeyAndLeavesSourceUntouched() async throws {
@@ -78,40 +72,38 @@ struct RoundsAndBrowserCaptureTests {
     #expect(result.badgeCount == 3)
   }
 
-  @Test func nextSourceSkipsCurrentAndMovesFromDueToManualLook() {
+  @Test func nextWalksDueSourcesOnceThenChecksFailedSources() {
     let now = Date(timeIntervalSince1970: 1_900_000_000)
-    let first = source("Alpha due", mode: .manual)
-    let current = source("Beta due", mode: .manual)
-    var failed = source("C failed", mode: .automated)
+    let first = source("Alpha", mode: .manual)
+    let second = source("Beta", mode: .manual)
+    let third = source("Gamma", mode: .manual)
+    var failed = source("Failed", mode: .automated)
     failed.consecutiveFailures = Source.manualLookFailureThreshold
-    let result = RoundsProjection(sources: [first, current, failed], stays: [], now: now)
-
-    #expect(result.next(after: nil)?.id == first.id)
-    #expect(result.next(after: first.id)?.id == current.id)
-    #expect(result.next(after: current.id)?.id == first.id)
-
-    let lastDue = RoundsProjection(sources: [current, failed], stays: [], now: now)
-    #expect(lastDue.next(after: current.id)?.id == failed.id)
+    let round = RoundsProjection(sources: [third, failed, second, first], stays: [], now: now)
+    var opened: Set<Source.ID> = []
+    #expect(round.next(after: nil, opened: opened)?.id == first.id)
+    opened.insert(first.id)
+    #expect(round.next(after: first.id, opened: opened)?.id == second.id)
+    opened.insert(second.id)
+    #expect(round.next(after: second.id, opened: opened)?.id == third.id)
+    opened.insert(third.id)
+    #expect(round.next(after: third.id, opened: opened)?.id == failed.id)
+    opened.insert(failed.id)
+    #expect(round.next(after: failed.id, opened: opened) == nil)
   }
 
-  @Test func nextSourceStartsAtTopAfterCurrentLeavesDue() {
+  @Test func nextSkipsSourcesOpenedFromTheListAndSourcesCheckedMidRound() {
     let now = Date(timeIntervalSince1970: 1_900_000_000)
-    let checked = source("Already checked", mode: .manual, lastCheckedAt: now)
-    let due = source("Still due", mode: .manual)
-    let result = RoundsProjection(sources: [checked, due], stays: [], now: now)
-
-    #expect(result.due.map(\.id) == [due.id])
-    #expect(result.next(after: checked.id)?.id == due.id)
-  }
-
-  @Test func nextSourceIsNilWhenGroupsAreEmptyOrOnlyContainCurrent() {
-    let now = Date(timeIntervalSince1970: 1_900_000_000)
-    let current = source("Current", mode: .manual)
-    let due = RoundsProjection(sources: [current], stays: [], now: now)
-    let empty = RoundsProjection(sources: [], stays: [], now: now)
-
-    #expect(due.next(after: current.id) == nil)
-    #expect(empty.next(after: nil) == nil)
+    let first = source("Alpha", mode: .manual)
+    let second = source("Beta", mode: .manual)
+    let third = source("Gamma", mode: .manual)
+    let checked = source("Beta", mode: .manual, lastCheckedAt: now)
+    let round = RoundsProjection(sources: [first, second, third], stays: [], now: now)
+    #expect(round.next(after: first.id, opened: [first.id, second.id])?.id == third.id)
+    let updated = RoundsProjection(sources: [first, checked, third], stays: [], now: now)
+    #expect(updated.next(after: first.id, opened: [first.id])?.id == third.id)
+    #expect(updated.next(after: third.id, opened: [first.id, third.id]) == nil)
+    #expect(RoundsProjection(sources: [], stays: [], now: now).next(after: nil, opened: []) == nil)
   }
 
   @Test func manualWeeklySourcesUseNightlyCadenceDuringStay() {

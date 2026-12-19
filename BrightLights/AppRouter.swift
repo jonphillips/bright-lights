@@ -19,12 +19,10 @@ final class AppRouter {
   var selection: AppScreen? = .comingUp {
     willSet {
       guard isRegularWidth, selection != newValue else { return }
-      if selection == .new { newPath.removeAll() }
       if selection == .lists { listsPath.removeAll() }
     }
   }
   var pendingPlaceID: UUID?
-  var newPath: [Source.ID] = []
   var listsPath: [ListsRoute] = []
   var columnVisibility: NavigationSplitViewVisibility = .all
   var inspectorPresented = false

@@ -6,8 +6,8 @@ what this round already opened, Review no longer stands in front of Next, Done b
 menu, the iPad's empty page is a summary rather than a second copy of the list, and healthy rows say nothing. No
 schema change, no model change.
 
-**Implements:** [ADR-0006 Amendment 1](../decisions/0006-screening-and-the-taste-record.md#amendment-1--one-review-across-sources-proposed-2026-12-19)
-and [ADR-0005 Amendment 6](../decisions/0005-rounds-and-browser-capture.md#amendment-6--next-look-next-proposed-2026-12-19).
+**Implements:** [ADR-0006 Amendment 1](../../decisions/0006-screening-and-the-taste-record.md#amendment-1--one-review-across-sources-proposed-2026-12-19)
+and [ADR-0005 Amendment 6](../../decisions/0005-rounds-and-browser-capture.md#amendment-6--next-look-next-proposed-2026-12-19).
 Branch `effort/one-review`. One PR.
 **Model:** `NewProjection` and `NewSourceGroup` (`BrightLightsSchema/NewProjection.swift`), `StayWindows`
 (`BrightLightsSchema/StayWindows.swift`), `TasteCounts.sorted` and `TastePrompt.batches` (`BrightLightsTaste`),

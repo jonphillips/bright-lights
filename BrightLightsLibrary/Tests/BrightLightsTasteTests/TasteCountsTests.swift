@@ -134,6 +134,17 @@ struct TasteCountsTests {
     #expect(TasteCounts(records: []).sorted([later, sameDateB, sameDateA], sourceRegistryID: "alpha").map(\.id) == [sameDateA.id, sameDateB.id, later.id])
   }
 
+  @Test func sortingAcrossSourcesUsesEachListingsOwnSourceRate() {
+    let records = (0..<4).map { record("a\($0)", source: "alpha", title: "Other", kind: .kept) }
+      + (0..<4).map { record("b\($0)", source: "beta", title: "Other", kind: .cleared) }
+    let alpha = listing("alpha", title: "New", start: 200)
+    let beta = listing("beta", title: "New", start: 100)
+    let counts = TasteCounts(records: records)
+    #expect(counts.sorted([beta, alpha], sourceRegistryID: { $0.stableKey }).map(\.id) == [alpha.id, beta.id])
+    #expect(counts.sorted([beta, alpha], sourceRegistryID: { _ in "alpha" }).map(\.id)
+      == counts.sorted([beta, alpha], sourceRegistryID: "alpha").map(\.id))
+  }
+
   @Test func verdictsOnlyChangeLikelyFirstOrder() {
     let records = [
       record("liked-1", source: "alpha", title: "Liked", kind: .kept),

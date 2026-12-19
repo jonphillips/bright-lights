@@ -58,8 +58,9 @@ public struct SourceFacts: Equatable, Sendable {
     } else {
       shows = "No upcoming shows"
     }
-    let stay = inStay.map {
-      "\($0.count) in \(StayWindows.title($0.stay, calendar: SourceDisplayDate.calendar))"
+    let stay = inStay.flatMap {
+      guard $0.count > 0 else { return nil as String? }
+      return "\($0.count) in \(StayWindows.title($0.stay, calendar: SourceDisplayDate.calendar))"
     }
     return [last, shows, stay].compactMap { $0 }.joined(separator: " · ")
   }

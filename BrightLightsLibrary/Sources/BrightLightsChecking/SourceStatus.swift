@@ -11,6 +11,11 @@ public enum SourceStatus: Equatable, Sendable {
   case empty(lastReadAt: Date)
   case reading(lastReadAt: Date)
 
+  public var isReading: Bool {
+    if case .reading = self { return true }
+    return false
+  }
+
   public enum Tone: Equatable, Sendable { case normal, warning }
 
   public struct Line: Equatable, Sendable {

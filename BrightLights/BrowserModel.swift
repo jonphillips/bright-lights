@@ -55,6 +55,7 @@ final class BrowserModel {
   let page = WebPage.browser(contentMode: .desktop)
   private let captureEngine = BrowserCapture()
   var currentRoundsSource: Source?
+  private(set) var roundOpened: Set<Source.ID> = []
   var pendingPage: (URL, String)?
   var pendingSources: [Source] = []
   var report: BrowserCaptureReport?
@@ -95,19 +96,30 @@ final class BrowserModel {
     cancelCaptureWalk()
     dismissCaptureWalk()
     currentRoundsSource = source
+    roundOpened.insert(source.id)
     guard let url = URL(string: source.pageURL) else {
       navigationStarted(to: nil)
       return
     }
     navigationStarted(to: url)
-    page.load(URLRequest(url: url))
+    loadPage(url)
   }
+
+  func startRound() { roundOpened.removeAll() }
 
   func open(_ url: URL) {
     cancelCaptureWalk()
     currentRoundsSource = nil
     navigationStarted(to: url)
-    page.load(URLRequest(url: url))
+    loadPage(url)
+  }
+
+  private func loadPage(_ url: URL) {
+    Task { @MainActor in
+      do {
+        for try await _ in page.load(URLRequest(url: url)) {}
+      } catch {}
+    }
   }
 
   func capture(page webPage: WebPage, sources: [Source], assignedSource: Source? = nil) async {

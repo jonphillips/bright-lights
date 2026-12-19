@@ -3,6 +3,45 @@ import BrightLightsSchema
 import SQLiteData
 import SwiftUI
 
+func captureRoundStatus(needsYou: Int, review: Int) -> String {
+  var parts: [String] = []
+  if needsYou > 0 { parts.append(needsYou == 1 ? "1 source needs you" : "\(needsYou) sources need you") }
+  if review > 0 { parts.append(review == 1 ? "1 event to review" : "\(review) events to review") }
+  return parts.isEmpty ? "Nothing needs you" : parts.joined(separator: " · ")
+}
+
+struct CaptureSummary: View {
+  let stays: [Stay]
+  let needsYou: Int
+  let review: Int
+  let onStays: () -> Void
+  let onStart: () -> Void
+  let onReview: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      StayRibbonView(stays: stays, onOpen: onStays)
+      Text(captureRoundStatus(needsYou: needsYou, review: review))
+        .font(.subheadline).foregroundStyle(.secondary)
+      HStack {
+        Button("Start round · \(needsYou)", action: onStart)
+          .buttonStyle(.borderedProminent)
+          .disabled(needsYou == 0)
+          .accessibilityIdentifier("capture-summary-start-round")
+        if review > 0 {
+          Button("Review \(review)", action: onReview)
+            .buttonStyle(.bordered)
+        }
+      }
+      Spacer()
+    }
+    .padding()
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("capture-summary")
+  }
+}
+
 struct RoundsList: View {
   @Environment(BrowserModel.self) private var browser
   @Environment(AppRouter.self) private var router
@@ -11,22 +50,29 @@ struct RoundsList: View {
   @FetchAll(Listing.canonical.order(by: \.startsAt)) private var listings
   let newProjection: NewProjection
   let onSelect: (Source) -> Void
-  let onReview: (Source) -> Void
+  let onReview: () -> Void
 
   var body: some View {
     let now = Date.now
     let projection = RoundsProjection(sources: sources, stays: stays, now: now)
     let facts = SourceFacts.make(listings: listings, sources: sources, stays: stays, now: now)
-    let readyIDs = Set(newProjection.groups.map(\.source.id))
     let header = projection.miniHeader(now: now)
     List {
       StayRibbonView(stays: stays) { router.selection = .stays }
-      sourceSection("Ready to review", sources: newProjection.groups.map(\.source), facts: facts, now: now, ready: true)
-      sourceSection("Needs you", sources: (projection.due + projection.notReadingAutomatically)
-        .filter { !readyIDs.contains($0.id) }, facts: facts, now: now)
-      sourceSection("Up to date", sources: projection.upToDate.filter { !readyIDs.contains($0.id) }, facts: facts, now: now)
+      if newProjection.total > 0 {
+        Button(action: onReview) {
+          HStack {
+            Text(newProjection.total == 1 ? "1 event to review" : "\(newProjection.total) events to review")
+            Spacer()
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+          }
+        }
+        .accessibilityIdentifier("capture-review-all")
+      }
+      sourceSection("Needs you", sources: projection.due + projection.notReadingAutomatically, facts: facts, now: now)
+      sourceSection("Up to date", sources: projection.upToDate, facts: facts, now: now)
       Section {
-        sourceRows(projection.miniReads.filter { !readyIDs.contains($0.id) }, facts: facts, now: now)
+        sourceRows(projection.miniReads, facts: facts, now: now)
       } header: {
         Text(header.text).foregroundStyle(header.tone == .warning ? Color.orange : Color.secondary)
           .accessibilityIdentifier("capture-mini-header")
@@ -35,25 +81,20 @@ struct RoundsList: View {
   }
 
   @ViewBuilder private func sourceSection(
-    _ title: String, sources: [Source], facts: [Source.ID: SourceFacts], now: Date, ready: Bool = false
+    _ title: String, sources: [Source], facts: [Source.ID: SourceFacts], now: Date
   ) -> some View {
     if !sources.isEmpty {
-      Section(title) {
-        sourceRows(sources, facts: facts, now: now, ready: ready)
-      }
+      Section(title) { sourceRows(sources, facts: facts, now: now) }
     }
   }
 
-  private func sourceRows(
-    _ sources: [Source], facts: [Source.ID: SourceFacts], now: Date, ready: Bool = false
-  ) -> some View {
+  private func sourceRows(_ sources: [Source], facts: [Source.ID: SourceFacts], now: Date) -> some View {
     ForEach(sources) { source in
-      let row = Button { ready ? onReview(source) : onSelect(source) } label: {
+      let row = Button { onSelect(source) } label: {
         SourceRoundRow(
           source: source, status: SourceStatus(source: source, stays: stays, now: now),
           facts: facts[source.id] ?? SourceFacts(), stays: stays, now: now,
-          isCurrent: browser.currentRoundsSource?.id == source.id,
-          reviewCount: ready ? newProjection.count(for: source.id) : nil
+          isCurrent: browser.currentRoundsSource?.id == source.id
         )
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
@@ -63,7 +104,7 @@ struct RoundsList: View {
       if source.mode == .manual {
         row.swipeActions(edge: .trailing) {
           Button { browser.markChecked(source) } label: {
-            Label("Mark as checked", systemImage: "checkmark")
+            Label("Mark checked", systemImage: "checkmark")
           }.tint(.blue)
         }
       } else {
@@ -80,7 +121,6 @@ private struct SourceRoundRow: View {
   let stays: [Stay]
   let now: Date
   let isCurrent: Bool
-  let reviewCount: Int?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 3) {
@@ -100,15 +140,8 @@ private struct SourceRoundRow: View {
             .labelStyle(.iconOnly)
             .accessibilityLabel("Current source")
         }
-        if let reviewCount {
-          Text("\(reviewCount) to review")
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 9).padding(.vertical, 5)
-            .background(Color.accentColor.opacity(0.14), in: Capsule())
-            .foregroundStyle(Color.accentColor)
-        }
       }
-      SourceStatusDetails(status: status, source: source, facts: facts, stays: stays, now: now)
+      SourceStatusDetails(status: status, source: source, facts: facts, stays: stays, now: now, quietWhenReading: true)
     }.padding(.vertical, 3)
   }
 }
@@ -119,13 +152,16 @@ struct SourceStatusDetails: View {
   let facts: SourceFacts
   let stays: [Stay]
   let now: Date
+  var quietWhenReading = false
 
   var body: some View {
     let line = status.statusLine(source: source, stays: stays, now: now)
     VStack(alignment: .leading, spacing: 3) {
-      Text(line.text)
-        .font(.subheadline)
-        .foregroundStyle(line.tone == .warning ? Color.orange : Color.primary)
+      if !quietWhenReading || !status.isReading {
+        Text(line.text)
+          .font(.subheadline)
+          .foregroundStyle(line.tone == .warning ? Color.orange : Color.primary)
+      }
       Text(facts.line(source: source, now: now))
         .font(.caption).foregroundStyle(.secondary)
     }

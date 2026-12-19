@@ -56,13 +56,7 @@ struct AppRouterTests {
 
   @Test func leavingPushedPathsClearsThemBeforeRegularWidthSelectionChanges() {
     let router = regularRouter()
-    let sourceID = UUID()
     let listID = UUID()
-
-    router.selection = .new
-    router.newPath = [sourceID]
-    router.selection = .settings
-    #expect(router.newPath.isEmpty)
 
     router.selection = .lists
     router.listsPath = [.list(listID)]
@@ -72,13 +66,7 @@ struct AppRouterTests {
 
   @Test func leavingPushedPathsPreservesThemOnCompactWidth() {
     let router = AppRouter(browserModel: BrowserModel())
-    let sourceID = UUID()
     let listID = UUID()
-
-    router.selection = .new
-    router.newPath = [sourceID]
-    router.selection = .settings
-    #expect(router.newPath == [sourceID])
 
     router.selection = .lists
     router.listsPath = [.list(listID)]
