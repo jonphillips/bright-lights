@@ -54,6 +54,9 @@ Sources seeded from the survey; automated checks on the Mac; the extraction engi
 - **When to come next (M12):** the Stays screen suggests up to three weeks from what's only on then, scored by the
   app from our reactions and taste counts, with home commitments on the calendar ruling weeks out. A tap adds the
   stay ([ADR-0020](decisions/0020-when-to-come-next.md)).
+- **Artists Jon plays:** Vinyl Fever, on the mini, writes the artists Jon plays, and the mini matches them to
+  upcoming listings by exact name. A row says "Jon played 214× · Big Thief", and Likely first puts it first
+  ([ADR-0022](decisions/0022-artists-jon-plays.md)).
 - **Taste (M3):** a screen lists likely keeps first by keep rates, and a model that reads the taste record and
   Jon and Wendy's taste notes suggests keep or clear with a reason. It suggests, and a person still decides
   ([ADR-0010](decisions/0010-taste-suggests-jon-decides.md)).
