@@ -5,6 +5,10 @@
 browser, which captures the listings on every page Jon views on that source's site through the same extraction
 engine. Looking is capturing.*
 
+*Amended 2026-12-19 (Amendment 6, below, proposed): a round is Next, look, Next. Next walks the list in order and
+skips what this round already opened, screening waits for one review at the end, and Done moves to a menu. With the
+panel open on iPad, the empty page is a summary rather than a second copy of the list. Healthy rows say nothing.*
+
 *Amended 2026-12-16 (Amendment 5, below, proposed): the Capture list shows every source, with the ones the mini
 reads last, and each row says in words what state its source is in. Decision 1's due-list is its top part.*
 
@@ -261,4 +265,62 @@ whether that's fine, and Settings → Sources shows raw values ("Checks nightly 
 - No schema change: every fact is a stored field or a count over stored listings.
 - A behind source stays in the mini section rather than raising the badge. A mini that's down makes all of them
   behind at once, and the fix is the mini, which the header names, not capturing 19 sites by hand.
+
+## Amendment 6 — Next, look, Next (proposed 2026-12-19)
+
+### Context
+
+Jon, 2026-12-19, with a screenshot of Capture on the iPad and no page open: "How could we both make this slightly
+more elegantly designed … and then make the actual workflow more efficient … how better for me to just
+next->next->next on the needs you". What the screenshot and the code show:
+
+- **Next doesn't walk the list.** `RoundsProjection.next(after:)` returns the first source in Needs you that isn't
+  the current one. A source Jon opens and leaves unchecked stays first, so Next from the second source goes back to
+  it. A test pins that behavior.
+- **Screening interrupts the round.** When a capture brings in new listings, the bar makes Review the prominent
+  step ahead of Next, so each source with something new costs a screen before Jon can move on.
+- **Done is usually redundant.** A capture that includes the source's listing page already marks it checked
+  (decision 3). Done matters only when it didn't, and it sits on the bar for every source.
+- **The list appears twice.** On iPad with the panel open and no page, the empty page and the panel show the same
+  list side by side.
+- **Every healthy row repeats itself.** "✓ The mini reads this · nightly" is on every row of the mini's sources,
+  whose section header already says so, and "0 in Jan 3–8?" is on most rows.
+- **With no page open, the bar is four disabled buttons** and grey text, "Choose a source to begin the round".
+
+Jon settled two points: Next stays manual (a round never moves on by itself), and everything new gets reviewed,
+not only listings in a planned stay (ADR-0006 Amendment 1).
+
+### Decision
+
+1. **Next walks Needs you in order and skips what this round has opened.** A round is the set of sources opened
+   from Capture since it began. Next opens the first source in Needs you, in its order, that the round hasn't
+   opened. When none is left, it reads **Round done**. Opening a source any other way, from the list or Sources,
+   also adds it to the round. The round lives in memory on the device: it begins with **Start round** (decision 4)
+   or when Next is pressed with nothing open, and it ends when the app quits.
+2. **Next is the round's one prominent button** whenever a source is open and nothing is reading. Review is no
+   longer a step in front of it. The bar holds **Capture** (or MultiCapture), **Review N** when the open source has
+   new listings, **Next**, and the source's menu. Review N still opens that source's screen (ADR-0006 Amendment 1,
+   decision 5), and whatever Jon doesn't review there waits in Events to Review.
+3. **Done becomes Mark checked, in the source's menu,** for a manual source that isn't checked. The row swipe
+   action stays. **Import list** and **Update list** stay on the bar only when no source is open or the page is a
+   list's page. Otherwise they're in the menu.
+4. **With nothing open, the bar is one button,** **Start round · N** (N is Needs you's count), or **Nothing needs
+   you**, disabled, when it's empty. The grey line says "N sources need you · M events to review".
+5. **The empty page is a summary when the panel shows the list.** On regular width with the panel open, the empty
+   page holds the stay ribbon, the line from decision 4, **Start round**, and **Review M**, which opens Events to
+   Review. Where the panel is hidden or is a sheet (iPhone), the empty page keeps the list, as today.
+6. **Ready to review becomes one row** at the top of the list: "M events to review", which opens Events to Review.
+   The sources it held go back to their own sections.
+7. **A healthy row says nothing about its status.** In Capture's list, a source the mini is reading
+   (`SourceStatus.reading`) has no status line, since its section's header says it. Every other status keeps its
+   line. Settings → Sources still shows every status, so Amendment 5 decision 4 holds: where both screens show a
+   status, it's the same one.
+8. **A row's facts drop a zero.** The facts line leaves out the stay count when it's 0, on both screens.
+9. **A keyboard shortcut for Next:** ⌥⌘→, as Safari's next tab, so it doesn't collide with text editing in a page.
+
+### Consequences
+
+- No schema change. The round is device-local and in memory, so two devices never share one.
+- `next(after:)` and `nextStep` change meaning, and their tests change with them.
+- A round with new listings at several sources ends with one review in Events to Review, not one per source.
 

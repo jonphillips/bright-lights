@@ -1,7 +1,12 @@
 # ADR-0006: Screening — new listings are kept or cleared, and a taste record outlives them
 
 *Status: accepted — 2026-11-20 (merged with the screening plan). Point 3's order is amended by
-[ADR-0010](0010-taste-suggests-jon-decides.md) D2. Summary: Every new listing waits in **Events to Review** until Jon screens it. A screen shows
+[ADR-0010](0010-taste-suggests-jon-decides.md) D2.*
+
+*Amended 2026-12-19 (Amendment 1, below, proposed): Events to Review is one screen of every new listing, across
+sources, in sections by stay, with one Done. The screen of one source stays, for right after a capture.*
+
+*Summary: Every new listing waits in **Events to Review** until Jon screens it. A screen shows
 a source's new listings with none selected. Jon taps the ones worth keeping, and **Done** clears the rest, so they
 never come back. What's on shows what was kept. Each decision is also written to a **taste record** that outlives
 its listing, so the later taste work has every keep, clear, pass and booking to learn from. Amends ADR-0002's
@@ -103,3 +108,43 @@ hundreds of decisions a month, so counts mean something here, as they do in Viny
   is a new record type, added to the Development schema. An older build can't read the new kinds, so every device,
   including the checking Mac, gets the new build before anything is screened.
 - Wendy shares everything (ADR-0002), screening included. A clear by Jon hides the listing from her as well.
+
+## Amendment 1 — one review across sources (proposed 2026-12-19)
+
+### Context
+
+Jon, 2026-12-19, looking at Capture's Ready to review section on the iPad (five sources, 14 new listings): "do I
+really need to evaluate per place? Maybe that's low value and I should just see a list of events to review?"
+
+Point 3 makes a screen one source's listings, and Events to Review is a list of sources, each opening its own screen.
+That was right on the day screening shipped, when about 1,500 listings waited and one source at a time kept the job
+manageable (Consequences, above). Now the backlog is gone and the mini brings a handful a night. Sorted by source,
+14 listings take five screens and five Dones. For a source the mini reads, the source tells Jon nothing he decides
+on: the show does. Taste counts already rank across sources by performer (ADR-0010 D2), so a single list can still
+put the likely keeps first.
+
+Jon also settled what gets reviewed: everything, not just the listings in a planned stay. He may decide on a
+spontaneous visit, and every keep and clear is a taste signal (ADR-0010).
+
+### Decision
+
+1. **Events to Review is one screen.** It lists every unscreened future listing (the same set as today's badge),
+   from every source, with none selected. It replaces the list of sources and the screen each one opened.
+2. **Sections by stay.** One section per stay that has listings in it, in stay order, titled with the stay's
+   title, then one section, **Not during a stay**, for the rest. Within a section the rows sort as ADR-0010 D2 says,
+   likely first or by date, with the same device-local toggle.
+3. **Each row names its source** at the start of its date line, since the screen no longer does.
+4. **One Done for the whole screen.** Point 3's rule holds unchanged: Done keeps the selected rows and clears every
+   other row on the screen, in one transaction, and a listing that syncs in mid-screen stays unscreened.
+5. **The screen of one source stays where its context helps:** in the Capture tab, right after a capture, while
+   Jon has the venue's page in front of him (point 4's first place). It works as before.
+6. **Suggestions are still requested per source** (ADR-0010 D4), so each request's examples come from the source
+   its rows belong to. The cache stays keyed by listing.
+
+### Consequences
+
+- No schema change, no new reaction kind, and the taste record is written exactly as before.
+- A long screen means one Done decides many rows. That was already true of a big source's screen, and point 3's
+  rule (only rows on the screen are cleared) already covers it.
+- Capture's Ready to review section becomes a single line pointing here (ADR-0005 Amendment 6).
+
