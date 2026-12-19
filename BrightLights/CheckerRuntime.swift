@@ -29,6 +29,12 @@ final class CheckerRuntime {
     var startedAt: Date
     var duration: TimeInterval
     var reports: [SourceCheckReport]
+    var artists: ArtistPlaysStatus?
+  }
+
+  struct PassOutput {
+    var reports: [SourceCheckReport]
+    var artists: ArtistPlaysStatus? = nil
   }
 
   @ObservationIgnored @Dependency(\.date.now) private var dateNow
@@ -94,13 +100,14 @@ final class CheckerRuntime {
   #endif
 
   @discardableResult
-  func runPass(trigger: CheckReportTrigger, operation: () async -> [SourceCheckReport]?) async -> Bool {
+  func runPass(trigger: CheckReportTrigger, operation: () async -> PassOutput?) async -> Bool {
     guard state == .idle else { return false }
     let startedAt = dateNow
     state = .checking(startedAt: startedAt, trigger: trigger)
     defer { state = .idle }
-    guard let reports = await operation() else { return false }
-    lastPass = Pass(trigger: trigger, startedAt: startedAt, duration: dateNow.timeIntervalSince(startedAt), reports: reports)
+    guard let output = await operation() else { return false }
+    lastPass = Pass(trigger: trigger, startedAt: startedAt, duration: dateNow.timeIntervalSince(startedAt),
+      reports: output.reports, artists: output.artists)
     return true
   }
 
@@ -109,7 +116,7 @@ final class CheckerRuntime {
     await runPass(trigger: trigger) { await performCheck(all: all, trigger: trigger) }
   }
 
-  private func performCheck(all: Bool, trigger: CheckReportTrigger) async -> [SourceCheckReport]? {
+  private func performCheck(all: Bool, trigger: CheckReportTrigger) async -> PassOutput? {
     let syncEnabled = BrightLightsSyncPolicy.isEnabled(
       debugOptIn: UserDefaults.standard.bool(forKey: "BrightLightsCloudKitSyncEnabled")
     )
@@ -138,16 +145,18 @@ final class CheckerRuntime {
         .error("CloudKit sync before source check failed: \(error.localizedDescription, privacy: .public)")
     }
     let checker = SourceChecker()
-    let checkedAt = Date.now
+    let checkedAt = dateNow
     let passReport = await checker.runPassWithHours(in: db, checkAll: all, now: checkedAt)
+    let artists = await ArtistPlaysChecker.run(in: db, now: checkedAt)
     do {
       try await syncEngine.syncChanges()
     } catch {
       Logger(subsystem: "com.jonphillips.BrightLights", category: "SourceChecks")
         .error("CloudKit sync after source check failed: \(error.localizedDescription, privacy: .public)")
     }
-    // Most hourly ticks check nothing; they write no report lines.
-    guard !passReport.sources.isEmpty || passReport.hours.tried > 0 else { return passReport.sources }
+    let output = PassOutput(reports: passReport.sources, artists: artists)
+    // Most hourly ticks check nothing; they write no report lines. The artist status rides with a pass that did.
+    guard !passReport.sources.isEmpty || passReport.hours.tried > 0 else { return output }
     do {
       let sources = try await db.read { try Source.canonical.fetchAll($0) }
       let sourcesByID = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0) })
@@ -161,12 +170,13 @@ final class CheckerRuntime {
       }
       let hoursRecord = passReport.hours.tried > 0
         ? HoursCheckReportRecord(checkedAt: checkedAt, build: build, report: passReport.hours) : nil
-      try await checkReportClient.append(records, hoursRecord, checkedAt, id)
+      let artistsRecord = artists.map { ArtistPlaysCheckReportRecord(checkedAt: checkedAt, build: build, status: $0) }
+      try await checkReportClient.append(records, hoursRecord, artistsRecord, checkedAt, id)
     } catch {
       Logger(subsystem: "com.jonphillips.BrightLights", category: "SourceChecks")
         .error("Could not append check report: \(error.localizedDescription, privacy: .public)")
     }
-    return passReport.sources
+    return output
   }
   #endif
 }

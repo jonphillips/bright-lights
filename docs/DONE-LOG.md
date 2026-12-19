@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-18 — Artists Jon plays, on a listing (`effort/artist-plays`)
+
+- **Result:** The Mac matches Vinyl Fever’s artist export to upcoming listings and syncs the matched keys. Screening, details, ordering, prompts, and check reports use the evidence.
+- **Verification:** Ran against 39108fd (pushed to origin/effort/artist-plays). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=9B71339E-7504-418E-918D-7E70412CA9FD -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled NO -only-testing:BrightLightsTests/ArtistPlaysCheckerTests -only-testing:BrightLightsTests/Che. Failed: none.
+- **Owed:** artist-plays's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-17 — The Stays screen at a glance (`effort/stays-at-a-glance`)
 
 - **Result:** Upcoming and current stays show day boxes drawn from the stay plan, with multi-day trips between stays shown in date order. Calendar reads extend through the last stay.

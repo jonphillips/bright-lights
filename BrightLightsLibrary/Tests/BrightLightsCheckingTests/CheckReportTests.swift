@@ -4,6 +4,21 @@ import Foundation
 import Testing
 
 struct CheckReportTests {
+  @Test func artistStatusIsRecordedAsItsOwnLine() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let date = date("2026-12-18")
+    let status = ArtistPlaysStatus.matched(count: 41, generatedAt: date.addingTimeInterval(12 * 60 * 60))
+    let record = ArtistPlaysCheckReportRecord(checkedAt: date, build: "test", status: status)
+    try CheckReportWriter.append([], artists: record, date: date, deviceID: UUID(), container: root)
+    let directory = root.appendingPathComponent("CheckReports", isDirectory: true)
+    let file = try #require(FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).first)
+    let data = try Data(contentsOf: file)
+    #expect(try JSONDecoder().decode(ArtistPlaysCheckReportRecord.self, from: data) == record)
+    #expect(record.kind == "artists")
+    #expect(record.status == "Vinyl Fever: 41 artists matched, from Dec 18")
+  }
+
   @Test func recordEncodesAllFieldsWithStableKeysAndNulls() throws {
     let source = Source(id: UUID(), householdID: UUID(), registryID: "venue", name: "Venue",
       type: "venue", priority: "core", area: "NYC", mode: .automated, method: "structured_html",

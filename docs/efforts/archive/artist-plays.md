@@ -5,7 +5,7 @@ upcoming listings' performers by exact name, and syncs only the artists that mat
 Rows in Events to Review and a listing's detail say "Jon played 214× · Big Thief · Selections 2024", and Likely first
 puts those listings first. No model.
 
-**Implements:** [ADR-0022](../decisions/0022-artists-jon-plays.md). Branch `effort/artist-plays`. One PR.
+**Implements:** [ADR-0022](../../decisions/0022-artists-jon-plays.md). Branch `effort/artist-plays`. One PR.
 **Model:** `TasteCounts` (`BrightLightsTaste/TasteCounts.swift`: `normalized`, `performerNames`, `sorted`,
 `result(for:)`), `TastePrompt` (its evidence lines), `ScreenList` (the evidence line at its row), `ListingDetailView`
 (`BrightLights/AppContainer.swift`), `CheckerRuntime.performCheck` and `SourceChecker.runPass` (where the hours read

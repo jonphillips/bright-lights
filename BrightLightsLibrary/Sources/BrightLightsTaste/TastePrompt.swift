@@ -102,7 +102,7 @@ public struct TastePrompt: Sendable {
 
   public static func batches(
     listings: [Listing], source: Source, records: [TasteRecord], notes: [TasteNote],
-    people: [Person], counts: TasteCounts
+    people: [Person], counts: TasteCounts, artistPlays: [ArtistPlay] = []
   ) -> [Batch] {
     let sortedNotes = notes.sorted {
       if $0.updatedAt != $1.updatedAt { return $0.updatedAt > $1.updatedAt }
@@ -116,12 +116,13 @@ public struct TastePrompt: Sendable {
     }
     return listings.chunked(into: 40).map { group in
       let rows = group.enumerated().map { offset, listing in
-        PromptRow(
+        let artistLine = ArtistPlaysLine.line(for: listing, plays: artistPlays.filter { $0.householdID == source.householdID })
+        return PromptRow(
           index: offset + 1, title: listing.title,
           performers: TasteCounts.performerNames(listing.performers), room: listing.room,
           date: formattedDate(listing.startsAt),
           source: source.name,
-          evidence: counts.evidence(for: listing, sourceRegistryID: source.registryID).map(\.line)
+          evidence: counts.evidence(for: listing, sourceRegistryID: source.registryID).map(\.line) + [artistLine].compactMap { $0 }
         )
       }
       let exampleRecords = examples(for: group, source: source, records: records)

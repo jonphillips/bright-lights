@@ -15,14 +15,14 @@ struct CheckerRuntimeTests {
         await checker.runPass(trigger: .scheduled) {
           signalStarted.yield(())
           for await _ in finish { break }
-          return []
+          return .init(reports: [])
         }
       }
       for await _ in started { break }
       #expect(checker.state == .checking(startedAt: .distantPast, trigger: .scheduled))
       let accepted = await checker.runPass(trigger: .manual) {
         Issue.record("An overlapping pass should not start")
-        return []
+        return .init(reports: [])
       }
       #expect(!accepted)
       signalFinish.yield(())
@@ -31,7 +31,7 @@ struct CheckerRuntimeTests {
       #expect(checker.lastPass?.trigger == .scheduled)
       #expect(checker.lastPass?.startedAt == .distantPast)
       #expect(checker.lastPass?.duration == .zero)
-      #expect(await checker.runPass(trigger: .manual) { [] })
+      #expect(await checker.runPass(trigger: .manual) { .init(reports: []) })
       #expect(checker.lastPass?.trigger == .manual)
       #expect(!(await checker.runPass(trigger: .scheduled) { nil }))
       #expect(checker.lastPass?.trigger == .manual)

@@ -176,15 +176,30 @@ public struct TasteCounts: Sendable {
 
   public func sorted(
     _ listings: [Listing], sourceRegistryID: String, likelyFirst: Bool = true,
-    verdicts: [Listing.ID: TasteSuggestion] = [:]
+    verdicts: [Listing.ID: TasteSuggestion] = [:], artistKeys: Set<String> = [],
+    titleArtistKeys: Set<String> = []
   ) -> [Listing] {
     listings.sorted { lhs, rhs in
       if likelyFirst {
         let lhsVerdict = verdictRank(verdicts[lhs.id])
         let rhsVerdict = verdictRank(verdicts[rhs.id])
         if lhsVerdict != rhsVerdict { return lhsVerdict < rhsVerdict }
-        let lhsScore = result(for: lhs, sourceRegistryID: sourceRegistryID).score
-        let rhsScore = result(for: rhs, sourceRegistryID: sourceRegistryID).score
+        let lhsResult = result(for: lhs, sourceRegistryID: sourceRegistryID)
+        let rhsResult = result(for: rhs, sourceRegistryID: sourceRegistryID)
+        func hasPreferredArtist(_ listing: Listing, evidence: Evidence?) -> Bool {
+          if let evidence, evidence.picked * 2 < evidence.decided {
+            switch evidence.key {
+            case .show, .performer: return false
+            case .room: break
+            }
+          }
+          return ArtistPlaysMatch.matches(listing, artistKeys: artistKeys, titleArtistKeys: titleArtistKeys)
+        }
+        let lhsArtist = hasPreferredArtist(lhs, evidence: lhsResult.evidence)
+        let rhsArtist = hasPreferredArtist(rhs, evidence: rhsResult.evidence)
+        if lhsArtist != rhsArtist { return lhsArtist }
+        let lhsScore = lhsResult.score
+        let rhsScore = rhsResult.score
         if lhsScore != rhsScore { return lhsScore > rhsScore }
       }
       if lhs.startsAt != rhs.startsAt { return lhs.startsAt < rhs.startsAt }

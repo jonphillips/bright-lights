@@ -9,6 +9,7 @@ import Sharing
 struct ScreenList: View {
   @Environment(\.openURL) private var openURL
   @FetchAll(Stay.order(by: \.arrivesOn)) private var stays
+  @FetchAll(ArtistPlay.canonical) private var artistPlays
   let source: Source
   let listings: [Listing]
   let tasteRecords: [TasteRecord]
@@ -55,13 +56,15 @@ struct ScreenList: View {
   private var selectedIDs: Set<Listing.ID> { kept.intersection(visibleIDs) }
   private var selectedCount: Int { selectedIDs.count }
   private var visibleClearedCount: Int { visibleIDs.count - selectedCount }
+  private var householdArtistPlays: [ArtistPlay] { artistPlays.filter { $0.householdID == source.householdID } }
   private var sortedListings: [Listing] {
     let verdicts = Dictionary(uniqueKeysWithValues: suggestionCache.compactMap { key, cached in
       UUID(uuidString: key).map { ($0, cached.verdict) }
     })
     return tasteCounts.sorted(
       listings, sourceRegistryID: source.registryID, likelyFirst: sortMode == .likelyFirst,
-      verdicts: verdicts
+      verdicts: verdicts, artistKeys: Set(householdArtistPlays.map(\.artistKey)),
+      titleArtistKeys: ArtistPlaysMatch.titleArtistKeys(in: householdArtistPlays)
     )
   }
   private var sortMode: ScreenSortMode {
@@ -158,6 +161,9 @@ struct ScreenList: View {
         if !performers.isEmpty { Text(performers).font(.subheadline).foregroundStyle(.secondary) }
         if let evidence = tasteCounts.result(for: listing, sourceRegistryID: source.registryID).evidence {
           Text(evidence.line).font(.caption).foregroundStyle(.secondary)
+        }
+        if let line = ArtistPlaysLine.line(for: listing, plays: householdArtistPlays) {
+          Text(line).font(.caption).foregroundStyle(.secondary)
         }
         if isSuggesting.contains(listing.id) {
           Text("Suggesting…").font(.caption).foregroundStyle(.secondary)
@@ -260,7 +266,7 @@ struct ScreenList: View {
       listings: staleRows, source: source,
       records: tasteRecords.filter { $0.householdID == source.householdID },
       notes: tasteNotes.filter { $0.householdID == source.householdID },
-      people: people.filter { $0.householdID == source.householdID }, counts: tasteCounts
+      people: people.filter { $0.householdID == source.householdID }, counts: tasteCounts, artistPlays: householdArtistPlays
     ) {
       guard !Task.isCancelled else { return }
       do {

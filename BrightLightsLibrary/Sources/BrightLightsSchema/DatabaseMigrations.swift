@@ -25,6 +25,7 @@ public enum BrightLightsDatabaseMigrations {
     registerCapturePagesV19(on: &migrator)
     registerCrowdListsV20(on: &migrator)
     registerListEntryPagesV21(on: &migrator)
+    registerArtistPlaysV22(on: &migrator)
     return migrator
   }
 
@@ -345,6 +346,20 @@ public enum BrightLightsDatabaseMigrations {
   private static func registerListEntryPagesV21(on migrator: inout DatabaseMigrator) {
     migrator.registerMigration("Add list entry pages v21") { db in
       try db.execute(sql: "ALTER TABLE \"placeListEntries\" ADD COLUMN \"pageURL\" TEXT")
+    }
+  }
+
+  private static func registerArtistPlaysV22(on migrator: inout DatabaseMigrator) {
+    migrator.registerMigration("Add artist plays v22") { db in
+      try db.execute(sql: """
+        CREATE TABLE "artistPlays" (
+          "id" TEXT PRIMARY KEY NOT NULL,
+          "householdID" TEXT NOT NULL REFERENCES "households"("id") ON DELETE CASCADE,
+          "artistKey" TEXT NOT NULL, "name" TEXT NOT NULL, "plays" INTEGER NOT NULL,
+          "selectionsYear" INTEGER, "replayYear" INTEGER, "updatedAt" TEXT NOT NULL
+        ) STRICT;
+        CREATE INDEX "index_artistPlays_on_householdID" ON "artistPlays"("householdID");
+        """)
     }
   }
 }

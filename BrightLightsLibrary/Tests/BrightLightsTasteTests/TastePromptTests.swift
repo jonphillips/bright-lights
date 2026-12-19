@@ -26,6 +26,23 @@ import Testing
     #expect(TastePrompt.formattedDate(Date(timeIntervalSince1970: 1_800_000_000)) == "Fri, Jan 15, 2027 at 3:00 AM")
   }
 
+  @Test func artistEvidenceIsScopedToTheSourceHousehold() {
+    let source = sourceFixture()
+    let row = Listing(id: UUID(), sourceID: source.id, stableKey: "fixture", title: "Fictional Show",
+      performers: #"["Harbor Lights"]"#, startsAt: Date(timeIntervalSince1970: 1_800_000_000),
+      rung: .adapter, capturedBy: .mac)
+    let plays = [
+      ArtistPlay(id: UUID(), householdID: source.householdID, artistKey: "harbor lights", name: "Harbor Lights",
+        plays: 214, selectionsYear: 2024, replayYear: nil, updatedAt: .distantPast),
+      ArtistPlay(id: UUID(), householdID: UUID(), artistKey: "harbor lights", name: "Private Name",
+        plays: 999, selectionsYear: nil, replayYear: nil, updatedAt: .distantPast)
+    ]
+    let prompt = TastePrompt.batches(listings: [row], source: source, records: [], notes: [], people: [],
+      counts: TasteCounts(records: []), artistPlays: plays)[0].request.messages[0].text
+    #expect(prompt.contains("Jon played 214× · Harbor Lights · Selections 2024"))
+    #expect(!prompt.contains("Private Name"))
+  }
+
   @Test func pruningKeepsEverythingWhenUnscreenedIDsAreUnknown() {
     let first = UUID()
     let second = UUID()

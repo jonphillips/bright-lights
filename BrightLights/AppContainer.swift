@@ -676,6 +676,7 @@ struct ListingDetailView: View {
   @FetchAll private var listingSources: [Source]
   @FetchAll private var listingTasteNotes: [TasteNote]
   @FetchAll private var listingPeople: [Person]
+  @FetchAll(ArtistPlay.canonical) private var artistPlays
   @State private var note: String
   @State private var tasteNoteDestination: TasteNoteDestination?
   @State private var showingError = false
@@ -697,6 +698,10 @@ struct ListingDetailView: View {
         LabeledContent("Venue", value: item.sourceName)
         if let room = item.listing.room { LabeledContent("Room", value: room) }
         LabeledContent("Performers", value: ListingDisplay.performerNames(item.listing.performers))
+        if let householdID = listingSources.first?.householdID,
+          let line = ArtistPlaysLine.line(for: item.listing, plays: artistPlays.filter { $0.householdID == householdID }) {
+          Text(line).font(.caption).foregroundStyle(.secondary)
+        }
         LabeledContent("When", value: item.listing.closesAt.map { "\(ListingDisplay.newYorkDateTime(item.listing.startsAt)) – \(ListingDisplay.newYorkDateTime($0))" } ?? ListingDisplay.newYorkDateTime(item.listing.startsAt))
         LabeledContent("Status", value: item.badge ?? item.listing.status.rawValue.capitalized)
         if let onSale = item.listing.onSaleAt { LabeledContent("On sale", value: ListingDisplay.newYorkDateTime(onSale)) }
