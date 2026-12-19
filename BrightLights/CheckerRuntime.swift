@@ -155,7 +155,8 @@ final class CheckerRuntime {
         .error("CloudKit sync after source check failed: \(error.localizedDescription, privacy: .public)")
     }
     let output = PassOutput(reports: passReport.sources, artists: artists)
-    guard !passReport.sources.isEmpty || passReport.hours.tried > 0 || artists != nil else { return output }
+    // Most hourly ticks check nothing; they write no report lines. The artist status rides with a pass that did.
+    guard !passReport.sources.isEmpty || passReport.hours.tried > 0 else { return output }
     do {
       let sources = try await db.read { try Source.canonical.fetchAll($0) }
       let sourcesByID = Dictionary(uniqueKeysWithValues: sources.map { ($0.id, $0) })
