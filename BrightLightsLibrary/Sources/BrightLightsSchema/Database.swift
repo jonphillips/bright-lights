@@ -219,6 +219,7 @@ extension DependencyValues {
       PlaceImage.self,
       PlaceFacet.self, PlaceLabel.self, PlaceLabelAssignment.self,
       PlaceLens.self, PlaceLensShelf.self,
+      ArtistPlay.self,
       containerIdentifier: "iCloud.com.jonphillips.BrightLights",
       startImmediately: false
     )

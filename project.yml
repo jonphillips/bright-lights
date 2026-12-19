@@ -67,6 +67,11 @@ targets:
         # compliance question so it isn't asked on every TestFlight upload.
         ITSAppUsesNonExemptEncryption: false
         CKSharingSupported: true
+        NSUbiquitousContainers:
+          iCloud.com.jonphillips.platform:
+            NSUbiquitousContainerIsDocumentScopePublic: true
+            NSUbiquitousContainerName: jon-platform
+            NSUbiquitousContainerSupportedFolderLevels: Any
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

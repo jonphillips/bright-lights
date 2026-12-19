@@ -115,31 +115,49 @@ public struct HoursCheckReportRecord: Codable, Equatable, Sendable {
   }
 }
 
-public struct CheckReportClient: Sendable {
-  public var append: @Sendable ([CheckReportRecord], HoursCheckReportRecord?, Date, UUID) async throws -> Void
+public struct ArtistPlaysCheckReportRecord: Codable, Equatable, Sendable {
+  public var version: Int
+  public var checkedAt: String
+  public var build: String
+  public var kind: String
+  public var status: String
 
-  public init(append: @escaping @Sendable ([CheckReportRecord], HoursCheckReportRecord?, Date, UUID) async throws -> Void) {
+  public init(checkedAt: Date, build: String, status: ArtistPlaysStatus) {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    self.version = 1
+    self.checkedAt = formatter.string(from: checkedAt)
+    self.build = build
+    self.kind = "artists"
+    self.status = status.message
+  }
+}
+
+public struct CheckReportClient: Sendable {
+  public var append: @Sendable ([CheckReportRecord], HoursCheckReportRecord?, ArtistPlaysCheckReportRecord?, Date, UUID) async throws -> Void
+
+  public init(append: @escaping @Sendable ([CheckReportRecord], HoursCheckReportRecord?, ArtistPlaysCheckReportRecord?, Date, UUID) async throws -> Void) {
     self.append = append
   }
 
-  public static let live = CheckReportClient { records, hours, date, deviceID in
+  public static let live = CheckReportClient { records, hours, artists, date, deviceID in
     try await Task.detached(priority: .utility) {
       guard let container = FileManager.default.url(forUbiquityContainerIdentifier: "iCloud.com.jonphillips.BrightLights") else {
         throw CheckReportError.containerUnavailable
       }
-      try CheckReportWriter.append(records, hours: hours, date: date, deviceID: deviceID, container: container)
+      try CheckReportWriter.append(records, hours: hours, artists: artists, date: date, deviceID: deviceID, container: container)
     }.value
   }
 
-  public static let testValue = CheckReportClient { records, hours, date, deviceID in
+  public static let testValue = CheckReportClient { records, hours, artists, date, deviceID in
     let container = FileManager.default.temporaryDirectory.appendingPathComponent("BrightLightsCheckReports", isDirectory: true)
-    try CheckReportWriter.append(records, hours: hours, date: date, deviceID: deviceID, container: container)
+    try CheckReportWriter.append(records, hours: hours, artists: artists, date: date, deviceID: deviceID, container: container)
   }
 }
 
 enum CheckReportWriter {
   static func append(
-    _ records: [CheckReportRecord], hours: HoursCheckReportRecord? = nil,
+    _ records: [CheckReportRecord], hours: HoursCheckReportRecord? = nil, artists: ArtistPlaysCheckReportRecord? = nil,
     date: Date, deviceID: UUID, container: URL
   ) throws {
     let directory = container.appendingPathComponent("CheckReports", isDirectory: true)
@@ -155,6 +173,10 @@ enum CheckReportWriter {
     }
     if let hours {
       lines.append(try encoder.encode(hours))
+      lines.append(0x0A)
+    }
+    if let artists {
+      lines.append(try encoder.encode(artists))
       lines.append(0x0A)
     }
 

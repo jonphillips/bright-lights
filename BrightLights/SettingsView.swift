@@ -351,6 +351,7 @@ struct SettingsView: View {
           LabeledContent("Failures", value: String(pass.reports.filter { $0.outcome == .failed }.count))
           LabeledContent("Model calls", value: String(pass.reports.reduce(0) { $0 + $1.modelCalls }))
           LabeledContent("Listing rows written", value: String(pass.reports.reduce(0) { $0 + $1.rowsWritten }))
+          if let artists = pass.artists { Text(artists.message) }
           ForEach(pass.reports) { report in
             VStack(alignment: .leading, spacing: 2) {
               Text(sources.first { $0.id == report.sourceID }?.name ?? report.sourceID.uuidString)
