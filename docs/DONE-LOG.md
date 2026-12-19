@@ -3,6 +3,17 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-19 — Device passes pruned (`plan/one-review`)
+
+- **Result:** 29 gates were owed, over the 20 that requires a prune (jon-platform agent-collaboration.md § Keeping
+  the list short). Every gate is marked risk or feel. No feel gate is 21 days old yet, so none lapsed.
+- **Retired:** every-source and stays-in-view, both feel gates on Capture's list and Events to Review's per-source
+  screens, which [one-review](efforts/one-review.md) redesigns. Its gate covers the same surfaces. one-install and
+  mcp-helper became one **install** setup step.
+- **Moved to setup:** the CloudKit deploys and installs that opened M13 S1, list-pages, background-matching and
+  artist-plays. The checks that read a file or the mini's check output (get_vocabulary, artist-plays.json, the
+  matched count) are the architect's.
+
 ## 2026-12-18 — Artists Jon plays, on a listing (`effort/artist-plays`)
 
 - **Result:** The Mac matches Vinyl Fever’s artist export to upcoming listings and syncs the matched keys. Screening, details, ordering, prompts, and check reports use the evidence.
