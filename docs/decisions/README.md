@@ -26,5 +26,6 @@ jon-platform `docs/adr/`.
 | [0019](0019-the-calendar-and-stays.md) | The calendar and stays: one chosen calendar read live, nothing stored; a stay's days show it; matches offer changes only a tap makes; Stays shows day boxes and trips between stays (Amendment 1, proposed) | proposed |
 | [0020](0020-when-to-come-next.md) | When to come next: the app scores each possible week from what's only on then, weighted by reactions and taste counts; home commitments on the calendar rule weeks out; a tap adds the stay | proposed |
 | [0021](0021-where-we-are.md) | Where we are: the blue dot on the Places map and a Near me filter; location is Galavant's ADR-0046 (when-in-use, asked on use, never stored or synced) and never leaves the device | proposed |
+| [0022](0022-artists-jon-plays.md) | Artists Jon plays: Vinyl Fever writes an artist file on the mini, the mini matches it to listings by exact name and syncs only the matches; a row says "Jon played 214×", and Likely first puts them first | proposed |
 
 Status changes to **accepted** when Jon merges the plan PR that proposes it.

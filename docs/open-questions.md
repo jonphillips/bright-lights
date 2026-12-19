@@ -2,15 +2,6 @@
 
 *Candidates, not commitments. The executor never reads this file.*
 
-- **Artist interest from Vinyl Fever** (Jon, 2026-12-16: "how we could incorporate artist interest with Vinyl Fever
-  behavior without using 1,000,000 tokens"). The candidate needs no model: Vinyl Fever writes a small artist file
-  from evidence it already holds (the listening log, Jon's Selections, Replay): name, normalized key, plays in the
-  last 12 months and all time, on Selections or Replay. Bright Lights matches a listing's performers to it by exact
-  normalized name, with a play floor for one-word names, shows "Played Big Thief 214×" on the row, and lets it lift
-  ADR-0010's likely-first order. The open part is the handoff: Vinyl Fever's logs are in Jon's iCloud Drive, which
-  Wendy's devices can't read, so the checking Mac would read the file and store only the matched line on the
-  listing. Settle which Mac runs Vinyl Fever's poller, then write it as an ADR here with the matching change in
-  Vinyl Fever, and a `SEAM-LEDGER.md` row for the cross-app file.
 - **Theater runs as a listing type (device-pass-fixes, 2026-12-05).** Playwrights Horizons' homepage names a production and its run end date, but not individual performance times. This source is weekly manual until Bright Lights decides whether to model a production run as one listing or add a showtime schedule.
 - **Interested in a listing we'll be away for** (Jon, 2026-12-09). For now: keep it in Events to Review if we'd go were we in
   town. It's a real taste signal, and it feeds "When should we come next?". Coming up shows only what falls inside a
