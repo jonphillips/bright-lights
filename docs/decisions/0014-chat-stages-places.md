@@ -115,8 +115,8 @@ nothing about stays, booked shows or distance.
 2. **`find_places` gains `near` and `within`.** `near` is an address, a place we have, a Neighborhood label, or a
    booked listing's venue. `within` is a walking distance, about 15 minutes by default. The helper works out the
    distance with MapKit and returns it on each place, because a chat model guesses distances badly. Each place
-   also returns its list mentions with rank and list size, and once the grand tally exists (`open-questions.md`),
-   its tally position.
+   also returns its list mentions with rank and list size, and its position in On several lists (ADR-0011
+   Amendment 6).
 3. **`get_stay` is a new read.** It returns the current stay, or a named upcoming one: its dates, and each day's
    booked listings (title, venue, venue address, time) and the places pinned to that day and to the stay. Errands
    stay out, since the Mac doesn't read Reminders (ADR-0008).
