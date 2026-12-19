@@ -1,7 +1,5 @@
-# Next Up — On several lists
+# Next Up — nothing dispatched
 
-**Slices:** effort `several-lists`
-**Briefs:** [docs/efforts/several-lists.md](efforts/several-lists.md)
-**Done when:** per the brief
+Nothing dispatched.
 
 **Owed:** see [device-passes.md](device-passes.md)

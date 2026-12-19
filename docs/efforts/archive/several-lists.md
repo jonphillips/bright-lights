@@ -5,7 +5,7 @@ more of our lists, the most lists first, then by where they sit on each. It open
 the score, Not yet, Open and map mode, and each row says "On 3 lists: NYT 100 · #14, Michelin · ★, FoodNYC · 6×".
 No schema change, no model.
 
-**Implements:** [ADR-0011 Amendment 6](../decisions/0011-place-lists.md#amendment-6--on-several-lists-proposed-2026-12-19).
+**Implements:** [ADR-0011 Amendment 6](../../decisions/0011-place-lists.md#amendment-6--on-several-lists-proposed-2026-12-19).
 Branch `effort/several-lists`. One PR.
 **Model:** `PlaceListMembershipProjection` and `PlaceListMembership.badgeText`
 (`BrightLightsPlaces/IncomingPlaces.swift`), `PlaceListScore`, `PlaceListSurvivors` and `NameOrder`
