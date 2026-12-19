@@ -76,7 +76,8 @@ Sources seeded from the survey; automated checks on the Mac; the extraction engi
   ([ADR-0007](decisions/0007-places-and-the-check-sheet.md)).
 - **Lists (M5):** a published list such as the Times' 100 best restaurants, imported from the in-app browser.
   Every entry is a place, and the list keeps its ranks and our shared score on it, "31 of 100"
-  ([ADR-0011](decisions/0011-place-lists.md)).
+  ([ADR-0011](decisions/0011-place-lists.md)). **On several lists** gathers the places on two or more, the most
+  lists first (Amendment 6).
 - **Crowd lists (M13):** a chat reads a discussion, such as a Reddit thread of favorite bites, and stages it as a
   list sorted by how many people recommended each place, with what to order there
   ([ADR-0014 Amendment 4](decisions/0014-chat-stages-places.md)).

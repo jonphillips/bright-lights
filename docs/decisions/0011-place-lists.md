@@ -17,6 +17,8 @@ rating keeps the stored one, and a rating printed as repeated icons is read as a
 each entry remembers its page, and re-importing a page retires only that page's entries.*
 *Amended 2026-12-15 (Amendment 5, below): Jon can put a place on a published list by hand, with what the list says
 about it, and edit any entry. **Edit Rating…** becomes **Edit Entry…**.*
+*Amended 2026-12-19 (Amendment 6, below, proposed): **On several lists**, the places on two or more lists, most
+lists first, is the first card in the Lists gallery. It's computed and never stored.*
 *Extended 2026-12-13 by [ADR-0014 Amendment 4](0014-chat-stages-places.md#amendment-4--a-chat-can-stage-a-crowd-list-proposed-2026-12-13):
 a chat can stage a discussion it read, such as a Reddit thread, as a **crowd list**, sorted by mentions and unranked.*
 
@@ -272,3 +274,42 @@ restaurant that's on the list under a duplicate place, ADR-0007 Amendment 1's me
 - **Copying a blurb or rating from another entry.** The only case Jon has is a duplicate place, and ADR-0007
   Amendment 1 moves the whole entry.
 
+
+## Amendment 6 — On several lists (proposed 2026-12-19)
+
+**Why.** Jon, 2026-12-02: "a grand tally across lists", places on more than one list, ordered by how many lists name
+them, then by where they sit on each. It waited for a second list. Four are in now: the Times' 100, the Michelin
+Guide's New York stars (two pages), an Infatuation guide, and the r/FoodNYC crowd list (ADR-0014 Amendment 4). A place
+on three of them is a stronger pick than one at #14 on a single list, and nothing shows it today. A place's row in
+Places names every list it's on, one place at a time.
+
+**Decision.**
+
+1. **On several lists** is a projection over the current entries, as the score is (D4). Nothing is stored and there's
+   no schema change. A place counts when it's on two or more lists. Entries that have left (D5) don't count, and a
+   list's duplicates through sync count once (`PlaceListSurvivors`).
+2. **Its order:** the most lists first. Within the same count, a place ranked on at least one list comes before a
+   place on unranked lists only, and those ranked go by the mean of their ranks as a share of each list's length.
+   #5 of 38 (0.13) comes before #14 of 100 (0.14). A crowd list (`coverage` set) and an unranked entry count as one
+   list and add no share. Then by name, in the app's filing order.
+3. **A list's length** is the larger of its current entry count and its highest current rank. The Times' 100 holds
+   63 entries today, so #95 is 0.95 of 100, not 1.5 of 63.
+4. **It's the first card in the Lists gallery,** shown when at least one place counts. It has the score ring and
+   "On several lists", with the place count and the score as a list card has them. Tapping it opens the same
+   screen a list opens, with the same score line, Not yet and Open filters, and map mode, and no list actions.
+   Each row says where the place stands: "On 3 lists: NYT 100 · #14, Michelin · ★, FoodNYC · 6×", in lists'
+   order, with the badge text Places already uses.
+5. **The chat sees it.** `find_places` returns each place's position in it, as ADR-0014 Amendment 1 D2 said it
+   would once the tally existed.
+
+**Rejected:**
+
+- **A tally card per pair of lists** ("on both the Times and Michelin"). On a list is already a filter in Places,
+  and two lists' overlap is the tally with one more filter. Revisit if Jon asks for it.
+- **Weighting lists**, so the Times counts more than a Reddit thread. Each list is one vote until a real ordering
+  says otherwise.
+- **Counting crowd mentions in the share**, so 9× ranks above 2×. A thread's counts aren't a ranking against a
+  published list's, and mixing them would make the order hard to read.
+
+**Consequence.** A list's next edition at its own URL (see `open-questions.md`) would count a place twice, once on
+each edition. **Retire list** is the fix there, when that edition lands.

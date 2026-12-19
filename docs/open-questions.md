@@ -36,14 +36,6 @@
     catches it on an unranked one. A fix: scroll to the end before reading.
   - **A list across several pages** comes in as fragments, since one URL is one list.
   - **Re-imports re-read every chunk.** A hash per chunk, as ADR-0004 D4 does for pages, would skip unchanged ones.
-- **A grand tally across lists** (Jon, 2026-12-02): places on more than one list, ordered by how many lists name
-  them, then by where they sit on each. It's a projection over `placeListEntries`, like ADR-0011 D4's score, so it
-  needs no schema. A candidate ordering: mentions first, then the mean of each ranked entry's percentile
-  (rank ÷ entries on that list, so #5 of 38 outranks #14 of 100), with unranked lists counting as a mention only.
-  Entries that have left a list don't count. It could be a card first in the Lists gallery ("On 3 lists: NYT #14,
-  Eater 38, Infatuation"), with the same Not yet filter and map mode as a list. It means nothing until a second
-  list is in, so it follows the list survey. It's a small slice, and it could go after M6 without waiting for
-  M7–M9.
 - **A planning question: "where tonight?", "what's unvisited where we'll be?"** (Jon, 2026-12-02), with commentary
   on which lists each place is on. Most of it is already planned:
   - **The data side** is ADR-0013's Neighborhood facet (M6) plus Places' Not yet and On a list filters (M5). The map
@@ -64,7 +56,7 @@
   monthly. If the 2027 list has its own URL (the Times' interactive URLs usually carry the year), importing it makes a second
   list, which works today. Its places link to the same places, check marks carry over, and both lists keep their
   own score. Two loose ends, to settle when it lands: both derive the short name "NYT 100", so rename the old one
-  ("NYT '26"); and the old edition still counts in On a list and in a tally across lists. The candidate is
+  ("NYT '26"); and the old edition still counts in On a list and in On several lists (ADR-0011 Amendment 6). The candidate is
   **Retire list** (a nullable `retiredAt`, so it leaves the filters and the gallery's front but keeps its score),
   a schema change that waits for a real second edition. The trap is the other case: if the Times reuses the same
   URL, **Update list** reads a new edition as churn, with most entries leaving and arriving at once. Then the
