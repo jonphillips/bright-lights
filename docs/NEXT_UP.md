@@ -1,6 +1,5 @@
-# Next Up — Artists Jon plays, on a listing
+# Next Up — nothing dispatched
 
-**Slices:** effort `artist-plays`
-**Briefs:** [docs/efforts/artist-plays.md](efforts/artist-plays.md)
-**Done when:** per the brief
+Nothing dispatched.
+
 **Owed:** see [device-passes.md](device-passes.md)
