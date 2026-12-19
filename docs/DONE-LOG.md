@@ -9,6 +9,17 @@ History, newest first. The PR that completes a dispatch adds its entry naming it
 - **Verification:** Ran against b8072ce (pushed to origin/effort/several-lists). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -skipMacroValidation -parallel-testing-enabled NO -only-testing:BrightLightsUITests/NavigationAndReviewUITests/testSeveralListsIsFirstAndNamesEachMembership -only-testing:BrightLightsUITests/NavigationAndReviewUITests/testOneGalleryTapOpensOnlyTheSelectedList test. Failed: none. Two focused iPad navigation UI tests passed. BrightLightsLibrary passed with one known issue, and all 16 BrightLightsMCP tests passed.
 - **Owed:** several-lists's device gate, in [device-passes.md](device-passes.md).
 
+## 2026-12-19 — Device passes pruned (`plan/one-review`)
+
+- **Result:** 29 gates were owed, over the 20 that requires a prune (jon-platform agent-collaboration.md § Keeping
+  the list short). Every gate is marked risk or feel. No feel gate is 21 days old yet, so none lapsed.
+- **Retired:** every-source and stays-in-view, both feel gates on Capture's list and Events to Review's per-source
+  screens, which [one-review](efforts/one-review.md) redesigns. Its gate covers the same surfaces. one-install and
+  mcp-helper became one **install** setup step.
+- **Moved to setup:** the CloudKit deploys and installs that opened M13 S1, list-pages, background-matching and
+  artist-plays. The checks that read a file or the mini's check output (get_vocabulary, artist-plays.json, the
+  matched count) are the architect's.
+
 ## 2026-12-18 — Artists Jon plays, on a listing (`effort/artist-plays`)
 
 - **Result:** The Mac matches Vinyl Fever’s artist export to upcoming listings and syncs the matched keys. Screening, details, ordering, prompts, and check reports use the evidence.

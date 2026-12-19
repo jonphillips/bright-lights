@@ -9,3 +9,4 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
+| [one-review.md](one-review.md) | [ADR-0006 Amendment 1](../decisions/0006-screening-and-the-taste-record.md#amendment-1--one-review-across-sources-proposed-2026-12-19), [ADR-0005 Amendment 6](../decisions/0005-rounds-and-browser-capture.md#amendment-6--next-look-next-proposed-2026-12-19) | Ready |
