@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-19 — One review, and a round that walks (`effort/one-review`)
+
+- **Result:** Events to Review now screens all sources together in stay sections, and Capture walks each due source once with Next. The iPad source panel sits alongside the browser so the summary remains actionable in portrait.
+- **Verification:** Ran against 29e9683 (pushed to origin/effort/one-review). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled NO -only-testing:BrightLightsTests test; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled NO -only-testing:BrightLightsUITests/NavigationAndReviewUITests/testCaptureReviewAllOpensOneSc. Failed: none. 50 app unit tests and four focused iPad UI tests passed. The library suite reports one known issue. Existing handoff-document warnings remain.
+- **Owed:** one-review's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-19 — On several lists (`effort/several-lists`)
 
 - **Result:** Added the ranked tally of places on multiple current lists, its gallery and detail views, and the chat position.
@@ -14,7 +20,7 @@ History, newest first. The PR that completes a dispatch adds its entry naming it
 - **Result:** 29 gates were owed, over the 20 that requires a prune (jon-platform agent-collaboration.md § Keeping
   the list short). Every gate is marked risk or feel. No feel gate is 21 days old yet, so none lapsed.
 - **Retired:** every-source and stays-in-view, both feel gates on Capture's list and Events to Review's per-source
-  screens, which [one-review](efforts/one-review.md) redesigns. Its gate covers the same surfaces. one-install and
+  screens, which [one-review](efforts/archive/one-review.md) redesigns. Its gate covers the same surfaces. one-install and
   mcp-helper became one **install** setup step.
 - **Moved to setup:** the CloudKit deploys and installs that opened M13 S1, list-pages, background-matching and
   artist-plays. The checks that read a file or the mini's check output (get_vocabulary, artist-plays.json, the

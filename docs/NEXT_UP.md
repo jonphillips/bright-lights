@@ -1,7 +1,5 @@
-# Next Up — One review, and a round that walks
+# Next Up — nothing dispatched
 
-**Slices:** effort `one-review`
-**Briefs:** [docs/efforts/one-review.md](efforts/one-review.md)
-**Done when:** per the brief
+Nothing dispatched.
 
 **Owed:** see [device-passes.md](device-passes.md)
