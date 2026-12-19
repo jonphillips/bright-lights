@@ -2,7 +2,6 @@ import BrightLightsSchema
 import Foundation
 
 public struct RoundsProjection: Sendable, Equatable {
-  public enum NextStep: Sendable, Equatable { case review, done, next }
   public enum Group: Sendable, Equatable {
     case due([Source])
     case notReadingAutomatically([Source])
@@ -16,14 +15,8 @@ public struct RoundsProjection: Sendable, Equatable {
   public var lastMiniRead: Date?
   public var badgeCount: Int { due.count + notReadingAutomatically.count }
 
-  public func next(after currentSourceID: Source.ID?) -> Source? {
-    (due + notReadingAutomatically).first { $0.id != currentSourceID }
-  }
-
-  public static func nextStep(isReading: Bool, unscreenedCount: Int, sourceIsChecked: Bool) -> NextStep? {
-    guard !isReading else { return nil }
-    if unscreenedCount > 0 { return .review }
-    return sourceIsChecked ? .next : .done
+  public func next(after currentSourceID: Source.ID?, opened: Set<Source.ID>) -> Source? {
+    (due + notReadingAutomatically).first { $0.id != currentSourceID && !opened.contains($0.id) }
   }
 
   public init(sources: [Source], stays: [Stay], now: Date) {

@@ -2280,6 +2280,29 @@ struct SchemaTests {
     }
   }
 
+  @Test func screeningAcrossSourcesKeepsEachTasteRecordWithItsSource() async throws {
+    let firstSource = UUID()
+    let secondSource = UUID()
+    try await createSource(id: firstSource)
+    try await createSource(id: secondSource)
+    let kept = try makeListing(sourceID: firstSource, key: "first", title: "First")
+    let cleared = try makeListing(sourceID: secondSource, key: "second", title: "Second")
+    let later = try makeListing(sourceID: secondSource, key: "later", title: "Later")
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    try await database.write { db in
+      try Listing.insert { [kept, cleared, later].map(Listing.Draft.init) }.execute(db)
+      let written = try Reaction.screen(kept: [kept.id], cleared: [cleared.id],
+        suggestions: [kept.id: .keep, cleared.id: .clear], authorID: nil, now: now, in: db)
+      #expect(written == 2)
+      let records = try TasteRecord.fetchAll(db)
+      #expect(records.first { $0.stableKey == kept.stableKey }?.sourceRegistryID == firstSource.uuidString)
+      #expect(records.first { $0.stableKey == cleared.stableKey }?.sourceRegistryID == secondSource.uuidString)
+      #expect(records.first { $0.stableKey == kept.stableKey }?.suggestion == .keep)
+      #expect(records.first { $0.stableKey == cleared.stableKey }?.suggestion == .clear)
+      #expect(try Reaction.where { $0.listingID.eq(later.id) }.fetchOne(db) == nil)
+    }
+  }
+
   @Test func tasteBackfillIsIdempotent() async throws {
     let sourceID = UUID()
     try await createSource(id: sourceID)

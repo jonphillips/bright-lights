@@ -92,7 +92,7 @@ struct SourceStatusTests {
     #expect(Set(projection.miniReads.map(\.id)) == Set([reading.id, empty.id, behind.id, retrying.id]))
     #expect(projection.lastMiniRead == failing.lastCheckedAt)
     #expect(projection.badgeCount == 2)
-    #expect(projection.next(after: due.id)?.id == failing.id)
+    #expect(projection.next(after: due.id, opened: [due.id])?.id == failing.id)
     #expect(projection.miniHeader(now: now)
       == .init(text: "The mini reads these · 4 · last read 1:47 PM", tone: .normal))
     let stale = RoundsProjection(sources: [source(checked: now.addingTimeInterval(-48 * 3_600 - 1))], stays: [], now: now)

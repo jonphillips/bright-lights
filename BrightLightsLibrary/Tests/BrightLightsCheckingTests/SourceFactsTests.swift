@@ -34,6 +34,7 @@ struct SourceFactsTests {
     #expect(summary.inStay == .init(stay: current, count: 2))
     #expect(facts[venue.id]?.inStay == .init(stay: current, count: 0))
     #expect(summary.line(source: aggregator, now: now).contains("3 shows through Jan 10 · 2 in Jan 5–7"))
+    #expect(!facts[venue.id]!.line(source: venue, now: now).contains(" in Jan"))
   }
 
   @Test func usesNextStayAndLeavesOutStayWithoutAPlan() throws {

@@ -179,13 +179,22 @@ public struct TasteCounts: Sendable {
     verdicts: [Listing.ID: TasteSuggestion] = [:], artistKeys: Set<String> = [],
     titleArtistKeys: Set<String> = []
   ) -> [Listing] {
+    sorted(listings, sourceRegistryID: { _ in sourceRegistryID }, likelyFirst: likelyFirst,
+      verdicts: verdicts, artistKeys: artistKeys, titleArtistKeys: titleArtistKeys)
+  }
+
+  public func sorted(
+    _ listings: [Listing], sourceRegistryID: (Listing) -> String, likelyFirst: Bool = true,
+    verdicts: [Listing.ID: TasteSuggestion] = [:], artistKeys: Set<String> = [],
+    titleArtistKeys: Set<String> = []
+  ) -> [Listing] {
     listings.sorted { lhs, rhs in
       if likelyFirst {
         let lhsVerdict = verdictRank(verdicts[lhs.id])
         let rhsVerdict = verdictRank(verdicts[rhs.id])
         if lhsVerdict != rhsVerdict { return lhsVerdict < rhsVerdict }
-        let lhsResult = result(for: lhs, sourceRegistryID: sourceRegistryID)
-        let rhsResult = result(for: rhs, sourceRegistryID: sourceRegistryID)
+        let lhsResult = result(for: lhs, sourceRegistryID: sourceRegistryID(lhs))
+        let rhsResult = result(for: rhs, sourceRegistryID: sourceRegistryID(rhs))
         func hasPreferredArtist(_ listing: Listing, evidence: Evidence?) -> Bool {
           if let evidence, evidence.picked * 2 < evidence.decided {
             switch evidence.key {

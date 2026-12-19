@@ -6,17 +6,48 @@ import SQLiteData
 import SwiftUI
 import Sharing
 
+enum ScreenContent {
+  case source(Source, [Listing])
+  case everything([ReviewSection])
+
+  var listings: [Listing] {
+    switch self {
+    case let .source(_, listings): listings
+    case let .everything(sections): sections.flatMap { $0.rows.map(\.listing) }
+    }
+  }
+
+  var groups: [(source: Source, listings: [Listing])] {
+    switch self {
+    case let .source(source, listings): return [(source, listings)]
+    case let .everything(sections):
+      let rows = sections.flatMap(\.rows)
+      return Dictionary(grouping: rows, by: \.source.id).values.compactMap { group in
+        guard let source = group.first?.source else { return nil }
+        return (source, group.map(\.listing))
+      }.sorted { $0.source.id.uuidString < $1.source.id.uuidString }
+    }
+  }
+
+  var householdID: UUID? {
+    switch self {
+    case let .source(source, _): source.householdID
+    case let .everything(sections): sections.first?.rows.first?.source.householdID
+    }
+  }
+}
+
 struct ScreenList: View {
   @Environment(\.openURL) private var openURL
   @FetchAll(Stay.order(by: \.arrivesOn)) private var stays
   @FetchAll(ArtistPlay.canonical) private var artistPlays
-  let source: Source
-  let listings: [Listing]
+  // Freeze the presented rows so newly synced listings remain unscreened.
+  @State private var content: ScreenContent
   let tasteRecords: [TasteRecord]
   let tasteNotes: [TasteNote]
   let people: [Person]
   let unscreenedListingIDs: Set<Listing.ID>?
-  let onDone: () -> Void
+  let onDone: (Set<Listing.ID>) -> Void
   let showsEventPageButton: Bool
   var onCancel: (() -> Void)? = nil
 
@@ -34,14 +65,13 @@ struct ScreenList: View {
   @Shared(.appStorage("brightLightsScreenSort")) private var sortModeRaw = ScreenSortMode.likelyFirst.rawValue
 
   init(
-    source: Source, listings: [Listing], tasteRecords: [TasteRecord], tasteNotes: [TasteNote],
+    content: ScreenContent, tasteRecords: [TasteRecord], tasteNotes: [TasteNote],
     people: [Person], unscreenedListingIDs: Set<Listing.ID>?,
-    onDone: @escaping () -> Void,
+    onDone: @escaping (Set<Listing.ID>) -> Void,
     onCancel: (() -> Void)? = nil,
     showsEventPageButton: Bool = false
   ) {
-    self.source = source
-    self.listings = listings
+    _content = State(initialValue: content)
     self.tasteRecords = tasteRecords
     self.tasteNotes = tasteNotes
     self.people = people
@@ -49,20 +79,20 @@ struct ScreenList: View {
     self.onDone = onDone
     self.onCancel = onCancel
     self.showsEventPageButton = showsEventPageButton
-    _tasteCounts = State(initialValue: TasteCounts(records: tasteRecords.filter { $0.householdID == source.householdID }))
+    _tasteCounts = State(initialValue: TasteCounts(records: tasteRecords.filter { $0.householdID == content.householdID }))
   }
 
-  private var visibleIDs: Set<Listing.ID> { Set(listings.map(\.id)) }
+  private var visibleIDs: Set<Listing.ID> { Set(content.listings.map(\.id)) }
   private var selectedIDs: Set<Listing.ID> { kept.intersection(visibleIDs) }
   private var selectedCount: Int { selectedIDs.count }
   private var visibleClearedCount: Int { visibleIDs.count - selectedCount }
-  private var householdArtistPlays: [ArtistPlay] { artistPlays.filter { $0.householdID == source.householdID } }
-  private var sortedListings: [Listing] {
+  private var householdArtistPlays: [ArtistPlay] { artistPlays.filter { $0.householdID == content.householdID } }
+  private func sortedListings(_ listings: [Listing], sourceRegistryID: (Listing) -> String) -> [Listing] {
     let verdicts = Dictionary(uniqueKeysWithValues: suggestionCache.compactMap { key, cached in
       UUID(uuidString: key).map { ($0, cached.verdict) }
     })
     return tasteCounts.sorted(
-      listings, sourceRegistryID: source.registryID, likelyFirst: sortMode == .likelyFirst,
+      listings, sourceRegistryID: sourceRegistryID, likelyFirst: sortMode == .likelyFirst,
       verdicts: verdicts, artistKeys: Set(householdArtistPlays.map(\.artistKey)),
       titleArtistKeys: ArtistPlaysMatch.titleArtistKeys(in: householdArtistPlays)
     )
@@ -75,20 +105,41 @@ struct ScreenList: View {
     "Keep \(selectedCount) · Clear \(visibleClearedCount)"
   }
 
+  private var header: String {
+    switch content {
+    case let .source(source, _): source.name
+    case .everything: "\(visibleIDs.count) to review"
+    }
+  }
+
   var body: some View {
     List {
       if let suggestionError {
         Text(suggestionError).font(.caption).foregroundStyle(.secondary)
       }
-      ForEach(sortedListings) { listing in
-        listingRow(listing)
+      switch content {
+      case let .source(source, listings):
+        ForEach(sortedListings(listings, sourceRegistryID: { _ in source.registryID })) { listing in
+          listingRow(listing, source: source, showsSource: false)
+        }
+      case let .everything(sections):
+        ForEach(sections) { section in
+          let sources = Dictionary(uniqueKeysWithValues: section.rows.map { ($0.id, $0.source) })
+          Section(section.title) {
+            ForEach(sortedListings(section.rows.map(\.listing), sourceRegistryID: { sources[$0.id]!.registryID })) { listing in
+              if let source = sources[listing.id] {
+                listingRow(listing, source: source, showsSource: true)
+              }
+            }
+          }
+        }
       }
     }
     .safeAreaInset(edge: .top, spacing: 0) {
       VStack(alignment: .leading, spacing: 4) {
         HStack {
           if let onCancel { Button("Back", action: onCancel) }
-          Text(source.name).font(.headline).lineLimit(1)
+          Text(header).font(.headline).lineLimit(1)
           Spacer(minLength: 8)
           sortMenu
         }
@@ -107,7 +158,7 @@ struct ScreenList: View {
         .background(.bar)
     }
     .onChange(of: tasteRecords) { _, records in
-      tasteCounts = TasteCounts(records: records.filter { $0.householdID == source.householdID })
+      tasteCounts = TasteCounts(records: records.filter { $0.householdID == content.householdID })
     }
     .task { await requestSuggestionsIfNeeded() }
     .alert("Couldn't save screen", isPresented: $showingError) {
@@ -132,12 +183,12 @@ struct ScreenList: View {
     }
   }
 
-  private func listingRow(_ listing: Listing) -> some View {
+  private func listingRow(_ listing: Listing, source: Source, showsSource: Bool) -> some View {
     HStack(spacing: 12) {
-      Button { toggle(listing.id) } label: { listingSelectionLabel(listing) }
+      Button { toggle(listing.id) } label: { listingSelectionLabel(listing, source: source, showsSource: showsSource) }
         .buttonStyle(.plain)
         .accessibilityValue(kept.contains(listing.id) ? "Kept" : "Not kept")
-      if let url = eventPageURL(for: listing) {
+      if let url = eventPageURL(for: listing, source: source) {
         Button { openURL(url) } label: {
           Image(systemName: "arrow.up.right.square")
             .frame(width: 44, height: 44)
@@ -149,14 +200,14 @@ struct ScreenList: View {
     }
   }
 
-  private func listingSelectionLabel(_ listing: Listing) -> some View {
+  private func listingSelectionLabel(_ listing: Listing, source: Source, showsSource: Bool) -> some View {
     HStack(spacing: 12) {
       Image(systemName: kept.contains(listing.id) ? "checkmark.circle.fill" : "circle")
         .foregroundStyle(kept.contains(listing.id) ? Color.accentColor : Color.secondary)
       VStack(alignment: .leading, spacing: 3) {
         Text(listing.title).font(.headline)
-        Text(metadata(for: listing)).font(.subheadline).foregroundStyle(.secondary)
-        placementTag(for: listing)
+        Text(metadata(for: listing, source: showsSource ? source : nil)).font(.subheadline).foregroundStyle(.secondary)
+        if !showsSource { placementTag(for: listing) }
         let performers = ListingDisplay.performerNames(listing.performers)
         if !performers.isEmpty { Text(performers).font(.subheadline).foregroundStyle(.secondary) }
         if let evidence = tasteCounts.result(for: listing, sourceRegistryID: source.registryID).evidence {
@@ -200,7 +251,7 @@ struct ScreenList: View {
     }
   }
 
-  private func eventPageURL(for listing: Listing) -> URL? {
+  private func eventPageURL(for listing: Listing, source: Source) -> URL? {
     guard showsEventPageButton,
       let url = ListingDisplay.links(
         eventURL: listing.eventURL, ticketURL: listing.ticketURL, listingURL: source.listingURL
@@ -232,7 +283,7 @@ struct ScreenList: View {
             authorID: authorID, now: .now, in: db
           )
         }
-        onDone()
+        onDone(visibleIDs)
       } catch {
         errorMessage = error.localizedDescription
         showingError = true
@@ -240,8 +291,8 @@ struct ScreenList: View {
     }
   }
 
-  private func metadata(for listing: Listing) -> String {
-    var parts = [ListingDisplay.newYorkDateTime(listing.startsAt)]
+  private func metadata(for listing: Listing, source: Source?) -> String {
+    var parts = [source?.name, ListingDisplay.newYorkDateTime(listing.startsAt)].compactMap { $0 }
     if let room = listing.room, !room.isEmpty { parts.append(room) }
     return parts.joined(separator: " · ")
   }
@@ -257,17 +308,21 @@ struct ScreenList: View {
     let fresh = Set(suggestionCache.compactMap { key, value in
       now.timeIntervalSince(value.suggestedAt) < 14 * 24 * 60 * 60 ? key : nil
     })
-    let staleRows = listings.filter { !fresh.contains($0.id.uuidString) }
+    let staleRows = content.listings.filter { !fresh.contains($0.id.uuidString) }
     guard !staleRows.isEmpty else { return }
     let staleIDs = Set(staleRows.map(\.id))
     isSuggesting.formUnion(staleIDs)
     defer { isSuggesting.subtract(staleIDs) }
-    for batch in TastePrompt.batches(
-      listings: staleRows, source: source,
-      records: tasteRecords.filter { $0.householdID == source.householdID },
-      notes: tasteNotes.filter { $0.householdID == source.householdID },
-      people: people.filter { $0.householdID == source.householdID }, counts: tasteCounts, artistPlays: householdArtistPlays
-    ) {
+    let batches = content.groups.flatMap { group in
+      TastePrompt.batches(
+        listings: group.listings.filter { staleIDs.contains($0.id) }, source: group.source,
+        records: tasteRecords.filter { $0.householdID == group.source.householdID },
+        notes: tasteNotes.filter { $0.householdID == group.source.householdID },
+        people: people.filter { $0.householdID == group.source.householdID },
+        counts: tasteCounts, artistPlays: householdArtistPlays
+      )
+    }
+    for batch in batches {
       guard !Task.isCancelled else { return }
       do {
         let response = try await modelClient.complete(batch.request)

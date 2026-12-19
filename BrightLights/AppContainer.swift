@@ -214,7 +214,7 @@ struct AppContainer: View {
     case .comingUp: WhatsOnScreen(mode: .comingUp, filter: $filter, now: dateNow)
     case .places: PlacesView()
     case .lists: ListsView(path: $router.listsPath)
-    case .new: NewScreen(path: $router.newPath)
+    case .new: NewScreen()
     case .capture: CaptureScreen()
     case .stays: StaysView()
     case .settings: SettingsView()
@@ -223,9 +223,7 @@ struct AppContainer: View {
 
   @ViewBuilder
   private func navigationStack(for screen: AppScreen) -> some View {
-    if screen == .new {
-      NavigationStack(path: $router.newPath) { destination(for: screen) }.id(screen)
-    } else if screen == .lists {
+    if screen == .lists {
       NavigationStack(path: $router.listsPath) { destination(for: screen) }.id(screen)
     } else {
       NavigationStack { destination(for: screen) }.id(screen)
@@ -241,41 +239,32 @@ struct AppContainer: View {
 private enum WhatsOnMode { case whileHere, comingUp }
 
 private struct NewScreen: View {
-  @Environment(AppRouter.self) private var router
   @FetchAll(Stay.order(by: \.arrivesOn)) private var stays
-  @Binding var path: [Source.ID]
   @FetchAll(Listing.canonical.order(by: \.startsAt)) private var listings: [Listing]
   @FetchAll(Source.active.order(by: \.name)) private var sources: [Source]
   @FetchAll private var reactions: [Reaction]
   @FetchAll private var tasteRecords: [TasteRecord]
   @FetchAll private var tasteNotes: [TasteNote]
   @FetchAll private var people: [Person]
+  @State private var submittedIDs: Set<Listing.ID> = []
 
   var body: some View {
     let projection = NewProjection(
-      listings: listings, sources: sources, reactions: reactions,
+      listings: listings.filter { !submittedIDs.contains($0.id) }, sources: sources, reactions: reactions,
       tasteRecordIDs: Set(tasteRecords.map(\.id)), now: .now
     )
     Group {
-      if projection.groups.isEmpty && path.isEmpty {
+      if projection.groups.isEmpty {
         ContentUnavailableView("Nothing new", systemImage: "tray.full")
       } else {
-        List(projection.groups) { group in
-          NavigationLink(value: group.source.id) {
-            HStack {
-              Text(group.source.name)
-              Spacer()
-              Text(group.count.formatted()).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-            }
-          }
-        }
+        ScreenList(
+          content: .everything(ReviewProjection.make(groups: projection.groups, stays: stays, calendar: .current)),
+          tasteRecords: tasteRecords, tasteNotes: tasteNotes, people: people,
+          unscreenedListingIDs: Set(projection.groups.flatMap(\.listings).map(\.id)),
+          onDone: { submittedIDs.formUnion($0) }, showsEventPageButton: true
+        )
+        .id(submittedIDs)
       }
-    }
-    .safeAreaInset(edge: .top, spacing: 0) {
-      StayRibbonView(stays: stays) { router.selection = .stays }
-        .padding(.horizontal)
-        .padding(.vertical, 10)
-        .background(.bar)
     }
     .navigationTitle("Events to Review")
     .toolbar {
@@ -285,31 +274,6 @@ private struct NewScreen: View {
         }
       }
     }
-    .navigationDestination(for: Source.ID.self) { sourceID in
-      if let source = sources.first(where: { $0.id == sourceID }) {
-        let rows = projection.groups.first(where: { $0.source.id == sourceID })?.listings ?? []
-        ScreenList(
-          source: source, listings: rows, tasteRecords: tasteRecords,
-          tasteNotes: tasteNotes, people: people,
-          unscreenedListingIDs: Set(projection.groups.flatMap(\.listings).map(\.id)),
-          onDone: { path.removeAll() }, onCancel: { if !path.isEmpty { path.removeLast() } },
-          showsEventPageButton: true
-        )
-        .modifier(HideScreenListNavigationBar())
-      } else {
-        ContentUnavailableView("Source unavailable", systemImage: "building.2")
-      }
-    }
-  }
-}
-
-private struct HideScreenListNavigationBar: ViewModifier {
-  func body(content: Content) -> some View {
-    #if os(iOS)
-    content.toolbar(.hidden, for: .navigationBar)
-    #else
-    content
-    #endif
   }
 }
 

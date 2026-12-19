@@ -2,7 +2,6 @@ import XCTest
 
 @MainActor
 final class NavigationAndReviewUITests: XCTestCase {
-  private let sourceTitle = "Fictional Navigation Test Source"
   private let listingTitle = "Fictional Navigation Test Listing"
   private let listTitle = "Fictional Navigation Test List"
   private let mapPlaceTitle = "Fictional Map Test Place"
@@ -111,9 +110,6 @@ final class NavigationAndReviewUITests: XCTestCase {
 
     for _ in 0..<10 {
       selectSidebar("Events to Review", in: app)
-      let source = app.staticTexts[sourceTitle]
-      XCTAssertTrue(source.waitForExistence(timeout: 10))
-      source.tap()
       XCTAssertTrue(app.staticTexts[listingTitle].waitForExistence(timeout: 10))
 
       selectSidebar("Settings", in: app)
@@ -454,15 +450,37 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "/unregistered-page")).firstMatch.exists)
   }
 
-  func testCaptureReadyToReviewRowOpensScreening() {
-    let app = launchSeededApp()
+  func testCaptureReviewAllOpensOneScreenAndDoneClearsIt() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsOneReviewUITest"])
     selectSidebar("Capture", in: app)
-    let source = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", sourceTitle)).element(boundBy: 1)
-    XCTAssertTrue(source.waitForExistence(timeout: 10), app.debugDescription)
-    XCTAssertTrue(app.staticTexts["Ready to review"].exists, app.debugDescription)
-    XCTAssertTrue(app.staticTexts["1 to review"].exists, app.debugDescription)
-    source.tap()
-    XCTAssertTrue(app.staticTexts[listingTitle].waitForExistence(timeout: 10), app.debugDescription)
+    let review = app.buttons["capture-review-all"].firstMatch
+    XCTAssertTrue(review.waitForExistence(timeout: 10), app.debugDescription)
+    review.tap()
+    let first = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fictional First Review Show")).firstMatch
+    let second = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fictional Second Review Show")).firstMatch
+    XCTAssertTrue(first.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(second.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(first.label.contains("Fictional First Review Source"))
+    XCTAssertTrue(second.label.contains("Fictional Second Review Source"))
+    first.tap()
+    app.buttons["Keep 1 · Clear 1"].tap()
+    XCTAssertTrue(app.staticTexts["Nothing new"].waitForExistence(timeout: 10), app.debugDescription)
+  }
+
+  func testCaptureNextWalksEachDueSourceOnce() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsOneReviewUITest"])
+    selectSidebar("Capture", in: app)
+    let start = app.buttons["capture-summary-start-round"]
+    XCTAssertTrue(start.waitForExistence(timeout: 10), app.debugDescription)
+    start.tap()
+    let next = app.buttons["capture-next"].firstMatch
+    XCTAssertTrue(next.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertEqual(next.label, "Next: Fictional Second Review Source", app.debugDescription)
+    next.tap()
+    XCTAssertEqual(next.label, "Next: Fictional Third Review Source", app.debugDescription)
+    next.tap()
+    XCTAssertEqual(next.label, "Round done", app.debugDescription)
+    XCTAssertFalse(next.isEnabled)
   }
 
   func testCaptureAndSettingsDescribeEverySource() {
@@ -479,7 +497,7 @@ final class NavigationAndReviewUITests: XCTestCase {
     for suffix in ["702", "703"] {
       let row = app.buttons["capture-source-fictional-every-source-\(suffix)"].firstMatch
       revealInDetailPane(row, in: app)
-      XCTAssertTrue(row.label.contains("The mini reads this · nightly"))
+      XCTAssertFalse(row.label.contains("The mini reads this · nightly"))
       XCTAssertTrue(row.label.contains("1 show through"))
     }
 
@@ -502,10 +520,11 @@ final class NavigationAndReviewUITests: XCTestCase {
     revealInDetailPane(source, in: app)
     source.tap()
 
-    let settings = app.buttons["Fictional Settings Test Source settings"]
+    let settings = app.buttons["Fictional Settings Test Source actions"]
     XCTAssertTrue(settings.waitForExistence(timeout: 5), app.debugDescription)
     XCTAssertTrue(app.buttons["MultiCapture, 2 pages"].exists, app.debugDescription)
     settings.tap()
+    app.buttons["Source settings…"].tap()
     XCTAssertTrue(app.navigationBars["Fictional Settings Test Source"].waitForExistence(timeout: 10), app.debugDescription)
     for _ in 0..<12 where !app.staticTexts["Add the page you're on"].exists { app.swipeUp() }
     XCTAssertTrue(app.staticTexts["Add the page you're on"].exists, app.debugDescription)
@@ -515,15 +534,11 @@ final class NavigationAndReviewUITests: XCTestCase {
   func testCaptureSourceWithoutPagesShowsCapture() {
     let app = launchSeededApp()
     selectSidebar("Capture", in: app)
-    // Next opens the first due source, which has no capture pages (the fictional one with pages sorts last).
-    let next = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Next: ")).firstMatch
-    XCTAssertTrue(next.waitForExistence(timeout: 10), app.debugDescription)
-    next.tap()
-    let gear = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", " settings")).firstMatch
-    XCTAssertTrue(gear.waitForExistence(timeout: 10), app.debugDescription)
-    XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "MultiCapture")).firstMatch.exists, app.debugDescription)
-    let captureStep = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier == %@", "Capture", "plus.circle")).firstMatch
-    XCTAssertTrue(captureStep.exists, app.debugDescription)
+    let start = app.buttons["capture-start-round"].firstMatch
+    if !start.exists { app.buttons["Hide sources due"].tap(); app.buttons["Show sources due"].tap() }
+    XCTAssertTrue(start.waitForExistence(timeout: 10), app.debugDescription)
+    start.tap()
+    XCTAssertTrue(app.buttons["Capture"].waitForExistence(timeout: 10), app.debugDescription)
   }
 
   func testDetailNoteSavesAndAppearsOnTheListCard() {

@@ -36,6 +36,35 @@ struct BrightLightsApp: App {
     let bootstrap: () throws -> Void = {
       try prepareDependencies {
         $0.syncStartGate = syncStartGate
+        #if DEBUG
+          if ProcessInfo.processInfo.arguments.contains("-BrightLightsOneReviewUITest") {
+            var configuration = Configuration()
+            configuration.prepareDatabase { db in
+              try db.attachMetadatabase(containerIdentifier: "iCloud.com.jonphillips.BrightLights")
+            }
+            let url = FileManager.default.temporaryDirectory
+              .appending(path: "BrightLightsOneReview-\(UUID().uuidString).sqlite")
+            let database = try DatabaseQueue(path: url.path(percentEncoded: false), configuration: configuration)
+            try BrightLightsDatabaseMigrations.makeMigrator().migrate(database)
+            let syncEngine = try SyncEngine(
+              for: database,
+              tables: Household.self, Source.self, Listing.self, Stay.self, Reaction.self, TasteRecord.self,
+              Person.self, TasteNote.self, Place.self, PlaceVisit.self, StayPlanItem.self, PlaceList.self,
+              PlaceListEntry.self, PlaceImage.self, PlaceFacet.self, PlaceLabel.self, PlaceLabelAssignment.self,
+              PlaceLens.self, PlaceLensShelf.self, ArtistPlay.self,
+              containerIdentifier: "iCloud.com.jonphillips.BrightLights", startImmediately: false
+            )
+            try database.write { db in
+              guard try Source.fetchCount(db) == 0 else { throw ReviewFixtureError.nonemptyDatabase }
+              let household = try Household.ensureDefault(in: db, sharing: { _ in .private })
+              try seedOneReviewUITestData(householdID: household.id, in: db)
+            }
+            $0.defaultDatabase = database
+            $0.defaultSyncEngine = syncEngine
+            $0.syncEngineAvailable = false
+            return
+          }
+        #endif
         try $0.bootstrapBrightLightsDatabase()
         try $0.defaultDatabase.write { db in
           let sharing = try Household.sharingLookup(in: db)
@@ -214,6 +243,31 @@ private func bindCurrentPerson(_ recordName: String?, _ household: Household, in
 }
 
 #if DEBUG
+private enum ReviewFixtureError: Error { case nonemptyDatabase }
+
+private func seedOneReviewUITestData(householdID: UUID, in db: Database) throws {
+  let now = Date.now
+  for (index, name) in ["First", "Second", "Third"].enumerated() {
+    let id = UUID(uuidString: "00000000-0000-4000-8000-00000000190\(index)")!
+    let source = Source(
+      id: id, householdID: householdID, registryID: "fictional-review-\(index)",
+      name: "Fictional \(name) Review Source", type: "venue", priority: "core", area: "Example",
+      mode: .manual, method: "fixture", listingURL: "https://example.com/\(index)",
+      registeredHosts: "[]", cadence: "weekly", createdAt: now
+    )
+    try Source.insert { Source.Draft(source) }.execute(db)
+    if index < 2 {
+      let listing = Listing(
+        id: UUID(uuidString: "00000000-0000-4000-8000-00000000191\(index)")!,
+        sourceID: id, stableKey: "fictional-review-\(index)", title: "Fictional \(name) Review Show",
+        startsAt: now.addingTimeInterval(86_400), rung: .adapter, capturedBy: .browser,
+        firstSeenAt: now, updatedAt: now
+      )
+      try Listing.insert { Listing.Draft(listing) }.execute(db)
+    }
+  }
+}
+
 // UI-test fixture only: the brief sizes this to 300 places, four lists with 20–100
 // entries, two facets, and three pictures on 50 places to match Jon's store.
 private func seedResponsivenessUITestData(householdID: UUID, in db: Database) throws {
