@@ -1,7 +1,7 @@
-# Next Up — On several lists
+# Next Up — One review, and a round that walks
 
-**Slices:** effort `several-lists`
-**Briefs:** [docs/efforts/several-lists.md](efforts/several-lists.md)
+**Slices:** effort `one-review`
+**Briefs:** [docs/efforts/one-review.md](efforts/one-review.md)
 **Done when:** per the brief
 
 **Owed:** see [device-passes.md](device-passes.md)

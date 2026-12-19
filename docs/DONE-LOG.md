@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-19 — On several lists (`effort/several-lists`)
+
+- **Result:** Added the ranked tally of places on multiple current lists, its gallery and detail views, and the chat position.
+- **Verification:** Ran against b8072ce (pushed to origin/effort/several-lists). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -skipMacroValidation -parallel-testing-enabled NO -only-testing:BrightLightsUITests/NavigationAndReviewUITests/testSeveralListsIsFirstAndNamesEachMembership -only-testing:BrightLightsUITests/NavigationAndReviewUITests/testOneGalleryTapOpensOnlyTheSelectedList test. Failed: none. Two focused iPad navigation UI tests passed. BrightLightsLibrary passed with one known issue, and all 16 BrightLightsMCP tests passed.
+- **Owed:** several-lists's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-19 — Device passes pruned (`plan/one-review`)
 
 - **Result:** 29 gates were owed, over the 20 that requires a prune (jon-platform agent-collaboration.md § Keeping

@@ -72,6 +72,7 @@ private struct PlaceOutputContext: Sendable {
   var vocabulary: PlaceVocabulary
   var labelIDs: [UUID: Set<UUID>]
   var memberships: [UUID: [PlaceListMembership]]
+  var severalLists: [UUID: Int]
   var countByList: [UUID: Int]
   var lastVisits: [UUID: Date]
   var neighborhoodFacet: String?
@@ -124,6 +125,7 @@ private struct PlaceOutput: Encodable, Sendable {
   var website: String?
   var labels: [PlaceLabelOutput]
   var lists: [PlaceListOutput]
+  var several_lists: Int?
   var last_visit: String?
   var season: String?
   var hours: [PlaceHoursDayOutput]?
@@ -242,7 +244,7 @@ public enum BrightLightsMCPServer {
           ))
         }
       },
-      tool("find_places", "Find places using optional filters. Filters combine with AND; labels within one facet are alternatives.", schema: schema([
+      tool("find_places", "Find places using optional filters. Filters combine with AND; labels within one facet are alternatives. `several_lists` is the place's position among places on two or more of our lists, most lists first.", schema: schema([
         "name": .object(["type": .string("string")]),
         "labels": .object(["type": .string("array"), "items": .object(["type": .string("object"), "properties": .object([
           "facet": .object(["type": .string("string")]), "label": .object(["type": .string("string")])
@@ -442,6 +444,8 @@ public enum BrightLightsMCPServer {
     let uniqueLists = PlaceListSurvivors.uniqueLists(allLists)
     let entries = try PlaceListEntry.fetchAll(db)
     let memberships = PlaceListMembershipProjection.make(lists: allLists, entries: entries)
+    let severalLists = Dictionary(uniqueKeysWithValues:
+      PlaceListTally.make(lists: allLists, entries: entries, places: places).enumerated().map { ($0.element.id, $0.offset + 1) })
     var labelIDs: [UUID: Set<UUID>] = [:]
     for assignment in assignments { labelIDs[assignment.placeID, default: []].insert(assignment.labelID) }
 
@@ -523,7 +527,7 @@ public enum BrightLightsMCPServer {
     let countByList = entriesByList.mapValues { $0.filter { $0.leftOn == nil }.count }
     let neighborhoodFacet = vocabulary.facets.first(where: { $0.seedKey == .neighborhood })?.name
     return FindPlacesSelection(places: filtered, allPlaces: places, sources: sources, context: PlaceOutputContext(
-      vocabulary: vocabulary, labelIDs: labelIDs, memberships: memberships, countByList: countByList,
+      vocabulary: vocabulary, labelIDs: labelIDs, memberships: memberships, severalLists: severalLists, countByList: countByList,
       lastVisits: lastVisits, neighborhoodFacet: neighborhoodFacet))
   }
 
@@ -540,6 +544,7 @@ public enum BrightLightsMCPServer {
       standing: standingWords(place.standing), website: place.websiteURL, labels: placeLabels,
       lists: placeMemberships.map { PlaceListOutput(list: $0.list.title, rank: $0.rank, of: context.countByList[$0.list.id, default: 0],
         mentions: $0.mentions, dishes: $0.dishes) },
+      several_lists: context.severalLists[place.id],
       last_visit: context.lastVisits[place.id].map(dateOnly), season: season(place.when),
       hours: place.hours.map { hours in Weekday.allCases.map { PlaceHoursDayOutput(day: $0.label, display: hours.hours[$0].display) } },
       hours_source: place.hours?.source.rawValue, hours_source_url: place.hours?.sourceURL,

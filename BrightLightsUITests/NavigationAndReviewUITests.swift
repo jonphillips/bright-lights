@@ -142,6 +142,31 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Lists"].waitForExistence(timeout: 10), app.debugDescription)
   }
 
+  func testSeveralListsIsFirstAndNamesEachMembership() {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let app = launchSeededApp(extraArguments: ["-BrightLightsDossierUITest"])
+    selectSidebar("Lists", in: app)
+    let card = app.descendants(matching: .any)["several-lists-card"].firstMatch
+    let firstList = app.staticTexts["Fictional Night Guide"].firstMatch
+    XCTAssertTrue(card.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(firstList.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(card.frame.minY < firstList.frame.minY ||
+      (abs(card.frame.minY - firstList.frame.minY) < card.frame.height && card.frame.minX < firstList.frame.minX),
+      app.debugDescription)
+    card.tap()
+    XCTAssertTrue(app.navigationBars["On several lists"].waitForExistence(timeout: 10), app.debugDescription)
+    let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+      "The Fable Room", "On 2 lists:")).firstMatch
+    let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.42, dy: 0.76))
+    let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.42, dy: 0.34))
+    for _ in 0..<12 {
+      if row.exists && row.isHittable { break }
+      start.press(forDuration: 0.05, thenDragTo: end)
+    }
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+  }
+
   func testOneGalleryTapOpensOnlyTheSelectedLens() {
     let app = launchSeededApp()
     selectSidebar("Lists", in: app)

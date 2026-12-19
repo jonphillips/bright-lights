@@ -30,6 +30,7 @@ D15).
 - **settings-panes (feel):** On the mini → Settings, open each pane and check scrolling and the Command-comma shortcut. In Sources and checking, run Check all now and check progress, disabled button, and Last pass. On iPad, check the panes and Share household. ([brief](efforts/archive/settings-panes.md))
 - **stays-at-a-glance (feel):** On iPad with a calendar selected, open Stays → check the day boxes against real bookings, events and pinned places, tap a card to open its plan, and check a multi-day trip appears between stays while a one-day event does not. On iPhone → check boxes wrap and tapping opens the plan. ([brief](efforts/archive/stays-at-a-glance.md))
 - **artist-plays (risk):** After the deploy, install and artist-plays setup below: on the iPad and Wendy’s iPhone, verify the listing row and detail show Jon’s plays and Likely first orders it ahead of unmatched shows. ([brief](efforts/archive/artist-plays.md))
+- **several-lists (feel):** TestFlight, iPad → Lists → On several lists is the first card → open it → places on the most lists come first and each row names its lists with ranks and ratings → Not yet → only untried places remain → Map → the same places. Tell the architect whether the order looks right, and whether a place you know is on two lists is missing (it may be two places that need Same place as…). After the next mini install, ask the chat "which places on several of our lists haven't we tried?" → it names the same places at the top. ([brief](efforts/archive/several-lists.md))
 
 ## Setup steps held for Jon
 

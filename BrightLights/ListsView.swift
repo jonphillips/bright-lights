@@ -84,9 +84,18 @@ struct ListsView: View {
 
   private var visibleLenses: [PlaceLens] { PlaceLensOperations.ordered(lenses) }
 
+  private var tally: [PlaceListTally.Row] {
+    PlaceListTally.make(lists: lists, entries: entries, places: places)
+  }
+
   @ViewBuilder private func listsDestination(_ route: ListsRoute) -> some View {
     switch route {
     case let .list(id): listDestination(id: id)
+    case .severalLists:
+      let rows = tally
+      let places = rows.map(\.place)
+      PlaceListDetailView(list: nil, scopedPlaces: places, scopedTitle: "On several lists",
+        scopedScore: PlaceListScore(places: places), scopedLines: Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0.line) }))
     case let .lens(id, startsInEditMode):
       PlaceLensDetailView(lensID: id, startsInEditMode: startsInEditMode) { target in path.append(.lensShelf(id, target)) }
     case let .lensShelf(id, target): lensShelfDestination(id: id, target: target)
@@ -108,6 +117,7 @@ struct ListsView: View {
 
   private var galleryContent: some View {
     let covers = PlaceImageCoverProjection.make(imageRows)
+    let tallyPlaces = tally.map(\.place)
     return ScrollView {
       LazyVStack(alignment: .leading, spacing: 24) {
         Section {
@@ -116,6 +126,14 @@ struct ListsView: View {
               description: Text("Open a page in Capture and choose Import as list."))
           }
           LazyVGrid(columns: galleryColumns, alignment: .leading, spacing: 12) {
+            if !tallyPlaces.isEmpty {
+              let score = PlaceListScore(places: tallyPlaces)
+              NavigationLink(value: ListsRoute.severalLists) {
+                galleryCard(title: "On several lists", summary: "\(score.been) of \(score.total)",
+                  score: score, places: tallyPlaces, covers: covers)
+              }
+              .accessibilityIdentifier("several-lists-card")
+            }
             ForEach(visibleLists) { list in
               listGalleryCard(list, entries: entriesByList[list.id, default: []], covers: covers)
             }
@@ -168,19 +186,7 @@ struct ListsView: View {
     let publisher = list.publisher?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     let summary = publisher.isEmpty ? "\(projection.score.been) of \(projection.score.total)" : "\(projection.score.been) of \(projection.score.total) · \(publisher)"
     return NavigationLink(value: ListsRoute.list(list.id)) {
-      VStack(alignment: .leading, spacing: 8) {
-        GalleryMosaic(places: projection.rows.map(\.place), covers: covers, height: 132, fallbackSymbol: "list.number")
-        HStack(spacing: 10) {
-          PlaceScoreRing(score: projection.score, diameter: 38)
-          VStack(alignment: .leading) {
-            Text(list.title).font(.headline)
-            Text(summary).font(.caption).foregroundStyle(.secondary)
-          }
-        }
-      }
-      .frame(maxWidth: .infinity, alignment: .leading).padding(10)
-      .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-      .contentShape(Rectangle())
+      galleryCard(title: list.title, summary: summary, score: projection.score, places: projection.rows.map(\.place), covers: covers)
     }
     .contextMenu {
       Button("Rename") {
@@ -195,6 +201,22 @@ struct ListsView: View {
       Button("Label places…", systemImage: "tag") { model.show(.labelPlaces(list)) }
       Button("Delete list", systemImage: "trash", role: .destructive) { model.show(.delete(list)) }
     }
+  }
+
+  private func galleryCard(title: String, summary: String, score: PlaceListScore, places: [Place], covers: [UUID: PlaceImageCover]) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      GalleryMosaic(places: places, covers: covers, height: 132, fallbackSymbol: "list.number")
+      HStack(spacing: 10) {
+        PlaceScoreRing(score: score, diameter: 38)
+        VStack(alignment: .leading) {
+          Text(title).font(.headline)
+          Text(summary).font(.caption).foregroundStyle(.secondary)
+        }
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+    .contentShape(Rectangle())
   }
 
   private func lensGalleryCard(_ lens: PlaceLens) -> some View {
@@ -343,6 +365,7 @@ private struct PlaceListDetailView: View {
   var scopedPlaces: [Place]? = nil
   var scopedTitle: String? = nil
   var scopedScore: PlaceListScore? = nil
+  var scopedLines: [Place.ID: String]? = nil
   private var openDay: PlaceFilter.OpenDay? {
     openFilterRaw.isEmpty ? nil : PlaceFilter.OpenDay(storedValue: openFilterRaw)
   }
@@ -356,7 +379,7 @@ private struct PlaceListDetailView: View {
     let projection = PlaceListProjection(entries: list.map { entries[$0.id, default: []] } ?? [], places: places,
       coverage: list?.coverage)
     let rows: [PlaceDetailRow] = if let scopedPlaces {
-      scopedPlaces.map { PlaceDetailRow(id: $0.id, entry: nil, place: $0, coverage: nil) }
+      scopedPlaces.map { PlaceDetailRow(id: $0.id, entry: nil, place: $0, coverage: nil, listsLine: scopedLines?[$0.id]) }
     } else {
       projection.rows.map { PlaceDetailRow(id: $0.id, entry: $0.entry, place: $0.place, coverage: list?.coverage) }
     }
@@ -568,6 +591,7 @@ struct PlaceDetailRow: Identifiable {
   let entry: PlaceListEntry?
   let place: Place
   let coverage: CrowdCoverage?
+  var listsLine: String? = nil
   var pinGlyph: PlaceListProjection.PinGlyph {
     .make(entry: entry, kind: place.kind, coverage: coverage)
   }
@@ -668,6 +692,9 @@ struct PlaceListRow: View {
               }
             }
             .accessibilityLabel(PlaceListRowText.nameAndRating(name: row.entry?.nameAsListed ?? row.place.name, rating: row.entry?.ratingAsListed))
+            if let listsLine = row.listsLine {
+              Text(listsLine).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
             if let details = row.entry?.detailsAsListed { Text(details).font(.caption).foregroundStyle(.secondary) }
             if let verdict = verdictText(row.place.standing) { Text(verdict).font(.caption).foregroundStyle(.secondary) }
             if let facts = PlaceFactsSummary.make(row.place.facts) { Text(facts).font(.caption).foregroundStyle(.secondary) }
