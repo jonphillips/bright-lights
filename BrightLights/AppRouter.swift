@@ -5,6 +5,7 @@ import SwiftUI
 
 enum ListsRoute: Hashable {
   case list(UUID)
+  case severalLists
   case lens(UUID, startsInEditMode: Bool)
   case lensShelf(UUID, LensShelfRoute)
 }

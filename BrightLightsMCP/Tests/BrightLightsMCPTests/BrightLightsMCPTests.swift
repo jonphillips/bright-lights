@@ -18,6 +18,50 @@ private actor S4CallLog {
 }
 
 @Suite struct BrightLightsMCPTests {
+  @Test func findPlacesReportsPositionsInTheWholeTally() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let queue = try DatabaseQueue(path: directory.appendingPathComponent("bright-lights.sqlite").path)
+    try BrightLightsDatabaseMigrations.makeMigrator().migrate(queue)
+    let householdID = UUID()
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    let places = ["Invented Alpha", "Invented Beta", "Invented Solo"].map {
+      Place(id: UUID(), householdID: householdID, name: $0, latitude: 40.7, longitude: -73.9, createdAt: now, updatedAt: now)
+    }
+    let lists = ["First", "Second"].map {
+      PlaceList(id: UUID(), householdID: householdID, title: $0, pageURL: "https://example.test/\($0)",
+        importedAt: now, createdAt: now, updatedAt: now)
+    }
+    try await queue.write { db in
+      try Household.insert { Household.Draft(Household(id: householdID, name: "Invented", createdAt: now)) }.execute(db)
+      try Place.insert { places.map(Place.Draft.init) }.execute(db)
+      try PlaceList.insert { lists.map(PlaceList.Draft.init) }.execute(db)
+      for (listIndex, list) in lists.enumerated() {
+        for (placeIndex, place) in places.enumerated() where listIndex == 0 || placeIndex < 2 {
+          let entry = PlaceListEntry(id: PlaceListEntry.id(listID: list.id, placeID: place.id), listID: list.id,
+            placeID: place.id, rank: placeIndex + 1, nameAsListed: place.name, firstSeenOn: now, createdAt: now, updatedAt: now)
+          try PlaceListEntry.insert { PlaceListEntry.Draft(entry) }.execute(db)
+        }
+      }
+    }
+    let snapshot = directory.appendingPathComponent("chat-snapshot.sqlite")
+    try BrightLightsChatSnapshot.write(from: queue, to: snapshot)
+    let server = BrightLightsMCPServer.make(databaseURL: snapshot)
+    func result(_ name: String) async throws -> [String: Any] {
+      let output = try await call("find_places", arguments: ["name": name], on: server)
+      let object = try #require(try JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: Any])
+      let rows = try #require(object["places"] as? [[String: Any]])
+      return try #require(rows.first)
+    }
+    let alpha = try await result("Invented Alpha")
+    let beta = try await result("Invented Beta")
+    let solo = try await result("Invented Solo")
+    #expect(alpha["several_lists"] as? Int == 1)
+    #expect(beta["several_lists"] as? Int == 2)
+    #expect(solo["several_lists"] == nil || solo["several_lists"] is NSNull)
+  }
+
   @Test func readToolsUseInventedDataAndExposeNoIDs() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

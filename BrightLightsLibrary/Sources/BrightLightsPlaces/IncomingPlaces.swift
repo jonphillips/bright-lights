@@ -374,3 +374,45 @@ public enum PlaceListMembershipProjection {
     return memberships
   }
 }
+
+/// Intentionally lossy projection of current list memberships into a ranked tally.
+public enum PlaceListTally {
+  public struct Row: Identifiable, Sendable {
+    public var place: Place
+    public var memberships: [PlaceListMembership]
+    public var share: Double?
+    public var id: Place.ID { place.id }
+    public var line: String { "On \(memberships.count) lists: " + memberships.map(\.badgeText).joined(separator: ", ") }
+  }
+
+  public static func make(lists: [PlaceList], entries: [PlaceListEntry], places: [Place]) -> [Row] {
+    let currentByList = PlaceListSurvivors.entriesBySurvivor(lists: lists, entries: entries)
+    let lengths = currentByList.mapValues { entries in
+      let current = entries.filter { $0.leftOn == nil }
+      return max(current.count, current.compactMap(\.rank).max() ?? 0)
+    }
+    let memberships = PlaceListMembershipProjection.make(lists: lists, entries: entries)
+    return places.compactMap { place -> Row? in
+      let memberships = memberships[place.id, default: []]
+      guard memberships.count >= 2 else { return nil }
+      let shares = memberships.compactMap { membership -> Double? in
+        guard membership.list.coverage == nil, let rank = membership.rank,
+          let length = lengths[membership.list.id], length > 0 else { return nil }
+        return Double(rank) / Double(length)
+      }
+      let share = shares.isEmpty ? nil : shares.reduce(0, +) / Double(shares.count)
+      return Row(place: place, memberships: memberships, share: share)
+    }.sorted { lhs, rhs in
+      if lhs.memberships.count != rhs.memberships.count { return lhs.memberships.count > rhs.memberships.count }
+      switch (lhs.share, rhs.share) {
+      case let (left?, right?) where left != right: return left < right
+      case (_?, nil): return true
+      case (nil, _?): return false
+      default: break
+      }
+      let nameOrder = NameOrder.compare(lhs.place.name, rhs.place.name)
+      if nameOrder != .orderedSame { return nameOrder == .orderedAscending }
+      return lhs.id.uuidString < rhs.id.uuidString
+    }
+  }
+}
