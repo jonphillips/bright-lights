@@ -38,11 +38,7 @@ public enum ReviewProjection {
         return $0.id.uuidString < $1.id.uuidString
       })
     }
-    let ordered = stays.sorted {
-      if $0.arrivesOn != $1.arrivesOn { return $0.arrivesOn < $1.arrivesOn }
-      return $0.id.uuidString < $1.id.uuidString
-    }
-    return ordered.compactMap { stay in
+    return StayWindows.ordered(stays).compactMap { stay in
       section(.stay(stay.id), title: StayWindows.title(stay, calendar: calendar))
     } + [section(.notDuringAStay, title: "Not during a stay")].compactMap { $0 }
   }

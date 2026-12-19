@@ -32,7 +32,6 @@ struct CaptureScreen: View {
   @State private var passiveCaptureTask: Task<Void, Never>?
   @State private var screenRoute: CaptureScreenRoute?
   @State private var settingsSource: Source?
-  @State private var isShowingHome = true
 
   private var projection: RoundsProjection { RoundsProjection(sources: sources, stays: stays, now: .now) }
   private var screenSheet: Binding<CaptureScreenRoute?> {
@@ -72,8 +71,6 @@ struct CaptureScreen: View {
                 onReview: { router.selection = .new })
             }
           }
-          .onAppear { isShowingHome = true }
-          .onDisappear { isShowingHome = false }
         }
       )
       .navigationTitle("Capture")
@@ -168,11 +165,14 @@ struct CaptureScreen: View {
       }
     }
     .toolbar {
-      ToolbarItemGroup(placement: .primaryAction) {
-        Button { router.inspectorPresented.toggle() } label: {
-          Label("Sources due", systemImage: "sidebar.trailing")
+      // The panel exists only at regular width; on iPhone the browser's home button shows the list.
+      if router.isRegularWidth {
+        ToolbarItemGroup(placement: .primaryAction) {
+          Button { router.inspectorPresented.toggle() } label: {
+            Label("Sources due", systemImage: "sidebar.trailing")
+          }
+          .accessibilityLabel(router.inspectorPresented ? "Hide sources due" : "Show sources due")
         }
-        .accessibilityLabel(router.inspectorPresented ? "Hide sources due" : "Show sources due")
       }
     }
     .onChange(of: router.inspectorPresented) { _, isPresented in
@@ -326,12 +326,12 @@ struct CaptureScreen: View {
     currentNewCount: Int
   ) -> some View {
     // Read the live source so newly captured pages appear immediately.
-    let current = isShowingHome && page.url != nil ? nil : model.currentRoundsSource.map { opened in
+    let current = model.currentRoundsSource.map { opened in
       sources.first { $0.id == opened.id } ?? opened
     }
     let next = projection.next(after: current?.id, opened: model.roundOpened)
     VStack(spacing: 6) {
-      if model.report != nil && !isShowingHome {
+      if model.report != nil {
         Button(captureStatus(currentNewCount: currentNewCount, isSourceChecked: current.map(isSourceChecked) ?? false)) {
           showingReport = true
         }
@@ -353,7 +353,7 @@ struct CaptureScreen: View {
         }
       } else {
         HStack(spacing: 6) {
-          if !isShowingHome && page.url != nil { captureListButton(listAction, compact: false) }
+          if page.url != nil { captureListButton(listAction, compact: false) }
           Button(projection.badgeCount == 0 ? "Nothing needs you" : "Start round · \(projection.badgeCount)",
             action: startRound)
             .buttonStyle(.borderedProminent)
@@ -579,7 +579,6 @@ struct CaptureScreen: View {
   }
 
   private func selectSource(_ source: Source) {
-    isShowingHome = false
     router.selectSource(source)
   }
 

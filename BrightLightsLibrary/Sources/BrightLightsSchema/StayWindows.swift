@@ -74,7 +74,7 @@ public enum StayWindows {
     return calendar
   }
 
-  private static func ordered(_ stays: [Stay]) -> [Stay] {
+  static func ordered(_ stays: [Stay]) -> [Stay] {
     stays.sorted {
       if $0.arrivesOn != $1.arrivesOn { return $0.arrivesOn < $1.arrivesOn }
       return $0.id.uuidString < $1.id.uuidString

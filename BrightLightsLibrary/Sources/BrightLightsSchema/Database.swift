@@ -212,7 +212,13 @@ extension DependencyValues {
     try BrightLightsDatabaseMigrations.makeMigrator().migrate(database)
     defaultDatabase = database
     syncEngineAvailable = false
-    defaultSyncEngine = try SyncEngine(
+    defaultSyncEngine = try Self.makeBrightLightsSyncEngine(for: database)
+    syncEngineAvailable = true
+  }
+
+  /// The one list of synced tables. The bootstrap and the UI-test fixture store both build their engine here.
+  public static func makeBrightLightsSyncEngine(for database: any DatabaseWriter) throws -> SyncEngine {
+    try SyncEngine(
       for: database,
       tables: Household.self, Source.self, Listing.self, Stay.self, Reaction.self, TasteRecord.self, Person.self,
       TasteNote.self, Place.self, PlaceVisit.self, StayPlanItem.self, PlaceList.self, PlaceListEntry.self,
@@ -223,6 +229,5 @@ extension DependencyValues {
       containerIdentifier: "iCloud.com.jonphillips.BrightLights",
       startImmediately: false
     )
-    syncEngineAvailable = true
   }
 }

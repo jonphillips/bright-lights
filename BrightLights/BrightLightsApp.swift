@@ -46,14 +46,7 @@ struct BrightLightsApp: App {
               .appending(path: "BrightLightsOneReview-\(UUID().uuidString).sqlite")
             let database = try DatabaseQueue(path: url.path(percentEncoded: false), configuration: configuration)
             try BrightLightsDatabaseMigrations.makeMigrator().migrate(database)
-            let syncEngine = try SyncEngine(
-              for: database,
-              tables: Household.self, Source.self, Listing.self, Stay.self, Reaction.self, TasteRecord.self,
-              Person.self, TasteNote.self, Place.self, PlaceVisit.self, StayPlanItem.self, PlaceList.self,
-              PlaceListEntry.self, PlaceImage.self, PlaceFacet.self, PlaceLabel.self, PlaceLabelAssignment.self,
-              PlaceLens.self, PlaceLensShelf.self, ArtistPlay.self,
-              containerIdentifier: "iCloud.com.jonphillips.BrightLights", startImmediately: false
-            )
+            let syncEngine = try DependencyValues.makeBrightLightsSyncEngine(for: database)
             try database.write { db in
               guard try Source.fetchCount(db) == 0 else { throw ReviewFixtureError.nonemptyDatabase }
               let household = try Household.ensureDefault(in: db, sharing: { _ in .private })

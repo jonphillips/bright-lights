@@ -483,6 +483,20 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertFalse(next.isEnabled)
   }
 
+  func testCaptureKeepsTheSourceBarAfterLeavingAndReturning() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsOneReviewUITest"])
+    selectSidebar("Capture", in: app)
+    let start = app.buttons["capture-summary-start-round"]
+    XCTAssertTrue(start.waitForExistence(timeout: 10), app.debugDescription)
+    start.tap()
+    XCTAssertTrue(app.buttons["capture-next"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+    showSidebarIfHidden(in: app)
+    selectSidebar("Events to Review", in: app)
+    selectSidebar("Capture", in: app)
+    XCTAssertTrue(app.buttons["capture-next"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertFalse(app.buttons["capture-start-round"].exists, app.debugDescription)
+  }
+
   func testCaptureAndSettingsDescribeEverySource() {
     let app = launchSeededApp(extraArguments: ["-BrightLightsEverySourceUITest"])
     selectSidebar("Capture", in: app)
@@ -811,6 +825,13 @@ final class NavigationAndReviewUITests: XCTestCase {
     let sheet = app.descendants(matching: .any)["place-detail-sheet"]
     XCTAssertTrue(sheet.waitForExistence(timeout: 10))
     XCTAssertTrue(sheet.staticTexts["Responsiveness Test Place"].waitForExistence(timeout: 10))
+  }
+
+  private func showSidebarIfHidden(in app: XCUIApplication) {
+    guard !app.collectionViews["Sidebar"].waitForExistence(timeout: 2) else { return }
+    let toggle = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "ToggleSidebar", "Show Sidebar")).firstMatch
+    XCTAssertTrue(toggle.waitForExistence(timeout: 5), app.debugDescription)
+    toggle.tap()
   }
 
   private func selectSidebar(_ title: String, in app: XCUIApplication) {
