@@ -1,5 +1,7 @@
-# Next Up — nothing dispatched
+# Next Up — While we're here shows the next stay
 
-Nothing dispatched.
+**Slices:** effort `next-stay`
+**Briefs:** [docs/efforts/next-stay.md](efforts/next-stay.md)
+**Done when:** per the brief
 
 **Owed:** see [device-passes.md](device-passes.md)

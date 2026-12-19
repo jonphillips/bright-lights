@@ -9,3 +9,4 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
+| [next-stay.md](next-stay.md) | [ADR-0008 Amendment 2](../decisions/0008-the-stay-plan.md#amendment-2--while-were-here-shows-the-next-stay-proposed-2026-12-19) | Ready |
