@@ -9,6 +9,9 @@ and can tick off but never copies. It's a menu with a few fixed points, not an i
 *Amended 2026-12-16 (Amendment 1, below, proposed): the next stays show as a ribbon where Jon screens and captures,
 and each listing being screened says whether it falls in a stay.*
 
+*Amended 2026-12-19 (Amendment 2, below, proposed): between stays, While we're here shows the next stay, with the
+calendar on every day it shows.*
+
 ## Context
 
 Jon wants a calendar view of an upcoming stay that can hold things to do as well as shows, and he doesn't want to
@@ -136,3 +139,45 @@ seen from the other side.
   and Coming up can't disagree about a stay's last day.
 - "Away" makes the open question's case visible while screening, without a new reaction. That question stays open.
 
+## Amendment 2 — While we're here shows the next stay (proposed 2026-12-19)
+
+### Context
+
+Jon, 2026-12-19, looking at While we're here, Coming up and Stays on the iPad: "Trying to understand if these are
+redundant in any way or could be combined or need some reconciliation." They are. A stay's days are drawn four
+times, each with different contents:
+
+| | Calendar events | Booked | Picked or interested | Places on a day, errands |
+| --- | --- | --- | --- | --- |
+| While we're here (the current stay) | today only | ✓ | ✓ | — |
+| Coming up (stays in the next 60 days) | — | ✓ | ✓ | — |
+| Stays' day boxes (ADR-0019 Amendment 1) | ✓ | ✓ | — | ✓ |
+| The stay plan (D2) | ✓ | ✓ | — | ✓ |
+
+So on the same day, Stays showed the hotel and dinners while Coming up didn't, Stays showed empty boxes on days
+where Coming up had listings, and Coming up left out a stay that Stays showed because it fell after its 60 days.
+Between stays, which is about three weeks a month, While we're here showed only "No current stay" and the next
+stay's date.
+
+The direction, which Jon agreed to on 2026-12-19: one view of a stay, used everywhere. Each day holds what's fixed
+(calendar, bookings, places on a day) with picked listings beneath it as options. While we're here is that view
+for the current or next stay. Stays is the index of stays. Coming up becomes deadlines and Show everything. Jon
+chose to start with While we're here between stays: "Let's start with showing the next stay."
+
+### Decision
+
+1. **Between stays, While we're here shows the next stay.** It's the same day-by-day layout as the current stay
+   (running listings, then each day, then "If you stay through…" for a tentative or open departure). Its days run
+   from arrival, not from today. A header row names the stay and how far off it is: "Jan 3–8?" over
+   "Starts in 15 days" ("Starts tomorrow" the day before). The header and the toolbar's Plan button open that stay's
+   plan. With no current or upcoming stay, the screen reads "No stay planned" with **Add stay**.
+2. **The calendar shows on every day While we're here shows**, not only today, for the current stay and the next
+   one. A day appears when it has a listing or a calendar event the app doesn't already show as a listing
+   (ADR-0019 D4's match). This supersedes M11's "today's calendar rows" on While we're here.
+3. **The app still opens on Coming up between stays.** The deadlines are what matters most then.
+
+### Consequences
+
+- Until Coming up drops its stay groups, the next stay's listings show in both While we're here and Coming up.
+- Places on a day and errands aren't on While we're here yet. They come with the one stay view, which, like Stays'
+  boxes counting options and Coming up becoming deadlines only, gets its own plan when this one has landed.
