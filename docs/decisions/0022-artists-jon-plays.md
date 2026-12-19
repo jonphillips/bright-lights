@@ -65,6 +65,10 @@ tokens". On 2026-12-18 he chose it as the next plan, and said Phillips-Mini runs
 4. **Only matched artists are stored, in one synced table, `artistPlays`.** One row per artist key: `id`,
    `householdID` (its one foreign key), `artistKey`, `name` (the file's display name), `plays`, `selectionsYear`
    and `replayYear` (the latest of each, nullable), `updatedAt`.
+   - **The key is the one that matched a listing.** Devices can't read the file, so they match a listing's names
+     against the rows' keys. An artist matched under two of its names on two listings gets two rows, both with the
+     same `name`, `plays` and years. There's no alias column. The status counts artists, not rows (2026-12-19, PR
+     #190).
    - **The mini is the only writer.** It upserts by `artistKey`, writes a row only when a value changes, and deletes
      rows whose artist no longer matches any counted listing or has left the file. With no unique index (CloudKit
      law 3), reads pick one row per key, lowest `id.uuidString` first, and the writer deletes the rest.
