@@ -16,6 +16,17 @@ final class NavigationAndReviewUITests: XCTestCase {
     continueAfterFailure = false
   }
 
+  func testWhileHereShowsAndOpensNextStay() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsNextStayUITest"])
+    selectSidebar("While we're here", in: app)
+    let nextStay = app.descendants(matching: .any)["while-here-next-stay"].firstMatch
+    XCTAssertTrue(nextStay.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(nextStay.label.contains("Starts in 10 days"), app.debugDescription)
+    nextStay.tap()
+    let plan = app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Plan ·")).firstMatch
+    XCTAssertTrue(plan.waitForExistence(timeout: 10), app.debugDescription)
+  }
+
   func testFiledPlaceNamesAndDossierOrder() {
     XCUIDevice.shared.orientation = .landscapeLeft
     defer { XCUIDevice.shared.orientation = .portrait }

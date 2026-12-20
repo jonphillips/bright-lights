@@ -44,6 +44,12 @@ public struct StayCalendarProjection: Sendable {
   public let days: [Day]
   public let unavailable: CalendarUnavailable?
 
+  /// Days with a listing or an unmatched calendar event, in display order.
+  public static func shownDates(listingDays: [Date], calendarDays: [Day], from start: Date) -> [Date] {
+    let eventDays = calendarDays.filter { $0.events.contains { $0.matchedListingID == nil } }.map(\.date)
+    return Set(listingDays + eventDays).filter { $0 >= start }.sorted()
+  }
+
   public init(
     read: CalendarRead, stay: Stay, plan: StayPlanProjection, places: [Place], listings: [Listing],
     sources: [Source], reactions: [Reaction], dismissed: Set<String>, calendar: Calendar
