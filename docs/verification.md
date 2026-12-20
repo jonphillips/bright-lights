@@ -31,6 +31,9 @@ target runs, because a slice can break a screen its brief never mentions.
   sees (2026-12-20: a leftover stay made While we're here read "Starts in 9 days", and the test failed on `main`).
   Line 2 removes the app first. When you run a single UI test by hand, remove the app first too:
   `xcrun simctl uninstall booted com.jonphillips.BrightLights`.
+- **Every UI test starts in portrait.** `setUpWithError` pins `.portrait`; a test that needs landscape sets it and
+  restores portrait in a `defer`. Before 2026-12-20 nothing pinned it, and eight tests that only passed in landscape
+  sat red on `main` unnoticed (#206).
 - **The Xcode project is generated from `project.yml` and never committed;** only
   `project.xcworkspace/xcshareddata/swiftpm/Package.resolved` is tracked (jon-platform `docs/ios/drift-control.md`).
   `check-drift.sh` regenerates it. A new `.swift` file is invisible to its target until the project regenerates.
