@@ -164,7 +164,7 @@ struct WhatsOnProjectionTests {
     let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 3, 12), departure: .booked(date(2027, 3, 15)))
     let run = listing("Future run", start: date(2027, 3, 12, 19), close: date(2027, 3, 25))
     let result = WhatsOnProjection(listings: [run], sources: [], stays: [stay], reactions: [], now: now, calendar: ny)
-    #expect(result.comingUp.first?.running.map(\.id) == [run.id])
+    #expect(result.whileHere.group?.running.map(\.id) == [run.id])
     #expect(result.showEverythingByWeek.flatMap(\.days).flatMap(\.items).map(\.id) == [run.id])
   }
 
@@ -204,16 +204,26 @@ struct WhatsOnProjectionTests {
     let inside = listing("Inside", start: date(2027, 3, 9, 20))
     let outside = listing("Outside", start: date(2027, 3, 18, 20))
     let result = WhatsOnProjection(listings: [inside, outside], sources: [], stays: [stay], reactions: [], now: now, calendar: ny)
-    #expect(result.comingUp.flatMap(\.days).flatMap(\.items).map(\.id) == [inside.id])
     #expect(result.showEverythingByWeek.flatMap(\.days).flatMap(\.items).map(\.id) == [inside.id, outside.id])
   }
 
-  @Test func comingUpIncludesPerformanceOnDepartureDay() {
+  @Test func upcomingTripLinksCountOptionsAndRespectTheHorizon() {
     let now = date(2027, 3, 1, 12)
-    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 3, 8), departure: .booked(date(2027, 3, 10)))
-    let departureNight = listing("Departure night", start: date(2027, 3, 10, 20))
-    let result = WhatsOnProjection(listings: [departureNight], sources: [], stays: [stay], reactions: [], now: now, calendar: ny)
-    #expect(result.comingUp.first?.days.flatMap(\.items).map(\.id) == [departureNight.id])
+    let current = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 2, 28), departure: .booked(date(2027, 3, 2)))
+    let next = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 4, 30), departure: .tentative(date(2027, 5, 2)))
+    let late = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 5, 1), departure: .open)
+    let past = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 2, 20), departure: .booked(date(2027, 2, 25)))
+    let option = listing("Invented option", start: date(2027, 5, 2, 20))
+    let extra = listing("Invented extra day", start: date(2027, 5, 3, 20))
+    let booked = listing("Invented booking", start: date(2027, 5, 2, 21))
+    let reactions = [Reaction(id: UUID(), listingID: option.id, kind: .kept),
+      Reaction(id: UUID(), listingID: extra.id, kind: .interested),
+      Reaction(id: UUID(), listingID: booked.id, kind: .booked)]
+    let links = ComingUpStay.upcoming(stays: [late, next, past, current], listings: [option, extra, booked],
+      sources: [], reactions: reactions, now: now, calendar: ny)
+    #expect(links.map(\.id) == [current.id, next.id])
+    #expect(links.map(\.optionCount) == [0, 2])
+    #expect(links.map(\.isCurrent) == [true, false])
   }
 
   @Test func closingDeadlinesCountFutureStaysAndOnSaleWindowIsFourteenDays() {
@@ -225,19 +235,6 @@ struct WhatsOnProjectionTests {
     let result = WhatsOnProjection(listings: [closing, saleSoon, saleLate], sources: [], stays: [stay], reactions: [], now: now, calendar: ny)
     #expect(result.deadlines.closing.first?.staysBeforeClose == 1)
     #expect(result.deadlines.onSale.map(\.id) == [saleSoon.id])
-  }
-
-  @Test func currentStayComingUpStartsTomorrowAndNoStayFallsBackToWeeks() {
-    let now = date(2027, 3, 10, 12)
-    let current = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 3, 8), departure: .tentative(date(2027, 3, 12)))
-    let tonight = listing("Tonight", start: date(2027, 3, 10, 20))
-    let tomorrow = listing("Tomorrow", start: date(2027, 3, 11, 20))
-    let currentResult = WhatsOnProjection(listings: [tonight, tomorrow], sources: [], stays: [current], reactions: [], now: now, calendar: ny)
-    #expect(currentResult.comingUp.first?.days.flatMap(\.items).map(\.id) == [tomorrow.id])
-
-    let noStay = WhatsOnProjection(listings: [tomorrow], sources: [], stays: [], reactions: [], now: now, calendar: ny)
-    #expect(noStay.comingUp.count == 1)
-    #expect(noStay.comingUp.first?.note == "Add your next stay to narrow this")
   }
 
   @Test func closingCountCoversZeroOneAndTwoFutureStays() {
@@ -316,7 +313,7 @@ struct WhatsOnProjectionTests {
       Reaction(id: UUID(), listingID: cleared.id, kind: .cleared)
     ]
     let result = WhatsOnProjection(listings: [interested, booked, kept, untouched, cleared], sources: [], stays: [stay], reactions: reactions, now: now, calendar: ny)
-    let all = result.comingUp.flatMap(\.days).flatMap(\.items)
+    let all = result.showEverythingByWeek.flatMap(\.days).flatMap(\.items)
     #expect(result.filtered(all, by: .picked).count == 3)
     #expect(result.filtered(all, by: .interestedAndBooked).count == 2)
     #expect(result.filtered(all, by: .booked).map(\.id) == [booked.id])
