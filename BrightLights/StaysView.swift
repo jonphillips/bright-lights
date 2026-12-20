@@ -265,7 +265,8 @@ struct StaysView: View {
       reactions: reactions, dismissed: Set(readDismissals().keys), calendar: .newYork
     )
     return StayGlanceCard(
-      stay: stay, days: StayGlance.days(plan: plan, calendar: calendar, newYork: .newYork), today: today, calendar: .newYork,
+      stay: stay, days: StayGlance.days(plan: plan, calendar: calendar, newYork: .newYork),
+      summary: StayGlance.summary(plan: plan), today: today, calendar: .newYork,
       onEdit: { editingStay = stay }, onDelete: { requestDelete(stay) }
     )
   }

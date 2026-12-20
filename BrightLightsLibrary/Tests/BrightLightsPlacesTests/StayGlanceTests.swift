@@ -64,6 +64,45 @@ import Testing
     expectNoDifference(days.last?.items, [])
   }
 
+  @Test func countsOptionsAndSummarizesTheWholeStay() {
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(12), departure: .tentative(date(13)))
+    let listings = [12, 13, 14].map { day in
+      Listing(id: UUID(), sourceID: UUID(), stableKey: "show-\(day)", title: "Fictional show \(day)",
+        startsAt: date(day, 19), rung: .model, capturedBy: .mac)
+    }
+    let booked = Listing(id: UUID(), sourceID: UUID(), stableKey: "booked", title: "Fictional booking",
+      startsAt: date(13, 20), rung: .model, capturedBy: .mac)
+    let reactions = listings.map { Reaction(id: UUID(), listingID: $0.id, kind: .kept) }
+      + [Reaction(id: UUID(), listingID: booked.id, kind: .booked)]
+    let places = ["Fictional Day Place", "Fictional Stay Place"].map {
+      Place(id: UUID(), householdID: stay.householdID, name: $0, latitude: 40.7, longitude: -73.95)
+    }
+    let pins = [
+      StayPlanItem(id: UUID(), stayID: stay.id, placeID: places[0].id, day: date(12)),
+      StayPlanItem(id: UUID(), stayID: stay.id, placeID: places[1].id),
+    ]
+    let plan = StayPlanProjection(stay: stay, stays: [stay], places: places, planItems: pins, visits: [],
+      listings: listings + [booked], sources: [], reactions: reactions, now: date(10), calendar: ny)
+    let calendar = StayCalendarProjection(read: .unavailable(.noAccess), stay: stay, plan: plan,
+      places: places, listings: listings + [booked], sources: [], reactions: reactions, dismissed: [], calendar: ny)
+    let days = StayGlance.days(plan: plan, calendar: calendar, newYork: ny)
+    expectNoDifference(days.map(\.optionCount), [1, 1])
+    let summary = StayGlance.summary(plan: plan)
+    #expect(summary.booked == 1)
+    #expect(summary.options == 3)
+    #expect(summary.places == 2)
+    #expect(!summary.isEmpty)
+  }
+
+  @Test func emptyPlanHasEmptySummary() {
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(12), departure: .booked(date(13)))
+    let plan = StayPlanProjection(stay: stay, stays: [stay], places: [], planItems: [], visits: [],
+      listings: [], sources: [], reactions: [], now: date(10), calendar: ny)
+    let summary = StayGlance.summary(plan: plan)
+    #expect(summary.isEmpty)
+    #expect(summary.booked == 0 && summary.options == 0 && summary.places == 0)
+  }
+
   @Test func openDepartureIncludesEveryPlanDayWithoutCalendarAccess() {
     let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(12), departure: .open)
     let plan = StayPlanProjection(

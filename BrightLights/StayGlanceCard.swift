@@ -5,6 +5,7 @@ import SwiftUI
 struct StayGlanceCard: View {
   let stay: Stay
   let days: [StayGlance.Day]
+  let summary: StayGlance.Summary
   let today: Date
   let calendar: Calendar
   let onEdit: () -> Void
@@ -18,6 +19,10 @@ struct StayGlanceCard: View {
         HStack(alignment: .firstTextBaseline) {
           Text(StayWindows.title(stay, calendar: calendar)).font(.headline)
           Text(departureLabel).font(.subheadline).foregroundStyle(.secondary)
+        }
+        if !summary.isEmpty {
+          Text(summaryText).font(.subheadline).foregroundStyle(.secondary)
+            .accessibilityIdentifier("stay-summary-\(stay.id.uuidString)")
         }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 8)], alignment: .leading, spacing: 8) {
           ForEach(days) { day in
@@ -38,6 +43,14 @@ struct StayGlanceCard: View {
       Button("Edit stay", systemImage: "pencil", action: onEdit)
       Button("Delete stay", systemImage: "trash", role: .destructive, action: onDelete)
     }
+  }
+
+  private var summaryText: String {
+    var parts: [String] = []
+    if summary.booked > 0 { parts.append("\(summary.booked) booked") }
+    if summary.options > 0 { parts.append("\(summary.options) \(summary.options == 1 ? "option" : "options")") }
+    if summary.places > 0 { parts.append("\(summary.places) \(summary.places == 1 ? "place" : "places")") }
+    return parts.joined(separator: " · ")
   }
 
   private var departureLabel: String {
@@ -61,11 +74,15 @@ private struct StayDayBox: View {
         .font(.caption.weight(.semibold))
         .foregroundStyle(isToday ? Color.accentColor : Color.secondary)
       VStack(alignment: .leading, spacing: 2) {
-        ForEach(Array(day.items.prefix(4).enumerated()), id: \.offset) { _, item in
+        ForEach(Array(day.items.prefix(2).enumerated()), id: \.offset) { _, item in
           Text(format.line(item)).font(.caption).lineLimit(1).truncationMode(.tail)
         }
-        if day.items.count > 4 {
-          Text("+\(day.items.count - 4) more").font(.caption).foregroundStyle(.secondary)
+        if day.items.count > 2 {
+          Text("+\(day.items.count - 2) more").font(.caption).foregroundStyle(.secondary)
+        }
+        if day.optionCount > 0 {
+          Text("\(day.optionCount) \(day.optionCount == 1 ? "option" : "options")")
+            .font(.caption).foregroundStyle(Color.accentColor)
         }
       }
       .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
@@ -77,6 +94,7 @@ private struct StayDayBox: View {
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(format.accessibilityDay(day))
+    .accessibilityIdentifier("stay-glance-day-\(Int(day.date.timeIntervalSince1970))")
   }
 }
 
@@ -140,7 +158,12 @@ private struct GlanceFormat {
       case let .place(name, _): name
       }
     }
-    return "\(heading): \(items.isEmpty ? "nothing planned" : items.joined(separator: ", "))"
+    var details = Array(items.prefix(2))
+    if items.count > 2 { details.append("+\(items.count - 2) more") }
+    if day.optionCount > 0 {
+      details.append("\(day.optionCount) \(day.optionCount == 1 ? "option" : "options")")
+    }
+    return "\(heading): \(details.isEmpty ? "nothing planned" : details.joined(separator: ", "))"
   }
 
   func accessibilityTrip(_ trip: AwayTrips.AwayTrip) -> String {
