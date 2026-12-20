@@ -79,7 +79,8 @@ struct BrightLightsApp: App {
               try seedNavigationUITestData(householdID: household.id,
                 includeCrashList: ProcessInfo.processInfo.arguments.contains("-BrightLightsNavigationCrashTest"), in: db)
               if ProcessInfo.processInfo.arguments.contains("-BrightLightsNextStayUITest") {
-                let calendar = Calendar.newYork
+                var calendar = Calendar(identifier: .gregorian)
+                calendar.timeZone = TimeZone(identifier: "America/New_York")!
                 let arrival = calendar.date(byAdding: .day, value: 10, to: calendar.startOfDay(for: .now))!
                 let departure = calendar.date(byAdding: .day, value: 3, to: arrival)!
                 let stay = Stay(id: UUID(uuidString: "00000000-0000-4000-8000-000000002100")!, householdID: household.id,

@@ -379,6 +379,9 @@ private struct WhatsOnScreen: View {
       Button("OK", role: .cancel) {}
     } message: { Text(reactionError) }
     .task(id: readCalendarID) { await readWhileHereCalendar() }
+    .onChange(of: projection.whileHere.group?.stay) { _, _ in
+      Task { await readWhileHereCalendar() }
+    }
     .onChange(of: scenePhase) { _, phase in
       if phase == .active { Task { await readWhileHereCalendar() } }
     }
