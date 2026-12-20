@@ -2,7 +2,7 @@
 
 *Architect, 2026-12-19. Arc: a stay's days are drawn four ways on four screens. After M14 each screen answers one
 question. While we're here is the trip: the stay plan for the current or next stay, with a map colored by day.
-Stays is the season. Coming up is the to-do. Decision: [ADR-0008 Amendment 3](../decisions/0008-the-stay-plan.md#amendment-3--the-trip-the-season-and-the-to-do-proposed-2026-12-19),
+Stays is the season. Coming up is the to-do. Decision: [ADR-0008 Amendment 3](../../decisions/0008-the-stay-plan.md#amendment-3--the-trip-the-season-and-the-to-do-proposed-2026-12-19),
 on Amendment 2 (#197). No model, no schema change. The repo is public, so every fixture uses invented listings,
 venues, places and events.*
 
@@ -11,7 +11,7 @@ venues, places and events.*
 - [x] **S1** — The trip is the plan
 - [x] **S2** — The trip's map
 - [x] **S3** — Coming up is the to-do
-- [ ] **S4** — Stays is the season
+- [x] **S4** — Stays is the season
 
 Each slice is one dispatch, in this order.
 
