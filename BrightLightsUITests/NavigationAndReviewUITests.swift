@@ -22,9 +22,27 @@ final class NavigationAndReviewUITests: XCTestCase {
     let nextStay = app.descendants(matching: .any)["while-here-next-stay"].firstMatch
     XCTAssertTrue(nextStay.waitForExistence(timeout: 10), app.debugDescription)
     XCTAssertTrue(nextStay.label.contains("Starts in 10 days"), app.debugDescription)
-    nextStay.tap()
-    let plan = app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Plan ·")).firstMatch
-    XCTAssertTrue(plan.waitForExistence(timeout: 10), app.debugDescription)
+    let calendar = Calendar(identifier: .gregorian)
+    var ny = calendar
+    ny.timeZone = TimeZone(identifier: "America/New_York")!
+    let arrival = ny.date(byAdding: .day, value: 10, to: ny.startOfDay(for: Date()))!
+    let departure = ny.date(byAdding: .day, value: 5, to: arrival)!
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.calendar = ny
+    formatter.timeZone = ny.timeZone
+    formatter.dateFormat = "MMM d"
+    let end = ny.isDate(arrival, equalTo: departure, toGranularity: .month)
+      ? String(ny.component(.day, from: departure)) : formatter.string(from: departure)
+    let title = "\(formatter.string(from: arrival))–\(end)"
+    let day = app.descendants(matching: .any)["stay-plan-day-\(Int(arrival.timeIntervalSince1970))"].firstMatch
+    XCTAssertTrue(day.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertFalse(app.buttons["Plan"].exists, app.debugDescription)
+    selectSidebar("Stays", in: app)
+    let card = app.descendants(matching: .any)["stay-card-00000000-0000-4000-8000-000000000701"].firstMatch
+    XCTAssertTrue(card.waitForExistence(timeout: 10), app.debugDescription)
+    card.tap()
+    XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10), app.debugDescription)
   }
 
   func testFiledPlaceNamesAndDossierOrder() {

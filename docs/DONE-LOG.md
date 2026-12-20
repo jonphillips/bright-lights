@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-19 — M14 · S1: The trip is the plan (`m14/s1-the-trip-is-the-plan-a`)
+
+- **Result:** While we’re here and Stays open the same stay plan, with picked options by day, running shows, and the tentative extra day.
+- **Verification:** Ran against 5c49a85 (pushed to origin/m14/s1-the-trip-is-the-plan-a). Passed: scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -only-testing:BrightLightsUITests/NavigationAndReviewUITests/testWhileHereShowsAndOpensNextStay. Failed: none. The iPad navigation test and projection cases passed.
+- **Owed:** M14 S1's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-19 — Device passes pruned, M14 planned (`plan/trip-season`)
 
 - **Result:** 29 gates were owed, over the 20 that requires a prune (jon-platform agent-collaboration.md § Keeping

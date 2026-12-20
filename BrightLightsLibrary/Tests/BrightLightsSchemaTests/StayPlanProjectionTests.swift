@@ -81,6 +81,60 @@ struct StayPlanProjectionTests {
     #expect(result.thisStay.map(\.place.id) == [loose.id])
   }
 
+  @Test func stayOptionsRespectReactionsAndArrival() {
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 3, 10), departure: .booked(date(2027, 3, 12)))
+    let kinds: [ReactionKind?] = [.kept, .interested, .booked, .cleared, .pass, nil]
+    let listings = kinds.enumerated().map { index, _ in
+      Listing(id: UUID(), sourceID: UUID(), stableKey: "show-\(index)", title: "Invented \(index)",
+        startsAt: date(2027, 3, 11, 12 + index), rung: .model, capturedBy: .mac)
+    }
+    let before = Listing(id: UUID(), sourceID: UUID(), stableKey: "before", title: "Before",
+      startsAt: date(2027, 3, 9, 20), rung: .model, capturedBy: .mac)
+    let reactions = zip(listings, kinds).compactMap { listing, kind in
+      kind.map { Reaction(id: UUID(), listingID: listing.id, kind: $0) }
+    } + [Reaction(id: UUID(), listingID: before.id, kind: .kept)]
+    let plan = StayPlanProjection(stay: stay, stays: [stay], places: [], planItems: [], visits: [],
+      listings: listings + [before], sources: [], reactions: reactions, now: date(2027, 2, 28), calendar: ny)
+    #expect(plan.days[1].options.map(\.id) == [listings[0].id, listings[1].id])
+    #expect(plan.days[1].bookings.map(\.id) == [listings[2].id])
+    #expect(plan.days.flatMap(\.options).map(\.id) == [listings[0].id, listings[1].id])
+  }
+
+  @Test func currentAndEndedStayOptionsUseRollingBoundary() {
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 3, 10), departure: .booked(date(2027, 3, 12)))
+    let times = [date(2027, 3, 10, 19), date(2027, 3, 12, 17).addingTimeInterval(1800), date(2027, 3, 12, 18).addingTimeInterval(1800)]
+    let listings = times.enumerated().map { index, time in
+      Listing(id: UUID(), sourceID: UUID(), stableKey: "boundary-\(index)", title: "Invented show", startsAt: time, rung: .model, capturedBy: .mac)
+    }
+    let reactions = listings.map { Reaction(id: UUID(), listingID: $0.id, kind: .kept) }
+    func plan(_ now: Date) -> StayPlanProjection {
+      StayPlanProjection(stay: stay, stays: [stay], places: [], planItems: [], visits: [], listings: listings,
+        sources: [], reactions: reactions, now: now, calendar: ny)
+    }
+    #expect(plan(date(2027, 3, 12, 20)).days.flatMap(\.options).map(\.id) == [listings[2].id])
+    #expect(plan(date(2027, 3, 13)).days.flatMap(\.options).isEmpty)
+    #expect(plan(date(2027, 3, 13)).running.isEmpty)
+  }
+
+  @Test func runningAndExtraDayArePickedAndWithinStay() {
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 3, 10), departure: .tentative(date(2027, 3, 12)))
+    func run(_ key: String, close: Date) -> Listing {
+      Listing(id: UUID(), sourceID: UUID(), stableKey: key, title: key, startsAt: date(2027, 3, 1), closesAt: close, rung: .model, capturedBy: .mac)
+    }
+    let kept = run("Kept run", close: date(2027, 3, 11))
+    let ended = run("Ended run", close: date(2027, 3, 9))
+    let unreacted = run("Unreacted run", close: date(2027, 3, 11))
+    let extra = Listing(id: UUID(), sourceID: UUID(), stableKey: "extra", title: "Extra", startsAt: date(2027, 3, 13, 20), rung: .model, capturedBy: .mac)
+    let reactions = [kept, ended, extra].map { Reaction(id: UUID(), listingID: $0.id, kind: .kept) }
+    let plan = StayPlanProjection(stay: stay, stays: [stay], places: [], planItems: [], visits: [],
+      listings: [kept, ended, unreacted, extra], sources: [], reactions: reactions, now: date(2027, 3, 1), calendar: ny)
+    #expect(plan.running.map(\.id) == [kept.id])
+    #expect(plan.extraDay?.items.map(\.id) == [extra.id])
+    let past = StayPlanProjection(stay: stay, stays: [stay], places: [], planItems: [], visits: [],
+      listings: [kept], sources: [], reactions: reactions, now: date(2027, 3, 14), calendar: ny)
+    #expect(past.running.isEmpty)
+  }
+
   @Test func oldOutOfStayDayDisplaysUnderThisStayAndMoveOffersOnlyUnvisitedPlaces() {
     let householdID = UUID()
     let old = Stay(id: UUID(), householdID: householdID, arrivesOn: date(2027, 3, 1), departure: .booked(date(2027, 3, 3)))
