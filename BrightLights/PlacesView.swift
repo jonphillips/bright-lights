@@ -568,7 +568,10 @@ struct PlacesView: View {
       switch location.state {
       case .offered, .asking:
         PlaceFilterChip(title: "Near me", symbol: "location", isSelected: false) {
-          Task { await location.nearMeTapped() }
+          Task {
+            await location.nearMeTapped()
+            if location.nearRadius != nil { apartmentRadius = nil }
+          }
         }
         .disabled(location.state == .asking)
       case .tracking:
