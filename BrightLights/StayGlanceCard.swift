@@ -33,6 +33,7 @@ struct StayGlanceCard: View {
       .padding(.vertical, 4)
     }
     .buttonStyle(.plain)
+    .accessibilityIdentifier("stay-card-\(stay.id.uuidString)")
     .contextMenu {
       Button("Edit stay", systemImage: "pencil", action: onEdit)
       Button("Delete stay", systemImage: "trash", role: .destructive, action: onDelete)

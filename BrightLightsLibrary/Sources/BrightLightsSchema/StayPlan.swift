@@ -134,12 +134,15 @@ public struct StayPlanSeasonalOffer: Identifiable, Sendable {
 public struct StayPlanDay: Identifiable, Sendable {
   public let date: Date
   public let bookings: [WhatsOnItem]
+  public let options: [WhatsOnItem]
   public let places: [StayPlanPlace]
   public var id: Date { date }
 }
 
 public struct StayPlanProjection: Sendable {
   public let days: [StayPlanDay]
+  public let running: [WhatsOnItem]
+  public let extraDay: WhatsOnDay?
   public let thisStay: [StayPlanPlace]
   public let onOnlyNow: [StayPlanSeasonalOffer]
   public let didntGetTo: [StayPlanPlace]
@@ -155,24 +158,21 @@ public struct StayPlanProjection: Sendable {
     let start = calendar.startOfDay(for: stay.arrivesOn)
     let end = calendar.startOfDay(for: StayRules.departureDate(stay.departure, arrival: start, calendar: calendar))
     let today = calendar.startOfDay(for: now)
+    let group = WhatsOnProjection.stayListings(
+      stay, listings: listings, sources: sources, reactions: reactions, now: now, calendar: calendar
+    )
+    let selections = Self.selections(in: group)
+    running = selections.running
+    extraDay = selections.extraDay
+    let optionsByDay = selections.options
     let sortedStays = stays.sorted { $0.arrivesOn < $1.arrivesOn }
     nextStay = sortedStays.first { calendar.startOfDay(for: $0.arrivesOn) > end }
     isEnded = end < today
 
-    var reactionsByListing: [UUID: Reaction] = [:]
-    for reaction in reactions {
-      if let old = reactionsByListing[reaction.listingID],
-        old.updatedAt > reaction.updatedAt ||
-          (old.updatedAt == reaction.updatedAt && old.id.uuidString > reaction.id.uuidString) { continue }
-      reactionsByListing[reaction.listingID] = reaction
-    }
-    let sourceNames = Dictionary(sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-    let bookings = listings.compactMap { listing -> WhatsOnItem? in
-      guard let reaction = reactionsByListing[listing.id], reaction.kind == .booked,
-        listing.startsAt >= start, listing.startsAt < calendar.date(byAdding: .day, value: 1, to: end)!
-      else { return nil }
-      return WhatsOnItem(listing: listing, sourceName: sourceNames[listing.sourceID] ?? "Unknown venue", reaction: reaction, badge: nil)
-    }
+    let bookings = Self.bookings(
+      listings: listings, sources: sources, reactions: reactions, start: start,
+      end: calendar.date(byAdding: .day, value: 1, to: end)!
+    )
 
     let inStayVisits = visits.filter { $0.day >= start && $0.day < calendar.date(byAdding: .day, value: 1, to: end)! }
     let latestVisitByPlace = Self.latestVisits(inStayVisits)
@@ -187,18 +187,15 @@ public struct StayPlanProjection: Sendable {
     thisStay = rows.filter { $0.day == nil }.sorted(by: Self.placeOrder)
     didntGetTo = isEnded ? rows.filter { !visitedIDs.contains($0.place.id) }.sorted(by: Self.placeOrder) : []
 
-    var dayDates: [Date] = []
-    var cursor = start
-    while cursor <= end {
-      dayDates.append(cursor)
-      cursor = calendar.date(byAdding: .day, value: 1, to: cursor)!
-    }
+    let dayDates = sequence(first: start) { calendar.date(byAdding: .day, value: 1, to: $0) }
+      .prefix(while: { $0 <= end })
     let placesByDay = Dictionary(grouping: rows.filter { $0.day != nil }, by: { $0.day! })
     let bookingsByDay = Dictionary(grouping: bookings, by: { calendar.startOfDay(for: $0.listing.startsAt) })
     days = dayDates.map { date in
       StayPlanDay(
         date: date,
         bookings: (bookingsByDay[date] ?? []).sorted { $0.listing.startsAt < $1.listing.startsAt },
+        options: optionsByDay[date] ?? [],
         places: (placesByDay[date] ?? []).sorted(by: Self.placeOrder)
       )
     }
@@ -213,6 +210,31 @@ public struct StayPlanProjection: Sendable {
       if $0.endsOn != $1.endsOn { return ($0.endsOn ?? .distantFuture) < ($1.endsOn ?? .distantFuture) }
       return Self.nameOrder($0.place, $1.place)
     }
+  }
+
+  private static func bookings(
+    listings: [Listing], sources: [Source], reactions: [Reaction], start: Date, end: Date
+  ) -> [WhatsOnItem] {
+    let byListing = Dictionary(grouping: reactions, by: \.listingID)
+    let sourceNames = Dictionary(sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+    return listings.compactMap { listing -> WhatsOnItem? in
+      guard let reaction = WhatsOnProjection.latestReaction(in: byListing[listing.id] ?? []),
+        reaction.kind == .booked, listing.startsAt >= start, listing.startsAt < end
+      else { return nil }
+      return WhatsOnItem(listing: listing, sourceName: sourceNames[listing.sourceID] ?? "Unknown venue", reaction: reaction, badge: nil)
+    }
+  }
+
+  private static func selections(in group: WhatsOnStayGroup) -> (
+    running: [WhatsOnItem], extraDay: WhatsOnDay?, options: [Date: [WhatsOnItem]]
+  ) {
+    let isOption: (WhatsOnItem) -> Bool = { $0.reaction?.kind == .kept || $0.reaction?.kind == .interested }
+    let extra = group.extraDay.flatMap { day -> WhatsOnDay? in
+      let options = day.items.filter(isOption)
+      return options.isEmpty ? nil : WhatsOnDay(date: day.date, items: options)
+    }
+    let options = Dictionary(uniqueKeysWithValues: group.days.map { ($0.date, $0.items.filter(isOption)) })
+    return (group.running.filter { $0.reaction?.kind.isPicked == true }, extra, options)
   }
 
   private static func seasonEnd(_ place: Place, from start: Date, through end: Date, calendar: Calendar) -> Date? {

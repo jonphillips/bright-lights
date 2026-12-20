@@ -17,6 +17,8 @@ import SwiftUI
 
 struct StayPlanView: View {
   let initialStay: Stay
+  var whileHere = false
+  var daysUntil: Int? = nil
   @Environment(\.scenePhase) private var scenePhase
   @FetchAll(Stay.order(by: \.arrivesOn)) private var stays: [Stay]
   @FetchAll private var places: [Place]
@@ -45,7 +47,11 @@ struct StayPlanView: View {
   @State private var calendarTintHex: String?
   @State private var selectedCalendarEvent: CalendarObservedEvent?
 
-  init(stay: Stay) { initialStay = stay }
+  init(stay: Stay, whileHere: Bool = false, daysUntil: Int? = nil) {
+    initialStay = stay
+    self.whileHere = whileHere
+    self.daysUntil = daysUntil
+  }
 
   private var stay: Stay { stays.first(where: { $0.id == initialStay.id }) ?? initialStay }
   private var quickAddDefaultDueDate: Date {
@@ -91,7 +97,21 @@ struct StayPlanView: View {
     let recap = makeRecap(isEnded: projection.isEnded)
     let matchedPlaceIDs = Set(calendarProjection.days.flatMap(\.events).compactMap(\.matchedPlaceID))
     let matchedListingIDs = Set(calendarProjection.days.flatMap(\.events).compactMap(\.matchedListingID))
-    List {
+    ScrollViewReader { proxy in
+      List {
+      if let daysUntil {
+        VStack(alignment: .leading, spacing: 3) {
+          Text(StayWindows.title(stay, calendar: .newYork)).font(.headline)
+          Text(daysUntil == 1 ? "Starts tomorrow" : "Starts in \(daysUntil) days")
+            .font(.subheadline).foregroundStyle(.secondary)
+        }
+        .accessibilityIdentifier("while-here-next-stay")
+      }
+      if !projection.running.isEmpty {
+        Section("Running") {
+          ForEach(projection.running) { item in ListingActionRow(item: item) }
+        }
+      }
       if projection.isEnded, !recap.isEmpty { recapSection(recap, title: "Recap") }
       ForEach(projection.days) { day in
         let dayErrands = errandsModel.errands(on: day.date, during: stay, among: stays, now: dateNow)
@@ -139,14 +159,26 @@ struct StayPlanView: View {
           ForEach(unmealedPlaces) { planned in placeRow(planned, calendarMatchedPlaceIDs: matchedPlaceIDs) }
           #if os(iOS)
             if calendarProjection.unavailable == nil, calendarDay?.events.isEmpty != false,
-              day.bookings.isEmpty && day.places.isEmpty && dayErrands.isEmpty {
+              day.bookings.isEmpty && day.places.isEmpty && dayErrands.isEmpty && day.options.isEmpty {
               Text("Nothing planned").font(.subheadline).foregroundStyle(.secondary)
             }
           #else
-            if calendarDay?.events.isEmpty != false, day.bookings.isEmpty && day.places.isEmpty && dayErrands.isEmpty {
+            if calendarDay?.events.isEmpty != false, day.bookings.isEmpty && day.places.isEmpty && dayErrands.isEmpty && day.options.isEmpty {
               Text("Nothing planned").font(.subheadline).foregroundStyle(.secondary)
             }
           #endif
+          let matchedToday = Set(calendarDay?.events.compactMap(\.matchedListingID) ?? [])
+          let options = day.options.filter { !matchedToday.contains($0.id) }
+          if !options.isEmpty {
+            Text("Options").font(.caption).foregroundStyle(.secondary)
+            ForEach(options) { item in ListingActionRow(item: item) }
+          }
+        }
+        .id(day.date)
+      }
+      if let extraDay = projection.extraDay {
+        Section("If you stay through \(extraDay.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))") {
+          ForEach(extraDay.items) { item in ListingActionRow(item: item) }
         }
       }
       Section {
@@ -206,8 +238,14 @@ struct StayPlanView: View {
           }
         }
       }
+      }
+      .onAppear {
+        if whileHere, daysUntil == nil {
+          proxy.scrollTo(Calendar.newYork.startOfDay(for: dateNow), anchor: .top)
+        }
+      }
     }
-    .navigationTitle("Plan · \(stayTitle(stay))")
+    .navigationTitle(whileHere ? "While we're here" : StayWindows.title(stay, calendar: .newYork))
     .task(id: errandsModel.selectedListID) { await errandsModel.task() }
     .task(id: readCalendarID) { await readStayCalendar() }
     .onChange(of: scenePhase) { _, phase in

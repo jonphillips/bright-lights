@@ -126,4 +126,72 @@ struct StayPlanProjectionTests {
     #expect(result.onOnlyNow.map(\.place.id) == [inSeason.id])
     #expect(result.onOnlyNow.first?.endsOn == date(2027, 3, 20))
   }
+  @Test func nextStaySeparatesOptionsBookingsAndHiddenListings() {
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 3, 20), departure: .booked(date(2027, 3, 23)))
+    func listing(_ title: String, day: Int) -> Listing {
+      Listing(id: UUID(), sourceID: UUID(), stableKey: title, title: title, startsAt: date(2027, 3, day, 19), rung: .model, capturedBy: .mac)
+    }
+    let kept = listing("Fictional matinee", day: 21)
+    let interested = listing("Fictional evening", day: 21)
+    let booked = listing("Fictional booking", day: 21)
+    let cleared = listing("Fictional cleared", day: 21)
+    let passed = listing("Fictional pass", day: 21)
+    let unreacted = listing("Fictional unreacted", day: 21)
+    let before = listing("Fictional before", day: 19)
+    let reactions = [(kept, ReactionKind.kept), (interested, .interested), (booked, .booked),
+      (cleared, .cleared), (passed, .pass), (before, .kept)].map {
+      Reaction(id: UUID(), listingID: $0.0.id, kind: $0.1)
+    }
+    let plan = StayPlanProjection(
+      stay: stay, stays: [stay], places: [], planItems: [], visits: [],
+      listings: [kept, interested, booked, cleared, passed, unreacted, before], sources: [], reactions: reactions,
+      now: date(2027, 3, 10, 12), calendar: ny
+    )
+    expectNoDifference(plan.days[1].options.map(\.id).sorted { $0.uuidString < $1.uuidString },
+      [kept.id, interested.id].sorted { $0.uuidString < $1.uuidString })
+    #expect(plan.days[1].bookings.map(\.id) == [booked.id])
+    #expect(plan.days.flatMap(\.options).count == 2)
+  }
+
+  @Test func currentStayHonorsTwoHourWindowAndEndedStayHasNoListings() {
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 3, 10), departure: .booked(date(2027, 3, 12)))
+    func listing(_ title: String, at start: Date, close: Date? = nil) -> Listing {
+      Listing(id: UUID(), sourceID: UUID(), stableKey: title, title: title, startsAt: start, closesAt: close, rung: .model, capturedBy: .mac)
+    }
+    let yesterday = listing("Fictional yesterday", at: date(2027, 3, 10, 19))
+    let recent = listing("Fictional recent", at: date(2027, 3, 12, 18) + 30 * 60)
+    let old = listing("Fictional old", at: date(2027, 3, 12, 17) + 30 * 60)
+    let run = listing("Fictional run", at: date(2027, 3, 9), close: date(2027, 3, 12, 23))
+    let listings = [yesterday, recent, old, run]
+    let reactions = listings.map { Reaction(id: UUID(), listingID: $0.id, kind: .kept) }
+    func plan(at now: Date) -> StayPlanProjection {
+      StayPlanProjection(stay: stay, stays: [stay], places: [], planItems: [], visits: [], listings: listings,
+        sources: [], reactions: reactions, now: now, calendar: ny)
+    }
+    let current = plan(at: date(2027, 3, 12, 20))
+    #expect(current.days.flatMap(\.options).map(\.id) == [recent.id])
+    #expect(current.running.map(\.id) == [run.id])
+    let ended = plan(at: date(2027, 3, 13))
+    #expect(ended.days.flatMap(\.options).isEmpty)
+    #expect(ended.running.isEmpty)
+  }
+
+  @Test func tentativeExtraDayAndRunsRespectTheStayWindow() {
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 3, 20), departure: .tentative(date(2027, 3, 22)))
+    func listing(_ title: String, start: Date, close: Date? = nil) -> Listing {
+      Listing(id: UUID(), sourceID: UUID(), stableKey: title, title: title, startsAt: start, closesAt: close, rung: .model, capturedBy: .mac)
+    }
+    let extra = listing("Fictional extra", start: date(2027, 3, 23, 19))
+    let run = listing("Fictional run", start: date(2027, 3, 1), close: date(2027, 3, 20))
+    let before = listing("Fictional earlier run", start: date(2027, 3, 1), close: date(2027, 3, 19, 23))
+    let unpicked = listing("Fictional unpicked run", start: date(2027, 3, 19), close: date(2027, 3, 21))
+    let plan = StayPlanProjection(
+      stay: stay, stays: [stay], places: [], planItems: [], visits: [], listings: [extra, run, before, unpicked],
+      sources: [], reactions: [extra, run, before].map { Reaction(id: UUID(), listingID: $0.id, kind: .interested) },
+      now: date(2027, 3, 10), calendar: ny
+    )
+    #expect(plan.extraDay?.items.map(\.id) == [extra.id])
+    #expect(plan.running.map(\.id) == [run.id])
+  }
+
 }

@@ -110,14 +110,15 @@ public struct WhatsOnProjection: Sendable {
     let visible = Self.visibleItems(allItems, now: now, calendar: calendar)
     passedItems = allItems.filter { $0.reaction?.kind == .pass && Self.isOn($0.listing, at: now, calendar: calendar) }
     if let current {
-      whileHere = .here(Self.whileHereGroup(
-        visible, stay: current, title: "While we're here", firstDay: today, performanceStart: now.addingTimeInterval(-2 * 60 * 60), calendar: calendar
+      whileHere = .here(Self.stayListings(
+        current, listings: listings, sources: sources, reactions: reactions, now: now, calendar: calendar,
+        title: "While we're here"
       ))
     } else if let next {
       let arrival = calendar.startOfDay(for: next.arrivesOn)
       let daysUntil = calendar.dateComponents([.day], from: today, to: arrival).day ?? 0
-      whileHere = .next(Self.whileHereGroup(
-        visible, stay: next, title: StayWindows.title(next, calendar: calendar), firstDay: arrival, performanceStart: arrival, calendar: calendar
+      whileHere = .next(Self.stayListings(
+        next, listings: listings, sources: sources, reactions: reactions, now: now, calendar: calendar
       ), daysUntil: daysUntil)
     } else {
       whileHere = .noStay
@@ -181,11 +182,26 @@ public struct WhatsOnProjection: Sendable {
     listing.status == .listed || listing.status == .soldOut || reaction != nil
   }
 
-  private static func whileHereGroup(
-    _ items: [WhatsOnItem], stay: Stay, title: String, firstDay: Date, performanceStart: Date, calendar: Calendar
+  public static func stayListings(
+    _ stay: Stay, listings: [Listing], sources: [Source], reactions: [Reaction], now: Date, calendar: Calendar,
+    title: String? = nil
   ) -> WhatsOnStayGroup {
+    var calendar = calendar
+    calendar.timeZone = TimeZone(identifier: "America/New_York")!
     let end = StayWindows.lastDay(of: stay, calendar: calendar)
     let displayEnd = stay.departureKind == .booked ? end : calendar.date(byAdding: .day, value: 1, to: end)!
+    let title = title ?? StayWindows.title(stay, calendar: calendar)
+    let today = calendar.startOfDay(for: now)
+    guard displayEnd >= today else {
+      return WhatsOnStayGroup(stay: stay, title: title, note: nil, days: [], running: [])
+    }
+    let arrival = calendar.startOfDay(for: stay.arrivesOn)
+    let firstDay = max(today, arrival)
+    let performanceStart = max(now.addingTimeInterval(-2 * 60 * 60), arrival)
+    let items = visibleItems(
+      Self.items(listings: CoveredListing.uncovered(listings, sources: sources), sources: sources, reactions: reactions),
+      now: now, calendar: calendar
+    )
     let afterDisplayEnd = calendar.date(byAdding: .day, value: 1, to: displayEnd)!
     let performances = items.filter { $0.listing.closesAt == nil && $0.listing.startsAt >= performanceStart && $0.listing.startsAt < afterDisplayEnd }
     let extraDate = stay.departureKind == .booked ? nil : calendar.date(byAdding: .day, value: 1, to: end)
