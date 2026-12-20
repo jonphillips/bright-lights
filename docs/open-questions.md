@@ -3,6 +3,12 @@
 *Candidates, not commitments. The executor never reads this file.*
 
 - **Theater runs as a listing type (device-pass-fixes, 2026-12-05).** Playwrights Horizons' homepage names a production and its run end date, but not individual performance times. This source is weekly manual until Bright Lights decides whether to model a production run as one listing or add a showtime schedule.
+- **Comedy Cellar's stay days (looking-counts, 2026-12-20).** Its line-up page loads today, and its day picker fetches
+  another day through the page's own script without changing the URL, so a MultiCapture page can't hold a day. For
+  now Jon picks a day and taps Capture. The candidate is an ADR-0005 Amendment 1 reveal helper that steps the picker
+  through the next stay's days, capturing each, within the 5-step limit and stopping on a challenge (the site uses
+  reCAPTCHA). Decide after a few rounds: lineups go up the Tuesday before a weekend, so far-off days hold only
+  placeholders.
 - **Interested in a listing we'll be away for** (Jon, 2026-12-09). For now: keep it in Events to Review if we'd go were we in
   town. It's a real taste signal, and it feeds "When should we come next?". Coming up shows only what falls inside a
   stay once the next stay is entered, so it drops out without a reaction. Pass is wrong for it, since pass records
@@ -82,8 +88,8 @@
   out weeks from"); and whether the chat should read the candidate weeks through a tool.
 - **What the trip's map can't pin yet** (ADR-0008 Amendment 3 D4, 2026-12-19). Decide after M14 S2's device pass,
   from what Jon says he wanted pinned:
-  - **The apartment.** Nothing stores its location. The candidates are a household setting (a synced column, so a
-    Production deploy) or a place marked as home. It would anchor the map and, later, "getting home".
+  - **The apartment** is settled by [ADR-0023](decisions/0023-the-apartment.md) (Jon, 2026-12-20). Later: walking
+    times from it ("getting home"), and the chat's `near` taking "the apartment".
   - **Listings.** Venues aren't places (ADR-0007) and a source has no location, so options stay in the list. A
     location per venue in the source registry would pin them without making venues places.
 - **Recaps, past the first one** (Jon, 2026-12-11: "à la Spotify Wrapped or Beli reports"). The stay recap effort
