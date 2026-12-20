@@ -658,7 +658,7 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(note.waitForExistence(timeout: 10), app.debugDescription)
     note.tap()
     note.typeText(noteText)
-    // The dossier's panel chrome uses Close where the old navigation bar used Done.
+    // The places-dossier brief replaced the card with a dossier using panel chrome.
     app.buttons["Close"].tap()
 
     selectSidebar("Lists", in: app)
@@ -666,7 +666,9 @@ final class NavigationAndReviewUITests: XCTestCase {
     let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Responsiveness Test Place")).firstMatch
     XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
     row.tap()
-    XCTAssertTrue(app.staticTexts[noteText].waitForExistence(timeout: 10), app.debugDescription)
+    let reopenedNote = app.descendants(matching: .any)["place-note-field"].firstMatch
+    XCTAssertTrue(reopenedNote.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertEqual(reopenedNote.value as? String, noteText, app.debugDescription)
   }
 
   func testPictureHeaderDoesNotChangeTheNoteRowWidth() {
@@ -743,9 +745,11 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Labels"].waitForExistence(timeout: 10))
     attachScreenshot("Labels picker on iPad", from: app)
 
+    let picker = app.sheets.collectionViews.firstMatch
     for number in 2...6 {
       let label = app.buttons["Cuisine \(number)"]
-      XCTAssertTrue(label.waitForExistence(timeout: 10))
+      for _ in 0..<5 where !label.isHittable { picker.swipeUp() }
+      XCTAssertTrue(label.waitForExistence(timeout: 10), app.debugDescription)
       label.tap()
     }
     app.navigationBars["Labels"].buttons["Done"].tap()

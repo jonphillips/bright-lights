@@ -1320,11 +1320,13 @@ struct PlaceDetailView: View {
             }
           }
           if !addable.isEmpty {
-            Menu("Add to list…") {
+            Menu {
               ForEach(addable) { list in
                 Button(PlaceListShortName.value(for: list)) { addingList = list }
                   .accessibilityIdentifier("add-to-list-\(list.id.uuidString)")
               }
+            } label: {
+              Text("Add to list…").frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
             }
           }
         }
@@ -1998,7 +2000,7 @@ private enum PlaceMapLayout {
 struct PlaceMapSplitView<ListContent: View, MapContent: View>: View {
   @Environment(\.horizontalSizeClass) private var sizeClass
   @State private var dossierDetent: PresentationDetent = .large
-  @State private var availableWidth: CGFloat = 0
+  @State private var availableWidth: CGFloat?
   let place: Place?
   let onClose: () -> Void
   @ViewBuilder var list: () -> ListContent
@@ -2022,7 +2024,7 @@ struct PlaceMapSplitView<ListContent: View, MapContent: View>: View {
             }
           }
       } else {
-        let fitsDossier = availableWidth >= PlaceMapLayout.minimumWidth
+        let fitsDossier = availableWidth.map { $0 >= PlaceMapLayout.minimumWidth }
         HStack(spacing: 0) {
           ScrollViewReader { proxy in
             list()
@@ -2033,9 +2035,9 @@ struct PlaceMapSplitView<ListContent: View, MapContent: View>: View {
           .frame(minWidth: PlaceMapLayout.listMinimum, idealWidth: 390, maxWidth: 480)
           Divider()
           map()
-            .safeAreaPadding(.trailing, place == nil || !fitsDossier ? 0 : PlaceMapLayout.dossierWidth + PlaceMapLayout.dossierInset)
+            .safeAreaPadding(.trailing, place == nil || fitsDossier != true ? 0 : PlaceMapLayout.dossierWidth + PlaceMapLayout.dossierInset)
             .overlay(alignment: .trailing) {
-              if let place, fitsDossier {
+              if let place, fitsDossier == true {
                 dossier(place)
                   .id(place.id)
                   .frame(width: PlaceMapLayout.dossierWidth)
@@ -2049,7 +2051,7 @@ struct PlaceMapSplitView<ListContent: View, MapContent: View>: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
         .sheet(isPresented: Binding(
-          get: { place != nil && !fitsDossier },
+          get: { place != nil && fitsDossier == false },
           set: { if !$0 { onClose() } }
         )) {
           if let place {
