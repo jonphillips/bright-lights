@@ -35,6 +35,8 @@ public enum StayTripMap {
         switch row {
         case let .calendar(row):
           if let id = row.matchedPlaceID, plannedIDs.contains(id) { continue }
+          // A multi-day event keeps one row ID on every day, so it is pinned once, on its first day.
+          if result.contains(where: { $0.target == .event(row.id) }) { continue }
           let matched = row.matchedPlaceID.flatMap { placesByID[$0] }
           let coordinates: (Double, Double)?
           if let latitude = row.event.latitude, let longitude = row.event.longitude {

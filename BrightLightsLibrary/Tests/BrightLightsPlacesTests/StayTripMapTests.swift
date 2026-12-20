@@ -46,4 +46,26 @@ import Testing
     #expect(!pins.contains { $0.title == "Orchid Cafe lunch" || $0.title == "A call" })
     #expect(pins.last?.target == .place(neutral.id))
   }
+
+  @Test func pinsAMultiDayEventOnceOnItsFirstDay() {
+    var ny = Calendar(identifier: .gregorian)
+    ny.timeZone = TimeZone(identifier: "America/New_York")!
+    let arrival = ny.date(from: DateComponents(year: 2027, month: 2, day: 1))!
+    let departure = ny.date(from: DateComponents(year: 2027, month: 2, day: 3))!
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: arrival, departure: .booked(departure))
+    let plan = StayPlanProjection(stay: stay, stays: [stay], places: [], planItems: [], visits: [],
+      listings: [], sources: [], reactions: [], now: arrival, calendar: ny)
+    let fair = CalendarObservedEvent(id: "fair", title: "A street fair", latitude: 40.71, longitude: -73.96,
+      temporal: .allDay(
+        start: CalendarCivilDate(year: 2027, month: 2, day: 1)!,
+        endExclusive: CalendarCivilDate(year: 2027, month: 2, day: 4)!
+      ), calendarTitle: "Shared")
+    let calendar = StayCalendarProjection(read: .events([fair]), stay: stay, plan: plan, places: [],
+      listings: [], sources: [], reactions: [], dismissed: [], calendar: ny)
+    #expect(calendar.days.map(\.events.count) == [1, 1, 1])
+
+    let pins = StayTripMap.pins(plan: plan, calendar: calendar, places: [])
+
+    #expect(pins.map(\.dayIndex) == [0])
+  }
 }

@@ -39,6 +39,10 @@ struct CalendarEventRow: View {
         }
       }
       .buttonStyle(.plain)
+      if let openInCalendar {
+        Button("Open in Calendar", systemImage: "info.circle", action: openInCalendar)
+          .labelStyle(.iconOnly).buttonStyle(.borderless)
+      }
       if let offer = row.offer, markBooked != nil || pinPlace != nil {
         switch offer {
         case let .markBooked(listingID):
