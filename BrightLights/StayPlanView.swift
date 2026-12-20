@@ -104,14 +104,14 @@ struct StayPlanView: View {
     let pins = StayTripMap.pins(plan: projection, calendar: calendarProjection, places: places)
     ScrollViewReader { proxy in
     HStack(spacing: 0) {
-      if horizontalSizeClass == .regular || showingMap {
+      if horizontalSizeClass != .compact || showingMap {
         tripMap(pins: pins, days: projection.days, calendar: calendarProjection) { day in
           selectedDay = day
           if let day { proxy.scrollTo(projection.days[day].date, anchor: .top) }
           framePins(pins.filter { day == nil || $0.dayIndex == day })
         }
       }
-      if horizontalSizeClass == .regular || !showingMap {
+      if horizontalSizeClass != .compact || !showingMap {
     List {
       if case let .next(daysUntil) = whileHere {
         VStack(alignment: .leading) {
@@ -150,7 +150,7 @@ struct StayPlanView: View {
                 row: row, tintHex: calendarTintHex, places: places,
                 openEvent: {
                   let target = StayTripMap.Pin.Target.event(row.id)
-                  if horizontalSizeClass == .regular, pins.contains(where: { $0.target == target }) {
+                  if horizontalSizeClass != .compact, pins.contains(where: { $0.target == target }) {
                     selectPin(target, pins: pins)
                   } else { openCalendarEvent(row.event) }
                 }, openInCalendar: { openCalendarEvent(row.event) }, markBooked: markBooked,
@@ -262,7 +262,7 @@ struct StayPlanView: View {
         }
       }
     }
-    .frame(width: horizontalSizeClass == .regular ? 420 : nil)
+    .frame(width: horizontalSizeClass != .compact ? 420 : nil)
     .onChange(of: selectedPin) { _, target in
       if let target { proxy.scrollTo(target, anchor: .center) }
     }
@@ -277,7 +277,7 @@ struct StayPlanView: View {
     .onChange(of: pins.map(\.id)) { _, _ in framePins(pins) }
     }
     .toolbar {
-      if horizontalSizeClass != .regular {
+      if horizontalSizeClass == .compact {
         ToolbarItem { Button(showingMap ? "List" : "Map", systemImage: showingMap ? "list.bullet" : "map") { showingMap.toggle() } }
       }
     }
@@ -486,7 +486,7 @@ struct StayPlanView: View {
   @ViewBuilder
   private func mapPlaceRow(_ planned: StayPlanPlace, matched: Set<UUID>, pins: [StayTripMap.Pin]) -> some View {
     let target = StayTripMap.Pin.Target.place(planned.place.id)
-    return placeRow(planned, calendarMatchedPlaceIDs: matched, select: horizontalSizeClass == .regular ? { selectPin(target, pins: pins) } : nil)
+    return placeRow(planned, calendarMatchedPlaceIDs: matched, select: horizontalSizeClass != .compact ? { selectPin(target, pins: pins) } : nil)
       .id(target)
       .listRowBackground(selectedPin == target ? Color.accentColor.opacity(0.12) : Color.clear)
       .simultaneousGesture(TapGesture().onEnded { selectPin(target, pins: pins) })
@@ -531,7 +531,7 @@ struct StayPlanView: View {
           }.annotationTitles(.hidden)
         }
       }.accessibilityIdentifier("stay-trip-map")
-      if horizontalSizeClass != .regular, let selectedPin,
+      if horizontalSizeClass == .compact, let selectedPin,
         let pin = pins.first(where: { $0.target == selectedPin }) {
         switch pin.target {
         case let .place(id):
