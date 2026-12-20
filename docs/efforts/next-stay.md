@@ -5,7 +5,7 @@ under a header naming the stay and how far off it is, instead of "No current sta
 every day the screen shows, not only today, for the current stay and the next. No schema change, no model change.
 
 **Implements:** [ADR-0008 Amendment 2](../decisions/0008-the-stay-plan.md#amendment-2--while-were-here-shows-the-next-stay-proposed-2026-12-19).
-Branch `effort/next-stay`. One PR.
+Branches `effort/next-stay-a` and `effort/next-stay-b`: a paired run, per [NEXT_UP.md](../NEXT_UP.md). Each is one PR, and one merges.
 **Model:** `WhatsOnProjection` and `WhatsOnStayGroup` (`BrightLightsSchema/WhatsOnProjection.swift`), `StayWindows`
 (`BrightLightsSchema/StayWindows.swift`), `StayCalendarProjection` (`BrightLightsPlaces/StayCalendarProjection.swift`),
 and `WhatsOnScreen`'s `whileHereContent`, `whileHereCalendarProjection`, `readWhileHereCalendar` and toolbar
