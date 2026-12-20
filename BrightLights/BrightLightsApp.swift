@@ -74,6 +74,15 @@ struct BrightLightsApp: App {
           try Source.syncFromRegistry(in: db, sharing: sharing)
           _ = try TasteRecord.backfill(in: db)
           #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-BrightLightsApartmentUITest") {
+              try Household.setApartment(.init(address: "12 Imaginary Lane", latitude: 40.72, longitude: -73.96),
+                householdID: household.id, in: db)
+              for (index, latitude) in [40.7202, 40.722, 40.725].enumerated() {
+                let place = Place(id: UUID(), householdID: household.id, name: "Imaginary Nearby \(index + 1)",
+                  latitude: latitude, longitude: -73.96, kind: .food, createdAt: .now, updatedAt: .now)
+                try Place.insert { Place.Draft(place) }.execute(db)
+              }
+            }
             if ProcessInfo.processInfo.arguments.contains("-BrightLightsResponsivenessUITest") {
               try seedResponsivenessUITestData(householdID: household.id, in: db)
             }

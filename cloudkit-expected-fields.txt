@@ -1,3 +1,9 @@
+households homeAddress
+households homeLatitude
+households homeLongitude
+households sqlitedata_icloud_userModificationTime_homeAddress
+households sqlitedata_icloud_userModificationTime_homeLatitude
+households sqlitedata_icloud_userModificationTime_homeLongitude
 households id
 households name
 households createdAt

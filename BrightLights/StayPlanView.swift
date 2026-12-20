@@ -23,6 +23,7 @@ struct StayPlanView: View {
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @FetchAll(Stay.order(by: \.arrivesOn)) private var stays: [Stay]
+  @FetchAll private var households: [Household]
   @FetchAll private var places: [Place]
   @FetchAll private var planItems: [StayPlanItem]
   @FetchAll private var visits: [PlaceVisit]
@@ -110,7 +111,7 @@ struct StayPlanView: View {
           tripMap(pins: pins, days: projection.days, calendar: calendarProjection) { day in
             selectedDay = day
             if let day { proxy.scrollTo(projection.days[day].date, anchor: .top) }
-            framePins(pins.filter { day == nil || $0.dayIndex == day })
+            framePins(pins.filter { day == nil || $0.dayIndex == day }, includingApartment: day == nil)
           }
         }
         if horizontalSizeClass != .compact || !showingMap {
@@ -274,8 +275,8 @@ struct StayPlanView: View {
           }
         }
       }
-      .onAppear { framePins(pins) }
-      .onChange(of: pins.map(\.id)) { _, _ in framePins(pins) }
+      .onAppear { framePins(pins, includingApartment: true) }
+      .onChange(of: pins.map(\.id)) { _, _ in framePins(pins, includingApartment: selectedDay == nil) }
     }
     .toolbar {
       if horizontalSizeClass == .compact {
@@ -498,8 +499,14 @@ struct StayPlanView: View {
     framePins([pin])
   }
 
-  private func framePins(_ pins: [StayTripMap.Pin]) {
-    guard let region = PlaceMapFraming.region(latitudes: pins.map(\.latitude), longitudes: pins.map(\.longitude)) else { return }
+  private var apartment: Household.Apartment? {
+    households.first(where: { $0.id == stay.householdID })?.apartment
+  }
+
+  private func framePins(_ pins: [StayTripMap.Pin], includingApartment: Bool = false) {
+    let home = includingApartment ? apartment : nil
+    guard let region = PlaceMapFraming.region(latitudes: pins.map(\.latitude) + (home.map { [$0.latitude] } ?? []),
+      longitudes: pins.map(\.longitude) + (home.map { [$0.longitude] } ?? [])) else { return }
     mapCamera = .region(MKCoordinateRegion(
       center: CLLocationCoordinate2D(latitude: region.latitude, longitude: region.longitude),
       span: MKCoordinateSpan(latitudeDelta: region.latitudeDelta, longitudeDelta: region.longitudeDelta)))
@@ -520,6 +527,12 @@ struct StayPlanView: View {
         }.padding(8)
       }.background(.bar)
       Map(position: $mapCamera) {
+        if let apartment {
+          Annotation("The apartment", coordinate: CLLocationCoordinate2D(latitude: apartment.latitude,
+            longitude: apartment.longitude), anchor: .bottom) {
+            Image(systemName: "house.fill").padding(7).background(.regularMaterial, in: Circle())
+          }.annotationTitles(.hidden)
+        }
         ForEach(pins) { pin in
           Annotation(pin.title, coordinate: CLLocationCoordinate2D(latitude: pin.latitude, longitude: pin.longitude)) {
             Button { selectPin(pin.target, pins: pins) } label: {

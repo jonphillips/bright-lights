@@ -9,6 +9,16 @@ import Testing
       kind: kind, meals: Meals([]), standing: .toTry(.normal))
   }
 
+  @Test func apartmentOriginOrdersAndExcludesDistantPlaces() {
+    let near = PlaceNearness(latitude: 40.7144, longitude: -73.9614, radius: .halfMile)
+    let closest = place("Closest", latitude: 40.7145)
+    let middle = place("Middle", latitude: 40.7160)
+    let farther = place("Farther", latitude: 40.7190)
+    let outside = place("Outside", latitude: 40.73)
+    let sheet = PlaceCheckSheet(places: [outside, farther, closest, middle], visits: [], filter: PlaceFilter(near: near))
+    #expect(sheet.groups.flatMap(\.rows).map(\.place.id) == [closest.id, middle.id, farther.id])
+  }
+
   @Test func distancesAndFormatting() {
     let distance = PlaceDistance.meters(from: 40.7144, -73.9614, to: 40.7154, -73.9614)
     #expect(abs(distance - 111.2) < 0.2)

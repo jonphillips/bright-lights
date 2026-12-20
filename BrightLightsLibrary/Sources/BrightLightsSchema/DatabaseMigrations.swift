@@ -26,6 +26,7 @@ public enum BrightLightsDatabaseMigrations {
     registerCrowdListsV20(on: &migrator)
     registerListEntryPagesV21(on: &migrator)
     registerArtistPlaysV22(on: &migrator)
+    registerApartmentV23(on: &migrator)
     return migrator
   }
 
@@ -362,4 +363,14 @@ public enum BrightLightsDatabaseMigrations {
         """)
     }
   }
+  private static func registerApartmentV23(on migrator: inout DatabaseMigrator) {
+    migrator.registerMigration("Add the apartment v23") { db in
+      try db.execute(sql: """
+        ALTER TABLE "households" ADD COLUMN "homeAddress" TEXT;
+        ALTER TABLE "households" ADD COLUMN "homeLatitude" REAL;
+        ALTER TABLE "households" ADD COLUMN "homeLongitude" REAL;
+        """)
+    }
+  }
+
 }

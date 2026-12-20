@@ -11,6 +11,35 @@ public struct Household: Identifiable, Equatable, Sendable {
   public var checkerDeviceName: String?
   public var checkerClaimedAt: Date?
   public var registryVersion: String?
+  public var homeAddress: String?
+  public var homeLatitude: Double?
+  public var homeLongitude: Double?
+
+  public struct Apartment: Sendable, Equatable {
+    public var address: String
+    public var latitude: Double
+    public var longitude: Double
+
+    public init(address: String, latitude: Double, longitude: Double) {
+      self.address = address
+      self.latitude = latitude
+      self.longitude = longitude
+    }
+  }
+
+  public var apartment: Apartment? {
+    guard let homeAddress, !homeAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+      let homeLatitude, let homeLongitude else { return nil }
+    return Apartment(address: homeAddress, latitude: homeLatitude, longitude: homeLongitude)
+  }
+
+  public static func setApartment(_ apartment: Apartment?, householdID: UUID, in db: Database) throws {
+    try Household.find(householdID).update {
+      $0.homeAddress = #bind(apartment?.address)
+      $0.homeLatitude = #bind(apartment?.latitude)
+      $0.homeLongitude = #bind(apartment?.longitude)
+    }.execute(db)
+  }
 
   public init(id: UUID, name: String = "Our Household", createdAt: Date = .now,
     checkerDeviceID: UUID? = nil, checkerDeviceName: String? = nil, checkerClaimedAt: Date? = nil,
