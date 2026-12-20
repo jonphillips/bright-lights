@@ -45,6 +45,25 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10), app.debugDescription)
   }
 
+  func testTripMapDayChipScrollsTheList() {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let app = launchSeededApp(extraArguments: ["-BrightLightsNextStayUITest"])
+    selectSidebar("While we're here", in: app)
+    XCTAssertTrue(app.descendants(matching: .any)["stay-trip-map"].firstMatch.waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["All"].exists)
+    var ny = Calendar(identifier: .gregorian)
+    ny.timeZone = TimeZone(identifier: "America/New_York")!
+    let secondDay = ny.date(byAdding: .day, value: 11, to: ny.startOfDay(for: Date()))!
+    let label = secondDay.formatted(Date.FormatStyle(timeZone: ny.timeZone).weekday(.abbreviated).day())
+    let chip = app.buttons[label]
+    XCTAssertTrue(chip.waitForExistence(timeout: 10), app.debugDescription)
+    chip.tap()
+    let section = app.descendants(matching: .any)["stay-plan-day-\(Int(secondDay.timeIntervalSince1970))"].firstMatch
+    XCTAssertTrue(section.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(section.isHittable, app.debugDescription)
+  }
+
   func testFiledPlaceNamesAndDossierOrder() {
     XCUIDevice.shared.orientation = .landscapeLeft
     defer { XCUIDevice.shared.orientation = .portrait }

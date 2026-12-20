@@ -13,6 +13,7 @@ struct CalendarEventRow: View {
   let tintHex: String?
   let places: [Place]
   let openEvent: () -> Void
+  var openInCalendar: (() -> Void)? = nil
   var markBooked: ((UUID) -> Void)? = nil
   var pinPlace: ((UUID, Date, Meal?) -> Void)? = nil
   var dismiss: (() -> Void)? = nil
@@ -38,6 +39,10 @@ struct CalendarEventRow: View {
         }
       }
       .buttonStyle(.plain)
+      if let openInCalendar {
+        Button("Open in Calendar", systemImage: "info.circle", action: openInCalendar)
+          .labelStyle(.iconOnly).buttonStyle(.borderless)
+      }
       if let offer = row.offer, markBooked != nil || pinPlace != nil {
         switch offer {
         case let .markBooked(listingID):
@@ -55,7 +60,7 @@ struct CalendarEventRow: View {
     }
     .contextMenu {
       if row.offer != nil, let dismiss { Button("Not this", systemImage: "xmark", action: dismiss) }
-      Button("Open in Calendar", systemImage: "arrow.up.forward.app", action: openEvent)
+      Button("Open in Calendar", systemImage: "arrow.up.forward.app", action: openInCalendar ?? openEvent)
     }
   }
 }

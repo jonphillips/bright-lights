@@ -60,7 +60,7 @@ struct PlacesView: View {
   @Shared(.appStorage("brightLightsPlaceListFilter")) private var listFilterRaw = PlaceFilter.ListChoice.anyPlace.storedValue
   @Shared(.appStorage("brightLightsPlaceLabelFilter")) private var labelFilterRaw = ""
 
-  private static let initialMapRegion = MKCoordinateRegion(
+  static let initialMapRegion = MKCoordinateRegion(
     center: CLLocationCoordinate2D(latitude: 40.72, longitude: -73.96),
     span: MKCoordinateSpan(latitudeDelta: 0.22, longitudeDelta: 0.22)
   )
