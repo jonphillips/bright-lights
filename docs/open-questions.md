@@ -80,6 +80,12 @@
 - **Stays.** M11 reads one chosen calendar into stays (ADR-0019), and M12 suggests when to come next (ADR-0020).
   After M12 has run for a couple of months: if home commitments live on another calendar, a second choice ("Rule
   out weeks from"); and whether the chat should read the candidate weeks through a tool.
+- **What the trip's map can't pin yet** (ADR-0008 Amendment 3 D4, 2026-12-19). Decide after M14 S2's device pass,
+  from what Jon says he wanted pinned:
+  - **The apartment.** Nothing stores its location. The candidates are a household setting (a synced column, so a
+    Production deploy) or a place marked as home. It would anchor the map and, later, "getting home".
+  - **Listings.** Venues aren't places (ADR-0007) and a source has no location, so options stay in the list. A
+    location per venue in the source registry would pin them without making venues places.
 - **Recaps, past the first one** (Jon, 2026-12-11: "à la Spotify Wrapped or Beli reports"). The stay recap effort
   is the placeholder. Ideas for later:
   - **A quarter or a year:** top venue, neighborhood and cuisine; the mix of what we saw ("40% stand-up"); the

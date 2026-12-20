@@ -9,11 +9,15 @@ A private app for **Jon and Wendy** (two users, never on the App Store) for thei
 probably in Williamsburg. It follows the venues and presenters they care about (indie rock and pop, stand-up, live
 podcasts, talks, Off-Broadway) and answers three questions:
 
-1. **While we're here:** what's on from tonight until we leave, and is it worth staying an extra day?
-2. **Coming up:** what goes on sale, closes, or happens before or during the next stay?
-3. **When should we come next?** Which week holds the most things we'd love that are only on then? (M12)
+1. **While we're here:** the trip. This stay, or the next one, day by day and on a map: what's fixed, what we
+   picked, and is it worth staying an extra day? (M14)
+2. **Coming up:** the to-do. What goes on sale, closes or needs booking before the next stay?
+3. **When should we come next?** The season, on Stays: the shape of the next months, and which week holds the
+   most things we'd love that are only on then? (M12, M14)
 
-It doesn't plan stays like an itinerary. It gives a short menu with deadlines, and Jon and Wendy decide.
+It lays a stay out by day and place but doesn't schedule it: no stops in order, no route, no timing
+([ADR-0008 Amendment 3](decisions/0008-the-stay-plan.md#amendment-3--the-trip-the-season-and-the-to-do-proposed-2026-12-19)).
+It gives a short menu with deadlines, and Jon and Wendy decide.
 
 ## The core loop: sources → listings → screening → reactions
 

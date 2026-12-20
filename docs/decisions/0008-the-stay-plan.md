@@ -12,6 +12,9 @@ and each listing being screened says whether it falls in a stay.*
 *Amended 2026-12-19 (Amendment 2, below, proposed): between stays, While we're here shows the next stay, with the
 calendar on every day it shows.*
 
+*Amended 2026-12-19 (Amendment 3, below, proposed): three heights, one job each. While we're here becomes the stay
+plan for the current or next stay, with a map colored by day; Stays is the season; Coming up is the to-do.*
+
 ## Context
 
 Jon wants a calendar view of an upcoming stay that can hold things to do as well as shows, and he doesn't want to
@@ -181,3 +184,92 @@ chose to start with While we're here between stays: "Let's start with showing th
 - Until Coming up drops its stay groups, the next stay's listings show in both While we're here and Coming up.
 - Places on a day and errands aren't on While we're here yet. They come with the one stay view, which, like Stays'
   boxes counting options and Coming up becoming deadlines only, gets its own plan when this one has landed.
+
+## Amendment 3 — the trip, the season and the to-do (proposed 2026-12-19)
+
+### Context
+
+Jon, 2026-12-19, on the iPad after Amendment 2 landed, looking at While we're here between stays beside Stays: "It
+kind of feels like … if While we're here felt more like a Galavant travel … show the map, have days, color coded
+itineraries … our next stay as a European vacation tool … which is fundamentally different from … what is the
+shape of all our upcoming stays in the next six months, to understand what our overall 1–2 quarter strategy is."
+
+Amendment 2's direction was one view of a stay, drawn alike on every screen. Jon's point is that the screens answer
+different questions at different heights, so each should answer one:
+
+| Height | The question | Screen |
+| --- | --- | --- |
+| **The trip** | What are we doing on this stay, day by day, and where? | While we're here, which becomes the stay plan |
+| **The season** | What do the next months look like, and which weeks are worth coming? | Stays |
+| **The to-do** | What do we have to book or buy now? | Coming up |
+
+His screenshots that day showed both halves. While we're here read as a calendar dump: whole street addresses, no
+map, no sense of where a day happens, and empty days left out. Stays already has the season's frame (stays, the
+trips between them, When to come next), but its day boxes try to be small itineraries and truncate ("7p Dinner at
+L…"). Jon chose, the same day, one screen per stay (the plan and While we're here merge) and the map as the iPad's
+main surface.
+
+D2's "nothing here is a timeline" and the Considered-and-rejected line on Galavant's itinerary model still hold.
+The trip is a stay laid out by day and place, not a schedule: no stops in order, no route, no timing, no
+alternatives, and no schema change.
+
+### Decision
+
+1. **Three heights, one job each:** the trip (While we're here and the stay plan, D2–D4 below), the season (Stays,
+   D6) and the to-do (Coming up, D5). This replaces Amendment 2's "one view of a stay, used everywhere".
+2. **The trip is the stay plan, and While we're here is the trip for now.** One screen shows a stay: the stay plan
+   (D1–D3 above), for any stay. While we're here shows it for the current stay, or the next one between stays
+   (Amendment 2 D1), with Amendment 2's header row ("Jan 3–8?" over "Starts in 15 days"), which no longer links
+   anywhere since the plan is the screen. Stays' cards open the same screen. The toolbar's Plan button goes. The
+   title is "While we're here" from the sidebar and the stay's own title ("Jan 3–8?") when opened from Stays.
+3. **A trip day holds what's fixed, then the options.** Every day of the stay shows, arrival through departure, as
+   the plan's days do today, with "Nothing planned" on an empty one. A tentative or open departure adds "If you
+   stay through Fri, Jan 9" after the last day, as While we're here does today. Each day lists:
+   - **What's fixed**, as D2 and ADR-0019 order it now: the calendar's events (all-day first), bookings, places at
+     a meal, then errands due that day and places on the day with no meal.
+   - **The options:** listings we kept or marked interested that start that day, under a quiet "Options" line. A
+     listing a calendar event already matches (ADR-0019 D4) isn't repeated there, since the event's row carries
+     its Mark booked offer.
+
+   Running listings open during the stay come first, as today, and a run reads "Through Jan 18", never a time.
+   There's no Show filter on the trip: it shows what we picked, and everything else is Coming up's Show
+   everything. The passed count stays on Coming up. This Stay, On only now, Didn't get to and the recap are
+   unchanged.
+4. **The trip has a map, colored by day.** On the iPad the map is the main surface, with the trip's day list as a
+   solid column beside it (Galavant's trip canvas: map as canvas, day as lens). On the iPhone the list comes first,
+   and a toolbar button switches to the map. Chips above the map pick All or one day. All shows every day's pins
+   in that day's color; a day frames its own pins. A place on a day, and a calendar event with a location or a
+   matched place, get a pin in its day's color. A place pinned to the stay with no day gets a neutral pin.
+   Selecting a pin selects its row, and the other way round. Pins have no numbers and no lines join them, since
+   order isn't planned. Listings have no location (venues aren't places, ADR-0007), so they stay in the list. The
+   apartment has no stored location either: both are open questions.
+5. **Coming up is the to-do.** It keeps its deadlines (on sale soon, closing soon, booking openings), Show
+   everything and the passed count, and drops its stay groups, so a stay's listings show only on its trip. The app
+   still opens on Coming up between stays (Amendment 2 D3).
+6. **Stays is the season.** Each stay's card keeps its day boxes (ADR-0019 Amendment 1), but a box shows anchors,
+   not an itinerary: at most two lines of what's fixed (all-day events first, then bookings, then places on the
+   day, each line just a title and a short time) and "+N more", then "N options" for that day's kept or
+   interested listings. The card's header adds one line for the whole stay: "2 booked · 9 options · 3 places".
+   When to come next and the trips between stays are unchanged.
+7. **Deterministic, no model, no schema change.** Every height reads the same projections, so a day's anchors and
+   options agree wherever they show.
+
+### Considered and rejected
+
+- **One view of a stay drawn everywhere** (Amendment 2's direction). It made Stays a stack of small trips and
+  Coming up a second copy of them. The season wants less per day, not the same.
+- **Numbered pins and route lines,** as Galavant draws a day. They promise an order we don't plan.
+- **Keeping While we're here and the plan as two screens.** They'd stay two drawings of the same days, which is
+  the problem Amendment 2 started from.
+- **A Show filter on the trip.** The trip is what we picked. Browsing everything belongs to Coming up.
+
+### Consequences
+
+- Amendment 2 D1's header link and Plan button go, and `WhatsOnScreen`'s While we're here mode is replaced by the
+  plan. `WhatsOnProjection.whileHere` still decides which stay While we're here shows.
+- The stay plan gains listings it never had (options, running, the extra day), so its projection grows. The
+  While we're here group rules (what starts in the stay, runs open during it) move with them.
+- The map comes from Galavant's pattern, not its code (`DayPalette`, `DayChipBar`, `SequencePin` and the iPad
+  column in `TripPlanningView` are the references). The shape is in jon-platform's seam ledger.
+- The stays-at-a-glance device gate is passed on the iPad (Jon's screenshot, 2026-12-19). The season slice owes
+  the iPhone half.
