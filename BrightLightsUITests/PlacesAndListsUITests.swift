@@ -1,0 +1,405 @@
+import XCTest
+
+@MainActor
+final class PlacesAndListsUITests: BrightLightsUITestCase {
+  func testFiledPlaceNamesAndDossierOrder() {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let app = launchSeededApp(extraArguments: ["-BrightLightsDossierUITest"])
+    selectSidebar("Places", in: app)
+    func row(_ name: String) -> XCUIElement {
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+    }
+    let eagle = row("Eagle Room")
+    let fable = row("The Fable Room")
+    let garnet = row("Garnet Room")
+    XCTAssertTrue(fable.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(eagle.exists && garnet.exists, app.debugDescription)
+    XCTAssertLessThan(eagle.frame.minY, fable.frame.minY)
+    XCTAssertLessThan(fable.frame.minY, garnet.frame.minY)
+    attachScreenshot("Places filed by name", from: app, screen: true)
+    let metadata = app.staticTexts["place-detail-metadata"]
+    let labels = app.staticTexts["place-detail-labels"]
+    eagle.tap()
+    XCTAssertTrue(metadata.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertFalse(labels.exists, "A place with no labels has no labels line")
+    fable.tap()
+    let known = app.staticTexts["Known for: A fictional supper club."]
+    let badge = app.buttons["place-list-badge-00000000-0000-4000-8000-000000000610"]
+    let note = app.descendants(matching: .any)["place-note-field"].firstMatch
+    XCTAssertTrue(labels.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertEqual(labels.label, "Fable cuisine · Cozy · Late night")
+    XCTAssertTrue(metadata.exists && known.exists && badge.exists, app.debugDescription)
+    XCTAssertLessThan(metadata.frame.minY, labels.frame.minY)
+    XCTAssertLessThan(labels.frame.minY, known.frame.minY)
+    XCTAssertLessThan(known.frame.minY, badge.frame.minY)
+    attachScreenshot("Dossier labels and lists", from: app, screen: true)
+    let detail = app.descendants(matching: .any)["place-detail-sheet"].firstMatch
+    for _ in 0..<4 where !note.isHittable { detail.swipeUp() }
+    XCTAssertTrue(note.waitForExistence(timeout: 5), app.debugDescription)
+  }
+
+  func testMergePlacesAndAddToList() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsListCleanupUITest"])
+    selectSidebar("Places", in: app)
+    let copy = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", mapPlaceTitle)).firstMatch
+    XCTAssertTrue(copy.waitForExistence(timeout: 10), app.debugDescription)
+    copy.tap()
+    let edit = app.buttons["place-detail-edit"].firstMatch
+    XCTAssertTrue(edit.waitForExistence(timeout: 10), app.debugDescription)
+    edit.tap()
+    let merge = app.buttons["Same place as…"]
+    if !merge.isHittable { app.swipeUp() }
+    XCTAssertTrue(merge.waitForExistence(timeout: 10), app.debugDescription)
+    merge.tap()
+    let search = app.searchFields.firstMatch
+    XCTAssertTrue(search.waitForExistence(timeout: 10), app.debugDescription)
+    search.tap()
+    search.typeText(otherPlaceTitle)
+    let candidate = app.buttons["merge-candidate-00000000-0000-4000-8000-000000000105"]
+    XCTAssertTrue(candidate.waitForExistence(timeout: 10), app.debugDescription)
+    candidate.tap()
+    let keep = app.buttons["Keep \(otherPlaceTitle)"]
+    XCTAssertTrue(keep.waitForExistence(timeout: 10), app.debugDescription)
+    keep.tap()
+    let badge = app.buttons["place-list-badge-00000000-0000-4000-8000-000000000096"]
+    let detail = app.descendants(matching: .any)["place-detail-sheet"].firstMatch
+    XCTAssertTrue(detail.waitForExistence(timeout: 10), app.debugDescription)
+    let scroll = detail.collectionViews.firstMatch
+    for _ in 0..<8 where !badge.isHittable { scroll.swipeUp() }
+    XCTAssertTrue(badge.exists, app.debugDescription)
+    XCTAssertFalse(copy.exists, app.debugDescription)
+    let add = app.buttons["Add to list…"]
+    for _ in 0..<5 where !add.isHittable { scroll.swipeUp() }
+    XCTAssertTrue(add.waitForExistence(timeout: 10), app.debugDescription)
+    add.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
+    let beta = app.descendants(matching: .any)["add-to-list-00000000-0000-4000-8000-000000000098"].firstMatch
+    XCTAssertTrue(beta.waitForExistence(timeout: 5), app.debugDescription)
+    beta.tap()
+    let rating = app.textFields["list-entry-rating"]
+    XCTAssertTrue(rating.waitForExistence(timeout: 10), app.debugDescription)
+    rating.tap()
+    rating.typeText("5/5")
+    app.buttons["Save"].tap()
+    let betaBadge = app.buttons["place-list-badge-00000000-0000-4000-8000-000000000098"]
+    for _ in 0..<5 where !betaBadge.isHittable { scroll.swipeUp() }
+    XCTAssertTrue(betaBadge.waitForExistence(timeout: 10), app.debugDescription)
+    betaBadge.tap()
+    let ratedRow = app.buttons.matching(
+      NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", otherPlaceTitle, "5/5")
+    ).firstMatch
+    XCTAssertTrue(ratedRow.waitForExistence(timeout: 10), app.debugDescription)
+  }
+
+  func testOneGalleryTapOpensOnlyTheSelectedList() {
+    let app = launchSeededApp()
+    selectSidebar("Lists", in: app)
+
+    app.staticTexts[secondListTitle].tap()
+    XCTAssertTrue(app.navigationBars[secondListTitle].waitForExistence(timeout: 10), app.debugDescription)
+    app.navigationBars.buttons["BackButton"].tap()
+    XCTAssertTrue(app.navigationBars["Lists"].waitForExistence(timeout: 10), app.debugDescription)
+  }
+
+  func testSeveralListsIsFirstAndNamesEachMembership() {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let app = launchSeededApp(extraArguments: ["-BrightLightsDossierUITest"])
+    selectSidebar("Lists", in: app)
+    let card = app.descendants(matching: .any)["several-lists-card"].firstMatch
+    let firstList = app.staticTexts["Fictional Night Guide"].firstMatch
+    XCTAssertTrue(card.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(firstList.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(card.frame.minY < firstList.frame.minY ||
+      (abs(card.frame.minY - firstList.frame.minY) < card.frame.height && card.frame.minX < firstList.frame.minX),
+      app.debugDescription)
+    card.tap()
+    XCTAssertTrue(app.navigationBars["On several lists"].waitForExistence(timeout: 10), app.debugDescription)
+    let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+      "The Fable Room", "On 2 lists:")).firstMatch
+    let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.42, dy: 0.76))
+    let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.42, dy: 0.34))
+    for _ in 0..<12 {
+      if row.exists && row.isHittable { break }
+      start.press(forDuration: 0.05, thenDragTo: end)
+    }
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+  }
+
+  func testOneGalleryTapOpensOnlyTheSelectedLens() {
+    let app = launchSeededApp()
+    selectSidebar("Lists", in: app)
+    app.swipeUp()
+    app.staticTexts[secondLensTitle].tap()
+    XCTAssertTrue(app.navigationBars[secondLensTitle].waitForExistence(timeout: 10), app.debugDescription)
+    app.navigationBars.buttons["BackButton"].tap()
+    XCTAssertTrue(app.navigationBars["Lists"].waitForExistence(timeout: 10), app.debugDescription)
+  }
+
+  func testOpeningAListMembershipWaitsForPlaceDetailToDismiss() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsNavigationCrashTest"])
+    selectSidebar("Lists", in: app)
+    app.staticTexts[listTitle].tap()
+    XCTAssertTrue(app.navigationBars[listTitle].waitForExistence(timeout: 10), app.debugDescription)
+    markPlaceLater(in: app)
+    app.staticTexts[mapPlaceTitle].tap()
+    openPlaceFromCard(in: app)
+    openListFromPlaceDetail(in: app)
+    returnToListsAndOpenSecondList(in: app)
+  }
+
+  func testOpeningAListMembershipFromMapCardWaitsForPlaceDetailToDismiss() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsNavigationCrashTest"])
+    selectSidebar("Lists", in: app)
+    app.staticTexts[listTitle].tap()
+    XCTAssertTrue(app.navigationBars[listTitle].waitForExistence(timeout: 10), app.debugDescription)
+    markPlaceLater(in: app)
+
+    let pin = app.buttons["lists-map-pin-\(testPlaceID)"]
+    XCTAssertTrue(pin.waitForExistence(timeout: 10), app.debugDescription)
+    pin.tap()
+    openPlaceFromCard(in: app)
+    openListFromPlaceDetail(in: app)
+    returnToListsAndOpenSecondList(in: app)
+  }
+
+  func testListMapCardOpensPlaceAndStaysOpen() {
+    let app = launchSeededApp()
+    selectSidebar("Lists", in: app)
+    app.staticTexts[listTitle].tap()
+
+    let map = app.maps.firstMatch
+    XCTAssertTrue(map.waitForExistence(timeout: 10), app.debugDescription)
+    let pin = app.buttons["lists-map-pin-\(testPlaceID)"]
+    let marker = map.otherElements.matching(
+      NSPredicate(format: "identifier == 'VKPointFeature' AND label CONTAINS %@", mapPlaceTitle)
+    ).firstMatch
+    if pin.waitForExistence(timeout: 3) { pin.tap() }
+    else {
+      XCTAssertTrue(marker.waitForExistence(timeout: 10), app.debugDescription)
+      marker.tap()
+    }
+    assertPlaceSheetStaysOpen(mapPlaceTitle, in: app)
+    XCTAssertTrue(app.buttons["place-standing-menu"].exists, app.debugDescription)
+    XCTAssertTrue(app.buttons["Log visit"].exists, app.debugDescription)
+    XCTAssertTrue(app.buttons["Add to stay"].exists, app.debugDescription)
+    attachScreenshot("Place dossier with long list blurb", from: app)
+
+    app.buttons["place-standing-menu"].tap()
+    XCTAssertTrue(app.buttons["Someday"].waitForExistence(timeout: 5), app.debugDescription)
+    app.buttons["Someday"].tap()
+    app.buttons["Log visit"].tap()
+    XCTAssertTrue(app.navigationBars["Log visit"].waitForExistence(timeout: 10), app.debugDescription)
+    app.buttons["Cancel"].tap()
+    app.buttons["Add to stay"].tap()
+    XCTAssertTrue(app.navigationBars["Add to stay"].waitForExistence(timeout: 10), app.debugDescription)
+    app.buttons["Cancel"].tap()
+    app.buttons["Close"].tap()
+    if pin.exists { pin.tap() } else { marker.tap() }
+    assertPlaceSheetStaysOpen(mapPlaceTitle, in: app)
+  }
+
+  func testListRowCardOpensPlaceAndStaysOpen() {
+    let app = launchSeededApp()
+    selectSidebar("Lists", in: app)
+    app.staticTexts[listTitle].tap()
+    let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", mapPlaceTitle)).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    row.tap()
+    XCTAssertTrue(app.buttons["place-standing-menu"].exists, app.debugDescription)
+    XCTAssertTrue(app.buttons["Log visit"].exists, app.debugDescription)
+    XCTAssertTrue(app.buttons["Add to stay"].exists, app.debugDescription)
+    attachScreenshot("Place card on list row", from: app)
+    assertPlaceSheetStaysOpen(mapPlaceTitle, in: app)
+  }
+
+  func testPlaceFiltersClearNarrowingChoicesAndKeepKindAndStanding() {
+    let app = launchSeededApp()
+    selectSidebar("Places", in: app)
+    attachScreenshot("Places filter bar", from: app)
+
+    let food = app.buttons["place-filter-kind-food"]
+    XCTAssertTrue(food.waitForExistence(timeout: 10), app.debugDescription)
+    food.tap()
+    app.buttons["Everything"].tap()
+    app.buttons["place-filter-meal-menu"].tap()
+    app.buttons["place-filter-meal-choice-lunch"].tap()
+    app.buttons["place-filter-open-menu"].tap()
+    app.buttons["Today"].tap()
+    app.buttons["place-filter-toggles-menu"].tap()
+    app.descendants(matching: .any)["place-filter-not-for-us"].tap()
+
+    let clear = app.buttons["place-filter-clear"]
+    XCTAssertTrue(clear.waitForExistence(timeout: 5), app.debugDescription)
+    clear.tap()
+
+    XCTAssertFalse(app.buttons["place-filter-clear"].exists, app.debugDescription)
+    XCTAssertTrue(app.buttons["place-filter-meal-menu"].label.contains("Meal"), app.debugDescription)
+    XCTAssertTrue(app.buttons["place-filter-open-menu"].label == "Open", app.debugDescription)
+    XCTAssertTrue(app.buttons["place-filter-toggles-menu"].label.contains("Filters"), app.debugDescription)
+    XCTAssertEqual(food.value as? String, "Selected", app.debugDescription)
+    XCTAssertTrue(app.buttons["Everything"].isSelected, app.debugDescription)
+  }
+
+  func testNeighborhoodMenuFiltersPlacesWithoutCountingAsLabels() {
+    let app = launchSeededApp()
+    selectSidebar("Places", in: app)
+
+    let otherPlace = app.staticTexts[otherPlaceTitle]
+    XCTAssertTrue(otherPlace.waitForExistence(timeout: 10), app.debugDescription)
+    let neighborhood = app.buttons["place-filter-neighborhood-menu"]
+    XCTAssertTrue(neighborhood.waitForExistence(timeout: 10), app.debugDescription)
+    neighborhood.tap()
+    XCTAssertTrue(app.buttons["Greenpoint"].waitForExistence(timeout: 5), app.debugDescription)
+    app.buttons["Greenpoint"].tap()
+
+    XCTAssertTrue(app.staticTexts[mapPlaceTitle].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(otherPlace.waitForNonExistence(timeout: 10), app.debugDescription)
+    XCTAssertEqual(app.buttons["place-filter-labels"].label, "Labels", app.debugDescription)
+    XCTAssertTrue(app.buttons["place-filter-clear"].exists, app.debugDescription)
+
+    // The Labels sheet's Clear keeps the neighborhood choice.
+    app.buttons["place-filter-labels"].tap()
+    XCTAssertTrue(app.navigationBars["Labels"].waitForExistence(timeout: 10), app.debugDescription)
+    let sheetClear = app.buttons["label-filter-clear"]
+    for _ in 0..<8 where !sheetClear.exists { app.swipeUp() }
+    sheetClear.tap()
+    app.navigationBars["Labels"].buttons["Done"].tap()
+    XCTAssertTrue(app.navigationBars["Labels"].waitForNonExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(neighborhood.label.contains("Greenpoint"), app.debugDescription)
+    XCTAssertFalse(otherPlace.exists, app.debugDescription)
+
+    app.buttons["place-filter-clear"].tap()
+    XCTAssertFalse(app.buttons["place-filter-clear"].exists, app.debugDescription)
+    XCTAssertTrue(otherPlace.waitForExistence(timeout: 10), app.debugDescription)
+  }
+
+  func testListFilterSortsAlphabetically() {
+    let app = launchSeededApp()
+    selectSidebar("Places", in: app)
+    app.buttons["place-filter-list-menu"].tap()
+
+    let alpha = app.buttons["Alpha"]
+    let beta = app.buttons["Beta"]
+    let gamma = app.buttons["Gamma"]
+    XCTAssertTrue(alpha.waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertTrue(beta.exists, app.debugDescription)
+    XCTAssertTrue(gamma.exists, app.debugDescription)
+    XCTAssertLessThan(alpha.frame.minY, beta.frame.minY, app.debugDescription)
+    XCTAssertLessThan(beta.frame.minY, gamma.frame.minY, app.debugDescription)
+  }
+
+  func testApartmentFilterAndSettings() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsApartmentUITest"])
+    selectSidebar("Places", in: app)
+    let chip = app.buttons["places-near-apartment"]
+    XCTAssertTrue(chip.waitForExistence(timeout: 10), app.debugDescription)
+    chip.tap()
+    app.buttons["Within 1 mi"].tap()
+    let first = app.staticTexts["Imaginary Zebra"]
+    let second = app.staticTexts["Imaginary Mango"]
+    let third = app.staticTexts["Imaginary Apple"]
+    XCTAssertTrue(first.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(second.exists, app.debugDescription)
+    XCTAssertTrue(third.exists, app.debugDescription)
+    XCTAssertLessThan(first.frame.minY, second.frame.minY)
+    XCTAssertLessThan(second.frame.minY, third.frame.minY)
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'ft' OR label CONTAINS 'mi'")).firstMatch.exists)
+    selectSidebar("Settings", in: app)
+    openSettingsPane("Household", in: app)
+    XCTAssertTrue(app.descendants(matching: .any)["settings-apartment"].exists)
+    XCTAssertTrue(app.staticTexts["12 Imaginary Lane"].exists)
+  }
+
+  func testApartmentFilterAbsentWithoutApartment() {
+    let app = launchSeededApp()
+    selectSidebar("Places", in: app)
+    XCTAssertFalse(app.buttons["places-near-apartment"].exists)
+  }
+
+  func testDetailNoteSavesAndAppearsOnTheListCard() {
+    let app = launchResponsivenessApp()
+    selectSidebar("Places", in: app)
+    openResponsivenessPlace(in: app)
+
+    let noteText = "A fictional note from the UI test"
+    let note = app.descendants(matching: .any)["place-note-field"]
+    XCTAssertTrue(note.waitForExistence(timeout: 10), app.debugDescription)
+    note.tap()
+    note.typeText(noteText)
+    // The places-dossier brief replaced the card with a dossier using panel chrome.
+    app.buttons["Close"].tap()
+
+    selectSidebar("Lists", in: app)
+    app.staticTexts["Responsiveness Test List 1"].tap()
+    let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Responsiveness Test Place")).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    row.tap()
+    let reopenedNote = app.descendants(matching: .any)["place-note-field"].firstMatch
+    XCTAssertTrue(reopenedNote.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertEqual(reopenedNote.value as? String, noteText, app.debugDescription)
+  }
+
+  func testPictureHeaderDoesNotChangeTheNoteRowWidth() {
+    let app = launchResponsivenessApp()
+    selectSidebar("Places", in: app)
+    let places = [
+      ("Header Portrait Test Place", true),
+      ("Header Wide Test Place", true),
+      ("Header No Picture Test Place", false),
+    ]
+    var noteWidths: [CGFloat] = []
+
+    for (index, place) in places.enumerated() {
+      let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", place.0)).firstMatch
+      XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+      row.tap()
+      let note = app.descendants(matching: .any)["place-note-field"]
+      XCTAssertTrue(note.waitForExistence(timeout: 10), app.debugDescription)
+      noteWidths.append(note.frame.width)
+      XCTAssertEqual(app.descendants(matching: .any)["place-pictures-header"].exists, place.1,
+        "Unexpected picture header for \(place.0): \(app.debugDescription)")
+      if index == 0 { attachScreenshot("Place detail portrait header and note", from: app) }
+      app.buttons["Close"].tap()
+    }
+
+    XCTAssertEqual(noteWidths.count, 3)
+    XCTAssertEqual(noteWidths[0], noteWidths[1], accuracy: 1)
+    XCTAssertEqual(noteWidths[1], noteWidths[2], accuracy: 1)
+  }
+
+  func testPlaceMapPinOpensAndReopensItsCard() {
+    let app = launchSeededApp()
+    selectSidebar("Places", in: app)
+
+    let map = app.maps.firstMatch
+    XCTAssertTrue(map.waitForExistence(timeout: 10), app.debugDescription)
+    let pin = map.otherElements.matching(
+      NSPredicate(format: "identifier == 'VKPointFeature' AND label CONTAINS %@", mapPlaceTitle)
+    ).firstMatch
+    XCTAssertTrue(pin.waitForExistence(timeout: 10), app.debugDescription)
+    pin.tap()
+
+    assertPlaceSheetStaysOpen(mapPlaceTitle, in: app)
+    app.buttons["Close"].tap()
+    XCTAssertTrue(pin.waitForExistence(timeout: 10), app.debugDescription)
+    pin.tap()
+    assertPlaceSheetStaysOpen(mapPlaceTitle, in: app)
+  }
+
+  func testDeletingLensReturnsToListsAfterConfirmationDismisses() {
+    let app = launchSeededApp()
+    selectSidebar("Lists", in: app)
+    app.swipeUp()
+    app.staticTexts[secondLensTitle].tap()
+    XCTAssertTrue(app.navigationBars[secondLensTitle].waitForExistence(timeout: 10), app.debugDescription)
+
+    app.buttons["lens-actions"].tap()
+    app.buttons["Delete lens"].tap()
+    app.buttons["Delete lens"].tap()
+
+    XCTAssertTrue(app.navigationBars["Lists"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.staticTexts[secondLensTitle].waitForNonExistence(timeout: 10), app.debugDescription)
+  }
+
+}

@@ -3,6 +3,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 app_test_simulator="iPad Pro 13-inch (M5)"
+app_test_workers=3
 cd "$repo_root"
 
 if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode-beta.app/Contents/Developer ]]; then
@@ -74,7 +75,8 @@ print(matches[0])
   xcrun simctl bootstatus "$simulator_udid" -b
   xcrun simctl uninstall "$simulator_udid" com.jonphillips.BrightLights
   "${qr[@]}" xcodebuild test-without-building -project BrightLights.xcodeproj -scheme BrightLights \
-    -destination "platform=iOS Simulator,id=$simulator_udid" -onlyUsePackageVersionsFromResolvedFile
+    -destination "platform=iOS Simulator,id=$simulator_udid" -onlyUsePackageVersionsFromResolvedFile \
+    -parallel-testing-enabled YES -parallel-testing-worker-count "$app_test_workers"
 fi
 "${qr[@]}" xcodebuild -project BrightLights.xcodeproj -scheme BrightLights \
   -destination 'generic/platform=iOS Simulator' -onlyUsePackageVersionsFromResolvedFile -configuration Release build

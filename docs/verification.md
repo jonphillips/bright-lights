@@ -33,6 +33,11 @@ target runs, because a slice can break a screen its brief never mentions.
 - **Every UI test starts in portrait.** `setUp` pins `.portrait`; a test that needs landscape sets it and
   restores portrait in a `defer`. Before 2026-12-20 nothing pinned it, and eight tests that only passed in landscape
   sat red on `main` unnoticed (#206).
+- **UI tests run in parallel, one class per area.** Line 2 runs the app tests on three clones of the iPad
+  simulator, one class at a time per clone. A new UI test goes in the class for the screen it opens first
+  (`StaysUITests`, `PlacesAndListsUITests`, `SettingsUITests` or `CaptureAndResponsivenessUITests`) and
+  uses the helpers in `BrightLightsUITestCase`. No test may rely on another having run.
+
 - **The Xcode project is generated from `project.yml` and never committed;** only
   `project.xcworkspace/xcshareddata/swiftpm/Package.resolved` is tracked (jon-platform `docs/ios/drift-control.md`).
   `check-drift.sh` regenerates it. A new `.swift` file is invisible to its target until the project regenerates.
