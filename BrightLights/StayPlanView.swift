@@ -105,6 +105,7 @@ struct StayPlanView: View {
           Text(daysUntil == 1 ? "Starts tomorrow" : "Starts in \(daysUntil) days")
             .font(.subheadline).foregroundStyle(.secondary)
         }
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("while-here-next-stay")
       }
       if !projection.running.isEmpty {
