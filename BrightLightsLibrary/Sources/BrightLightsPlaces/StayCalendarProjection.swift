@@ -192,7 +192,7 @@ public struct StayCalendarProjection: Sendable {
     if plan.days.first(where: { $0.date == day })?.places.contains(where: { $0.place.id == place.id }) == true {
       return (nil, place.id, nil)
     }
-    return (nil, nil, .pinPlace(place.id, day: day, meal: meal(for: event.temporal, calendar: calendar)))
+    return (nil, place.id, .pinPlace(place.id, day: day, meal: meal(for: event.temporal, calendar: calendar)))
   }
 
   private static func matchingCandidates(

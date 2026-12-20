@@ -1,0 +1,60 @@
+import BrightLightsSchema
+import Foundation
+
+/// Intentionally lossy map projection: omits unlocated rows and all non-map plan details.
+public enum StayTripMap {
+  public struct Pin: Identifiable, Sendable {
+    public enum Target: Hashable, Sendable {
+      case place(Place.ID)
+      case event(StayCalendarProjection.Row.ID)
+    }
+    public let title: String
+    public let latitude: Double
+    public let longitude: Double
+    public let dayIndex: Int?
+    public let target: Target
+    public var id: Target { target }
+  }
+
+  public static func pins(plan: StayPlanProjection, calendar: StayCalendarProjection, places: [Place]) -> [Pin] {
+    var result: [Pin] = []
+    let placesByID = Dictionary(places.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    var newYork = Calendar(identifier: .gregorian)
+    newYork.timeZone = TimeZone(identifier: "America/New_York")!
+    for (index, day) in plan.days.enumerated() {
+      let events = calendar.days.first { $0.date == day.date }?.events ?? []
+      let plannedIDs = Set(day.places.map(\.place.id))
+      let timeline = StayCalendarProjection.timelineRows(
+        calendarEvents: events, bookings: day.bookings, places: day.places, on: day.date, calendar: newYork
+      )
+      func appendPlace(_ place: Place) {
+        result.append(Pin(title: place.name, latitude: place.latitude, longitude: place.longitude,
+          dayIndex: index, target: .place(place.id)))
+      }
+      for row in timeline {
+        switch row {
+        case let .calendar(row):
+          if let id = row.matchedPlaceID, plannedIDs.contains(id) { continue }
+          let matched = row.matchedPlaceID.flatMap { placesByID[$0] }
+          let coordinates: (Double, Double)?
+          if let latitude = row.event.latitude, let longitude = row.event.longitude {
+            coordinates = (latitude, longitude)
+          } else if let matched {
+            coordinates = (matched.latitude, matched.longitude)
+          } else { coordinates = nil }
+          guard let (latitude, longitude) = coordinates else { continue }
+          result.append(Pin(title: row.event.title, latitude: latitude, longitude: longitude,
+            dayIndex: index, target: .event(row.id)))
+        case let .place(planned): appendPlace(planned.place)
+        case .booking: break
+        }
+      }
+      for planned in day.places where planned.item.meal == nil { appendPlace(planned.place) }
+    }
+    for planned in plan.thisStay {
+      result.append(Pin(title: planned.place.name, latitude: planned.place.latitude, longitude: planned.place.longitude,
+        dayIndex: nil, target: .place(planned.place.id)))
+    }
+    return result
+  }
+}
