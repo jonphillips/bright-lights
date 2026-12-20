@@ -373,14 +373,18 @@ struct CaptureScreen: View {
       if report.readByMac { return "\(report.sourceName) · the mini reads this calendar" }
       let skipped = report.skippedCovered > 0
         ? " · \(report.skippedCovered) skipped: the mini reads \(report.skippedCoveredVenueNames.joined(separator: ", "))" : ""
-      if report.listings.isEmpty { return "\(report.sourceName) · no listings on this page\(skipped)" }
+      if report.listings.isEmpty {
+        let warning = report.skippedCovered == 0 ? report.warnings.first.map { " · \($0)" } ?? "" : ""
+        return "\(report.sourceName) · no listings on this page\(skipped)\(warning)"
+      }
       if currentNewCount > 0 { return "\(report.sourceName) · \(report.listings.count) listings · \(currentNewCount) new to review\(skipped)" }
       if isSourceChecked { return "\(report.sourceName) · done" }
       return "\(report.sourceName) · \(report.listings.count) listings · nothing new\(skipped)"
     }
+    if model.roundFinished { return "Round done" }
     if let source = matchedSource(for: model.page.url), !SourcePageMatcher.allowsPassiveCapture(source) {
       let pageCount = source.id == model.currentRoundsSource?.id ? source.capturePageList.count : 0
-      if pageCount > 0 { return "\(source.name) · tap MultiCapture to read its \(pageCount) pages" }
+      if pageCount > 0 { return "\(source.name) · Capture reads this page, MultiCapture its \(pageCount) pages" }
       return "\(source.name) · tap Capture to read this page"
     }
     return model.currentRoundsSource?.name ?? "Choose a source to begin the round"
@@ -414,25 +418,23 @@ struct CaptureScreen: View {
     listAction: CaptureListAction, currentNewCount: Int, compact: Bool, includeNextName: Bool
   ) -> some View {
     HStack(spacing: 6) {
-      captureStep(model.isReading ? "Reading…" : (current.capturePageList.isEmpty ? "Capture" : "MultiCapture"),
-        systemImage: model.isReading ? "hourglass" : (current.capturePageList.isEmpty ? "plus.circle" : "square.stack.3d.down.right"),
-        compact: compact, prominent: false, complete: model.report != nil && !model.isReading) {
-        if !current.capturePageList.isEmpty {
-          model.captureAll(source: current)
-        } else {
-          Task { await model.capture(page: page, sources: sources) }
-        }
+      captureStep(model.isReading && !model.isWalkingCapture ? "Reading…" : "Capture",
+        systemImage: model.isReading && !model.isWalkingCapture ? "hourglass" : "plus.circle",
+        compact: compact, prominent: false, complete: false) {
+        Task { await model.capture(page: page, sources: sources, assignedSource: current) }
       }
       .disabled(model.isReading || model.isWalkingCapture || page.url == nil)
-      .accessibilityLabel(model.isReading ? "Reading…" : (current.capturePageList.isEmpty
-        ? "Capture" : "MultiCapture, \(current.capturePageList.count) pages"))
-      .contextMenu {
-        if !current.capturePageList.isEmpty, page.url != nil {
-          Button("Capture this page only", systemImage: "plus.circle") {
-            Task { await model.capture(page: page, sources: sources, assignedSource: current) }
-          }
-          .disabled(model.isWalkingCapture || model.isReading)
+      .accessibilityLabel(model.isReading && !model.isWalkingCapture ? "Reading…" : "Capture this page")
+      .accessibilityIdentifier("capture-page")
+      if !current.capturePageList.isEmpty {
+        captureStep(model.isWalkingCapture ? "Reading…" : "MultiCapture",
+          systemImage: model.isWalkingCapture ? "hourglass" : "square.stack.3d.down.right",
+          compact: compact, prominent: false, complete: false) {
+          model.captureAll(source: current)
         }
+        .disabled(model.isReading || model.isWalkingCapture)
+        .accessibilityLabel(model.isWalkingCapture ? "Reading…" : "MultiCapture, \(current.capturePageList.count) pages")
+        .accessibilityIdentifier("capture-multi")
       }
       if currentNewCount > 0 {
         captureStep("Review \(currentNewCount)", systemImage: "checklist", compact: compact,
@@ -441,25 +443,34 @@ struct CaptureScreen: View {
         }
       }
       Button {
-        if let next { selectSource(next) }
+        if projection.marksWhenLeft(current) { model.markChecked(current, note: "Looked in a round") }
+        if let next { selectSource(next) } else { model.roundFinished = true }
       } label: {
         if compact {
-          Image(systemName: "arrow.right")
-        } else if includeNextName, let next {
+          Image(systemName: next == nil || model.roundFinished ? "checkmark.circle" : "arrow.right")
+        } else if includeNextName, let next, !model.roundFinished {
           Label("Next: \(next.name)", systemImage: "arrow.right")
         } else {
-          Label(next == nil ? "Round done" : "Next", systemImage: "arrow.right")
+          Label(next == nil || model.roundFinished ? "Round done" : "Next",
+            systemImage: next == nil || model.roundFinished ? "checkmark.circle" : "arrow.right")
         }
       }
-      .modifier(CaptureStepButtonStyle(prominent: !model.isReading && next != nil))
+      .modifier(CaptureStepButtonStyle(prominent: !model.isReading && !model.isWalkingCapture && !model.roundFinished))
       .lineLimit(1).fixedSize(horizontal: true, vertical: false)
-      .accessibilityLabel(next.map { "Next: \($0.name)" } ?? "Round done")
+      .accessibilityLabel(model.roundFinished ? "Round done" : (next.map { "Next: \($0.name)" } ?? "Round done"))
       .accessibilityIdentifier("capture-next")
       .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
-      .disabled(next == nil || model.isReading || model.isWalkingCapture)
+      .disabled(model.roundFinished || model.isReading || model.isWalkingCapture)
       Menu {
         if current.mode == .manual && !isSourceChecked(current) {
           Button("Mark checked") { model.markChecked(current) }
+        }
+        if let capturePage = capturePage(for: page, source: current),
+          !current.capturePageList.contains(where: { canonicalPageURL($0.url) == canonicalPageURL(capturePage.url) }) {
+          Button("Add this page to MultiCapture", systemImage: "plus.rectangle.on.rectangle") {
+            sourceFixes.updateCapturePages(CapturePage.adding(capturePage, to: current.capturePageList),
+              for: current, confirmAddition: true)
+          }
         }
         captureListMenuItems(listAction)
         sourceActionItems(current, page: page)
@@ -602,6 +613,12 @@ struct CaptureScreen: View {
     components.fragment = nil
     guard let cleanURL = components.url else { return nil }
     return CapturePage(title: CapturePage.title(from: page.title, url: cleanURL), url: cleanURL.absoluteString)
+  }
+
+  private func canonicalPageURL(_ value: String) -> String? {
+    guard var components = URLComponents(string: value) else { return nil }
+    components.fragment = nil
+    return components.url?.absoluteString
   }
 
   private func startPageURL(_ pageURL: URL?, for source: Source) -> URL? {

@@ -573,7 +573,16 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertEqual(next.label, "Next: Fictional Third Review Source", app.debugDescription)
     next.tap()
     XCTAssertEqual(next.label, "Round done", app.debugDescription)
+    XCTAssertTrue(next.isEnabled)
+    next.tap()
     XCTAssertFalse(next.isEnabled)
+    let showSources = app.buttons["Show sources due"]
+    if showSources.exists { showSources.tap() }
+    for suffix in ["First", "Second", "Third"] {
+      let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fictional \(suffix) Review Source")).firstMatch
+      revealInDetailPane(row, in: app)
+      XCTAssertTrue(row.label.contains("Up to date"), app.debugDescription)
+    }
   }
 
   func testCaptureKeepsTheSourceBarAfterLeavingAndReturning() {
@@ -629,7 +638,8 @@ final class NavigationAndReviewUITests: XCTestCase {
 
     let settings = app.buttons["Fictional Settings Test Source actions"]
     XCTAssertTrue(settings.waitForExistence(timeout: 5), app.debugDescription)
-    XCTAssertTrue(app.buttons["MultiCapture, 2 pages"].exists, app.debugDescription)
+    XCTAssertTrue(app.buttons["capture-page"].exists, app.debugDescription)
+    XCTAssertTrue(app.buttons["capture-multi"].exists, app.debugDescription)
     settings.tap()
     app.buttons["Source settings…"].tap()
     XCTAssertTrue(app.navigationBars["Fictional Settings Test Source"].waitForExistence(timeout: 10), app.debugDescription)
@@ -645,7 +655,7 @@ final class NavigationAndReviewUITests: XCTestCase {
     if !start.exists { app.buttons["Hide sources due"].tap(); app.buttons["Show sources due"].tap() }
     XCTAssertTrue(start.waitForExistence(timeout: 10), app.debugDescription)
     start.tap()
-    XCTAssertTrue(app.buttons["Capture"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.buttons["capture-page"].waitForExistence(timeout: 10), app.debugDescription)
   }
 
   func testDetailNoteSavesAndAppearsOnTheListCard() {

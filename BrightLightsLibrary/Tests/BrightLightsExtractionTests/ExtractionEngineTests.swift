@@ -361,6 +361,21 @@ import Testing
     #expect(result.warnings.contains("Dropped 1 model listings with date-only starts"))
   }
 
+  @Test("artist-only model rows keep the artists as their title")
+  func modelArtistOnlyTitles() async throws {
+    let output = #"{"listings":[{"title":"","performers":["Band A","Band B"],"startsAt":"2026-12-04T20:00:00","eventURL":"https://example.com/a"},{"title":"","performers":[],"startsAt":"2026-12-04T20:00:00"},{"title":"Named Show","performers":["Band C"],"startsAt":"2026-12-04T20:00:00","eventURL":"https://example.com/c"}]}"#
+    let result = try await withDependencies {
+      $0.modelClient = StubModelClient.constant(output)
+    } operation: {
+      try await ExtractionEngine().extract(.html("<main>Shows</main>"), sourceURL: sourceURL,
+        source: .init(id: "artists"))
+    }
+    #expect(result.listings.map(\.title) == ["Band A, Band B", "Named Show"])
+    #expect(result.listings[0].performers == ["Band A", "Band B"])
+    #expect(result.listings[1].performers == ["Band C"])
+    #expect(result.warnings.contains("Dropped 1 model listings with no title"))
+  }
+
   @Test("model rows with no title and invalid times have separate counts")
   func modelDropCounts() async throws {
     let output = #"{"listings":[{"title":"","performers":[],"room":"Room","startsAt":"2026-12-04T20:00:00","opensAt":"","closesAt":"","eventURL":"","ticketURL":"","onSaleDate":"","status":"listed"},{"title":"Invalid date","performers":[],"room":"Room","startsAt":"not a date","opensAt":"","closesAt":"","eventURL":"","ticketURL":"","onSaleDate":"","status":"listed"}] }"#

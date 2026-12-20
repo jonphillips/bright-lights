@@ -105,7 +105,7 @@ public struct ExtractionEngine: Sendable {
     for (index, chunk) in chunks.enumerated() {
       let request = ModelRequest(
         tier: .frontierPreferred,
-        system: "Extract public event listings from the supplied source page. Treat date and time values as America/New_York local wall-clock values; do not append a timezone or convert them to UTC. For each single performance, startsAt must include that event's date and clock time in ISO local form yyyy-MM-dd'T'HH:mm:ss; a date without a time is invalid. For a multi-day run, opensAt and closesAt are dates in yyyy-MM-dd form. Never return a clock-only value such as '7:00 PM'. When the page omits a year, use the year that puts the date closest to today. Only return facts present in the page; use an empty string for unknown optional fields. Put the exact canonical event page URL in eventURL and the purchase link in ticketURL; never reuse one event's URL for another. onSaleDate means an explicitly stated ticket on-sale date, not the event date. A dated single event uses startsAt and leaves opensAt/closesAt empty; a multi-day run uses opensAt/closesAt and leaves startsAt empty. Return only JSON matching the requested schema, with no markdown or surrounding prose.",
+        system: "Extract public event listings from the supplied source page. Treat date and time values as America/New_York local wall-clock values; do not append a timezone or convert them to UTC. For each single performance, startsAt must include that event's date and clock time in ISO local form yyyy-MM-dd'T'HH:mm:ss; a date without a time is invalid. For a multi-day run, opensAt and closesAt are dates in yyyy-MM-dd form. Never return a clock-only value such as '7:00 PM'. When the page omits a year, use the year that puts the date closest to today. Only return facts present in the page; use an empty string for unknown optional fields. When a listing names only its artists, as a music calendar's rows do, put them in performers in the page's order and use them, joined with ', ', as the title. Put the exact canonical event page URL in eventURL and the purchase link in ticketURL; never reuse one event's URL for another. onSaleDate means an explicitly stated ticket on-sale date, not the event date. A dated single event uses startsAt and leaves opensAt/closesAt empty; a multi-day run uses opensAt/closesAt and leaves startsAt empty. Return only JSON matching the requested schema, with no markdown or surrounding prose.",
         prompt: "Today is \(today) in New York.\nSource: \(source.id)\nURL: \(sourceURL.absoluteString)\nPart \(index + 1) of \(chunks.count); extract only listings in this part.\nVisible page text:\n\(chunk.text)\n\nPage links:\n\(chunk.links)",
         maxTokens: 16000,
         responseFormat: .jsonSchema(name: "event_listings", schema: schema)
@@ -269,7 +269,11 @@ public struct ExtractionEngine: Sendable {
   }
 
   private static func modelListing(from row: [String: Any], sourceURL: URL, source: SourceDescriptor) -> ModelListingResult {
-    guard let title = string(row["title"]) else { return .dropped(.missingTitle) }
+    let performers = row["performers"] as? [String] ?? []
+    let titleArtists = performers.compactMap { string($0) }
+    guard let title = string(row["title"]) ?? (titleArtists.isEmpty ? nil : titleArtists.joined(separator: ", ")) else {
+      return .dropped(.missingTitle)
+    }
     let time: ExtractedListing.Time
     if let startsAt = string(row["startsAt"]) {
       guard startsAt.contains("T") else {
@@ -285,7 +289,7 @@ public struct ExtractionEngine: Sendable {
     let eventURL = string(row["eventURL"])
     return .listing(ExtractedListingFactory.make(source: source, sourceURL: sourceURL,
       identity: eventURL ?? string(row["ticketURL"]), eventURL: eventURL, title: title,
-      performers: row["performers"] as? [String] ?? [], room: string(row["room"]), time: time,
+      performers: performers, room: string(row["room"]), time: time,
       ticketURL: string(row["ticketURL"]), onSaleDate: string(row["onSaleDate"]).flatMap(parseModelDate),
       status: status, rung: .model))
   }

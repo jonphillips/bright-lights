@@ -35,12 +35,15 @@ final class SourceFixesModel {
     }
   }
 
-  func updateCapturePages(_ pages: [CapturePage], for source: Source) {
+  func updateCapturePages(_ pages: [CapturePage], for source: Source, confirmAddition: Bool = false) {
     let encoded = CapturePage.encode(pages)
     Task {
       do {
         try await database.write { db in
           try Source.find(source.id).update { $0.capturePages = #bind(encoded) }.execute(db)
+        }
+        if confirmAddition {
+          confirmationMessage = "Added to \(source.name) · \(pages.count) \(pages.count == 1 ? "page" : "pages")"
         }
       } catch { errorMessage = error.localizedDescription }
     }
