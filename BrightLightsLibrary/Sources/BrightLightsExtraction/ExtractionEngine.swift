@@ -71,7 +71,7 @@ enum ExtractedListingFactory {
 
 public struct ExtractionEngine: Sendable {
   // Bump when the prompt, output schema, or model-row parsing changes.
-  public static let modelExtractionVersion = "2"
+  public static let modelExtractionVersion = "3"
   @Dependency(\.modelClient) private var modelClient
 
   public init() {}

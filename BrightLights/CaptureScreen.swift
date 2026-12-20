@@ -131,14 +131,6 @@ struct CaptureScreen: View {
             Spacer()
           }
           .padding(.top, 20)
-        } else if let message = sourceFixes.confirmationMessage {
-          VStack {
-            Button(message) { sourceFixes.clearConfirmation() }
-              .font(.callout).padding(16)
-              .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-            Spacer()
-          }
-          .padding(.top, 20)
         } else if let message = listImportConfirmation {
           VStack {
             Button(action: dismissListImportConfirmation) {
@@ -432,7 +424,7 @@ struct CaptureScreen: View {
       captureStep(model.isReading && !model.isWalkingCapture ? "Reading…" : "Capture",
         systemImage: model.isReading && !model.isWalkingCapture ? "hourglass" : "plus.circle",
         compact: compact, prominent: false, complete: false) {
-        Task { await model.capture(page: page, sources: sources, assignedSource: current) }
+        Task { await model.capture(page: page, sources: sources) }
       }
       .disabled(model.isReading || model.isWalkingCapture || page.url == nil)
       .accessibilityLabel(model.isReading && !model.isWalkingCapture ? "Reading…" : "Capture this page")
@@ -479,6 +471,7 @@ struct CaptureScreen: View {
         if let capturePage = capturePage(for: page, source: current),
           !current.capturePageList.contains(where: { canonicalPageURL($0.url) == canonicalPageURL(capturePage.url) }) {
           Button("Add this page to MultiCapture", systemImage: "plus.rectangle.on.rectangle") {
+            model.dismissCaptureWalk()
             sourceFixes.updateCapturePages(CapturePage.adding(capturePage, to: current.capturePageList),
               for: current, confirmAddition: true)
           }

@@ -128,6 +128,9 @@ final class BrowserModel {
   }
 
   func capture(page webPage: WebPage, sources: [Source], assignedSource: Source? = nil) async {
+    guard !isReading && !isWalkingCapture else { return }
+    isReading = true
+    defer { isReading = false }
     guard let url = webPage.url, let html = await webPage.currentDOM(), !html.isEmpty else { return }
     let source = assignedSource ?? SourcePageMatcher.source(
       for: url, among: sources, currentSource: currentRoundsSource
