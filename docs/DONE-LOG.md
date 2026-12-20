@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-20 — The apartment (`effort/the-apartment`)
+
+- **Result:** Households can choose a synced apartment, see its house marker on Places and trip maps, and filter nearby places by distance.
+- **Verification:** Ran against 56b9c53 (pushed to origin/effort/the-apartment). Passed: scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild test-without-building -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. Full app run: 50 app tests and 36 UI tests passed; the Development schema proposal validated.
+- **Owed:** the-apartment's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-20 — Looking counts (`effort/looking-counts`)
 
 - **Result:** Mark due manual sources checked when leaving them in a round, offer single-page Capture beside MultiCapture, and preserve artist-only listings and empty-capture warnings.
