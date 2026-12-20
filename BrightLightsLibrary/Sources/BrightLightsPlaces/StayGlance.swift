@@ -12,7 +12,33 @@ public enum StayGlance {
   public struct Day: Identifiable, Equatable, Sendable {
     public let date: Date
     public let items: [Item]
+    public let optionCount: Int
     public var id: Date { date }
+
+    /// Preserve the plan order within each anchor priority.
+    public var anchors: [Item] {
+      items.enumerated().sorted { lhs, rhs in
+        let left = lhs.element.anchorPriority
+        let right = rhs.element.anchorPriority
+        return left == right ? lhs.offset < rhs.offset : left < right
+      }.map(\.element)
+    }
+  }
+
+  public struct Summary: Equatable, Sendable {
+    public let booked: Int
+    public let options: Int
+    public let places: Int
+
+    public var isEmpty: Bool { booked == 0 && options == 0 && places == 0 }
+  }
+
+  public static func summary(plan: StayPlanProjection) -> Summary {
+    Summary(
+      booked: plan.days.reduce(0) { $0 + $1.bookings.count },
+      options: plan.days.reduce(0) { $0 + $1.options.count } + (plan.extraDay?.items.count ?? 0),
+      places: plan.days.reduce(plan.thisStay.count) { $0 + $1.places.count }
+    )
   }
 
   public static func days(
@@ -44,7 +70,18 @@ public enum StayGlance {
         return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
       }
       items += unmealed.map { .place(name: $0.place.name, meal: nil) }
-      return Day(date: day.date, items: items)
+      return Day(date: day.date, items: items, optionCount: day.options.count)
+    }
+  }
+}
+
+private extension StayGlance.Item {
+  var anchorPriority: Int {
+    switch self {
+    case .event(_, nil): 0
+    case .booking: 1
+    case .event: 2
+    case .place: 3
     }
   }
 }

@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-20 — M14 S4: Stays is the season (`m14/s4-stays-is-the-season`)
+
+- **Result:** Stays cards summarize each stay and show prioritized anchors and option counts in compact day boxes.
+- **Verification:** Ran against 61cbe46 (pushed to origin/m14/s4-stays-is-the-season). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -derivedDataPath /private/tmp/bright-lights-s4-ui -onlyUsePackageVersionsFromResolvedFile -only-testing:BrightLightsUITests/NavigationAndReviewUITests/testStays; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. scripts/check-drift.sh passed; the new Stays summary and day-options UI test passed on the iPad simulator. Pre-review findings were fixed and verification reran.
+- **Owed:** M14 S4's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-19 — M14 · S3: Coming up is the to-do (`m14/s3-coming-up-is-the-to-do`)
 
 - **Result:** Coming up keeps deadlines and weekly browsing, and links upcoming stays to their trips with option counts.

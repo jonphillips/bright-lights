@@ -46,6 +46,21 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10), app.debugDescription)
   }
 
+  func testStaysShowsSummaryAndDayOptions() {
+    let seedDate = Date()
+    let app = launchSeededApp(extraArguments: ["-BrightLightsNextStayUITest"], staySeedDate: seedDate)
+    selectSidebar("Stays", in: app)
+    let card = app.descendants(matching: .any)["stay-card-00000000-0000-4000-8000-000000000701"].firstMatch
+    XCTAssertTrue(card.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(card.label.contains("1 option · 1 place"), app.debugDescription)
+    var ny = Calendar(identifier: .gregorian)
+    ny.timeZone = TimeZone(identifier: "America/New_York")!
+    let arrival = ny.date(byAdding: .day, value: 10, to: ny.startOfDay(for: seedDate))!
+    let day = app.descendants(matching: .any)["stay-glance-day-\(Int(arrival.timeIntervalSince1970))"].firstMatch
+    XCTAssertTrue(day.exists, app.debugDescription)
+    XCTAssertTrue(day.label.hasSuffix("; 1 option"), app.debugDescription)
+  }
+
   func testComingUpOpensNextTrip() {
     let seedDate = Date()
     let app = launchSeededApp(extraArguments: ["-BrightLightsNextStayUITest"], staySeedDate: seedDate)

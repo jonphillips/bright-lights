@@ -496,6 +496,20 @@ private func seedNavigationUITestData(householdID: UUID, includeCrashList: Bool,
     cadence: "monthly", createdAt: now
   )
   try Source.upsert { Source.Draft(source) }.execute(db)
+  if ProcessInfo.processInfo.arguments.contains("-BrightLightsNextStayUITest") {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/New_York")!
+    let seedDate = ProcessInfo.processInfo.environment["BRIGHT_LIGHTS_STAY_SEED_DATE"]
+      .flatMap(Double.init).map(Date.init(timeIntervalSince1970:)) ?? now
+    let day = calendar.date(byAdding: .day, value: 10, to: calendar.startOfDay(for: seedDate))!
+    let optionID = UUID(uuidString: "00000000-0000-4000-8000-000000000703")!
+    let option = Listing(id: optionID, sourceID: sourceID, stableKey: "fictional-stay-option",
+      title: "Fictional Stay Option", startsAt: day.addingTimeInterval(19 * 3600),
+      rung: .adapter, capturedBy: .browser, firstSeenAt: now, updatedAt: now)
+    try Listing.upsert { Listing.Draft(option) }.execute(db)
+    let reaction = Reaction(id: optionID, listingID: optionID, kind: .kept, updatedAt: now)
+    try Reaction.upsert { Reaction.Draft(reaction) }.execute(db)
+  }
   let listingID = UUID(uuidString: "00000000-0000-4000-8000-000000000095")!
   let listing = Listing(
     id: listingID, sourceID: sourceID, stableKey: "fictional-navigation-ui-test",

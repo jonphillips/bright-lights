@@ -25,7 +25,7 @@
 - [M11 — The calendar and stays](milestones/archive/M11-calendar-and-stays.md)
 - [M12 — When to come next](milestones/archive/M12-when-to-come-next.md)
 - [M13 — Crowd lists](milestones/archive/M13-crowd-lists.md)
-- [M14 — The trip and the season](milestones/M14-the-trip-and-the-season.md)
+- [M14 — The trip and the season](milestones/archive/M14-the-trip-and-the-season.md)
 - [Chat Access setup](chat-access-setup.md)
 - [Product brainstorm](BRAINSTORM.md)
 - [Event source survey](sources/SURVEY.md)
