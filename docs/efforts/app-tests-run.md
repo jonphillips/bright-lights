@@ -2,7 +2,7 @@
 
 **Status:** Ready · **Summary:** `BRIGHT_LIGHTS_RUN_APP_TESTS=1 scripts/check-drift.sh` removes the app from the
 iPad simulator and runs `BrightLightsTests` and `BrightLightsUITests` there, and without the flag the script says
-plainly that they were compiled and not run. No app code, no schema change.
+plainly that they were compiled and not run. No schema change.
 
 **Implements:** [verification.md](../verification.md) line 2, after Yes Chef's `YESCHEF_RUN_APP_TESTS`.
 Branch `effort/app-tests-run`.
@@ -67,6 +67,20 @@ passed once the app was removed from the simulator. Neither the executor nor the
      its seeds. Line 2's uninstall stays.
    - **A test may change how it drives the UI, but not what it checks.** Submitting with `typeText("\n")` instead of
      tapping the software keyboard's Return key is such a change.
+   - **The last three** (architect, third answer on #206):
+     - `testDetailNoteSavesAndAppearsOnTheListCard`: the merged places-dossier brief
+       (`docs/efforts/archive/places-dossier.md`, "What the card showed moves into the dossier") retired the card, so
+       "the card shows it" now means the reopened dossier's inline note field holds the text. The last assertion
+       checks `place-note-field`'s `value`, citing that brief. That's a merged brief changing what the test checks.
+     - `testMergePlacesAndAddToList`: a row that looks like a button takes a tap across its whole width. The
+       **Add to list…** menu's label fills the row (`.frame(maxWidth: .infinity, alignment: .leading)` and
+       `.contentShape(.rect)`), as the **Add label** button beside it already does. The app changes; the test doesn't.
+     - `testResponsivenessAssignsFiveLabelsWithMapBehindDetail`: on the iPad the Labels picker is a 580 × 640 pt
+       sheet, so Cuisine 5 and 6 sit below its fold and aren't in the hierarchy until scrolled. The test swipes the
+       picker's list up until each label is hittable before tapping it: a change to how it drives, not what it checks.
+   - **The width starts unknown, not zero.** `PlaceMapSplitView` holds the measured width as an optional. Until it's
+     measured, neither the overlay nor the sheet shows, so a place that's already open never flashes a sheet on the
+     first frame.
    - The PR lists each of the eight with one line: the cause, and whether the app or the test changed. If one
      needs a design choice beyond the dossier rule above, ask in the PR again.
 
@@ -80,4 +94,13 @@ None in Swift. The script is the change.
 - `BRIGHT_LIGHTS_RUN_APP_TESTS=1 scripts/check-drift.sh` passes twice in a row, and the PR quotes the executed-test
   counts for both targets from the `quiet-run` log (not just the exit code).
 - `scripts/check-drift.sh` without the flag passes and prints the not-run block.
-- Closeout (ADR-0005 D16). No device gate.
+- Closeout (ADR-0005 D16), appending the device gate below.
+
+## Device gate (Jon)
+
+The dossier now depends on the width it's given (decision 5), so on the iPad, on Places:
+
+1. In portrait, tap a row: the dossier opens as a sheet, with Close and Edit on screen. Close it.
+2. Rotate to landscape and tap a row: the dossier floats over the right of the map, as before.
+3. With it open, rotate back to portrait: the same place is still open, now as the sheet.
+4. In the open dossier, tap anywhere along the **Add to list…** row, not just its words: the menu opens.
