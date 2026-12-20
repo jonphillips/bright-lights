@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-19 — M14 · S3: Coming up is the to-do (`m14/s3-coming-up-is-the-to-do`)
+
+- **Result:** Coming up keeps deadlines and weekly browsing, and links upcoming stays to their trips with option counts.
+- **Verification:** Ran against 268692d (pushed to origin/m14/s3-coming-up-is-the-to-do). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -only-testing:BrightLightsUITests/NavigationAndReviewUITests/testComingUpOpensNextTrip test; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. scripts/check-drift.sh passed; the new Coming up trip navigation test passed on iPad simulator.
+- **Owed:** M14 S3's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-19 — M14 · S2: The trip’s map (`m14/s2-the-trip-s-map`)
 
 - **Result:** The stay plan has a day-colored map, linked map and list selection, and an iPhone map toggle. Calendar matches share their planned place pin.
