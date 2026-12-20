@@ -56,7 +56,7 @@ passed once the app was removed from the simulator. Neither the executor nor the
      layout can't fit the list, the map and the 434 pt dossier side by side, the dossier opens as the compact
      branch's sheet (`.medium`/`.large` detents) instead. Decide fit by the width the split view is given, not by
      orientation or device.
-   - **Pin the starting orientation.** `setUpWithError` sets `XCUIDevice.shared.orientation = .portrait`, so no test
+   - **Pin the starting orientation.** `setUp` sets `XCUIDevice.shared.orientation = .portrait`, so no test
      inherits a rotation from the run before it. The landscape tests keep setting and restoring their own.
    - **A test may change only where a merged brief deliberately changed what it checks.** Cite that brief in the
      PR. Otherwise the rule in decision 4 stands: no edits to assertions or seeds, and the app gets the fix.

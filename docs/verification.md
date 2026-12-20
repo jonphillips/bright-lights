@@ -30,7 +30,7 @@ target runs, because a slice can break a screen its brief never mentions.
   file, so no row from an earlier test or run can change what a test sees. Before 2026-12-20 the seeds wrote into the
   app's own database: a leftover stay made While we're here read "Starts in 9 days", and 200 responsiveness places
   covered a map pin (#206). Line 2 still removes the app first.
-- **Every UI test starts in portrait.** `setUpWithError` pins `.portrait`; a test that needs landscape sets it and
+- **Every UI test starts in portrait.** `setUp` pins `.portrait`; a test that needs landscape sets it and
   restores portrait in a `defer`. Before 2026-12-20 nothing pinned it, and eight tests that only passed in landscape
   sat red on `main` unnoticed (#206).
 - **The Xcode project is generated from `project.yml` and never committed;** only
