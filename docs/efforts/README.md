@@ -11,3 +11,4 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 | --- | --- | --- |
 | [faster-ui-tests](faster-ui-tests.md) | [verification.md](../verification.md) line 2 | Ready |
 | [calendar-pickers](calendar-pickers.md) | bug fix (Settings → Calendar pickers) | Ready |
+| [calendar-reservations](calendar-reservations.md) | [ADR-0019](../decisions/0019-the-calendar-and-stays.md) Amendment 2 | Ready |

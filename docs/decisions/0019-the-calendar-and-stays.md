@@ -126,3 +126,67 @@ offers and ADR-0020's ruled-out weeks.
 - **A "home N days" line between stays.** It would claim more than one chosen calendar knows. The trip lines and
   the gaps between cards say it without the claim. It can come later if the trips alone feel thin.
 - **Showing trips after the last stay.** Jon asked for between stays; weeks further out are ADR-0020's job.
+
+## Amendment 2 — a reservation is one row, and it can log the visit (proposed 2026-12-20)
+
+### Context
+
+Jon, 2026-12-20, looking at While we're here on the iPad: "can we do something smarter about matching dinner
+reservations and including Log [visit]". In his screenshot, Le Crocodile is pinned to Monday's dinner and has a Log
+visit button. The calendar's "Dinner at Le Crocodile, 7:00 PM, 80 Wythe Avenue" shows as a second row under it. Wenwen
+and "Reservation: Wenwen" show the same way on Tuesday. "Dinner at Arthur" on Wednesday matched nothing, so it has no
+Log visit and no offer.
+
+Matching found Le Crocodile and Wenwen: the gray calendar glyph on their place rows is D4's mark. But the view never
+dropped the matched event's row, which D4 says it should. The trip map already does (`StayTripMap` skips a matched
+event's pin). Arthur most likely failed on D5's "more than one candidate": a place matches when its name is in the
+event *or* its coordinates are within 100 m, so in Greenpoint any saved place next door makes a named reservation
+ambiguous. (If Arthur isn't a saved place, D4 below covers it.)
+
+### Decision
+
+1. **A matched event and its place are one row.** When an event matches a place pinned to that day, the day shows
+   the place's row only. It sorts at the event's time, reads "Dinner · 7:00 PM" (the pinned meal and the event's
+   time), and keeps the calendar mark, Log visit and the details button. Its context menu gains **Open in
+   Calendar**. The same goes for an event matched to a booked listing: the booking row stays and the event row
+   goes. The fold happens in the library's timeline (`StayCalendarProjection.timelineRows`), so the stay plan,
+   While we're here and the Stays day boxes all agree (Amendment 1 D5).
+2. **A reservation for a saved place reads as that place.** When an event matches a place that isn't pinned to that
+   day, its row shows the place's name, the event's time and location, the calendar mark, and **Log visit**,
+   instead of D5's "Put *place* on *day, meal*" offer. The calendar already holds the place on that day, so pinning
+   it first would be busywork. Nothing is written until a tap. Log visit opens the usual sheet with the event's day
+   and meal (D5's meal from the time). Saving pins the place to that day and meal and logs the visit in one write,
+   so the recap and "Went" read it like any plan item. Cancel writes nothing. **Not this** in the context menu
+   dismisses the match (D5's dismissal, same key), and the event shows plain.
+3. **Matching reads reservations, and names beat neighbors.** D5's place matching becomes tiered. The first tier
+   with any candidate decides, and two or more candidates in it means no match, as before:
+   1. **The venue's name.** A recognizer reads a venue from a reservation-shaped title ("Dinner at *X*",
+      "Reservation: *X*", "*X* reservation", "Resy: *X*", "*X* for 2") or from the location's first line when it's a
+      name over an address (Resy and OpenTable write it that way). A place whose name equals the venue matches.
+   2. **A name in the text.** A place's name appears in the title or location as whole words (D5's rule, without
+      matching inside words). When one candidate's name contains another's, the longer one wins.
+   3. **The street address.** The event's location holds the place's street line (house number and street, with
+      "Avenue" and "Ave" alike).
+   4. **Coordinates within 50 m**, only when the event names no venue. A reservation at a place we haven't saved
+      must not land on its neighbor.
+
+   Listing matching (D5's first bullet) is unchanged. Still deterministic, no model, a pure function with a fixture
+   table of invented names.
+4. **A reservation for a place we haven't saved offers to add it.** When tier 1's recognizer finds a venue and no
+   place matches, the event offers **Add *venue***. It opens the Maps place picker searching the venue's name, and
+   choosing a result adds the place as Places' Add does. The event then matches it, and D2 applies. Dismissing
+   works as for D5's offers.
+
+### Considered and rejected
+
+- **Pinning automatically when a reservation matches.** It writes on a guess, and the house rule is that a tap makes
+  every change (D5).
+- **Keeping both rows and styling them as a pair.** Two rows for one dinner is what Jon is looking at. One row says it.
+- **Asking a model to read the venue.** Reservation titles come from a few apps in a few shapes, and a recognizer
+  with a fixture table covers them (jon-platform: deterministic before the model).
+
+### Consequences
+
+- No schema change. Dismissals stay device-local.
+- The recognizer's patterns are tuned in the device pass against Jon's real calendar, and every fixture is invented
+  (the repo is public).
