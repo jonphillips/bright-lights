@@ -14,6 +14,15 @@ public enum StayGlance {
     public let items: [Item]
     public let optionCount: Int
     public var id: Date { date }
+
+    /// Preserve the plan order within each anchor priority.
+    public var anchors: [Item] {
+      items.enumerated().sorted { lhs, rhs in
+        let left = lhs.element.anchorPriority
+        let right = rhs.element.anchorPriority
+        return left == right ? lhs.offset < rhs.offset : left < right
+      }.map(\.element)
+    }
   }
 
   public struct Summary: Equatable, Sendable {
@@ -62,6 +71,17 @@ public enum StayGlance {
       }
       items += unmealed.map { .place(name: $0.place.name, meal: nil) }
       return Day(date: day.date, items: items, optionCount: day.options.count)
+    }
+  }
+}
+
+private extension StayGlance.Item {
+  var anchorPriority: Int {
+    switch self {
+    case .event(_, nil): 0
+    case .booking: 1
+    case .event: 2
+    case .place: 3
     }
   }
 }

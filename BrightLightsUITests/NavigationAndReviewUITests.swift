@@ -58,7 +58,9 @@ final class NavigationAndReviewUITests: XCTestCase {
     let arrival = ny.date(byAdding: .day, value: 10, to: ny.startOfDay(for: seedDate))!
     let day = app.descendants(matching: .any)["stay-glance-day-\(Int(arrival.timeIntervalSince1970))"].firstMatch
     XCTAssertTrue(day.exists, app.debugDescription)
-    XCTAssertTrue(day.label.contains("1 option"), app.debugDescription)
+    let options = day.staticTexts["stay-glance-options-\(Int(arrival.timeIntervalSince1970))"]
+    XCTAssertTrue(options.exists, app.debugDescription)
+    XCTAssertEqual(options.label, "1 option", app.debugDescription)
   }
 
   func testComingUpOpensNextTrip() {

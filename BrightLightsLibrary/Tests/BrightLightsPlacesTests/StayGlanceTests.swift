@@ -61,13 +61,18 @@ import Testing
       .booking(title: "Matinee", time: date(12, 13)), .place(name: "Lilia", meal: .dinner),
       .place(name: "Alpha", meal: nil), .place(name: "Zebra", meal: nil),
     ])
+    expectNoDifference(days.first?.anchors, [
+      .event(title: "Exhibition", time: nil), .booking(title: "Matinee", time: date(12, 13)),
+      .event(title: "Talk", time: date(12, 10)), .place(name: "Lilia", meal: .dinner),
+      .place(name: "Alpha", meal: nil), .place(name: "Zebra", meal: nil),
+    ])
     expectNoDifference(days.last?.items, [])
   }
 
   @Test func countsOptionsAndSummarizesTheWholeStay() {
     let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(12), departure: .tentative(date(13)))
-    let listings = [12, 13, 14].map { day in
-      Listing(id: UUID(), sourceID: UUID(), stableKey: "show-\(day)", title: "Fictional show \(day)",
+    let listings = [12, 13, 13, 14].enumerated().map { index, day in
+      Listing(id: UUID(), sourceID: UUID(), stableKey: "show-\(index)", title: "Fictional show \(day)",
         startsAt: date(day, 19), rung: .model, capturedBy: .mac)
     }
     let booked = Listing(id: UUID(), sourceID: UUID(), stableKey: "booked", title: "Fictional booking",
@@ -86,10 +91,10 @@ import Testing
     let calendar = StayCalendarProjection(read: .unavailable(.noAccess), stay: stay, plan: plan,
       places: places, listings: listings + [booked], sources: [], reactions: reactions, dismissed: [], calendar: ny)
     let days = StayGlance.days(plan: plan, calendar: calendar, newYork: ny)
-    expectNoDifference(days.map(\.optionCount), [1, 1])
+    expectNoDifference(days.map(\.optionCount), [1, 2])
     let summary = StayGlance.summary(plan: plan)
     #expect(summary.booked == 1)
-    #expect(summary.options == 3)
+    #expect(summary.options == 4)
     #expect(summary.places == 2)
     #expect(!summary.isEmpty)
   }

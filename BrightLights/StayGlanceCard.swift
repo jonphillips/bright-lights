@@ -74,7 +74,7 @@ private struct StayDayBox: View {
         .font(.caption.weight(.semibold))
         .foregroundStyle(isToday ? Color.accentColor : Color.secondary)
       VStack(alignment: .leading, spacing: 2) {
-        ForEach(Array(day.items.prefix(2).enumerated()), id: \.offset) { _, item in
+        ForEach(Array(day.anchors.prefix(2).enumerated()), id: \.offset) { _, item in
           Text(format.line(item)).font(.caption).lineLimit(1).truncationMode(.tail)
         }
         if day.items.count > 2 {
@@ -83,6 +83,7 @@ private struct StayDayBox: View {
         if day.optionCount > 0 {
           Text("\(day.optionCount) \(day.optionCount == 1 ? "option" : "options")")
             .font(.caption).foregroundStyle(Color.accentColor)
+            .accessibilityIdentifier("stay-glance-options-\(Int(day.date.timeIntervalSince1970))")
         }
       }
       .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
@@ -92,8 +93,7 @@ private struct StayDayBox: View {
         if isToday { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 2) }
       }
     }
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(format.accessibilityDay(day))
+    .accessibilityElement(children: .contain)
     .accessibilityIdentifier("stay-glance-day-\(Int(day.date.timeIntervalSince1970))")
   }
 }
@@ -145,25 +145,6 @@ private struct GlanceFormat {
     }
     let digits = clock.hasSuffix(":00") ? String(clock.dropLast(3)) : String(clock)
     return digits + period.lowercased().prefix(1)
-  }
-
-  func accessibilityDay(_ day: StayGlance.Day) -> String {
-    let weekday = day.date.formatted(style.weekday(.wide))
-    let month = day.date.formatted(style.month(.wide))
-    let heading = "\(weekday), \(month) \(calendar.component(.day, from: day.date))"
-    let items = day.items.map { item in
-      switch item {
-      case let .event(title, time): time.map { "\($0.formatted(style.hour().minute())) \(title)" } ?? title
-      case let .booking(title, time): "\(time.formatted(style.hour().minute())) \(title)"
-      case let .place(name, _): name
-      }
-    }
-    var details = Array(items.prefix(2))
-    if items.count > 2 { details.append("+\(items.count - 2) more") }
-    if day.optionCount > 0 {
-      details.append("\(day.optionCount) \(day.optionCount == 1 ? "option" : "options")")
-    }
-    return "\(heading): \(details.isEmpty ? "nothing planned" : details.joined(separator: ", "))"
   }
 
   func accessibilityTrip(_ trip: AwayTrips.AwayTrip) -> String {
