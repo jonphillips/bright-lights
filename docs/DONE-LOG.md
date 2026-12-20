@@ -3,6 +3,23 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-20 — Device passes pruned (`plan/device-pass-prune`)
+
+- **Result:** 21 gates were owed, over the 20 that requires a prune (jon-platform agent-collaboration.md § Keeping
+  the list short). 16 remain. No feel gate was 21 days old (the oldest, places-dossier, landed 2026-12-15), so none
+  lapsed, and no merged slice replaced an owed gate's surface.
+- **Merged, no step dropped:** M10 S3 into **chat-sitting**; M10 S4, M11 S2 and M11 S3 into **calendar**; M13 S1
+  and background-matching into **crowd-lists**; app-tests-run into **places-dossier**.
+- **Setup steps done:** **deploy**: a `cktool` export of both environments on 2026-12-20 shows
+  placeListEntries.mentions, placeLists.coverage, placeListEntries.pageURL and artistPlays in Production.
+  **artist-plays setup**: Vinyl Fever wrote `artist-plays.json` on 2026-12-20, and that night's check report reads
+  "Vinyl Fever: 16 artists matched, from Dec 20".
+- **Held:** a TestFlight build from current main, since build 202 (2fad581) predates M14 and app-tests-run.
+- **Marks moved:** each `(risk)` or `(feel)` now follows the bold label, the form agent-collaboration.md documents.
+  Inside the bold, `check-handoff`'s lapse check never saw a Bright Lights feel gate. Its clock reads this PR's date, so
+  lapse each feel gate by its landing date instead: places-dossier and near-me 12-15, settings-panes 12-16,
+  when-to-come-next, several-lists and one-review 12-19, M14 12-19, app-tests-run's steps 12-20.
+
 ## 2026-12-20 — The app tests run (`effort/app-tests-run`)
 
 - **Result:** The verification script runs both app test targets on a clean iPad simulator when requested; dossier layout, isolated UI-test databases, and test driving make the previously red cases pass.
