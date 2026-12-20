@@ -148,7 +148,12 @@ struct StayPlanView: View {
             case let .calendar(row):
               CalendarEventRow(
                 row: row, tintHex: calendarTintHex, places: places,
-                openEvent: { openCalendarEvent(row.event) }, markBooked: markBooked,
+                openEvent: {
+                  let target = StayTripMap.Pin.Target.event(row.id)
+                  if horizontalSizeClass == .regular, pins.contains(where: { $0.target == target }) {
+                    selectPin(target, pins: pins)
+                  } else { openCalendarEvent(row.event) }
+                }, openInCalendar: { openCalendarEvent(row.event) }, markBooked: markBooked,
                 pinPlace: { id, day, meal in
                   if let place = places.first(where: { $0.id == id }) { pin(place, day: day, meal: meal) }
                 }, dismiss: { dismiss(row.event) }
@@ -481,7 +486,7 @@ struct StayPlanView: View {
   @ViewBuilder
   private func mapPlaceRow(_ planned: StayPlanPlace, matched: Set<UUID>, pins: [StayTripMap.Pin]) -> some View {
     let target = StayTripMap.Pin.Target.place(planned.place.id)
-    return placeRow(planned, calendarMatchedPlaceIDs: matched)
+    return placeRow(planned, calendarMatchedPlaceIDs: matched, select: horizontalSizeClass == .regular ? { selectPin(target, pins: pins) } : nil)
       .id(target)
       .listRowBackground(selectedPin == target ? Color.accentColor.opacity(0.12) : Color.clear)
       .simultaneousGesture(TapGesture().onEnded { selectPin(target, pins: pins) })
@@ -563,19 +568,18 @@ struct StayPlanView: View {
     }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
   }
 
-  private func placeRow(_ planned: StayPlanPlace, calendarMatchedPlaceIDs: Set<UUID> = []) -> some View {
+  private func placeRow(
+    _ planned: StayPlanPlace, calendarMatchedPlaceIDs: Set<UUID> = [], select: (() -> Void)? = nil
+  ) -> some View {
     HStack(spacing: 10) {
-      NavigationLink { PlaceDetailView(place: planned.place) } label: {
-        VStack(alignment: .leading, spacing: 3) {
-          HStack {
-            if calendarMatchedPlaceIDs.contains(planned.place.id) {
-              Image(systemName: "calendar").foregroundStyle(.secondary)
-            }
-            Text(planned.place.name)
-          }
-          if let meal = planned.item.meal {
-            Text(meal.title).font(.caption).foregroundStyle(.secondary)
-          }
+      if let select {
+        Button(action: select) { placeRowLabel(planned, matched: calendarMatchedPlaceIDs) }.buttonStyle(.plain)
+        NavigationLink { PlaceDetailView(place: planned.place) } label: {
+          Image(systemName: "info.circle")
+        }.accessibilityLabel("Details for \(planned.place.name)")
+      } else {
+        NavigationLink { PlaceDetailView(place: planned.place) } label: {
+          placeRowLabel(planned, matched: calendarMatchedPlaceIDs)
         }
       }
       Spacer()
@@ -598,6 +602,16 @@ struct StayPlanView: View {
         Button("Log another visit", systemImage: "plus") { visitingPlace = planned }
       }
       Button("Remove from stay", systemImage: "pin.slash", role: .destructive) { remove(planned) }
+    }
+  }
+
+  private func placeRowLabel(_ planned: StayPlanPlace, matched: Set<UUID>) -> some View {
+    VStack(alignment: .leading, spacing: 3) {
+      HStack {
+        if matched.contains(planned.place.id) { Image(systemName: "calendar").foregroundStyle(.secondary) }
+        Text(planned.place.name)
+      }
+      if let meal = planned.item.meal { Text(meal.title).font(.caption).foregroundStyle(.secondary) }
     }
   }
 
