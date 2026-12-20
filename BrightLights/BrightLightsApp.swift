@@ -77,8 +77,8 @@ struct BrightLightsApp: App {
             if ProcessInfo.processInfo.arguments.contains("-BrightLightsApartmentUITest") {
               try Household.setApartment(.init(address: "12 Imaginary Lane", latitude: 40.72, longitude: -73.96),
                 householdID: household.id, in: db)
-              for (index, latitude) in [40.7202, 40.722, 40.725].enumerated() {
-                let place = Place(id: UUID(), householdID: household.id, name: "Imaginary Nearby \(index + 1)",
+              for (name, latitude) in [("Imaginary Zebra", 40.7202), ("Imaginary Mango", 40.722), ("Imaginary Apple", 40.725)] {
+                let place = Place(id: UUID(), householdID: household.id, name: name,
                   latitude: latitude, longitude: -73.96, kind: .food, createdAt: .now, updatedAt: .now)
                 try Place.insert { Place.Draft(place) }.execute(db)
               }

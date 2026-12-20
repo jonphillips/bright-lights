@@ -144,7 +144,6 @@ struct SettingsView: View {
     .onChange(of: syncEngine.isSynchronizing) { _, _ in
       if pane == .household { Task { await refreshSyncStatus() } }
     }
-    #if os(iOS)
     .sheet(isPresented: $choosingApartment) {
       NavigationStack {
         MapPlacePicker(initialQuery: "", title: "The apartment") { place in
@@ -155,6 +154,7 @@ struct SettingsView: View {
         }
       }
     }
+    #if os(iOS)
     .sheet(item: $sharedRecord) { CloudSharingView(sharedRecord: $0) }
     #endif
     .sheet(isPresented: $showingErrandsListPicker) {

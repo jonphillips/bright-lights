@@ -24,6 +24,8 @@ D15).
 
 ## Setup steps held for Jon
 
+- **the-apartment:** Deploy `households.homeAddress`, `households.homeLatitude`, and `households.homeLongitude` to CloudKit Production before the next TestFlight build.
+
 - **install:** On the mini, from a clean main, `scripts/install-bright-lights --yes` → the app summary passes, the MCP helper installs and the brightlights tunnel reports ready, and Settings → About shows the merge commit. Then tell the architect, who checks get_vocabulary returns the labels. Before chat-sitting and crowd-lists. The last install was 2fad581, and the helper is behind main. (Replaces mcp-helper and the one-install gate.)
 - **testflight:** From a clean main, `scripts/testflight` → a build at 1ef409c or later. Build 202 (2fad581) is the newest, and predates M14 and app-tests-run. Before M14 and places-dossier.
 

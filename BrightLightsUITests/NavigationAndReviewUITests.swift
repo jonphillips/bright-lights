@@ -426,11 +426,14 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(chip.waitForExistence(timeout: 10), app.debugDescription)
     chip.tap()
     app.buttons["Within 1 mi"].tap()
-    let first = app.staticTexts["Imaginary Nearby 1"]
-    let second = app.staticTexts["Imaginary Nearby 2"]
+    let first = app.staticTexts["Imaginary Zebra"]
+    let second = app.staticTexts["Imaginary Mango"]
+    let third = app.staticTexts["Imaginary Apple"]
     XCTAssertTrue(first.waitForExistence(timeout: 10), app.debugDescription)
     XCTAssertTrue(second.exists, app.debugDescription)
+    XCTAssertTrue(third.exists, app.debugDescription)
     XCTAssertLessThan(first.frame.minY, second.frame.minY)
+    XCTAssertLessThan(second.frame.minY, third.frame.minY)
     XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'ft' OR label CONTAINS 'mi'")).firstMatch.exists)
     selectSidebar("Settings", in: app)
     openSettingsPane("Household", in: app)

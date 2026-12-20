@@ -277,6 +277,9 @@ struct StayPlanView: View {
       }
       .onAppear { framePins(pins, includingApartment: true) }
       .onChange(of: pins.map(\.id)) { _, _ in framePins(pins, includingApartment: selectedDay == nil) }
+      .onChange(of: apartment) { _, _ in
+        if selectedDay == nil && selectedPin == nil { framePins(pins, includingApartment: true) }
+      }
     }
     .toolbar {
       if horizontalSizeClass == .compact {
