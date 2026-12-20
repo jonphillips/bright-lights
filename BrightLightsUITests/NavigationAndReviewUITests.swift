@@ -658,8 +658,8 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(note.waitForExistence(timeout: 10), app.debugDescription)
     note.tap()
     note.typeText(noteText)
-    // The inline note saves when focus leaves (place-surfaces brief).
-    app.staticTexts["Note"].firstMatch.tap()
+    // The dossier's panel chrome uses Close where the old navigation bar used Done.
+    app.buttons["Close"].tap()
 
     selectSidebar("Lists", in: app)
     app.staticTexts["Responsiveness Test List 1"].tap()
@@ -796,7 +796,7 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(selectAll.waitForExistence(timeout: 5), app.debugDescription)
     selectAll.tap()
     name.typeText("Szechuan")
-    app.keyboards.buttons["Return"].tap()
+    name.typeText("\n")
     XCTAssertTrue(app.navigationBars["Sichuan"].waitForNonExistence(timeout: 2), app.debugDescription)
     XCTAssertTrue(app.navigationBars["Szechuan"].waitForExistence(timeout: 10), app.debugDescription)
 

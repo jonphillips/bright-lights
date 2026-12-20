@@ -1986,9 +1986,19 @@ private func shortNYDate(_ date: Date) -> String {
   date.formatted(Date.FormatStyle(timeZone: Calendar.newYork.timeZone).month(.abbreviated).day())
 }
 
+private enum PlaceMapLayout {
+  static let listMinimum: CGFloat = 320
+  static let mapMinimum: CGFloat = 200
+  static let dossierWidth: CGFloat = 410
+  static let dossierInset: CGFloat = 12
+  static let dividerWidth: CGFloat = 1
+  static let minimumWidth = listMinimum + mapMinimum + dossierWidth + 2 * dossierInset + dividerWidth
+}
+
 struct PlaceMapSplitView<ListContent: View, MapContent: View>: View {
   @Environment(\.horizontalSizeClass) private var sizeClass
   @State private var dossierDetent: PresentationDetent = .large
+  @State private var availableWidth: CGFloat = 0
   let place: Place?
   let onClose: () -> Void
   @ViewBuilder var list: () -> ListContent
@@ -2001,7 +2011,7 @@ struct PlaceMapSplitView<ListContent: View, MapContent: View>: View {
   }
 
   var body: some View {
-    GeometryReader { geometry in
+    Group {
       if sizeClass == .compact {
         VStack(spacing: 0) { list() }
           .sheet(isPresented: presented) {
@@ -2012,7 +2022,7 @@ struct PlaceMapSplitView<ListContent: View, MapContent: View>: View {
             }
           }
       } else {
-        let fitsDossier = geometry.size.width >= 955 // 320 list + 200 map + 434 dossier + divider
+        let fitsDossier = availableWidth >= PlaceMapLayout.minimumWidth
         HStack(spacing: 0) {
           ScrollViewReader { proxy in
             list()
@@ -2020,23 +2030,24 @@ struct PlaceMapSplitView<ListContent: View, MapContent: View>: View {
                 if let id { withAnimation { proxy.scrollTo(id, anchor: .center) } }
               }
           }
-          .frame(minWidth: 320, idealWidth: 390, maxWidth: 480)
+          .frame(minWidth: PlaceMapLayout.listMinimum, idealWidth: 390, maxWidth: 480)
           Divider()
           map()
-            .safeAreaPadding(.trailing, place == nil || !fitsDossier ? 0 : 422)
+            .safeAreaPadding(.trailing, place == nil || !fitsDossier ? 0 : PlaceMapLayout.dossierWidth + PlaceMapLayout.dossierInset)
             .overlay(alignment: .trailing) {
               if let place, fitsDossier {
                 dossier(place)
                   .id(place.id)
-                  .frame(width: 410)
+                  .frame(width: PlaceMapLayout.dossierWidth)
                   .background(.background, in: RoundedRectangle(cornerRadius: 16))
                   .clipShape(RoundedRectangle(cornerRadius: 16))
                   .shadow(color: .black.opacity(0.22), radius: 12, y: 4)
-                  .padding(12)
+                  .padding(PlaceMapLayout.dossierInset)
                   .transition(.move(edge: .trailing).combined(with: .opacity))
               }
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
         .sheet(isPresented: Binding(
           get: { place != nil && !fitsDossier },
           set: { if !$0 { onClose() } }
