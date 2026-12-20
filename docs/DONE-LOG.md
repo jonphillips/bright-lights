@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-20 — Looking counts (`effort/looking-counts`)
+
+- **Result:** Mark due manual sources checked when leaving them in a round, offer single-page Capture beside MultiCapture, and preserve artist-only listings and empty-capture warnings.
+- **Verification:** Ran against 444cece (pushed to origin/effort/looking-counts). Passed: scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild test-without-building -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. Full verification line 2 passed, including 34 UI tests and the iOS Release and macOS builds; one package suite reports a known issue.
+- **Owed:** looking-counts's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-20 — Device passes pruned (`plan/device-pass-prune`)
 
 - **Result:** 21 gates were owed, over the 20 that requires a prune (jon-platform agent-collaboration.md § Keeping

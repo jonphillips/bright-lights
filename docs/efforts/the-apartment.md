@@ -7,7 +7,7 @@ synced columns on `households`.
 
 **Implements:** [ADR-0023](../decisions/0023-the-apartment.md), and jon-platform `persistence-and-sync.md`
 § Adding a synced table or column. Branch `effort/the-apartment`. One PR. Queued after
-[looking-counts](looking-counts.md).
+[looking-counts](archive/looking-counts.md).
 **Model:** `Household` (`BrightLightsSchema/Household.swift`), `DatabaseMigrations`, `cloudkit-expected-fields.txt`,
 `PlaceNearness` and `NearRadius` (`BrightLightsPlaces/PlaceNearness.swift`), `MapPlacePicker`
 (`BrightLights/MapPlacePicker.swift`), `SettingsView.householdSection`, `PlacesView`'s `nearness`, `nearMeChip`,

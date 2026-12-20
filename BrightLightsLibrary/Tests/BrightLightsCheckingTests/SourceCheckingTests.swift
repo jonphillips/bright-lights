@@ -137,10 +137,13 @@ struct SourceCheckingTests {
   @Test func preVersionedHashDoesNotSkipModelExtraction() async throws {
     let html = "<main>Invented listing</main>"
     let source = try await insertSource(registryID: "versioned-hash", listingURL: "https://example.com/versioned", method: "rendered_scrape")
+    let previousVersionSource = try await insertSource(registryID: "previous-version", listingURL: "https://example.com/previous", method: "rendered_scrape")
     let pageHash = ExtractionEngine.pageHash(for: .html(html))
+    let previousVersionHash = SHA256.hash(data: Data("2\n\(pageHash)".utf8)).map { String(format: "%02x", $0) }.joined()
     let oldHash = SHA256.hash(data: Data(pageHash.utf8)).map { String(format: "%02x", $0) }.joined()
     try await database.write { db in
       try Source.find(source.id).update { $0.lastContentHash = #bind(oldHash) }.execute(db)
+      try Source.find(previousVersionSource.id).update { $0.lastContentHash = #bind(previousVersionHash) }.execute(db)
     }
     let calls = ModelCallCounter()
     let client = SourceCheckClient(fetch: { url, _ in
@@ -160,7 +163,8 @@ struct SourceCheckingTests {
       await SourceChecker().runPass(in: database, checkAll: true, now: now)
     }
     #expect(reports.first { $0.sourceID == source.id }?.modelCalls == 1)
-    #expect(await calls.count() == 1)
+    #expect(reports.first { $0.sourceID == previousVersionSource.id }?.modelCalls == 1)
+    #expect(await calls.count() == 2)
   }
 
   @Test func nightlyAndWeeklyCadenceBecomeNightlyDuringStay() {

@@ -5,7 +5,7 @@ checked, and Round done becomes a button. Capture always reads the page on scree
 beside it, and the source's menu can add the page to MultiCapture. A model row that names only artists keeps them as
 its title, so Oh My Rockness's list pages capture, and a capture that finds nothing says why. No schema change.
 
-**Implements:** [ADR-0005 Amendment 7](../decisions/0005-rounds-and-browser-capture.md#amendment-7--looking-counts-proposed-2026-12-20).
+**Implements:** [ADR-0005 Amendment 7](../../decisions/0005-rounds-and-browser-capture.md#amendment-7--looking-counts-proposed-2026-12-20).
 Branch `effort/looking-counts`. One PR.
 **Model:** `ExtractionEngine.modelListing(from:sourceURL:source:)` and the model's `system` instructions
 (`BrightLightsExtraction/ExtractionEngine.swift`), `RoundsProjection` (`BrightLightsChecking/RoundsProjection.swift`),
@@ -29,6 +29,9 @@ source, Oh My Rockness's Popular page captured nothing, and the sources he looke
 2. **The instructions** gain one sentence after "Only return facts present in the page; …": "When a listing names
    only its artists, as a music calendar's rows do, put them in performers in the page's order and use them, joined
    with ', ', as the title."
+2a. **`ExtractionEngine.modelExtractionVersion` goes to "3"**, since 1 and 2 change the prompt and model-row parsing
+   (its comment: "Bump when the prompt, output schema, or model-row parsing changes"). So the mini reads unchanged
+   automated pages again.
 
 ### The round
 
@@ -48,7 +51,12 @@ source, Oh My Rockness's Popular page captured nothing, and the sources he looke
 ### The bar
 
 7. **Capture is always there.** With a source open, the bar's first step is **Capture** (`plus.circle`, label
-   "Capture this page", identifier `capture-page`), running `model.capture(page:sources:assignedSource: current)`.
+   "Capture this page", identifier `capture-page`), running `model.capture(page:sources:)` with no
+   `assignedSource`. The matcher already prefers the open rounds source when the page is on one of its hosts. On a
+   host no source registers, the source picker opens with the open source first, so ADR-0005 D4 (capture on an
+   unregistered host waits for Jon to assign it) still holds. `capture(page:sources:assignedSource:)` returns early
+   when `isReading` or `isWalkingCapture` is true, and sets `isReading` before `currentDOM()`, so a second tap or Round
+   done can't start during the DOM read.
    When the source has capture pages, **MultiCapture** (`square.stack.3d.down.right`, label "MultiCapture, N pages",
    identifier `capture-multi`) follows it and runs `model.captureAll(source:)`. Neither is prominent. The
    MultiCapture step's `contextMenu` goes. Both read "Reading…" with `hourglass` while their run is going, and both
@@ -58,8 +66,10 @@ source, Oh My Rockness's Popular page captured nothing, and the sources he looke
 9. **The source's menu** gains **Add this page to MultiCapture** (`plus.rectangle.on.rectangle`), after Mark
    checked, when `capturePage(for: page, source: current)` is non-nil and its URL isn't already in the source's list
    (the same canonical comparison `SourceDetailView` uses). It calls
-   `sourceFixes.updateCapturePages(CapturePage.adding(…), for: current)` and shows the confirmation overlay
-   `sourceFixes` already uses: "Added to *Source* · N pages" ("1 page" when N is 1).
+   `sourceFixes.updateCapturePages(CapturePage.adding(…), for: current)` and shows the confirmation the way
+   `sourceFixes` already does, in the status line: "Added to *Source* · N pages" ("1 page" when N is 1). It calls
+   `model.dismissCaptureWalk()` first, so a finished MultiCapture summary, which outlasts navigation, doesn't cover
+   it.
 
 ### A capture that finds nothing
 
@@ -77,11 +87,11 @@ source, Oh My Rockness's Popular page captured nothing, and the sources he looke
 - UI tests in `NavigationAndReviewUITests`, on invented sources:
   - The round test from one-review (three due manual sources) continues: on the third, `capture-next` reads Round
     done and is enabled → tap it → it's disabled → the Capture list shows all three under Up to date.
-  - A source with one capture page, opened from Capture: `capture-page` and `capture-multi` both exist.
+  - A source with capture pages (the settings fixture's two will do), opened from Capture: `capture-page` and `capture-multi` both exist.
 
 ## Done when
 
-The tests pass, verification lines 1 and 2 pass ([verification.md](../verification.md)), and closeout (ADR-0005
+The tests pass, verification lines 1 and 2 pass ([verification.md](../../verification.md)), and closeout (ADR-0005
 D16) appends the device gate below.
 
 ## Device gate (Jon)

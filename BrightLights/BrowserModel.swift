@@ -56,6 +56,7 @@ final class BrowserModel {
   private let captureEngine = BrowserCapture()
   var currentRoundsSource: Source?
   private(set) var roundOpened: Set<Source.ID> = []
+  var roundFinished = false
   var pendingPage: (URL, String)?
   var pendingSources: [Source] = []
   var report: BrowserCaptureReport?
@@ -96,6 +97,7 @@ final class BrowserModel {
     cancelCaptureWalk()
     dismissCaptureWalk()
     currentRoundsSource = source
+    roundFinished = false
     roundOpened.insert(source.id)
     guard let url = URL(string: source.pageURL) else {
       navigationStarted(to: nil)
@@ -105,7 +107,10 @@ final class BrowserModel {
     loadPage(url)
   }
 
-  func startRound() { roundOpened.removeAll() }
+  func startRound() {
+    roundOpened.removeAll()
+    roundFinished = false
+  }
 
   func open(_ url: URL) {
     cancelCaptureWalk()
@@ -123,6 +128,9 @@ final class BrowserModel {
   }
 
   func capture(page webPage: WebPage, sources: [Source], assignedSource: Source? = nil) async {
+    guard !isReading && !isWalkingCapture else { return }
+    isReading = true
+    defer { isReading = false }
     guard let url = webPage.url, let html = await webPage.currentDOM(), !html.isEmpty else { return }
     let source = assignedSource ?? SourcePageMatcher.source(
       for: url, among: sources, currentSource: currentRoundsSource
@@ -145,7 +153,7 @@ final class BrowserModel {
     await runCapture(source: source, url: url, html: html)
   }
 
-  func markChecked(_ source: Source) {
+  func markChecked(_ source: Source, note: String = "Marked checked") {
     Task {
       do {
         try await database.write { db in
@@ -153,7 +161,7 @@ final class BrowserModel {
             $0.lastCheckedAt = #bind(Date.now)
             $0.lastCheckOutcome = #bind(SourceCheckOutcome.succeeded)
             $0.consecutiveFailures = #bind(0)
-            $0.lastCheckNote = #bind("Marked checked")
+            $0.lastCheckNote = #bind(note)
           }.execute(db)
         }
       } catch { errorMessage = error.localizedDescription }

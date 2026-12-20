@@ -72,6 +72,18 @@ struct RoundsAndBrowserCaptureTests {
     #expect(result.badgeCount == 3)
   }
 
+  @Test func onlyDueManualSourcesAreMarkedWhenLeft() {
+    let now = Date(timeIntervalSince1970: 1_900_000_000)
+    let due = source("Due", mode: .manual)
+    let recent = source("Recent", mode: .manual, lastCheckedAt: now)
+    var failing = source("Failing", mode: .automated)
+    failing.consecutiveFailures = Source.manualLookFailureThreshold
+    let round = RoundsProjection(sources: [due, recent, failing], stays: [], now: now)
+    #expect(round.marksWhenLeft(due))
+    #expect(!round.marksWhenLeft(recent))
+    #expect(!round.marksWhenLeft(failing))
+  }
+
   @Test func nextWalksDueSourcesOnceThenChecksFailedSources() {
     let now = Date(timeIntervalSince1970: 1_900_000_000)
     let first = source("Alpha", mode: .manual)

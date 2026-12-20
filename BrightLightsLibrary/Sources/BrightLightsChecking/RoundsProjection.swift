@@ -15,6 +15,10 @@ public struct RoundsProjection: Sendable, Equatable {
   public var lastMiniRead: Date?
   public var badgeCount: Int { due.count + notReadingAutomatically.count }
 
+  public func marksWhenLeft(_ source: Source) -> Bool {
+    source.mode == .manual && due.contains { $0.id == source.id }
+  }
+
   public func next(after currentSourceID: Source.ID?, opened: Set<Source.ID>) -> Source? {
     (due + notReadingAutomatically).first { $0.id != currentSourceID && !opened.contains($0.id) }
   }
