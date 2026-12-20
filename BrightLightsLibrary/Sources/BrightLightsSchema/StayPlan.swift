@@ -293,8 +293,10 @@ public struct ComingUpStay: Identifiable, Sendable {
     calendar.timeZone = TimeZone(identifier: "America/New_York")!
     let today = calendar.startOfDay(for: now)
     let horizon = calendar.date(byAdding: .day, value: 60, to: today)!
+    let current = WhatsOnProjection.currentStay(in: stays, now: now, calendar: calendar)
     return stays.filter {
-      calendar.startOfDay(for: $0.arrivesOn) <= horizon && StayWindows.lastDay(of: $0, calendar: calendar) >= today
+      let arrival = calendar.startOfDay(for: $0.arrivesOn)
+      return $0.id == current?.id || (arrival > today && arrival <= horizon)
     }.sorted {
       if $0.arrivesOn != $1.arrivesOn { return $0.arrivesOn < $1.arrivesOn }
       return $0.id.uuidString < $1.id.uuidString
@@ -305,7 +307,7 @@ public struct ComingUpStay: Identifiable, Sendable {
       )
       return ComingUpStay(
         stay: stay, optionCount: plan.days.reduce(0) { $0 + $1.options.count } + (plan.extraDay?.items.count ?? 0),
-        isCurrent: calendar.startOfDay(for: stay.arrivesOn) <= today
+        isCurrent: stay.id == current?.id
       )
     }
   }

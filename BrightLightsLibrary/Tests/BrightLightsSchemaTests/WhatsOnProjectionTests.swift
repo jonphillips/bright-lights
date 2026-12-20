@@ -210,6 +210,7 @@ struct WhatsOnProjectionTests {
   @Test func upcomingTripLinksCountOptionsAndRespectTheHorizon() {
     let now = date(2027, 3, 1, 12)
     let current = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 2, 28), departure: .booked(date(2027, 3, 2)))
+    let overlap = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 3, 1), departure: .booked(date(2027, 3, 3)))
     let next = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 4, 30), departure: .tentative(date(2027, 5, 2)))
     let late = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 5, 1), departure: .open)
     let past = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 2, 20), departure: .booked(date(2027, 2, 25)))
@@ -219,7 +220,7 @@ struct WhatsOnProjectionTests {
     let reactions = [Reaction(id: UUID(), listingID: option.id, kind: .kept),
       Reaction(id: UUID(), listingID: extra.id, kind: .interested),
       Reaction(id: UUID(), listingID: booked.id, kind: .booked)]
-    let links = ComingUpStay.upcoming(stays: [late, next, past, current], listings: [option, extra, booked],
+    let links = ComingUpStay.upcoming(stays: [late, next, past, overlap, current], listings: [option, extra, booked],
       sources: [], reactions: reactions, now: now, calendar: ny)
     #expect(links.map(\.id) == [current.id, next.id])
     #expect(links.map(\.optionCount) == [0, 2])
