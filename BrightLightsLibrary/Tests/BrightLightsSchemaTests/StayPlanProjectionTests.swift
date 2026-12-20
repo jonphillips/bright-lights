@@ -97,7 +97,7 @@ struct StayPlanProjectionTests {
       listings: listings + [before], sources: [], reactions: reactions, now: date(2027, 2, 28), calendar: ny)
     #expect(plan.days[1].options.map(\.id) == [listings[0].id, listings[1].id])
     #expect(plan.days[1].bookings.map(\.id) == [listings[2].id])
-    #expect(plan.days[0].options.isEmpty)
+    #expect(plan.days.flatMap(\.options).map(\.id) == [listings[0].id, listings[1].id])
   }
 
   @Test func currentAndEndedStayOptionsUseRollingBoundary() {

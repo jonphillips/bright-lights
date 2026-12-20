@@ -9,6 +9,7 @@ struct InteractiveListingRow: View {
   @FetchAll(Person.order(by: \.createdAt)) private var people: [Person]
   @Shared(.currentPersonID) private var currentPersonIDString
   @Dependency(\.defaultDatabase) private var database
+  @Dependency(\.date.now) private var now
   @State private var errorMessage: String?
 
   var body: some View {
@@ -21,7 +22,7 @@ struct InteractiveListingRow: View {
       Button("Interested") { setReaction(.interested) }
       Button("Booked") { setReaction(.booked) }
       Button("Pass") { setReaction(.pass) }
-      if item.listing.startsAt <= .now { Button("Went") { setReaction(.went) } }
+      if item.listing.startsAt <= now { Button("Went") { setReaction(.went) } }
       if item.reaction == nil { Button("Clear") { setReaction(.cleared) } }
       else { Button("Remove reaction") { setReaction(.kept) } }
     }
@@ -36,7 +37,7 @@ struct InteractiveListingRow: View {
 
   private func setReaction(_ kind: ReactionKind) {
     let reaction = Reaction(id: UUID(), listingID: item.id, kind: kind, note: item.reaction?.note,
-      authorID: UUID(uuidString: currentPersonIDString), updatedAt: .now)
+      authorID: UUID(uuidString: currentPersonIDString), updatedAt: now)
     Task {
       do { try await database.write { db in try Reaction.upsertForListing(reaction, in: db) } }
       catch { errorMessage = error.localizedDescription }

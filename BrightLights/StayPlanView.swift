@@ -154,10 +154,17 @@ struct StayPlanView: View {
           }
           ForEach(dayErrands) { errand in errandRow(errand) }
           ForEach(unmealedPlaces) { planned in placeRow(planned, calendarMatchedPlaceIDs: matchedPlaceIDs) }
-          if calendarDay?.events.isEmpty != false,
-            day.bookings.isEmpty && day.places.isEmpty && dayErrands.isEmpty && options.isEmpty {
-            Text("Nothing planned").font(.subheadline).foregroundStyle(.secondary)
-          }
+          #if os(iOS)
+            if calendarProjection.unavailable == nil, calendarDay?.events.isEmpty != false,
+              day.bookings.isEmpty && day.places.isEmpty && dayErrands.isEmpty && options.isEmpty {
+              Text("Nothing planned").font(.subheadline).foregroundStyle(.secondary)
+            }
+          #else
+            if calendarDay?.events.isEmpty != false,
+              day.bookings.isEmpty && day.places.isEmpty && dayErrands.isEmpty && options.isEmpty {
+              Text("Nothing planned").font(.subheadline).foregroundStyle(.secondary)
+            }
+          #endif
           if !options.isEmpty {
             Text("Options").font(.caption).foregroundStyle(.secondary)
             ForEach(options) { InteractiveListingRow(item: $0) }

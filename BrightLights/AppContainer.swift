@@ -350,8 +350,7 @@ private struct WhatsOnScreen: View {
     let calendar = Calendar.newYork
     let today = calendar.startOfDay(for: dateNow)
     let horizon = calendar.date(byAdding: .day, value: 60, to: today)!
-    let end = horizon
-    return Dictionary((listings.filter { $0.startsAt < end } + runs).map { ($0.id, $0) }, uniquingKeysWith: { current, _ in current })
+    return Dictionary((listings.filter { $0.startsAt < horizon } + runs).map { ($0.id, $0) }, uniquingKeysWith: { current, _ in current })
       .values.sorted { $0.startsAt < $1.startsAt }
   }
 
