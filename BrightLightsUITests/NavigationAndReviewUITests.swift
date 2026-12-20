@@ -16,6 +16,11 @@ final class NavigationAndReviewUITests: XCTestCase {
     continueAfterFailure = false
   }
 
+  override func setUp() async throws {
+    try await super.setUp()
+    await MainActor.run { XCUIDevice.shared.orientation = .portrait }
+  }
+
   func testWhileHereShowsAndOpensNextStay() {
     let seedDate = Date()
     let app = launchSeededApp(extraArguments: ["-BrightLightsNextStayUITest"], staySeedDate: seedDate)
@@ -653,14 +658,17 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(note.waitForExistence(timeout: 10), app.debugDescription)
     note.tap()
     note.typeText(noteText)
-    app.navigationBars.buttons["Done"].tap()
+    // The places-dossier brief replaced the card with a dossier using panel chrome.
+    app.buttons["Close"].tap()
 
     selectSidebar("Lists", in: app)
     app.staticTexts["Responsiveness Test List 1"].tap()
     let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Responsiveness Test Place")).firstMatch
     XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
     row.tap()
-    XCTAssertTrue(app.staticTexts[noteText].waitForExistence(timeout: 10), app.debugDescription)
+    let reopenedNote = app.descendants(matching: .any)["place-note-field"].firstMatch
+    XCTAssertTrue(reopenedNote.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertEqual(reopenedNote.value as? String, noteText, app.debugDescription)
   }
 
   func testPictureHeaderDoesNotChangeTheNoteRowWidth() {
@@ -737,9 +745,11 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Labels"].waitForExistence(timeout: 10))
     attachScreenshot("Labels picker on iPad", from: app)
 
+    let picker = app.collectionViews["label-picker"]
     for number in 2...6 {
       let label = app.buttons["Cuisine \(number)"]
-      XCTAssertTrue(label.waitForExistence(timeout: 10))
+      for _ in 0..<5 where !label.isHittable { picker.swipeUp() }
+      XCTAssertTrue(label.waitForExistence(timeout: 10), app.debugDescription)
       label.tap()
     }
     app.navigationBars["Labels"].buttons["Done"].tap()
@@ -784,13 +794,11 @@ final class NavigationAndReviewUITests: XCTestCase {
 
     let name = app.textFields["label-detail-name"]
     XCTAssertTrue(name.waitForExistence(timeout: 10), app.debugDescription)
-    name.tap()
-    name.press(forDuration: 1)
-    let selectAll = app.menuItems["Select All"]
-    XCTAssertTrue(selectAll.waitForExistence(timeout: 5), app.debugDescription)
-    selectAll.tap()
+    name.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+    let current = name.value as? String ?? ""
+    name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
     name.typeText("Szechuan")
-    app.keyboards.buttons["Return"].tap()
+    name.typeText("\n")
     XCTAssertTrue(app.navigationBars["Sichuan"].waitForNonExistence(timeout: 2), app.debugDescription)
     XCTAssertTrue(app.navigationBars["Szechuan"].waitForExistence(timeout: 10), app.debugDescription)
 

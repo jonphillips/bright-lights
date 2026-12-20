@@ -9,4 +9,3 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [The app tests run](app-tests-run.md) | [verification.md](../verification.md) line 2 | Ready |

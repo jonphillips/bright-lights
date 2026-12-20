@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-20 — The app tests run (`effort/app-tests-run`)
+
+- **Result:** The verification script runs both app test targets on a clean iPad simulator when requested; dossier layout, isolated UI-test databases, and test driving make the previously red cases pass.
+- **Verification:** Ran against pushed code commit `92110bf`: `BRIGHT_LIGHTS_RUN_APP_TESTS=1 scripts/check-drift.sh` passed twice, each with 50 BrightLightsTests and 34 BrightLightsUITests; `scripts/check-drift.sh` passed and printed the compiled-and-linked, not-run notice. The focused eight UI tests passed.
+- **Owed:** app-tests-run's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-20 — M14 S4: Stays is the season (`m14/s4-stays-is-the-season`)
 
 - **Result:** Stays cards summarize each stay and show prioritized anchors and option counts in compact day boxes.

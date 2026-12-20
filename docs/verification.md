@@ -26,11 +26,13 @@ target runs, because a slice can break a screen its brief never mentions.
 
 ## Bright Lights gotchas
 
-- **UI-test data outlives the run.** The app's database stays on the simulator between launches. The UI-test seeds
-  upsert their own rows and leave everything else, so a row an earlier run left behind can change what a test
-  sees (2026-12-20: a leftover stay made While we're here read "Starts in 9 days", and the test failed on `main`).
-  Line 2 removes the app first. When you run a single UI test by hand, remove the app first too:
-  `xcrun simctl uninstall booted com.jonphillips.BrightLights`.
+- **Every UI-test launch starts from an empty database.** A UI-test launch argument opens a fresh temporary SQLite
+  file, so no row from an earlier test or run can change what a test sees. Before 2026-12-20 the seeds wrote into the
+  app's own database: a leftover stay made While we're here read "Starts in 9 days", and 200 responsiveness places
+  covered a map pin (#206). Line 2 still removes the app first.
+- **Every UI test starts in portrait.** `setUp` pins `.portrait`; a test that needs landscape sets it and
+  restores portrait in a `defer`. Before 2026-12-20 nothing pinned it, and eight tests that only passed in landscape
+  sat red on `main` unnoticed (#206).
 - **The Xcode project is generated from `project.yml` and never committed;** only
   `project.xcworkspace/xcshareddata/swiftpm/Package.resolved` is tracked (jon-platform `docs/ios/drift-control.md`).
   `check-drift.sh` regenerates it. A new `.swift` file is invisible to its target until the project regenerates.

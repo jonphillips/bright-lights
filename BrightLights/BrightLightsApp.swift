@@ -37,28 +37,35 @@ struct BrightLightsApp: App {
       try prepareDependencies {
         $0.syncStartGate = syncStartGate
         #if DEBUG
-          if ProcessInfo.processInfo.arguments.contains("-BrightLightsOneReviewUITest") {
+          if ProcessInfo.processInfo.arguments.contains(where: {
+            $0.hasPrefix("-BrightLights") && ($0.hasSuffix("UITest") || $0 == "-BrightLightsNavigationCrashTest")
+          }) {
             var configuration = Configuration()
             configuration.prepareDatabase { db in
               try db.attachMetadatabase(containerIdentifier: "iCloud.com.jonphillips.BrightLights")
             }
             let url = FileManager.default.temporaryDirectory
-              .appending(path: "BrightLightsOneReview-\(UUID().uuidString).sqlite")
+              .appending(path: "BrightLightsUITest-\(UUID().uuidString).sqlite")
             let database = try DatabaseQueue(path: url.path(percentEncoded: false), configuration: configuration)
             try BrightLightsDatabaseMigrations.makeMigrator().migrate(database)
             let syncEngine = try DependencyValues.makeBrightLightsSyncEngine(for: database)
-            try database.write { db in
-              guard try Source.fetchCount(db) == 0 else { throw ReviewFixtureError.nonemptyDatabase }
-              let household = try Household.ensureDefault(in: db, sharing: { _ in .private })
-              try seedOneReviewUITestData(householdID: household.id, in: db)
-            }
             $0.defaultDatabase = database
             $0.defaultSyncEngine = syncEngine
             $0.syncEngineAvailable = false
-            return
+            if ProcessInfo.processInfo.arguments.contains("-BrightLightsOneReviewUITest") {
+              try database.write { db in
+                guard try Source.fetchCount(db) == 0 else { throw ReviewFixtureError.nonemptyDatabase }
+                let household = try Household.ensureDefault(in: db, sharing: { _ in .private })
+                try seedOneReviewUITestData(householdID: household.id, in: db)
+              }
+              return
+            }
+          } else {
+            try $0.bootstrapBrightLightsDatabase()
           }
+        #else
+          try $0.bootstrapBrightLightsDatabase()
         #endif
-        try $0.bootstrapBrightLightsDatabase()
         try $0.defaultDatabase.write { db in
           let sharing = try Household.sharingLookup(in: db)
           let household = try Household.ensureDefault(in: db, sharing: sharing)

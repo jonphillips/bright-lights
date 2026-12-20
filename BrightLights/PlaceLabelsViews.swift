@@ -132,6 +132,7 @@ struct LabelPickerView: View {
         }
       }
     }
+    .accessibilityIdentifier("label-picker")
     .searchable(text: $model.searchText, prompt: "Find a label")
     .navigationTitle("Labels")
     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { onChoose?(model.chosenIDs); dismiss() } } }

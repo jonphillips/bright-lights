@@ -1320,11 +1320,13 @@ struct PlaceDetailView: View {
             }
           }
           if !addable.isEmpty {
-            Menu("Add to list…") {
+            Menu {
               ForEach(addable) { list in
                 Button(PlaceListShortName.value(for: list)) { addingList = list }
                   .accessibilityIdentifier("add-to-list-\(list.id.uuidString)")
               }
+            } label: {
+              Text("Add to list…").frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
             }
           }
         }
@@ -1986,8 +1988,19 @@ private func shortNYDate(_ date: Date) -> String {
   date.formatted(Date.FormatStyle(timeZone: Calendar.newYork.timeZone).month(.abbreviated).day())
 }
 
+private enum PlaceMapLayout {
+  static let listMinimum: CGFloat = 320
+  static let mapMinimum: CGFloat = 200
+  static let dossierWidth: CGFloat = 410
+  static let dossierInset: CGFloat = 12
+  static let dividerWidth: CGFloat = 1
+  static let minimumWidth = listMinimum + mapMinimum + dossierWidth + 2 * dossierInset + dividerWidth
+}
+
 struct PlaceMapSplitView<ListContent: View, MapContent: View>: View {
   @Environment(\.horizontalSizeClass) private var sizeClass
+  @State private var dossierDetent: PresentationDetent = .large
+  @State private var availableWidth: CGFloat?
   let place: Place?
   let onClose: () -> Void
   @ViewBuilder var list: () -> ListContent
@@ -2011,6 +2024,7 @@ struct PlaceMapSplitView<ListContent: View, MapContent: View>: View {
             }
           }
       } else {
+        let fitsDossier = availableWidth.map { $0 >= PlaceMapLayout.minimumWidth }
         HStack(spacing: 0) {
           ScrollViewReader { proxy in
             list()
@@ -2018,22 +2032,33 @@ struct PlaceMapSplitView<ListContent: View, MapContent: View>: View {
                 if let id { withAnimation { proxy.scrollTo(id, anchor: .center) } }
               }
           }
-          .frame(minWidth: 320, idealWidth: 390, maxWidth: 480)
+          .frame(minWidth: PlaceMapLayout.listMinimum, idealWidth: 390, maxWidth: 480)
           Divider()
           map()
-            .safeAreaPadding(.trailing, place == nil ? 0 : 422)
+            .safeAreaPadding(.trailing, place == nil || fitsDossier != true ? 0 : PlaceMapLayout.dossierWidth + PlaceMapLayout.dossierInset)
             .overlay(alignment: .trailing) {
-              if let place {
+              if let place, fitsDossier == true {
                 dossier(place)
                   .id(place.id)
-                  .frame(width: 410)
+                  .frame(width: PlaceMapLayout.dossierWidth)
                   .background(.background, in: RoundedRectangle(cornerRadius: 16))
                   .clipShape(RoundedRectangle(cornerRadius: 16))
                   .shadow(color: .black.opacity(0.22), radius: 12, y: 4)
-                  .padding(12)
+                  .padding(PlaceMapLayout.dossierInset)
                   .transition(.move(edge: .trailing).combined(with: .opacity))
               }
             }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
+        .sheet(isPresented: Binding(
+          get: { place != nil && fitsDossier == false },
+          set: { if !$0 { onClose() } }
+        )) {
+          if let place {
+            dossier(place).id(place.id)
+              .presentationDetents([.medium, .large], selection: $dossierDetent)
+              .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+          }
         }
       }
     }
