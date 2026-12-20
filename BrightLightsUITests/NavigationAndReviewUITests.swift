@@ -28,9 +28,10 @@ final class NavigationAndReviewUITests: XCTestCase {
     let card = app.descendants(matching: .any)["stay-card-00000000-0000-4000-8000-000000000701"].firstMatch
     XCTAssertTrue(card.waitForExistence(timeout: 10), app.debugDescription)
     card.tap()
-    let plan = app.navigationBars.matching(NSPredicate(format: "identifier != %@", "While we're here")).firstMatch
+    let plan = app.navigationBars.matching(
+      NSPredicate(format: "identifier MATCHES %@", "[A-Z][a-z]{2} [0-9]+.*")
+    ).firstMatch
     XCTAssertTrue(plan.waitForExistence(timeout: 10), app.debugDescription)
-    XCTAssertFalse(plan.identifier.hasPrefix("Plan ·"))
   }
 
   func testFiledPlaceNamesAndDossierOrder() {
