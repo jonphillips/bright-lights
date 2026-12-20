@@ -167,7 +167,7 @@ struct StayPlanView: View {
         .accessibilityIdentifier("stay-plan-day-\(Int(day.date.timeIntervalSince1970))")
       }
       if let extraDay = projection.extraDay {
-        Section("If you stay through \(nyWeekdayDate(extraDay.date))") {
+        Section("If you stay through \(extraDay.date.formatted(Date.FormatStyle(timeZone: Calendar.newYork.timeZone).weekday(.abbreviated).month(.abbreviated).day()))") {
           ForEach(extraDay.items) { InteractiveListingRow(item: $0) }
         }
       }
