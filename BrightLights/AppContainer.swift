@@ -325,13 +325,9 @@ private struct WhatsOnScreen: View {
   @FetchAll private var places: [Place]
   @FetchAll private var stayPlanItems: [StayPlanItem]
   @FetchAll private var reactions: [Reaction]
-  @FetchAll(Person.order(by: \.createdAt)) private var people: [Person]
-  @Shared(.currentPersonID) private var currentPersonIDString
   @Dependency(\.date.now) private var dateNow
   @State private var showEverything = false
   @State private var showingPassed = false
-  @State private var showingReactionError = false
-  @State private var reactionError = ""
 
   init(filter: Binding<WhatsOnFilter>, now: Date) {
     _filter = filter

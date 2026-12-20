@@ -32,6 +32,7 @@ struct StayGlanceCard: View {
       .contentShape(Rectangle())
       .padding(.vertical, 4)
     }
+    .accessibilityIdentifier("stay-card-\(stay.id.uuidString)")
     .buttonStyle(.plain)
     .contextMenu {
       Button("Edit stay", systemImage: "pencil", action: onEdit)
