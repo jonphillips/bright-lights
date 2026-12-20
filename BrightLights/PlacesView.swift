@@ -1988,6 +1988,7 @@ private func shortNYDate(_ date: Date) -> String {
 
 struct PlaceMapSplitView<ListContent: View, MapContent: View>: View {
   @Environment(\.horizontalSizeClass) private var sizeClass
+  @State private var dossierDetent: PresentationDetent = .large
   let place: Place?
   let onClose: () -> Void
   @ViewBuilder var list: () -> ListContent
@@ -2000,7 +2001,7 @@ struct PlaceMapSplitView<ListContent: View, MapContent: View>: View {
   }
 
   var body: some View {
-    Group {
+    GeometryReader { geometry in
       if sizeClass == .compact {
         VStack(spacing: 0) { list() }
           .sheet(isPresented: presented) {
@@ -2011,6 +2012,7 @@ struct PlaceMapSplitView<ListContent: View, MapContent: View>: View {
             }
           }
       } else {
+        let fitsDossier = geometry.size.width >= 955 // 320 list + 200 map + 434 dossier + divider
         HStack(spacing: 0) {
           ScrollViewReader { proxy in
             list()
@@ -2021,9 +2023,9 @@ struct PlaceMapSplitView<ListContent: View, MapContent: View>: View {
           .frame(minWidth: 320, idealWidth: 390, maxWidth: 480)
           Divider()
           map()
-            .safeAreaPadding(.trailing, place == nil ? 0 : 422)
+            .safeAreaPadding(.trailing, place == nil || !fitsDossier ? 0 : 422)
             .overlay(alignment: .trailing) {
-              if let place {
+              if let place, fitsDossier {
                 dossier(place)
                   .id(place.id)
                   .frame(width: 410)
@@ -2034,6 +2036,16 @@ struct PlaceMapSplitView<ListContent: View, MapContent: View>: View {
                   .transition(.move(edge: .trailing).combined(with: .opacity))
               }
             }
+        }
+        .sheet(isPresented: Binding(
+          get: { place != nil && !fitsDossier },
+          set: { if !$0 { onClose() } }
+        )) {
+          if let place {
+            dossier(place).id(place.id)
+              .presentationDetents([.medium, .large], selection: $dossierDetent)
+              .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+          }
         }
       }
     }

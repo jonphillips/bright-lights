@@ -16,6 +16,11 @@ final class NavigationAndReviewUITests: XCTestCase {
     continueAfterFailure = false
   }
 
+  override func setUp() async throws {
+    try await super.setUp()
+    await MainActor.run { XCUIDevice.shared.orientation = .portrait }
+  }
+
   func testWhileHereShowsAndOpensNextStay() {
     let seedDate = Date()
     let app = launchSeededApp(extraArguments: ["-BrightLightsNextStayUITest"], staySeedDate: seedDate)
@@ -653,7 +658,8 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(note.waitForExistence(timeout: 10), app.debugDescription)
     note.tap()
     note.typeText(noteText)
-    app.navigationBars.buttons["Done"].tap()
+    // The inline note saves when focus leaves (place-surfaces brief).
+    app.staticTexts["Note"].firstMatch.tap()
 
     selectSidebar("Lists", in: app)
     app.staticTexts["Responsiveness Test List 1"].tap()
