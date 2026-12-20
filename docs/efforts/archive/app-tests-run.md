@@ -4,7 +4,7 @@
 iPad simulator and runs `BrightLightsTests` and `BrightLightsUITests` there, and without the flag the script says
 plainly that they were compiled and not run. No schema change.
 
-**Implements:** [verification.md](../verification.md) line 2, after Yes Chef's `YESCHEF_RUN_APP_TESTS`.
+**Implements:** [verification.md](../../verification.md) line 2, after Yes Chef's `YESCHEF_RUN_APP_TESTS`.
 Branch `effort/app-tests-run`.
 **Model:** `scripts/check-drift.sh`, plus whatever in `BrightLights/` and `BrightLightsUITests/` turns the eight
 tests that are red on `main` green (decision 5, added in answer to the question on #206).
