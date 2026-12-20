@@ -788,6 +788,17 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertFalse(placeTitle.waitForNonExistence(timeout: 2), app.debugDescription)
   }
 
+  func testNextStayHeaderOpensPlan() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsNextStayUITest"])
+    showSidebarIfHidden(in: app)
+    selectSidebar("While we're here", in: app)
+    let header = app.buttons["while-here-next-stay"]
+    XCTAssertTrue(header.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(header.label.contains("Starts in 10 days"), header.label)
+    header.tap()
+    XCTAssertTrue(app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH %@", "Plan ·")).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+  }
+
   private func launchSeededApp(extraArguments: [String] = []) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments = ["-BrightLightsNavigationUITest"] + resetFilterArguments + extraArguments

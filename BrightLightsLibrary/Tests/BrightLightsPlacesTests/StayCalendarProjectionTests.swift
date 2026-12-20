@@ -52,6 +52,16 @@ import Testing
     )
   }
 
+  @Test func shownDatesCombinesListingsAndUnmatchedCalendarDays() {
+    let stay = stay()
+    let listing = Listing(id: UUID(), sourceID: UUID(), stableKey: "jazz", title: "Jazz", startsAt: date(3, 20), rung: .model, capturedBy: .mac)
+    let kept = Reaction(id: UUID(), listingID: listing.id, kind: .kept)
+    let events = [event("before", "Before", start: date(1, 10)), event("only", "Dinner", start: date(2, 19)), event("matched", "Jazz", start: date(3, 20))]
+    let result = projection(.events(events), stay: stay, listings: [listing], reactions: [kept])
+    #expect(StayCalendarProjection.shownDates(listingDays: [date(4), date(3)], calendarDays: result.days, from: date(2)) == [date(2), date(3), date(4)])
+    #expect(StayCalendarProjection.shownDates(listingDays: [], calendarDays: result.days, from: date(2)) == [date(2)])
+  }
+
   @Test func projectsAbsoluteEventsOnNewYorkDayAndAllDayEventsAcrossDaysAndDropsBookIt() {
     let currentStay = stay()
     let lateUTC = Calendar(identifier: .gregorian).date(from: DateComponents(
