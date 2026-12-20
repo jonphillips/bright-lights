@@ -745,7 +745,7 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertTrue(app.navigationBars["Labels"].waitForExistence(timeout: 10))
     attachScreenshot("Labels picker on iPad", from: app)
 
-    let picker = app.sheets.collectionViews.firstMatch
+    let picker = app.collectionViews["label-picker"]
     for number in 2...6 {
       let label = app.buttons["Cuisine \(number)"]
       for _ in 0..<5 where !label.isHittable { picker.swipeUp() }
@@ -794,11 +794,9 @@ final class NavigationAndReviewUITests: XCTestCase {
 
     let name = app.textFields["label-detail-name"]
     XCTAssertTrue(name.waitForExistence(timeout: 10), app.debugDescription)
-    name.tap()
-    name.press(forDuration: 1)
-    let selectAll = app.menuItems["Select All"]
-    XCTAssertTrue(selectAll.waitForExistence(timeout: 5), app.debugDescription)
-    selectAll.tap()
+    name.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+    let current = name.value as? String ?? ""
+    name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
     name.typeText("Szechuan")
     name.typeText("\n")
     XCTAssertTrue(app.navigationBars["Sichuan"].waitForNonExistence(timeout: 2), app.debugDescription)
