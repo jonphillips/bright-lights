@@ -60,6 +60,13 @@ passed once the app was removed from the simulator. Neither the executor nor the
      inherits a rotation from the run before it. The landscape tests keep setting and restoring their own.
    - **A test may change only where a merged brief deliberately changed what it checks.** Cite that brief in the
      PR. Otherwise the rule in decision 4 stands: no edits to assertions or seeds, and the app gets the fix.
+   - **Every UI-test launch gets a fresh database** (architect, second answer on #206). The seeds upsert their own
+     rows and leave everything else, so 200 responsiveness places left by an earlier test covered the pin
+     `testPlaceMapPinOpensAndReopensItsCard` taps. Follow `-BrightLightsOneReviewUITest`'s path: a launch with any
+     UI-test argument opens a new temporary SQLite file, with sync unavailable, and then runs the normal bootstrap and
+     its seeds. Line 2's uninstall stays.
+   - **A test may change how it drives the UI, but not what it checks.** Submitting with `typeText("\n")` instead of
+     tapping the software keyboard's Return key is such a change.
    - The PR lists each of the eight with one line: the cause, and whether the app or the test changed. If one
      needs a design choice beyond the dossier rule above, ask in the PR again.
 
