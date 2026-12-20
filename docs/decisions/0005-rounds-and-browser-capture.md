@@ -5,6 +5,10 @@
 browser, which captures the listings on every page Jon views on that source's site through the same extraction
 engine. Looking is capturing.*
 
+*Amended 2026-12-20 (Amendment 7, below, proposed): looking counts. Leaving a manual source with Next marks it
+checked, Capture always reads the page on screen, MultiCapture is its own step, and a capture that finds nothing
+says why.*
+
 *Amended 2026-12-19 (Amendment 6, below, proposed): a round is Next, look, Next. Next walks the list in order and
 skips what this round already opened, screening waits for one review at the end, and Done moves to a menu. With the
 panel open on iPad, the empty page is a summary rather than a second copy of the list. Healthy rows say nothing.*
@@ -323,4 +327,60 @@ not only listings in a planned stay (ADR-0006 Amendment 1).
 - No schema change. The round is device-local and in memory, so two devices never share one.
 - `next(after:)` and `nextStep` change meaning, and their tests change with them.
 - A round with new listings at several sources ends with one review in Events to Review, not one per source.
+
+## Amendment 7 — looking counts (proposed 2026-12-20)
+
+### Context
+
+Jon, 2026-12-20, dogfooding a round on the iPad, with three screenshots:
+
+1. "MultiCapture seems already defined and I don't know how to say 'Capture this page, dammit' … or even how to add
+   a page to a multicapture." On Comedy Cellar, with its day picker set to a stay day, the bar offered only
+   MultiCapture. Capturing the page on screen was a long-press on that step, and adding a page lived only in the
+   source's settings.
+2. On Oh My Rockness's Popular page: "this list view has a lot of relevant information on it that would be nice to
+   be able to capture a bunch of events at once." Capture said "no listings on this page".
+3. "I went through these by clicking Next for each and I scanned and if I didn't see anything worthwhile I didn't
+   bother to capture. So it would be nice to mark them as done once I visit."
+
+What the architect found:
+
+- **A list page already captures a bunch at once, and this one failed.** Oh My Rockness's rows name only artists,
+  with no event title. The model rung drops a row without a title, so the page yields nothing. The mini's snapshot
+  shows its last capture, on 2026-12-11, noted "Dropped 27 model listings with no title". The bar showed none of
+  that, only "no listings on this page".
+- **Looking didn't count.** A capture marks a source checked only when it's of the source's listing page and finds
+  listings (decision 3; `BrowserCapture`). Jon's round looked at every source, and each still read "Due · last
+  captured 2 weeks ago". Amendment 6 moved Done into the source's menu as Mark checked, where a round never sees it.
+- **Comedy Cellar's day picker doesn't change the URL.** The page loads today's lineup, and choosing a day fetches
+  that day's lineup through the page's own script. So no MultiCapture page can hold "Tuesday, January 5": the way
+  to capture a stay day is to pick it and capture the page on screen.
+
+### Decision
+
+1. **Leaving a manual source with Next marks it checked.** When a round moves on from an open manual source that's
+   in Needs you, by **Next** or **Round done**, the source is marked checked, as Mark checked does, with the note
+   "Looked in a round". Jon looked, which is what a manual check is. An automated source the mini can't read isn't
+   marked: the mini's failure is still real, and only a read clears it.
+2. **Round done is a button on the last source.** It marks that source (decision 1) and ends the round. It's
+   disabled only while something is reading.
+3. **Capture always reads the page on screen.** The bar's Capture step is there for every open source. When the
+   source has capture pages, **MultiCapture** is a second step beside it, and the long-press on it goes.
+4. **Adding a page is on the source's menu.** **Add this page to MultiCapture** appears when the page belongs to
+   the source and isn't already one of its pages, with a confirmation that names the count ("Added to Comedy Cellar ·
+   2 pages"). Settings keeps its list.
+5. **A model row with no title takes its artists.** When the model returns a row with performers and no title, the
+   title is the performers joined with ", ", the way an aggregator prints them. The model's instructions say so too.
+   A row with neither is still dropped. This is ADR-0004's deterministic check on model output, widened by one case.
+6. **A capture that finds nothing says why.** When a capture yields no listings and isn't one the mini reads, the
+   status line adds the capture's first warning: "Oh My Rockness NYC · no listings on this page · Dropped 27 model
+   listings with no title".
+
+### Consequences
+
+- No schema change. Decision 1 writes the fields Mark checked already writes.
+- A source Jon skips past without looking still gets marked. That's the cost of not asking, and the source comes due
+  again at its cadence.
+- Comedy Cellar's stay days are captured one at a time: pick the day, Capture. A capture helper that steps its day
+  picker is in `open-questions.md`, to decide after a few rounds.
 

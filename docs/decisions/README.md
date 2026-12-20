@@ -9,7 +9,7 @@ jon-platform `docs/adr/`.
 | [0002](0002-shared-data-model.md) | One shared household; listings are synced rows, upserted only when they change; what's deleted, and when (Amendment 1) | accepted |
 | [0003](0003-the-mac-checks-the-sources.md) | The app's Mac build on the always-on mini checks automated sources; following an event's own page for its time (Amendment 2, proposed) | accepted |
 | [0004](0004-one-extraction-engine.md) | One extraction engine, deterministic first, with a model as the last resort | accepted |
-| [0005](0005-rounds-and-browser-capture.md) | Rounds: a due-list of sources, captured in the in-app browser while Jon reads, on the Capture tab; a source fixed from the app; every source with its state, and Next, look, Next | accepted |
+| [0005](0005-rounds-and-browser-capture.md) | Rounds: a due-list of sources, captured in the in-app browser while Jon reads, on the Capture tab; a source fixed from the app; every source with its state; Next, look, Next; looking counts | accepted |
 | [0006](0006-screening-and-the-taste-record.md) | Screening: new listings are kept or cleared, and a taste record outlives them; one review across sources (Amendment 1, proposed) | accepted |
 | [0007](0007-places-and-the-check-sheet.md) | Places: a map and an ideas list, with one shared standing per place (the check sheet) and an optional season; two places that are one are merged (Amendment 1, proposed) | accepted |
 | [0008](0008-the-stay-plan.md) | The stay plan: a list and the days, with errands from a shared Reminders list; While we're here is the trip, Coming up the to-do, and Stays the season | accepted |
@@ -29,3 +29,4 @@ jon-platform `docs/adr/`.
 | [0022](0022-artists-jon-plays.md) | Artists Jon plays: Vinyl Fever writes an artist file on the mini, the mini matches it to listings by exact name and syncs only the matches; a row says "Jon played 214×", and Likely first puts them first | proposed |
 
 Status changes to **accepted** when Jon merges the plan PR that proposes it.
+| [0023](0023-the-apartment.md) | The apartment: an address and coordinate on the household, chosen from Apple Maps; a house pin on the maps, and Near the apartment on Places | proposed |

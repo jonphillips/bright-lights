@@ -1,12 +1,12 @@
 # Bright Lights — Product Brief
 
-*Last updated: 2026-12-13. Grew out of [BRAINSTORM.md](BRAINSTORM.md); the facts about sources come from
+*Last updated: 2026-12-20. Grew out of [BRAINSTORM.md](BRAINSTORM.md); the facts about sources come from
 [sources/SURVEY.md](sources/SURVEY.md).*
 
 ## What it is
 
 A private app for **Jon and Wendy** (two users, never on the App Store) for their monthly stays at an NYC apartment,
-probably in Williamsburg. It follows the venues and presenters they care about (indie rock and pop, stand-up, live
+in north Brooklyn. It follows the venues and presenters they care about (indie rock and pop, stand-up, live
 podcasts, talks, Off-Broadway) and answers three questions:
 
 1. **While we're here:** the trip. This stay, or the next one, day by day and on a map: what's fixed, what we
@@ -65,6 +65,8 @@ Sources seeded from the survey; automated checks on the Mac; the extraction engi
   Jon and Wendy's taste notes suggests keep or clear with a reason. It suggests, and a person still decides
   ([ADR-0010](decisions/0010-taste-suggests-jon-decides.md)).
 - **Editorial picks** attached to listings (The New Yorker Goings On RSS first).
+- **The apartment** ([ADR-0023](decisions/0023-the-apartment.md)): its location on the household, a house pin on the
+  maps, and Near the apartment on Places.
 - **Getting home:** travel-time estimates from the apartment.
 - **Chat access** through jon-platform's `MCPServerKit` / `ChatAccessKit`: chat staging is M7 (ADR-0014).
 - **The calendar and stays (M11):** a stay's days show what's on one chosen calendar, read live. Matches offer to

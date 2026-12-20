@@ -1,7 +1,7 @@
 # Bright Lights
 
-Private app for Jon and Wendy (two users, never on the App Store). They stay at an NYC apartment (probably
-Williamsburg) for about a week a month, and stays have soft edges. Bright Lights follows the venues they care about
+Private app for Jon and Wendy (two users, never on the App Store). They stay at an NYC apartment (in north
+Brooklyn) for about a week a month, and stays have soft edges. Bright Lights follows the venues they care about
 and shows what's on during a stay, plus what needs booking before the next one. [`docs/PRODUCT.md`](docs/PRODUCT.md)
 has the scope and what's out of it.
 
