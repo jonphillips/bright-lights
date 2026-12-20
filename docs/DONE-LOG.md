@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-19 — M14 · S2: The trip’s map (`m14/s2-the-trip-s-map`)
+
+- **Result:** The stay plan has a day-colored map, linked map and list selection, and an iPhone map toggle. Calendar matches share their planned place pin.
+- **Verification:** Ran against 26a2776 (pushed to origin/m14/s2-the-trip-s-map). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -only-testing:BrightLightsUITests/NavigationAndReviewUITests/testTripMapDayChipScrollsTheList test; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. scripts/check-drift.sh passed, including library and MCP tests, lint, iOS test and Release builds, and the Mac build; the new iPad simulator UI test passed.
+- **Owed:** M14 S2's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-19 — M14 · S1: The trip is the plan (`m14/s1-the-trip-is-the-plan-a`)
 
 - **Result:** While we’re here and Stays open the same stay plan, with picked options by day, running shows, and the tentative extra day.

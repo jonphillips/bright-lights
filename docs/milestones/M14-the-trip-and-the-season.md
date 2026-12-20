@@ -9,7 +9,7 @@ venues, places and events.*
 ## Slice ledger
 
 - [x] **S1** — The trip is the plan
-- [ ] **S2** — The trip's map
+- [x] **S2** — The trip's map
 - [ ] **S3** — Coming up is the to-do
 - [ ] **S4** — Stays is the season
 
