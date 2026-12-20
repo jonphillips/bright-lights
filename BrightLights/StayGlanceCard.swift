@@ -81,9 +81,7 @@ private struct StayDayBox: View {
           Text("+\(day.items.count - 2) more").font(.caption).foregroundStyle(.secondary)
         }
         if day.optionCount > 0 {
-          Text("\(day.optionCount) \(day.optionCount == 1 ? "option" : "options")")
-            .font(.caption).foregroundStyle(Color.accentColor)
-            .accessibilityIdentifier("stay-glance-options-\(Int(day.date.timeIntervalSince1970))")
+          Text(GlanceFormat.options(day.optionCount)).font(.caption).foregroundStyle(Color.accentColor)
         }
       }
       .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
@@ -93,7 +91,8 @@ private struct StayDayBox: View {
         if isToday { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 2) }
       }
     }
-    .accessibilityElement(children: .contain)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(format.accessibilityDay(day))
     .accessibilityIdentifier("stay-glance-day-\(Int(day.date.timeIntervalSince1970))")
   }
 }
@@ -145,6 +144,25 @@ private struct GlanceFormat {
     }
     let digits = clock.hasSuffix(":00") ? String(clock.dropLast(3)) : String(clock)
     return digits + period.lowercased().prefix(1)
+  }
+
+  static func options(_ count: Int) -> String {
+    "\(count) \(count == 1 ? "option" : "options")"
+  }
+
+  func accessibilityDay(_ day: StayGlance.Day) -> String {
+    let weekday = day.date.formatted(style.weekday(.wide))
+    let month = day.date.formatted(style.month(.wide))
+    let heading = "\(weekday), \(month) \(calendar.component(.day, from: day.date))"
+    let items = day.items.map { item in
+      switch item {
+      case let .event(title, time): time.map { "\($0.formatted(style.hour().minute())) \(title)" } ?? title
+      case let .booking(title, time): "\(time.formatted(style.hour().minute())) \(title)"
+      case let .place(name, _): name
+      }
+    }
+    let options = day.optionCount > 0 ? "; \(Self.options(day.optionCount))" : ""
+    return "\(heading): \(items.isEmpty ? "nothing planned" : items.joined(separator: ", "))\(options)"
   }
 
   func accessibilityTrip(_ trip: AwayTrips.AwayTrip) -> String {
