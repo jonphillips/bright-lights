@@ -131,6 +131,14 @@ struct CaptureScreen: View {
             Spacer()
           }
           .padding(.top, 20)
+        } else if let message = sourceFixes.confirmationMessage {
+          VStack {
+            Button(message) { sourceFixes.clearConfirmation() }
+              .font(.callout).padding(16)
+              .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+            Spacer()
+          }
+          .padding(.top, 20)
         } else if let message = listImportConfirmation {
           VStack {
             Button(action: dismissListImportConfirmation) {
@@ -382,9 +390,12 @@ struct CaptureScreen: View {
       return "\(report.sourceName) · \(report.listings.count) listings · nothing new\(skipped)"
     }
     if model.roundFinished { return "Round done" }
-    if let source = matchedSource(for: model.page.url), !SourcePageMatcher.allowsPassiveCapture(source) {
-      let pageCount = source.id == model.currentRoundsSource?.id ? source.capturePageList.count : 0
+    if let opened = model.currentRoundsSource {
+      let source = sources.first { $0.id == opened.id } ?? opened
+      let pageCount = source.capturePageList.count
       if pageCount > 0 { return "\(source.name) · Capture reads this page, MultiCapture its \(pageCount) pages" }
+    }
+    if let source = matchedSource(for: model.page.url), !SourcePageMatcher.allowsPassiveCapture(source) {
       return "\(source.name) · tap Capture to read this page"
     }
     return model.currentRoundsSource?.name ?? "Choose a source to begin the round"

@@ -578,8 +578,8 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertFalse(next.isEnabled)
     let showSources = app.buttons["Show sources due"]
     if showSources.exists { showSources.tap() }
-    for suffix in ["First", "Second", "Third"] {
-      let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fictional \(suffix) Review Source")).firstMatch
+    for index in 0..<3 {
+      let row = app.buttons["capture-source-fictional-review-\(index)"].firstMatch
       revealInDetailPane(row, in: app)
       XCTAssertTrue(row.label.contains("Up to date"), app.debugDescription)
     }
