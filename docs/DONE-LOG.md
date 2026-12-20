@@ -3,6 +3,20 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-19 — Device passes pruned, M14 planned (`plan/trip-season`)
+
+- **Result:** 29 gates were owed, over the 20 that requires a prune (jon-platform agent-collaboration.md § Keeping
+  the list short). 19 remain.
+- **Passed:** next-stay, from Jon's screenshots on 2026-12-19: the header read "Jan 3–8? · Starts in 15 days" and
+  the days' calendar events matched that stay's boxes on Stays. M14 S1 replaces that header's link.
+  stays-at-a-glance on the iPad, from the same screenshots: the boxes held real events, and the tennis camp and Vail
+  trips showed between stays. M14 S4's gate carries its iPhone half.
+- **Lapsed:** M3 S3, a feel gate owed since 2026-11-24. Daily use covers it, and Jon reports suggestions that look
+  wrong.
+- **Merged, no step dropped:** list-ratings, list-text-and-link, list-pages and List cleanup into **lists**;
+  names-and-the-dossier into **places-dossier**; M11 S1 into **M10 S4**; M12 S1 and M12 S2 into
+  **when-to-come-next**; mini-reads-calendar into **union-hall**.
+
 ## 2026-12-19 — While we're here shows the next stay (`effort/next-stay-a`)
 
 - **Result:** Between stays, While we're here shows the next stay's days, calendar events, and arrival countdown with links to its plan. The current stay also shows calendar events on every displayed day.
