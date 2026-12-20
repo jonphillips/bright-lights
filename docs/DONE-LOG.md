@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-19 — While we are here shows the next stay (`effort/next-stay-b`)
+
+- **Result:** Between stays, While we are here shows the next stay, its countdown and calendar events on each shown day; its header and Plan button open that stay’s plan.
+- **Verification:** Ran against 403b3cb (pushed to origin/effort/next-stay-b). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -only-testing:BrightLightsUITests/NavigationAndReviewUITests/testNextStayHeaderOpensPlan test-without-building; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. The focused iPad simulator navigation test passed. The library run reported one known issue.
+- **Owed:** next-stay's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-19 — One review, and a round that walks (`effort/one-review`)
 
 - **Result:** Events to Review now screens all sources together in stay sections, and Capture walks each due source once with Next. The iPad source panel sits alongside the browser so the summary remains actionable in portrait.
