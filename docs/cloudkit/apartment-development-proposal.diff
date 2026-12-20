@@ -1,0 +1,15 @@
+--- development.ckdb
++++ apartment-development-proposed.ckdb
+@@ -78,6 +78,12 @@
+         sqlitedata_icloud_userModificationTime_id                ENCRYPTED INT64,
+         sqlitedata_icloud_userModificationTime_name              ENCRYPTED INT64,
+         sqlitedata_icloud_userModificationTime_registryVersion   ENCRYPTED INT64,
++        homeAddress ENCRYPTED STRING,
++        homeLatitude ENCRYPTED DOUBLE,
++        homeLongitude ENCRYPTED DOUBLE,
++        sqlitedata_icloud_userModificationTime_homeAddress ENCRYPTED INT64,
++        sqlitedata_icloud_userModificationTime_homeLatitude ENCRYPTED INT64,
++        sqlitedata_icloud_userModificationTime_homeLongitude ENCRYPTED INT64,
+         GRANT WRITE TO "_creator",
+         GRANT CREATE TO "_icloud",
+         GRANT READ TO "_world"

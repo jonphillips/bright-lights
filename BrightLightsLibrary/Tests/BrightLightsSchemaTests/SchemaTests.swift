@@ -13,6 +13,35 @@ import Testing
 struct SchemaTests {
   @Dependency(\.defaultDatabase) var database
 
+  @Test func apartmentColumnsAndRoundTrip() async throws {
+    let household = Household(id: UUID())
+    let home = Household.Apartment(address: "12 Imaginary Lane", latitude: 40.72, longitude: -73.96)
+    try await database.write { db in
+      let columns = try db.columns(in: "households").map(\.name)
+      #expect(Set(["homeAddress", "homeLatitude", "homeLongitude"]).isSubset(of: Set(columns)))
+      try Household.insert { Household.Draft(household) }.execute(db)
+      var partial = household
+      partial.homeAddress = home.address
+      partial.homeLatitude = home.latitude
+      #expect(partial.apartment == nil)
+      partial.homeLongitude = home.longitude
+      #expect(partial.apartment == home)
+      partial.homeAddress = "  "
+      #expect(partial.apartment == nil)
+      partial.homeAddress = nil
+      #expect(partial.apartment == nil)
+      partial.homeAddress = home.address
+      partial.homeLatitude = nil
+      #expect(partial.apartment == nil)
+      try Household.setApartment(home, householdID: household.id, in: db)
+      #expect(try Household.find(household.id).fetchOne(db)?.apartment == home)
+      try Household.setApartment(nil, householdID: household.id, in: db)
+      let clearedRow = try Household.find(household.id).fetchOne(db)
+      let cleared = try #require(clearedRow)
+      #expect(cleared.homeAddress == nil && cleared.homeLatitude == nil && cleared.homeLongitude == nil)
+    }
+  }
+
   @Test func placeLensOperationsKeepShelfIDsWhenReorderingAndDeleteByCascade() async throws {
     let household = Household(id: UUID())
     let now = Date(timeIntervalSince1970: 10)

@@ -419,6 +419,34 @@ final class NavigationAndReviewUITests: XCTestCase {
     XCTAssertLessThan(beta.frame.minY, gamma.frame.minY, app.debugDescription)
   }
 
+  func testApartmentFilterAndSettings() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsApartmentUITest"])
+    selectSidebar("Places", in: app)
+    let chip = app.buttons["places-near-apartment"]
+    XCTAssertTrue(chip.waitForExistence(timeout: 10), app.debugDescription)
+    chip.tap()
+    app.buttons["Within 1 mi"].tap()
+    let first = app.staticTexts["Imaginary Zebra"]
+    let second = app.staticTexts["Imaginary Mango"]
+    let third = app.staticTexts["Imaginary Apple"]
+    XCTAssertTrue(first.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(second.exists, app.debugDescription)
+    XCTAssertTrue(third.exists, app.debugDescription)
+    XCTAssertLessThan(first.frame.minY, second.frame.minY)
+    XCTAssertLessThan(second.frame.minY, third.frame.minY)
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'ft' OR label CONTAINS 'mi'")).firstMatch.exists)
+    selectSidebar("Settings", in: app)
+    openSettingsPane("Household", in: app)
+    XCTAssertTrue(app.descendants(matching: .any)["settings-apartment"].exists)
+    XCTAssertTrue(app.staticTexts["12 Imaginary Lane"].exists)
+  }
+
+  func testApartmentFilterAbsentWithoutApartment() {
+    let app = launchSeededApp()
+    selectSidebar("Places", in: app)
+    XCTAssertFalse(app.buttons["places-near-apartment"].exists)
+  }
+
   func testSettingsContainsSources() {
     let app = launchSeededApp()
     selectSidebar("Settings", in: app)

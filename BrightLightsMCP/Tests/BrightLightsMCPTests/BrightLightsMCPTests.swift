@@ -80,6 +80,8 @@ private actor S4CallLog {
     let date = Date(timeIntervalSince1970: 1_700_000_000)
     try await queue.write { db in
       try Household.insert { Household.Draft(Household(id: householdID, name: "Invented Household", createdAt: date)) }.execute(db)
+      try Household.setApartment(.init(address: "12 Imaginary Lane", latitude: 40.72, longitude: -73.96),
+        householdID: householdID, in: db)
       try PlaceFacet.insert { PlaceFacet.Draft(PlaceFacet(id: facetID, householdID: householdID,
         name: "Cuisine", seedKey: .cuisine, position: 1, createdAt: date, updatedAt: date)) }.execute(db)
       try PlaceLabel.insert { PlaceLabel.Draft(PlaceLabel(id: labelID, householdID: householdID,
@@ -138,6 +140,7 @@ private actor S4CallLog {
     #expect(!vocabulary.contains(placeID.uuidString))
 
     let places = try await call("find_places", arguments: ["name": "noodle", "labels": [["facet": "cuisine", "label": "Sichuán"]]], on: server)
+    #expect(!places.contains("12 Imaginary Lane"))
     #expect(places.contains("Invented Noodle House"))
     #expect(places.contains("to try · someday"))
     #expect(!places.contains(placeID.uuidString))
@@ -185,6 +188,7 @@ private actor S4CallLog {
     let listMembership = try await call("find_places", arguments: ["list": "Invented Neighborhood Guide"], on: server)
     #expect(listMembership.components(separatedBy: "\"list\":\"Invented Neighborhood Guide\"").count - 1 == 1)
     let noStay = try await call("get_stay", arguments: [:], on: server)
+    #expect(!noStay.contains("12 Imaginary Lane"))
     #expect(noStay.contains("\"stay\":null"))
     let noListings = try await call("find_listings", arguments: [:], on: server)
     #expect(noListings.contains("\"total\":0"))
@@ -446,6 +450,8 @@ private actor S4CallLog {
       onSaleAt: date(9), startsAt: date(9), closesAt: date(11, 23), rung: .model, capturedBy: .mac)
     try await queue.write { db in
       try Household.insert { Household.Draft(Household(id: householdID, name: "Invented Household", createdAt: now)) }.execute(db)
+      try Household.setApartment(.init(address: "12 Imaginary Lane", latitude: 40.72, longitude: -73.96),
+        householdID: householdID, in: db)
       try Source.insert { Source.Draft(source) }.execute(db)
       try Place.insert { Place.Draft(pinned); Place.Draft(undated) }.execute(db)
       try Stay.insert { Stay.Draft(currentStay); Stay.Draft(nextStay) }.execute(db)
@@ -477,6 +483,7 @@ private actor S4CallLog {
       #expect(output.contains("\"arrives\":\"\(expectedArrival)\""))
     }
     let plan = try await call("get_stay", arguments: [:], on: server)
+    #expect(!plan.contains("12 Imaginary Lane"))
     #expect(plan.contains("\"today\":\"2027-03-10 Wednesday\""))
     #expect(plan.contains("Invented Booked Show"))
     #expect(plan.contains("\"venue\":\"Invented Hall\""))

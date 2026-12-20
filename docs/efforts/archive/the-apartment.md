@@ -5,9 +5,9 @@ its address and coordinate on the household, synced. A house pin marks it on the
 a **Near the apartment** filter on Places keeps the places within ¼, ½ or 1 mile of it, nearest first. Three new
 synced columns on `households`.
 
-**Implements:** [ADR-0023](../decisions/0023-the-apartment.md), and jon-platform `persistence-and-sync.md`
+**Implements:** [ADR-0023](../../decisions/0023-the-apartment.md), and jon-platform `persistence-and-sync.md`
 § Adding a synced table or column. Branch `effort/the-apartment`. One PR. Queued after
-[looking-counts](archive/looking-counts.md).
+[looking-counts](looking-counts.md).
 **Model:** `Household` (`BrightLightsSchema/Household.swift`), `DatabaseMigrations`, `cloudkit-expected-fields.txt`,
 `PlaceNearness` and `NearRadius` (`BrightLightsPlaces/PlaceNearness.swift`), `MapPlacePicker`
 (`BrightLights/MapPlacePicker.swift`), `SettingsView.householdSection`, `PlacesView`'s `nearness`, `nearMeChip`,
@@ -85,7 +85,7 @@ Jon, 2026-12-20: "Adding the apartment location would be fun." ADR-0023 has the 
 
 ## Done when
 
-The tests pass, verification lines 1 and 2 pass ([verification.md](../verification.md)), and closeout (ADR-0005
+The tests pass, verification lines 1 and 2 pass ([verification.md](../../verification.md)), and closeout (ADR-0005
 D16) appends the device gate below and the deploy line under the setup steps.
 
 ## Device gate (Jon)

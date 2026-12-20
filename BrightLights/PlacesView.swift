@@ -31,6 +31,7 @@ struct PlacesView: View {
   @Dependency(\.date.now) private var dateNow
   @Dependency(\.uuid) private var uuid
   @Shared(.currentPersonID) private var currentPersonIDString
+  @State private var apartmentRadius: NearRadius?
   @State private var destination: PlaceDestination?
   @State private var pendingOpenListID: UUID?
   @State private var chatInbox = ChatInboxModel()
@@ -114,6 +115,9 @@ struct PlacesView: View {
   #endif
 
   private var nearness: PlaceNearness? {
+    if let apartmentRadius, let apartment = household?.apartment {
+      return PlaceNearness(latitude: apartment.latitude, longitude: apartment.longitude, radius: apartmentRadius)
+    }
     #if os(iOS)
     guard let nearRadius, let nearbyCoordinate else { return nil }
     return PlaceNearness(latitude: nearbyCoordinate.latitude, longitude: nearbyCoordinate.longitude, radius: nearRadius)
@@ -243,6 +247,11 @@ struct PlacesView: View {
     }
     .onChange(of: framingKey, initial: true) { _, _ in
       let pins = PlaceMapPins.visiblePlaces(filteredPlaces: projection.filteredPlaces, cardPlace: openMapCardPlace)
+      if apartmentRadius != nil, let apartment = household?.apartment,
+        let region = MKCoordinateRegion.framing(pins, latitude: apartment.latitude, longitude: apartment.longitude) {
+        withAnimation { mapCamera = .region(region) }
+        return
+      }
       #if os(iOS)
       if nearRadius != nil, let nearbyCoordinate {
         if let region = MKCoordinateRegion.framing(pins, including: nearbyCoordinate) {
@@ -252,6 +261,23 @@ struct PlacesView: View {
       }
       #endif
       if let region = MKCoordinateRegion.framing(pins) { withAnimation { mapCamera = .region(region) } }
+    }
+    .onChange(of: apartmentRadius) { _, radius in
+      if radius != nil, let apartment = household?.apartment,
+        let region = MKCoordinateRegion.framing(projection.filteredPlaces, latitude: apartment.latitude,
+          longitude: apartment.longitude) {
+        withAnimation { mapCamera = .region(region) }
+      } else if let region = MKCoordinateRegion.framing(projection.filteredPlaces) {
+        withAnimation { mapCamera = .region(region) }
+      }
+    }
+    .onChange(of: household?.apartment) { _, apartment in
+      guard let apartment else { apartmentRadius = nil; return }
+      if apartmentRadius != nil,
+        let region = MKCoordinateRegion.framing(projection.filteredPlaces, latitude: apartment.latitude,
+          longitude: apartment.longitude) {
+        withAnimation { mapCamera = .region(region) }
+      }
     }
     #if os(iOS)
     .task(id: location.isFollowing) {
@@ -272,6 +298,7 @@ struct PlacesView: View {
         frameNearby()
       } else {
         nearbyCoordinate = nil
+        guard apartmentRadius == nil else { return }
         if let region = MKCoordinateRegion.framing(projection.filteredPlaces) {
           withAnimation { mapCamera = .region(region) }
         }
@@ -490,9 +517,9 @@ struct PlacesView: View {
 
   private var activeNearRadius: NearRadius? {
     #if os(iOS)
-    nearRadius
+    apartmentRadius ?? nearRadius
     #else
-    nil
+    apartmentRadius
     #endif
   }
 
@@ -505,11 +532,34 @@ struct PlacesView: View {
   }
 
   private func widenNearRadius() -> some View {
-    #if os(iOS)
-    Button("Within 1 mi") { location.setNearRadius(.mile) }
-    #else
-    EmptyView()
-    #endif
+    Button("Within 1 mi") {
+      if apartmentRadius != nil {
+        apartmentRadius = .mile
+      } else {
+        #if os(iOS)
+        location.setNearRadius(.mile)
+        #endif
+      }
+    }
+  }
+
+  private var apartmentChip: some View {
+    Menu {
+      Button("Off") { apartmentRadius = nil }
+      ForEach(NearRadius.allCases, id: \.self) { radius in
+        Button {
+          apartmentRadius = radius
+          #if os(iOS)
+          location.setNearRadius(nil)
+          #endif
+        } label: {
+          if apartmentRadius == radius { Label("Within \(radius.title)", systemImage: "checkmark") }
+          else { Text("Within \(radius.title)") }
+        }
+      }
+    } label: {
+      PlaceFilterMenuLabel(title: "Near the apartment", selected: apartmentRadius != nil, symbol: "house")
+    }.accessibilityIdentifier("places-near-apartment")
   }
 
   #if os(iOS)
@@ -518,7 +568,10 @@ struct PlacesView: View {
       switch location.state {
       case .offered, .asking:
         PlaceFilterChip(title: "Near me", symbol: "location", isSelected: false) {
-          Task { await location.nearMeTapped() }
+          Task {
+            await location.nearMeTapped()
+            if location.nearRadius != nil { apartmentRadius = nil }
+          }
         }
         .disabled(location.state == .asking)
       case .tracking:
@@ -527,7 +580,7 @@ struct PlacesView: View {
             if nearRadius == nil { Label("Off", systemImage: "checkmark") } else { Text("Off") }
           }
           ForEach(NearRadius.allCases, id: \.self) { radius in
-            Button { location.setNearRadius(radius) } label: {
+            Button { apartmentRadius = nil; location.setNearRadius(radius) } label: {
               if nearRadius == radius { Label("Within \(radius.title)", systemImage: "checkmark") }
               else { Text("Within \(radius.title)") }
             }
@@ -574,6 +627,7 @@ struct PlacesView: View {
           #if os(iOS)
           nearMeChip
           #endif
+          if household?.apartment != nil { apartmentChip }
           Picker("Standing", selection: Binding(get: { standingFilter }, set: { standingFilter = $0 })) {
             ForEach(PlaceFilter.Standing.allCases, id: \.self) { filter in Text(filter.title).tag(filter) }
           }
@@ -689,6 +743,7 @@ struct PlacesView: View {
   }
 
   private func clearNarrowingFilters() {
+    apartmentRadius = nil
     #if os(iOS)
     location.setNearRadius(nil)
     #endif
@@ -724,6 +779,12 @@ struct PlacesView: View {
           #if os(iOS)
           if location.state == .tracking { UserAnnotation() }
           #endif
+          if let apartment = household?.apartment {
+            Annotation("The apartment", coordinate: CLLocationCoordinate2D(latitude: apartment.latitude,
+              longitude: apartment.longitude), anchor: .bottom) {
+              Image(systemName: "house.fill").padding(7).background(.regularMaterial, in: Circle())
+            }.annotationTitles(.hidden)
+          }
           ForEach(places.filter { $0.id != selectedPlaceID } + places.filter { $0.id == selectedPlaceID }) { place in
             let coordinate = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
             if selectedPlaceID == place.id || openMapCardPlace?.id == place.id {
@@ -2073,6 +2134,12 @@ struct PlaceMapSplitView<ListContent: View, MapContent: View>: View {
 }
 
 extension MKCoordinateRegion {
+  static func framing(_ places: [Place], latitude: Double, longitude: Double) -> MKCoordinateRegion? {
+    guard let region = PlaceMapFraming.region(latitudes: places.map(\.latitude) + [latitude],
+      longitudes: places.map(\.longitude) + [longitude]) else { return nil }
+    return MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: region.latitude, longitude: region.longitude),
+      span: MKCoordinateSpan(latitudeDelta: region.latitudeDelta, longitudeDelta: region.longitudeDelta))
+  }
   #if os(iOS)
   static func framing(_ places: [Place], including coordinate: DeviceCoordinate) -> MKCoordinateRegion? {
     guard let region = PlaceMapFraming.region(latitudes: places.map(\.latitude) + [coordinate.latitude],

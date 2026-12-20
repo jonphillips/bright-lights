@@ -51,6 +51,7 @@ struct SettingsView: View {
   #if os(macOS)
   @Environment(CheckerRuntime.self) private var checker
   #endif
+  @State private var choosingApartment = false
   @State private var modelKey = ""
   @State private var savedModelKeyStatus: String?
   @State private var modelProvider: FrontierProvider = .anthropic
@@ -142,6 +143,16 @@ struct SettingsView: View {
     }
     .onChange(of: syncEngine.isSynchronizing) { _, _ in
       if pane == .household { Task { await refreshSyncStatus() } }
+    }
+    .sheet(isPresented: $choosingApartment) {
+      NavigationStack {
+        MapPlacePicker(initialQuery: "", title: "The apartment") { place in
+          let address = place.address.flatMap { $0.isEmpty ? nil : $0 } ?? place.name
+          saveApartment(Household.Apartment(address: address,
+            latitude: place.latitude, longitude: place.longitude))
+          choosingApartment = false
+        }
+      }
     }
     #if os(iOS)
     .sheet(item: $sharedRecord) { CloudSharingView(sharedRecord: $0) }
@@ -243,6 +254,23 @@ struct SettingsView: View {
 
   private var householdSection: some View {
     Section("Household") {
+      if let household {
+        HStack {
+          VStack(alignment: .leading) {
+            Text("The apartment")
+            Text(household.apartment?.address ?? "Not set").foregroundStyle(.secondary)
+          }
+          Spacer()
+          if household.apartment == nil {
+            Button("Choose…") { choosingApartment = true }
+          } else {
+            Menu("Options") {
+              Button("Change…") { choosingApartment = true }
+              Button("Remove", role: .destructive) { saveApartment(nil) }
+            }
+          }
+        }.accessibilityIdentifier("settings-apartment")
+      }
       switch sharing {
       case .sharedWithMe:
         LabeledContent("Sharing", value: "Shared by \(householdOwnerName)")
@@ -253,6 +281,12 @@ struct SettingsView: View {
         #endif
       }
     }
+  }
+
+  private func saveApartment(_ apartment: Household.Apartment?) {
+    guard let household else { return }
+    do { try db.write { try Household.setApartment(apartment, householdID: household.id, in: $0) } }
+    catch { statusNote = error.localizedDescription }
   }
 
   private var peopleSection: some View {
