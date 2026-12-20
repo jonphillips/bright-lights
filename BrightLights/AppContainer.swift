@@ -297,6 +297,11 @@ private enum ComingUpDeadline: Identifiable {
 }
 
 private struct WhatsOnScreen: View {
+  private struct CalendarReadID: Equatable {
+    let calendarID: String
+    let stay: Stay?
+  }
+
   let mode: WhatsOnMode
   @Binding var filter: WhatsOnFilter
   @Environment(\.scenePhase) private var scenePhase
@@ -325,8 +330,7 @@ private struct WhatsOnScreen: View {
     _filter = filter
     let calendar = Calendar.newYork
     let start = calendar.startOfDay(for: now)
-    let end = calendar.date(byAdding: .day, value: 60, to: start)!
-    _listings = FetchAll(Listing.canonical.where { $0.startsAt.gte(start) && $0.startsAt.lt(end) }.order(by: \.startsAt))
+    _listings = FetchAll(Listing.canonical.where { $0.startsAt.gte(start) }.order(by: \.startsAt))
   }
 
   private var projection: WhatsOnProjection {
@@ -340,7 +344,23 @@ private struct WhatsOnScreen: View {
   }
 
   private var allListings: [Listing] {
-    Dictionary((listings + runs).map { ($0.id, $0) }, uniquingKeysWith: { current, _ in current }).values.sorted { $0.startsAt < $1.startsAt }
+    let calendar = Calendar.newYork
+    let today = calendar.startOfDay(for: dateNow)
+    let horizon = calendar.date(byAdding: .day, value: 60, to: today)!
+    let stay = mode == .whileHere
+      ? WhatsOnProjection.currentStay(in: stays, now: dateNow, calendar: calendar)
+        ?? stays.first { calendar.startOfDay(for: $0.arrivesOn) > today }
+      : nil
+    let stayEnd = stay.map {
+      calendar.date(byAdding: .day, value: $0.departureKind == .booked ? 1 : 2, to: StayWindows.lastDay(of: $0, calendar: calendar))!
+    } ?? horizon
+    let end = max(horizon, stayEnd)
+    return Dictionary((listings.filter { $0.startsAt < end } + runs).map { ($0.id, $0) }, uniquingKeysWith: { current, _ in current })
+      .values.sorted { $0.startsAt < $1.startsAt }
+  }
+
+  private var calendarReadID: CalendarReadID {
+    CalendarReadID(calendarID: readCalendarID, stay: projection.whileHere.group?.stay)
   }
 
   var body: some View {
@@ -353,9 +373,9 @@ private struct WhatsOnScreen: View {
     }
     .navigationTitle(mode == .whileHere ? "While we're here" : "Coming up")
     .toolbar {
-      if mode == .whileHere, let currentStay = projection.currentStay {
+      if mode == .whileHere, let stay = projection.whileHere.group?.stay {
         ToolbarItem(placement: .navigation) {
-          NavigationLink(destination: StayPlanView(stay: currentStay)) {
+          NavigationLink { StayPlanView(stay: stay) } label: {
             Label("Plan", systemImage: "calendar.day.timeline.left")
           }
         }
@@ -374,7 +394,7 @@ private struct WhatsOnScreen: View {
     .alert("Couldn't save reaction", isPresented: $showingReactionError) {
       Button("OK", role: .cancel) {}
     } message: { Text(reactionError) }
-    .task(id: readCalendarID) { await readWhileHereCalendar() }
+    .task(id: calendarReadID) { await readWhileHereCalendar() }
     .onChange(of: scenePhase) { _, phase in
       if phase == .active { Task { await readWhileHereCalendar() } }
     }
@@ -403,51 +423,73 @@ private struct WhatsOnScreen: View {
 
   @ViewBuilder
   private var whileHereContent: some View {
-    if let group = projection.whileHere {
-      let calendarProjection = whileHereCalendarProjection
-      let today = Calendar.newYork.startOfDay(for: dateNow)
-      List {
-        if !group.running.isEmpty { itemSection("Running", items: group.running) }
-        ForEach(group.days) { day in
-          let calendarDay = day.date == today ? calendarProjection?.days.first(where: { $0.date == today }) : nil
-          Section(dayTitle(day.date)) {
-            if let calendarDay {
-              let unmatchedEvents = calendarDay.events.filter { $0.matchedListingID == nil }
-              ForEach(unmatchedEvents) { row in
-                CalendarEventRow(
-                  row: row, tintHex: calendarTintHex, places: places,
-                  openEvent: { selectedCalendarEvent = row.event }
-                )
-              }
-            }
-            #if os(iOS)
-              if day.date == today, calendarDay == nil, case let .unavailable(reason) = calendarRead {
-                Text(StayCalendarProjection.unavailableMessage(for: reason))
-                  .font(.subheadline).foregroundStyle(.secondary)
-              }
-            #endif
-            let matchedListingIDs = Set(calendarDay?.events.compactMap(\.matchedListingID) ?? [])
-            itemRows(projection.filtered(day.items, by: filter), calendarMatchedListingIDs: matchedListingIDs)
-          }
-        }
-        passedSection
-        if let extraDay = group.extraDay {
-          itemSection("If you stay through \(nyWeekdayDate(extraDay.date))", items: projection.filtered(extraDay.items, by: filter))
-        }
+    switch projection.whileHere {
+    case let .here(group):
+      whileHereList(group, firstDay: Calendar.newYork.startOfDay(for: dateNow))
+    case let .next(group, daysUntil):
+      if let stay = group.stay {
+        whileHereList(group, firstDay: Calendar.newYork.startOfDay(for: stay.arrivesOn), daysUntil: daysUntil)
       }
-    } else {
+    case .noStay:
       ContentUnavailableView {
-        Label("No current stay", systemImage: "house")
-      } description: {
-        Text(projection.nextStay.map { "Your next stay starts \(nyDate($0.arrivesOn))." } ?? "No stay planned.")
+        Label("No stay planned", systemImage: "house")
       } actions: {
         NavigationLink("Add stay", destination: StaysView(showEditorOnAppear: true))
       }
     }
   }
 
+  private func whileHereList(_ group: WhatsOnStayGroup, firstDay: Date, daysUntil: Int? = nil) -> some View {
+    let calendarProjection = whileHereCalendarProjection
+    let calendarDays = calendarProjection?.days ?? []
+    let dates = StayCalendarProjection.shownDates(listingDays: group.days.map(\.date), calendarDays: calendarDays, from: firstDay)
+    let shownDates: [Date] = {
+      #if os(iOS)
+        if dates.isEmpty, case .unavailable = calendarRead { return [firstDay] }
+      #endif
+      return dates
+    }()
+    return List {
+      if let daysUntil, let stay = group.stay {
+        NavigationLink { StayPlanView(stay: stay) } label: {
+          VStack(alignment: .leading) {
+            Text(group.title).font(.headline)
+            Text(daysUntil == 1 ? "Starts tomorrow" : "Starts in \(daysUntil) days")
+              .font(.subheadline).foregroundStyle(.secondary)
+          }
+        }
+        .accessibilityIdentifier("while-here-next-stay")
+      }
+      if !group.running.isEmpty { itemSection("Running", items: group.running) }
+      ForEach(shownDates, id: \.self) { date in
+        let calendarDay = calendarDays.first { $0.date == date }
+        let listingDay = group.days.first { $0.date == date }
+        Section(dayTitle(date)) {
+          ForEach(calendarDay?.events.filter { $0.matchedListingID == nil } ?? []) { row in
+            CalendarEventRow(
+              row: row, tintHex: calendarTintHex, places: places,
+              openEvent: { selectedCalendarEvent = row.event }
+            )
+          }
+          #if os(iOS)
+            if date == shownDates.first, case let .unavailable(reason) = calendarRead {
+              Text(StayCalendarProjection.unavailableMessage(for: reason))
+                .font(.subheadline).foregroundStyle(.secondary)
+            }
+          #endif
+          let matchedListingIDs = Set(calendarDay?.events.compactMap(\.matchedListingID) ?? [])
+          itemRows(listingDay?.items ?? [], calendarMatchedListingIDs: matchedListingIDs)
+        }
+      }
+      passedSection
+      if let extraDay = group.extraDay {
+        itemSection("If you stay through \(nyWeekdayDate(extraDay.date))", items: extraDay.items)
+      }
+    }
+  }
+
   private var whileHereCalendarProjection: StayCalendarProjection? {
-    guard let stay = projection.currentStay else { return nil }
+    guard let stay = projection.whileHere.group?.stay else { return nil }
     let plan = StayPlanProjection(
       stay: stay, stays: stays, places: places, planItems: stayPlanItems, visits: [], listings: allListings,
       sources: sources, reactions: reactions, now: dateNow, calendar: .newYork
@@ -464,7 +506,7 @@ private struct WhatsOnScreen: View {
     guard !readCalendarID.isEmpty else {
       calendarRead = .unavailable(.noCalendarChosen); calendarTintHex = nil; return
     }
-    guard let stay = projection.currentStay else { calendarRead = .unavailable(.noCalendarChosen); return }
+    guard let stay = projection.whileHere.group?.stay else { calendarRead = .unavailable(.noCalendarChosen); return }
     let range = stay.dayRange(calendar: .newYork)
     let count = Calendar.newYork.dateComponents([.day], from: range.lowerBound, to: range.upperBound).day.map { $0 + 1 } ?? 1
     let span = CalendarDaySpan(start: CalendarCivilDate(stay.arrivesOn, calendar: .newYork), dayCount: count)

@@ -25,8 +25,8 @@ struct WhatsOnProjectionTests {
     let open = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 3, 10), departure: .open)
     let bookedResult = WhatsOnProjection(listings: [], sources: [], stays: [booked], reactions: [], now: today, calendar: .current)
     let openResult = WhatsOnProjection(listings: [], sources: [], stays: [open], reactions: [], now: today, calendar: .current)
-    #expect(bookedResult.whileHere?.stay?.departureKind == .booked)
-    #expect(openResult.whileHere?.stay?.departureKind == .open)
+    #expect(bookedResult.whileHere.group?.stay?.departureKind == .booked)
+    #expect(openResult.whileHere.group?.stay?.departureKind == .open)
     #expect(StayRules.departureDate(tentative.departure, arrival: tentative.arrivesOn, calendar: ny) == date(2027, 3, 12))
   }
 
@@ -56,6 +56,61 @@ struct WhatsOnProjectionTests {
     #expect(result.nextStay?.id == next.id)
   }
 
+  @Test func nextStayStartsAtArrivalAndCountsNewYorkDaysAcrossDaylightSaving() throws {
+    let now = date(2027, 3, 10, 12)
+    let next = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 3, 20), departure: .booked(date(2027, 3, 23)))
+    let arrivalShow = listing("Arrival", start: date(2027, 3, 20))
+    let before = listing("Before arrival", start: date(2027, 3, 11, 20))
+    let ended = listing("Ended run", start: date(2027, 3, 1), close: date(2027, 3, 19, 23))
+    let running = listing("Running during stay", start: date(2027, 3, 1), close: date(2027, 3, 20))
+    let after = listing("After departure", start: date(2027, 3, 24))
+    let result = WhatsOnProjection(listings: [arrivalShow, before, ended, running, after], sources: [], stays: [next], reactions: [], now: now, calendar: ny)
+    guard case let .next(group, daysUntil) = result.whileHere else {
+      Issue.record("Expected the next stay")
+      return
+    }
+    #expect(daysUntil == 10)
+    #expect(group.title == StayWindows.title(next, calendar: ny))
+    #expect(group.days.map(\.date) == [date(2027, 3, 20)])
+    #expect(group.days.flatMap(\.items).map(\.id) == [arrivalShow.id])
+    #expect(group.running.map(\.id) == [running.id])
+  }
+
+  @Test func tomorrowAndTentativeNextStay() {
+    let now = date(2027, 3, 10, 12)
+    let next = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 3, 11), departure: .tentative(date(2027, 3, 13)))
+    let extra = listing("Extra day", start: date(2027, 3, 14, 19))
+    let result = WhatsOnProjection(listings: [extra], sources: [], stays: [next], reactions: [], now: now, calendar: ny)
+    guard case let .next(group, daysUntil) = result.whileHere else {
+      Issue.record("Expected the next stay")
+      return
+    }
+    #expect(daysUntil == 1)
+    #expect(group.extraDay?.items.map(\.id) == [extra.id])
+  }
+
+  @Test func currentStayTakesPrecedenceAndPastStaysDoNotAppear() {
+    let now = date(2027, 3, 10, 12)
+    let past = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 3, 1), departure: .booked(date(2027, 3, 5)))
+    let current = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 3, 9), departure: .booked(date(2027, 3, 12)))
+    let next = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 3, 20), departure: .open)
+    let here = WhatsOnProjection(listings: [], sources: [], stays: [past, next, current], reactions: [], now: now, calendar: ny)
+    guard case let .here(group) = here.whileHere else {
+      Issue.record("Expected the current stay")
+      return
+    }
+    #expect(group.stay?.id == current.id)
+    #expect(group.title == "While we're here")
+    for stays in [[], [past]] {
+      let result = WhatsOnProjection(listings: [], sources: [], stays: stays, reactions: [], now: now, calendar: ny)
+      guard case .noStay = result.whileHere else {
+        Issue.record("Expected no stay")
+        continue
+      }
+      #expect(result.whileHere.group == nil)
+    }
+  }
+
   @Test func newYorkGroupingSurvivesLosAngelesCalendarAndLateShowBelongsToNextDay() {
     var losAngeles = Calendar(identifier: .gregorian)
     losAngeles.timeZone = TimeZone(identifier: "America/Los_Angeles")!
@@ -63,8 +118,8 @@ struct WhatsOnProjectionTests {
     let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 3, 13), departure: .booked(date(2027, 3, 15)))
     let late = listing("Late set", start: date(2027, 3, 14, 0))
     let result = WhatsOnProjection(listings: [late], sources: [], stays: [stay], reactions: [], now: now, calendar: losAngeles)
-    #expect(result.whileHere?.days.first?.date == date(2027, 3, 14))
-    #expect(result.whileHere?.days.first?.items.first?.listing.id == late.id)
+    #expect(result.whileHere.group?.days.first?.date == date(2027, 3, 14))
+    #expect(result.whileHere.group?.days.first?.items.first?.listing.id == late.id)
   }
 
   @Test func springDstWeekUsesCalendarDays() {
@@ -80,9 +135,9 @@ struct WhatsOnProjectionTests {
     let before = WhatsOnProjection(listings: [item], sources: [], stays: [stay], reactions: [], now: date(2027, 3, 10, 21) + 59 * 60, calendar: ny)
     let exact = WhatsOnProjection(listings: [item], sources: [], stays: [stay], reactions: [], now: date(2027, 3, 10, 22), calendar: ny)
     let after = WhatsOnProjection(listings: [item], sources: [], stays: [stay], reactions: [], now: date(2027, 3, 10, 21) + 61 * 60, calendar: ny)
-    #expect(before.whileHere?.days.flatMap(\.items).contains(where: { $0.id == item.id }) == true)
-    #expect(exact.whileHere?.days.flatMap(\.items).contains(where: { $0.id == item.id }) == true)
-    #expect(after.whileHere?.days.flatMap(\.items).contains(where: { $0.id == item.id }) == false)
+    #expect(before.whileHere.group?.days.flatMap(\.items).contains(where: { $0.id == item.id }) == true)
+    #expect(exact.whileHere.group?.days.flatMap(\.items).contains(where: { $0.id == item.id }) == true)
+    #expect(after.whileHere.group?.days.flatMap(\.items).contains(where: { $0.id == item.id }) == false)
   }
 
   @Test func runAppearsOnceAndMissingCancelledRequireReaction() {
@@ -97,11 +152,11 @@ struct WhatsOnProjectionTests {
       Reaction(id: UUID(), listingID: missingWithReaction.id, kind: .interested)
     ]
     let result = WhatsOnProjection(listings: [run, cancelled, missing, missingWithReaction], sources: [], stays: [stay], reactions: reactions, now: now, calendar: ny)
-    #expect(result.whileHere?.running.map(\.id) == [run.id])
-    let visibleItems = result.whileHere?.days.flatMap(\.items) ?? []
+    #expect(result.whileHere.group?.running.map(\.id) == [run.id])
+    let visibleItems = result.whileHere.group?.days.flatMap(\.items) ?? []
     #expect(Set(visibleItems.map(\.id)) == Set([cancelled.id, missingWithReaction.id]))
     #expect(Dictionary(uniqueKeysWithValues: visibleItems.map { ($0.id, $0.badge) }) == [cancelled.id: "Cancelled", missingWithReaction.id: "No longer listed"])
-    #expect(result.whileHere?.running.count == 1)
+    #expect(result.whileHere.group?.running.count == 1)
   }
 
   @Test func futureRunAppearsInItsStayAndRunningGroupBeforeOpening() {
@@ -126,8 +181,8 @@ struct WhatsOnProjectionTests {
     ]
     let result = WhatsOnProjection(listings: [passed, duplicate], sources: [], stays: [stay], reactions: reactions, now: now, calendar: ny)
     #expect(result.passedCount == 1)
-    #expect(result.whileHere?.days.flatMap(\.items).map(\.id) == [duplicate.id])
-    #expect(result.whileHere?.days.flatMap(\.items).first?.reaction?.kind == .booked)
+    #expect(result.whileHere.group?.days.flatMap(\.items).map(\.id) == [duplicate.id])
+    #expect(result.whileHere.group?.days.flatMap(\.items).first?.reaction?.kind == .booked)
   }
 
   @Test func extraDayOnlyForTentativeOrOpenDeparture() {
@@ -137,10 +192,10 @@ struct WhatsOnProjectionTests {
     let extra = listing("Extra", start: date(2027, 3, 13, 19))
     let tentativeResult = WhatsOnProjection(listings: [extra], sources: [], stays: [tentative], reactions: [], now: now, calendar: ny)
     let bookedResult = WhatsOnProjection(listings: [extra], sources: [], stays: [booked], reactions: [], now: now, calendar: ny)
-    #expect(tentativeResult.whileHere?.extraDay?.items.first?.id == extra.id)
-    #expect(tentativeResult.whileHere?.days.contains(where: { $0.items.contains(where: { $0.id == extra.id }) }) == false)
-    #expect(bookedResult.whileHere?.days.isEmpty == true)
-    #expect(bookedResult.whileHere?.extraDay == nil)
+    #expect(tentativeResult.whileHere.group?.extraDay?.items.first?.id == extra.id)
+    #expect(tentativeResult.whileHere.group?.days.contains(where: { $0.items.contains(where: { $0.id == extra.id }) }) == false)
+    #expect(bookedResult.whileHere.group?.days.isEmpty == true)
+    #expect(bookedResult.whileHere.group?.extraDay == nil)
   }
 
   @Test func showEverythingGroupsOutOfStayListingsByWeek() {

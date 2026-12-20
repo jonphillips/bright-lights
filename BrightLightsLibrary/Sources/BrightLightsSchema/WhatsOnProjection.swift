@@ -69,9 +69,22 @@ public struct WhatsOnDeadlines: Sendable {
 
 /// A view-ready, non-persisted projection of listings against the household's stays.
 public struct WhatsOnProjection: Sendable {
+  public enum WhileHere: Sendable {
+    case here(WhatsOnStayGroup)
+    case next(WhatsOnStayGroup, daysUntil: Int)
+    case noStay
+
+    public var group: WhatsOnStayGroup? {
+      switch self {
+      case let .here(group), let .next(group, _): group
+      case .noStay: nil
+      }
+    }
+  }
+
   public let currentStay: Stay?
   public let nextStay: Stay?
-  public let whileHere: WhatsOnStayGroup?
+  public let whileHere: WhileHere
   public let comingUp: [WhatsOnStayGroup]
   public let showEverythingByWeek: [WhatsOnStayGroup]
   public let deadlines: WhatsOnDeadlines
@@ -90,13 +103,25 @@ public struct WhatsOnProjection: Sendable {
       return $0.id.uuidString < $1.id.uuidString
     }
     let current = Self.currentStay(in: sortedStays, now: now, calendar: calendar)
-    let next = sortedStays.first { $0.arrivesOn > today }
+    let next = sortedStays.first { calendar.startOfDay(for: $0.arrivesOn) > today }
     currentStay = current
     nextStay = next
     let allItems = Self.items(listings: CoveredListing.uncovered(listings, sources: sources), sources: sources, reactions: reactions)
     let visible = Self.visibleItems(allItems, now: now, calendar: calendar)
     passedItems = allItems.filter { $0.reaction?.kind == .pass && Self.isOn($0.listing, at: now, calendar: calendar) }
-    whileHere = Self.whileHereGroup(visible, stay: current, now: now, today: today, calendar: calendar)
+    if let current {
+      whileHere = .here(Self.whileHereGroup(
+        visible, stay: current, title: "While we're here", firstDay: today, performanceStart: now.addingTimeInterval(-2 * 60 * 60), calendar: calendar
+      ))
+    } else if let next {
+      let arrival = calendar.startOfDay(for: next.arrivesOn)
+      let daysUntil = calendar.dateComponents([.day], from: today, to: arrival).day ?? 0
+      whileHere = .next(Self.whileHereGroup(
+        visible, stay: next, title: StayWindows.title(next, calendar: calendar), firstDay: arrival, performanceStart: arrival, calendar: calendar
+      ), daysUntil: daysUntil)
+    } else {
+      whileHere = .noStay
+    }
     let windowEnd = calendar.date(byAdding: .day, value: 60, to: today)!
     let futureStays = sortedStays.filter { $0.arrivesOn <= windowEnd && StayWindows.lastDay(of: $0, calendar: calendar) >= today }
     comingUp = Self.comingUpGroups(visible, stays: futureStays, current: current, today: today, windowEnd: windowEnd, calendar: calendar)
@@ -156,13 +181,13 @@ public struct WhatsOnProjection: Sendable {
     listing.status == .listed || listing.status == .soldOut || reaction != nil
   }
 
-  private static func whileHereGroup(_ items: [WhatsOnItem], stay: Stay?, now: Date, today: Date, calendar: Calendar) -> WhatsOnStayGroup? {
-    guard let stay else { return nil }
+  private static func whileHereGroup(
+    _ items: [WhatsOnItem], stay: Stay, title: String, firstDay: Date, performanceStart: Date, calendar: Calendar
+  ) -> WhatsOnStayGroup {
     let end = StayWindows.lastDay(of: stay, calendar: calendar)
     let displayEnd = stay.departureKind == .booked ? end : calendar.date(byAdding: .day, value: 1, to: end)!
     let afterDisplayEnd = calendar.date(byAdding: .day, value: 1, to: displayEnd)!
-    let justStarted = now.addingTimeInterval(-2 * 60 * 60)
-    let performances = items.filter { $0.listing.closesAt == nil && $0.listing.startsAt >= justStarted && $0.listing.startsAt < afterDisplayEnd }
+    let performances = items.filter { $0.listing.closesAt == nil && $0.listing.startsAt >= performanceStart && $0.listing.startsAt < afterDisplayEnd }
     let extraDate = stay.departureKind == .booked ? nil : calendar.date(byAdding: .day, value: 1, to: end)
     let days = dayGroups(performances.filter { item in
       guard let extraDate else { return true }
@@ -177,9 +202,9 @@ public struct WhatsOnProjection: Sendable {
     }
     let running = items.filter { item in
       guard let close = item.listing.closesAt else { return false }
-      return item.listing.startsAt < afterDisplayEnd && close >= today
+      return item.listing.startsAt < afterDisplayEnd && close >= firstDay
     }
-    return WhatsOnStayGroup(stay: stay, title: "While we're here", note: nil, days: days, extraDay: extraDay, running: running)
+    return WhatsOnStayGroup(stay: stay, title: title, note: nil, days: days, extraDay: extraDay, running: running)
   }
 
   private static func comingUpGroups(_ visible: [WhatsOnItem], stays: [Stay], current: Stay?, today: Date, windowEnd: Date, calendar: Calendar) -> [WhatsOnStayGroup] {

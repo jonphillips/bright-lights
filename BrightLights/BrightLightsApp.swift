@@ -467,6 +467,17 @@ private func seedEverySourceUITestData(householdID: UUID, in db: Database) throw
 
 private func seedNavigationUITestData(householdID: UUID, includeCrashList: Bool, in db: Database) throws {
   let now = Date.now
+  if ProcessInfo.processInfo.arguments.contains("-BrightLightsNextStayUITest") {
+    let stayID = UUID(uuidString: "00000000-0000-4000-8000-000000000701")!
+    if try Stay.fetchCount(db) == 0 || Stay.find(stayID).fetchOne(db) != nil {
+      var calendar = Calendar(identifier: .gregorian)
+      calendar.timeZone = TimeZone(identifier: "America/New_York")!
+      let arrival = calendar.date(byAdding: .day, value: 10, to: calendar.startOfDay(for: now))!
+      let departure = calendar.date(byAdding: .day, value: 5, to: arrival)!
+      let stay = Stay(id: stayID, householdID: householdID, arrivesOn: arrival, departure: .booked(departure))
+      try Stay.upsert { Stay.Draft(stay) }.execute(db)
+    }
+  }
   let sourceID = UUID(uuidString: "00000000-0000-4000-8000-000000000094")!
   let source = Source(
     id: sourceID, householdID: householdID, registryID: "fictional-navigation-ui-test",

@@ -52,6 +52,26 @@ import Testing
     )
   }
 
+  @Test func shownDatesIncludeOnlyListingsAndUnmatchedCalendarEventsFromStart() {
+    func row(_ day: Int, matched: Bool = false) -> StayCalendarProjection.Row {
+      StayCalendarProjection.Row(
+        event: event("event-\(day)", "Event", start: date(day, 12)), start: date(day, 12),
+        isAllDay: false, matchedListingID: matched ? UUID() : nil, matchedPlaceID: nil, offer: nil
+      )
+    }
+    let calendarDays = [
+      StayCalendarProjection.Day(date: date(4), events: [row(4, matched: true)]),
+      StayCalendarProjection.Day(date: date(3), events: [row(3)]),
+      StayCalendarProjection.Day(date: date(2), events: [row(2)]),
+      StayCalendarProjection.Day(date: date(1), events: [row(1)]),
+    ]
+    let dates = StayCalendarProjection.shownDates(
+      listingDays: [date(2), date(4)], calendarDays: calendarDays, from: date(2)
+    )
+    #expect(dates == [date(2), date(3), date(4)])
+    #expect(StayCalendarProjection.shownDates(listingDays: [], calendarDays: [calendarDays[0]], from: date(1)).isEmpty)
+  }
+
   @Test func projectsAbsoluteEventsOnNewYorkDayAndAllDayEventsAcrossDaysAndDropsBookIt() {
     let currentStay = stay()
     let lateUTC = Calendar(identifier: .gregorian).date(from: DateComponents(
