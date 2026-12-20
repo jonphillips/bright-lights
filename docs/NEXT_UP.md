@@ -1,8 +1,6 @@
-# Next Up — Looking counts
+# Next Up — The apartment
 
-**Slices:** effort `looking-counts`
-**Briefs:** [docs/efforts/looking-counts.md](efforts/looking-counts.md)
+**Slices:** effort `the-apartment`
+**Briefs:** [docs/efforts/the-apartment.md](efforts/the-apartment.md)
 **Done when:** per the brief
 **Owed:** see [device-passes.md](device-passes.md)
-**Notes:** No schema change. The closeout advances this ticket to `the-apartment`, the next row in
-[efforts/README.md](efforts/README.md).

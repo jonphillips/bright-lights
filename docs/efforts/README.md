@@ -9,5 +9,4 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [looking-counts](looking-counts.md) | [ADR-0005 Amendment 7](../decisions/0005-rounds-and-browser-capture.md) | Ready |
 | [the-apartment](the-apartment.md) | [ADR-0023](../decisions/0023-the-apartment.md) | Ready |

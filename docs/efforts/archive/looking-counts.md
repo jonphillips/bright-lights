@@ -5,7 +5,7 @@ checked, and Round done becomes a button. Capture always reads the page on scree
 beside it, and the source's menu can add the page to MultiCapture. A model row that names only artists keeps them as
 its title, so Oh My Rockness's list pages capture, and a capture that finds nothing says why. No schema change.
 
-**Implements:** [ADR-0005 Amendment 7](../decisions/0005-rounds-and-browser-capture.md#amendment-7--looking-counts-proposed-2026-12-20).
+**Implements:** [ADR-0005 Amendment 7](../../decisions/0005-rounds-and-browser-capture.md#amendment-7--looking-counts-proposed-2026-12-20).
 Branch `effort/looking-counts`. One PR.
 **Model:** `ExtractionEngine.modelListing(from:sourceURL:source:)` and the model's `system` instructions
 (`BrightLightsExtraction/ExtractionEngine.swift`), `RoundsProjection` (`BrightLightsChecking/RoundsProjection.swift`),
@@ -91,7 +91,7 @@ source, Oh My Rockness's Popular page captured nothing, and the sources he looke
 
 ## Done when
 
-The tests pass, verification lines 1 and 2 pass ([verification.md](../verification.md)), and closeout (ADR-0005
+The tests pass, verification lines 1 and 2 pass ([verification.md](../../verification.md)), and closeout (ADR-0005
 D16) appends the device gate below.
 
 ## Device gate (Jon)
