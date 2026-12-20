@@ -10,7 +10,7 @@ venues, places and events.*
 
 - [x] **S1** — The trip is the plan
 - [x] **S2** — The trip's map
-- [ ] **S3** — Coming up is the to-do
+- [x] **S3** — Coming up is the to-do
 - [ ] **S4** — Stays is the season
 
 Each slice is one dispatch, in this order.

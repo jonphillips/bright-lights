@@ -278,3 +278,37 @@ private extension Calendar {
     return calendar
   }()
 }
+
+/// A link to a trip in Coming up, with the same option count as the trip.
+public struct ComingUpStay: Identifiable, Sendable {
+  public let stay: Stay
+  public let optionCount: Int
+  public let isCurrent: Bool
+  public var id: Stay.ID { stay.id }
+
+  public static func upcoming(
+    stays: [Stay], listings: [Listing], sources: [Source], reactions: [Reaction], now: Date, calendar: Calendar
+  ) -> [ComingUpStay] {
+    var calendar = calendar
+    calendar.timeZone = TimeZone(identifier: "America/New_York")!
+    let today = calendar.startOfDay(for: now)
+    let horizon = calendar.date(byAdding: .day, value: 60, to: today)!
+    let current = WhatsOnProjection.currentStay(in: stays, now: now, calendar: calendar)
+    return stays.filter {
+      let arrival = calendar.startOfDay(for: $0.arrivesOn)
+      return $0.id == current?.id || (arrival > today && arrival <= horizon)
+    }.sorted {
+      if $0.arrivesOn != $1.arrivesOn { return $0.arrivesOn < $1.arrivesOn }
+      return $0.id.uuidString < $1.id.uuidString
+    }.map { stay in
+      let plan = StayPlanProjection(
+        stay: stay, stays: stays, places: [], planItems: [], visits: [], listings: listings,
+        sources: sources, reactions: reactions, now: now, calendar: calendar
+      )
+      return ComingUpStay(
+        stay: stay, optionCount: plan.days.reduce(0) { $0 + $1.options.count } + (plan.extraDay?.items.count ?? 0),
+        isCurrent: stay.id == current?.id
+      )
+    }
+  }
+}

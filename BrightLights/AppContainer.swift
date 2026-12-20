@@ -319,6 +319,7 @@ private enum ComingUpDeadline: Identifiable {
 private struct WhatsOnScreen: View {
   @Binding var filter: WhatsOnFilter
   @FetchAll private var listings: [Listing]
+  @FetchAll(Listing.canonical.order(by: \.startsAt)) private var tripListings: [Listing]
   @FetchAll(Listing.canonical.where { $0.closesAt.isNot(nil) }) private var runs: [Listing]
   @FetchAll(Source.active.order(by: \.name)) private var sources
   @FetchAll(Stay.order(by: \.arrivesOn)) private var stays
@@ -358,12 +359,14 @@ private struct WhatsOnScreen: View {
     comingUpContent
       .navigationTitle("Coming up")
       .toolbar {
-        ToolbarItem(placement: .primaryAction) {
-          Menu {
-            Picker("Show", selection: $filter) {
-              ForEach(WhatsOnFilter.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-          } label: { Label(filter.title, systemImage: "line.3.horizontal.decrease") }
+        if showEverything {
+          ToolbarItem(placement: .primaryAction) {
+            Menu {
+              Picker("Show", selection: $filter) {
+                ForEach(WhatsOnFilter.allCases, id: \.self) { Text($0.title).tag($0) }
+              }
+            } label: { Label(filter.title, systemImage: "line.3.horizontal.decrease") }
+          }
         }
       }
       .sheet(isPresented: $showingPassed) {
@@ -389,9 +392,17 @@ private struct WhatsOnScreen: View {
     }
   }
 
+  private var upcomingStays: [ComingUpStay] {
+    ComingUpStay.upcoming(stays: stays, listings: tripListings, sources: sources, reactions: reactions, now: dateNow, calendar: .current)
+  }
+
+  private var hasDeadlines: Bool {
+    !projection.deadlines.onSale.isEmpty || !bookingOpenings.isEmpty || !projection.deadlines.closing.isEmpty || !projection.deadlines.ending.isEmpty
+  }
+
   private var comingUpContent: some View {
     List {
-      if !projection.deadlines.onSale.isEmpty || !bookingOpenings.isEmpty || !projection.deadlines.closing.isEmpty || !projection.deadlines.ending.isEmpty {
+      if hasDeadlines {
         Section("Deadlines") {
           ForEach(mixedDeadlines) { deadline in
             switch deadline {
@@ -424,18 +435,20 @@ private struct WhatsOnScreen: View {
           }
         }
       }
-      Toggle("Show everything", isOn: $showEverything)
-      if !showEverything {
-        ForEach(projection.comingUp) { group in
-          Section {
-            if let note = group.note { Text(note).font(.caption).foregroundStyle(.secondary) }
-            if !group.running.isEmpty { itemRows(group.running) }
-            ForEach(group.days) { day in
-              DisclosureGroup(dayTitle(day.date)) { itemRows(projection.filtered(day.items, by: filter)) }
-            }
-          } header: { Text(group.title) }
+      ForEach(upcomingStays) { entry in
+        NavigationLink { StayPlanView(stay: entry.stay) } label: {
+          VStack(alignment: .leading) {
+            Text(StayWindows.title(entry.stay, calendar: .newYork))
+            Text("\(entry.isCurrent ? "Here now · " : "")\(entry.optionCount) \(entry.optionCount == 1 ? "option" : "options")")
+              .font(.caption).foregroundStyle(.secondary)
+          }
         }
+        .accessibilityIdentifier("coming-up-stay-\(entry.id)")
       }
+      if !hasDeadlines && upcomingStays.isEmpty {
+        ContentUnavailableView("Nothing to do in the next 60 days", systemImage: "checklist")
+      }
+      Toggle("Show everything", isOn: $showEverything)
       if showEverything {
         ForEach(projection.showEverythingByWeek) { group in
           Section(group.title) {
@@ -443,7 +456,6 @@ private struct WhatsOnScreen: View {
           }
         }
       }
-      if projection.comingUp.isEmpty { ContentUnavailableView("Nothing in the next 60 days", systemImage: "calendar") }
       passedSection
     }
   }
@@ -460,13 +472,6 @@ private struct WhatsOnScreen: View {
     ForEach(projection.filtered(items, by: filter)) { item in
       InteractiveListingRow(item: item)
     }
-  }
-
-  private func dayTitle(_ date: Date) -> String {
-    let calendar = Calendar.newYork
-    if calendar.isDateInToday(date) { return "Tonight" }
-    if calendar.isDateInTomorrow(date) { return "Tomorrow" }
-    return nyWeekdayDate(date)
   }
 
   private func closingNote(_ count: Int, verb: String) -> String {

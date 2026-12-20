@@ -472,7 +472,9 @@ private func seedNavigationUITestData(householdID: UUID, includeCrashList: Bool,
     if try Stay.fetchCount(db) == 0 || Stay.find(stayID).fetchOne(db) != nil {
       var calendar = Calendar(identifier: .gregorian)
       calendar.timeZone = TimeZone(identifier: "America/New_York")!
-      let arrival = calendar.date(byAdding: .day, value: 10, to: calendar.startOfDay(for: now))!
+      let seedDate = ProcessInfo.processInfo.environment["BRIGHT_LIGHTS_STAY_SEED_DATE"]
+        .flatMap(Double.init).map(Date.init(timeIntervalSince1970:)) ?? now
+      let arrival = calendar.date(byAdding: .day, value: 10, to: calendar.startOfDay(for: seedDate))!
       let departure = calendar.date(byAdding: .day, value: 5, to: arrival)!
       let stay = Stay(id: stayID, householdID: householdID, arrivesOn: arrival, departure: .booked(departure))
       try Stay.upsert { Stay.Draft(stay) }.execute(db)
