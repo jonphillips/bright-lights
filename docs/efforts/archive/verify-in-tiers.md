@@ -5,11 +5,11 @@ everything and runs the app unit tests plus only the UI-test classes its diff to
 the whole UI-test target and the iOS Release build too, for jon-platform's nightly run on the mini. No app code
 changes.
 
-**Implements:** jon-platform [`docs/efforts/verify-in-tiers.md`](https://github.com/jonphillips/jon-platform/blob/main/docs/efforts/verify-in-tiers.md)
+**Implements:** jon-platform [`docs/efforts/archive/verify-in-tiers.md`](https://github.com/jonphillips/jon-platform/blob/main/docs/efforts/archive/verify-in-tiers.md)
 D1 and D5, and jon-platform `docs/ios/drift-control.md` § An app's `scripts/verify`. Branch `effort/verify-in-tiers`.
 One PR. Queued after [calendar-reservations](calendar-reservations.md).
 **Model:** `scripts/check-drift.sh`, new `scripts/verify` and `scripts/app-tests`, and
-[`docs/verification.md`](../verification.md).
+[`docs/verification.md`](../../verification.md).
 
 ## Why
 
