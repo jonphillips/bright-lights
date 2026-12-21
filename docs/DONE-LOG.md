@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-21 — A reservation is one row, and it can log the visit (`effort/calendar-reservations`)
+
+- **Result:** Calendar reservations fold into pinned places and booked listings; saved places can log a visit, and unknown venues can be added. Matching uses ordered name, address, and coordinate tiers, including the architect-approved reverse venue match.
+- **Verification:** Ran against 9b529b4 (pushed to origin/effort/calendar-reservations). Passed: env BRIGHT_LIGHTS_RUN_APP_TESTS=1 scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild test-without-building -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled YES -parallel-testing-worker-count 3; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; swift test --package-path BrightLightsLibrary --filter StayCalendarProjectionTests. Failed: none. Verification line 2 passed, including the full app and UI tests, iOS Release and macOS builds; the library suite reports one existing known issue.
+- **Owed:** calendar-reservations's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-20 — The calendar pickers list the calendars (`effort/calendar-pickers`)
 
 - **Result:** Calendar pickers present their sorted choices and show the selected name after launch; invented calendar UI tests cover both pickers.
