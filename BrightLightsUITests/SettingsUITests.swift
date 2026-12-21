@@ -2,6 +2,41 @@ import XCTest
 
 @MainActor
 final class SettingsUITests: BrightLightsUITestCase {
+  func testBookingCalendarPickerListsWritableCalendars() {
+    checkCalendarPicker(toggle: "Booking reminders", title: "Booking calendar", includesHolidays: false)
+  }
+
+  func testReadCalendarPickerListsCalendars() {
+    checkCalendarPicker(toggle: "Read from", title: "Read from", includesHolidays: true)
+  }
+
+  private func checkCalendarPicker(toggle: String, title: String, includesHolidays: Bool) {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsCalendarUITest"])
+    openCalendarSettings(in: app)
+    let control = app.switches[toggle]
+    XCTAssertTrue(control.waitForExistence(timeout: 10), app.debugDescription)
+    if control.value as? String == "1" { control.tap() }
+    control.tap()
+    XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.buttons["Invented Home"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.buttons["Invented Shared"].exists, app.debugDescription)
+    XCTAssertEqual(app.buttons["Invented Holidays"].exists, includesHolidays, app.debugDescription)
+    app.buttons["Invented Shared"].tap()
+    XCTAssertTrue(app.navigationBars[title].waitForNonExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Invented Shared")).firstMatch
+      .waitForExistence(timeout: 10), app.debugDescription)
+    app.terminate()
+    app.launch()
+    openCalendarSettings(in: app)
+    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Invented Shared")).firstMatch
+      .waitForExistence(timeout: 10), app.debugDescription)
+  }
+
+  private func openCalendarSettings(in app: XCUIApplication) {
+    selectSidebar("Settings", in: app)
+    openSettingsPane("Errands and calendar", in: app)
+  }
+
   func testLeavingNewAndListsForSettingsDoesNotCrash() {
     let app = launchSeededApp()
 
