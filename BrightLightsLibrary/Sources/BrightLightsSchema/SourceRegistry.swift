@@ -31,6 +31,7 @@ private struct RegistrySource: Decodable {
   var captureHelper: String?
   var captureHelperMaxSteps: Int?
   var detailPages: SourceDetailPages?
+  var location: VenueLocation?
 
   enum CodingKeys: String, CodingKey {
     case id, name, area, priority, mode, method, adapter, cadence
@@ -44,11 +45,17 @@ private struct RegistrySource: Decodable {
     case captureHelper = "capture_helper"
     case captureHelperMaxSteps = "capture_helper_max_steps"
     case detailPages = "detail_pages"
-    case pagination
+    case pagination, location
   }
 
   var isSeedable: Bool { mode != "skip" && priority != "retired" && operationalStatus != "retired" }
   var sourceMode: SourceMode? { SourceMode(rawValue: mode) }
+}
+
+public struct VenueLocation: Sendable, Equatable, Decodable {
+  public var address: String
+  public var latitude: Double
+  public var longitude: Double
 }
 
 /// Checker configuration belongs to the bundled registry and never enters the synced schema.
@@ -131,6 +138,20 @@ public extension Source {
   static func checkingOptions(for registryID: String) -> SourceCheckingOptions? {
     checkingOptionsByID[registryID]
   }
+
+  static func venueLocation(for registryID: String) -> VenueLocation? {
+    venueLocationsByID[registryID]
+  }
+
+  private static let venueLocationsByID: [String: VenueLocation] = {
+    guard let url = Bundle.module.url(forResource: "registry", withExtension: "json"),
+      let data = try? Data(contentsOf: url),
+      let registry = try? JSONDecoder().decode(SourceRegistryFile.self, from: data)
+    else { return [:] }
+    return Dictionary(registry.sources.compactMap { source in
+      source.location.map { (source.id, $0) }
+    }, uniquingKeysWith: { first, _ in first })
+  }()
 
   private static let checkingOptionsByID: [String: SourceCheckingOptions] = {
     guard let url = Bundle.module.url(forResource: "registry", withExtension: "json"),

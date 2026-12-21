@@ -13,6 +13,7 @@ import OSLog
 import SQLiteData
 import SwiftUI
 import BrightLightsSchema
+import BrightLightsPlaces
 import Sharing
 #if os(iOS)
 import UIKit
@@ -20,6 +21,7 @@ import UIKit
 
 @main
 struct BrightLightsApp: App {
+  @State private var travelTimes: TravelTimes
 #if os(macOS)
   @NSApplicationDelegateAdaptor(BrightLightsMacDelegate.self) private var macDelegate
   private let checker = CheckerRuntime()
@@ -52,6 +54,9 @@ struct BrightLightsApp: App {
               }
               $0.calendarReader = reader
               $0.calendarWriter = CalendarWriter.testValue
+            }
+            if ProcessInfo.processInfo.arguments.contains("-BrightLightsGettingHomeUITest") {
+              $0.travelTimeClient = TravelTimeClient { _, _, mode, _ in mode == .walking ? 14 : 22 }
             }
             var configuration = Configuration()
             configuration.prepareDatabase { db in
@@ -96,6 +101,25 @@ struct BrightLightsApp: App {
                 try Place.insert { Place.Draft(place) }.execute(db)
               }
             }
+            if ProcessInfo.processInfo.arguments.contains("-BrightLightsGettingHomeUITest") {
+              if !ProcessInfo.processInfo.arguments.contains("-BrightLightsNoApartmentUITest") {
+                try Household.setApartment(.init(address: "12 Imaginary Lane", latitude: 40.72, longitude: -73.96),
+                  householdID: household.id, in: db)
+              }
+              var calendar = Calendar(identifier: .gregorian)
+              calendar.timeZone = TimeZone(identifier: "America/New_York")!
+              let seedDate = ProcessInfo.processInfo.environment["BRIGHT_LIGHTS_STAY_SEED_DATE"]
+                .flatMap(Double.init).map(Date.init(timeIntervalSince1970:)) ?? .now
+              let day = calendar.date(byAdding: .day, value: 10, to: calendar.startOfDay(for: seedDate))!
+              if let venue = try Source.where({ $0.registryID.eq("bell-house") }).fetchOne(db) {
+                let start = calendar.date(bySettingHour: 20, minute: 0, second: 0, of: day)!
+                let listing = Listing(id: UUID(), sourceID: venue.id, stableKey: "imaginary-evening-show",
+                  title: "Imaginary Evening Show", startsAt: start, rung: .adapter, capturedBy: .browser)
+                try Listing.insert { Listing.Draft(listing) }.execute(db)
+                let reaction = Reaction(id: listing.id, listingID: listing.id, kind: .kept, updatedAt: .now)
+                try Reaction.insert { Reaction.Draft(reaction) }.execute(db)
+              }
+            }
             if ProcessInfo.processInfo.arguments.contains("-BrightLightsResponsivenessUITest") {
               try seedResponsivenessUITestData(householdID: household.id, in: db)
             }
@@ -134,6 +158,8 @@ struct BrightLightsApp: App {
       #endif
       fatalError("Bright Lights database setup failed: \(error)")
     }
+    @Dependency(\.travelTimeClient) var travelTimeClient
+    _travelTimes = State(initialValue: TravelTimes(client: travelTimeClient))
     if ProcessInfo.processInfo.arguments.contains("-BrightLightsCloudKitSyncEnabled") {
       UserDefaults.standard.set(true, forKey: "BrightLightsCloudKitSyncEnabled")
     }
@@ -173,10 +199,10 @@ struct BrightLightsApp: App {
 
   var body: some Scene {
     #if os(macOS)
-    WindowGroup { AppContainer().environment(checker) }
+    WindowGroup { AppContainer().environment(checker).environment(\.travelTimes, travelTimes) }
       .commands { CommandGroup(replacing: .appSettings) { SettingsCommand() } }
     #else
-    WindowGroup { AppContainer() }
+    WindowGroup { AppContainer().environment(\.travelTimes, travelTimes) }
     #endif
   }
 }

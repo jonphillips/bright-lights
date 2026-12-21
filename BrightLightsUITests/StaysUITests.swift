@@ -2,6 +2,34 @@ import XCTest
 
 @MainActor
 final class StaysUITests: BrightLightsUITestCase {
+  func testGettingHomeWithAndWithoutApartment() {
+    for hasApartment in [true, false] {
+      let arguments = ["-BrightLightsNextStayUITest", "-BrightLightsGettingHomeUITest"]
+        + (hasApartment ? [] : ["-BrightLightsNoApartmentUITest"])
+      let app = launchSeededApp(extraArguments: arguments, staySeedDate: Date())
+      selectSidebar("While we're here", in: app)
+      let show = app.staticTexts["Imaginary Evening Show"].firstMatch
+      XCTAssertTrue(show.waitForExistence(timeout: 10), app.debugDescription)
+      let row = app.descendants(matching: .any)["listing-getting-home"].firstMatch
+      if hasApartment {
+        XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(row.label.contains("14 min walk home"), app.debugDescription)
+      } else {
+        XCTAssertFalse(row.exists, app.debugDescription)
+      }
+      show.tap()
+      XCTAssertTrue(app.staticTexts["Performers"].waitForExistence(timeout: 10), app.debugDescription)
+      let detail = app.descendants(matching: .any)["listing-detail-getting-home"].firstMatch
+      if hasApartment {
+        XCTAssertTrue(detail.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(detail.label.contains("Walk 14 min · Transit 22 min"), app.debugDescription)
+      } else {
+        XCTAssertFalse(detail.waitForExistence(timeout: 2), app.debugDescription)
+      }
+      app.terminate()
+    }
+  }
+
   func testWhileHereShowsAndOpensNextStay() {
     let seedDate = Date()
     let app = launchSeededApp(extraArguments: ["-BrightLightsNextStayUITest"], staySeedDate: seedDate)

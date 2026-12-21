@@ -4,8 +4,8 @@
 long it takes to get home: "12 min walk home" or "35 min home by transit", from Apple Maps at about the time the show
 lets out. A listing's detail and a place's dossier show walking and transit minutes. No schema change.
 
-**Implements:** [ADR-0024](../decisions/0024-getting-home.md). Branch `effort/getting-home`. One PR. Queued after
-[trip-map-labels](archive/trip-map-labels.md).
+**Implements:** [ADR-0024](../../decisions/0024-getting-home.md). Branch `effort/getting-home`. One PR. Queued after
+[trip-map-labels](trip-map-labels.md).
 **Model:** `docs/sources/registry.json` and its bundled copy, `RegistrySource` and `Source.checkingOptions(for:)`
 (`BrightLightsSchema/SourceRegistry.swift`), `Household.apartment`, `WhatsOnItem`, `WalkingTimeClient`
 (`BrightLightsMCP/Sources/BrightLightsMCPServer/WalkingTimeClient.swift`), `PlaceDistance`, `ListingRow` and
@@ -49,7 +49,9 @@ rejected.
    `testValue` reports an unimplemented call; previews return fixed minutes.
 6. **`TravelTimes`**, an actor in `BrightLightsPlaces`, wraps the client for the app: it remembers answers for the
    session, keyed by both coordinates rounded to 4 decimal places, the mode, and the departure rounded down to the
-   hour; it shares one request among callers asking the same key at once; and it doesn't remember a nil. The app holds
+   hour; it shares one request among callers asking the same key at once; and it doesn't remember a nil. It sends one
+   request to Apple Maps at a time, queuing the rest, as Galavant's `TripPlanningModel.fetchMissingETAs` does: MapKit
+   throttles a burst of `calculateETA` calls, and a throttled call is a nil that leaves the row blank. The app holds
    one instance. Nothing is written to disk or synced.
 7. **The MCP helper's `WalkingTimeClient.live`** calls `TravelTimeClient.liveValue` with `.walking` and no departure.
    Its public shape stays, so the MCP tests don't change.
@@ -64,9 +66,10 @@ rejected.
    - `GettingHome.detailText(walk: Int?, transit: Int?) -> String?`: "Walk N min · Transit N min", dropping a missing
      half, and nil when both are missing.
 9. **The trip's rows.** In `StayPlanView`, a listing row (an option, an extra-day item, a running show, and a
-   booking) asks, in a `.task` keyed on the listing's ID, for walking and transit minutes from the venue to the
-   apartment at `GettingHome.departure`, when all three of the venue location, the apartment and the departure are
-   there. `ListingRow` gains `gettingHome: String?`, shown as a `.caption` `.secondary` line with a `figure.walk` or
+   booking) asks, in a `.task` keyed on the listing's ID, for walking minutes from the venue to the apartment at
+   `GettingHome.departure`, when all three of the venue location, the apartment and the departure are there, and for
+   transit minutes only when the walk is over 20 minutes or has no answer (`rowText` doesn't read transit
+   otherwise). `ListingRow` gains `gettingHome: String?`, shown as a `.caption` `.secondary` line with a `figure.walk` or
    `tram.fill` symbol after the date line. Rows elsewhere (Coming up, Events to Review) pass nil and ask nothing.
    Identifier `listing-getting-home`. The booking row in the day section shows the same line.
 10. **`ListingDetailView`**, for a listing with a departure, a venue location and the apartment, adds a "Getting home"
@@ -88,7 +91,8 @@ rejected.
 - `GettingHomeTests`: `departure` is nil for a run and for a 2 PM start, and 10:00 PM for an 8 PM start; `rowText`
   picks walking at 20, transit at 21, nil with only a 45-minute walk; `detailText` drops a missing half.
 - `TravelTimesTests`, with an injected client that counts calls: two callers with the same key make one request; a
-  departure in the same hour reuses it, the next hour doesn't; a nil answer is asked again.
+  departure in the same hour reuses it, the next hour doesn't; a nil answer is asked again; two different keys asked
+  at once reach the client one after the other, never overlapping.
 - UI test, in the trip's class, with a launch seed that sets an invented apartment, a stay, and an 8 PM option at a
   venue with a location, and a `travelTimeClient` override returning 14 walking and 22 transit minutes:
   `listing-getting-home` reads "14 min walk home"; the detail's `listing-detail-getting-home` reads "Walk 14 min ·
@@ -97,7 +101,7 @@ rejected.
 
 ## Done when
 
-The tests pass, `scripts/verify` passes ([verification.md](../verification.md)), the PR body has the venue table, and
+The tests pass, `scripts/verify` passes ([verification.md](../../verification.md)), the PR body has the venue table, and
 closeout (ADR-0005 D16) appends the device gate below.
 
 ## Device gate (Jon)

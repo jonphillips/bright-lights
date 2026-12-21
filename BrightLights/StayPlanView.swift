@@ -122,7 +122,7 @@ struct StayPlanView: View {
               .accessibilityIdentifier("while-here-next-stay")
             }
             if !projection.running.isEmpty {
-              Section("Running") { ForEach(projection.running) { InteractiveListingRow(item: $0) } }
+              Section("Running") { ForEach(projection.running) { InteractiveListingRow(item: $0, showsGettingHome: true) } }
             }
             if projection.isEnded, !recap.isEmpty { recapSection(recap, title: "Recap") }
             ForEach(projection.days) { day in
@@ -167,6 +167,7 @@ struct StayPlanView: View {
                           Text(item.listing.title).font(.headline)
                           Text("\(ListingDisplay.newYorkDateTime(item.listing.startsAt)) · \(item.sourceName)")
                             .font(.subheadline).foregroundStyle(.secondary)
+                            .modifier(ListingGettingHome(listing: item.listing, style: .row))
                         }
                       }
                     }
@@ -204,7 +205,7 @@ struct StayPlanView: View {
                 #endif
                 if !options.isEmpty {
                   Text("Options").font(.caption).foregroundStyle(.secondary)
-                  ForEach(options) { InteractiveListingRow(item: $0) }
+                  ForEach(options) { InteractiveListingRow(item: $0, showsGettingHome: true) }
                 }
               }
               .id(day.date)
@@ -212,7 +213,7 @@ struct StayPlanView: View {
             }
             if let extraDay = projection.extraDay {
               Section("If you stay through \(extraDay.date.formatted(Date.FormatStyle(timeZone: Calendar.newYork.timeZone).weekday(.abbreviated).month(.abbreviated).day()))") {
-                ForEach(extraDay.items) { InteractiveListingRow(item: $0) }
+                ForEach(extraDay.items) { InteractiveListingRow(item: $0, showsGettingHome: true) }
               }
             }
             Section {

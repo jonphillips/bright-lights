@@ -354,7 +354,7 @@ struct SchemaTests {
       try Source.syncFromRegistry(in: db, sharing: { _ in .private })
       let sources = try Source.fetchAll(db)
       let byID = Dictionary(uniqueKeysWithValues: sources.map { ($0.registryID, $0) })
-      #expect(try Household.fetchAll(db).first?.registryVersion == "1.6")
+      #expect(try Household.fetchAll(db).first?.registryVersion == "1.7")
       for id in ["babys-all-right", "forest-hills", "brooklyn-paramount", "irving-plaza", "bell-house",
         "playwrights-horizons", "timeout-ny", "vulture", "new-yorker"] {
         let source = try #require(byID[id])
@@ -2615,12 +2615,32 @@ struct SchemaTests {
     #expect(applied.contains("Add listing event URL v17"))
   }
 
-  private func registryData(id: String, name: String, listingURL: String, version: String = "1.6") -> Data {
+  private func registryData(id: String, name: String, listingURL: String, version: String = "1.7") -> Data {
     let registry: [String: Any] = ["registry_version": version, "sources": [[
       "id": id, "name": name, "source_type": "venue", "area": "NYC", "priority": "core",
       "listing_url": listingURL, "registered_hosts": ["thetownhall.org"], "mode": "manual",
       "method": "manual", "cadence": "weekly"
     ]]]
     return try! JSONSerialization.data(withJSONObject: registry)
+  }
+}
+
+@Test func bundledVenueLocations() throws {
+  let bell = try #require(Source.venueLocation(for: "bell-house"))
+  #expect(bell.address == "149 Seventh St")
+  #expect(Source.venueLocation(for: "donyc") == nil)
+  let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    .deletingLastPathComponent().appendingPathComponent("Sources/BrightLightsSchema/Resources/registry.json")
+  let data = try Data(contentsOf: path)
+  let registry = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+  let sources = try #require(registry["sources"] as? [[String: Any]])
+  for source in sources {
+    guard let location = source["location"] as? [String: Any] else { continue }
+    let address = try #require(location["address"] as? String)
+    let lat = try #require(location["latitude"] as? Double)
+    let lon = try #require(location["longitude"] as? Double)
+    #expect(!address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    #expect((40.555...40.905).contains(lat))
+    #expect((-74.135 ... -73.785).contains(lon))
   }
 }

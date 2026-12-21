@@ -1,6 +1,5 @@
-import CoreLocation
+import BrightLightsPlaces
 import Foundation
-import MapKit
 
 /// Walking minutes from one coordinate to another. A missing value means Apple Maps did not answer.
 public struct WalkingTimeClient: Sendable {
@@ -12,17 +11,8 @@ public struct WalkingTimeClient: Sendable {
   }
 
   public static let live = WalkingTimeClient { fromLatitude, fromLongitude, toLatitude, toLongitude in
-    let source = MKMapItem(location: CLLocation(latitude: fromLatitude, longitude: fromLongitude), address: nil)
-    let destination = MKMapItem(location: CLLocation(latitude: toLatitude, longitude: toLongitude), address: nil)
-    let request = MKDirections.Request()
-    request.source = source
-    request.destination = destination
-    request.transportType = .walking
-    do {
-      let response = try await MKDirections(request: request).calculateETA()
-      return Int(ceil(response.expectedTravelTime / 60))
-    } catch {
-      return nil
-    }
+    return await TravelTimeClient.liveValue.minutes(
+      Coordinate(latitude: fromLatitude, longitude: fromLongitude),
+      Coordinate(latitude: toLatitude, longitude: toLongitude), .walking, nil)
   }
 }
