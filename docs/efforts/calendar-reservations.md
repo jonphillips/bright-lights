@@ -7,7 +7,7 @@ so a named reservation isn't lost to a neighbor's coordinates. A reservation for
 *venue***. No schema change.
 
 **Implements:** [ADR-0019](../decisions/0019-the-calendar-and-stays.md) Amendment 2. Branch
-`effort/calendar-reservations`. One PR. Queued after [calendar-pickers](calendar-pickers.md).
+`effort/calendar-reservations`. One PR. Queued after [calendar-pickers](archive/calendar-pickers.md).
 **Model:** `StayCalendarProjection` (matching, `Row`, `Offer`, `TimelineRow`, `timelineRows`) and `StayGlance` in
 `BrightLightsPlaces`. `StayPlanView` (`placeRow`, `pin`, `logVisit`, the timeline `switch`) and `CalendarEventRow`
 in the app. `MapPlacePicker(initialQuery:)` and `PlaceOperations.add` for the Add offer, as `AddPlaceView` uses
