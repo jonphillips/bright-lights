@@ -1,6 +1,6 @@
-# Next Up — The trip's pins say their day and their name
+# Next Up — Getting home
 
-**Slices:** effort `trip-map-labels`
-**Briefs:** [docs/efforts/trip-map-labels.md](efforts/trip-map-labels.md)
+**Slices:** effort `getting-home`
+**Briefs:** [docs/efforts/getting-home.md](efforts/getting-home.md)
 **Done when:** per the brief
 **Owed:** see [device-passes.md](device-passes.md)

@@ -4,8 +4,8 @@
 W, Th, F, Sa, Su) inside its day's color, and each day chip starts with a dot in that day's color. No numbers, no
 schema change.
 
-**Implements:** [ADR-0008 Amendment 4](../decisions/0008-the-stay-plan.md#amendment-4--pins-say-their-day-and-their-name-proposed-2026-12-21).
-Branch `effort/trip-map-labels`. One PR. Queued ahead of [getting-home](getting-home.md).
+**Implements:** [ADR-0008 Amendment 4](../../decisions/0008-the-stay-plan.md#amendment-4--pins-say-their-day-and-their-name-proposed-2026-12-21).
+Branch `effort/trip-map-labels`. One PR. Queued ahead of [getting-home](../getting-home.md).
 **Model:** `StayTripMap.Pin` and `StayTripMap.pins` (`BrightLightsPlaces/StayTripMap.swift`), `DayPalette`
 (`BrightLights/DayPalette.swift`), and `StayPlanView.tripMap` and `dayChip` (`BrightLights/StayPlanView.swift`).
 
@@ -55,7 +55,7 @@ pins still carry no number.
 
 ## Done when
 
-The tests pass, `scripts/verify` passes ([verification.md](../verification.md)), and closeout (ADR-0005 D16) appends
+The tests pass, `scripts/verify` passes ([verification.md](../../verification.md)), and closeout (ADR-0005 D16) appends
 the device gate below.
 
 ## Device gate (Jon)
