@@ -7,7 +7,7 @@ list must reproduce the bug first. No schema change.
 
 **Implements:** a bug fix, no ADR. `BookingCalendarSettingsRow` came from M10 S4 (#120), and
 `ReadCalendarSettingsRow` from M11 S2 (#154). Branch `effort/calendar-pickers`. One PR. Queued after
-[faster-ui-tests](faster-ui-tests.md).
+[faster-ui-tests](archive/faster-ui-tests.md).
 **Model:** `BookingCalendarSettingsRow`, `ReadCalendarSettingsRow` and `BookingReminderCalendarChoices`
 (`BrightLights/SettingsView.swift`), and the UI-test dependency setup in `BrightLights/BrightLightsApp.swift`.
 `CalendarReader` is jon-platform's `CalendarKit`. Don't change it.
