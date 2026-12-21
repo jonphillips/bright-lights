@@ -12,7 +12,7 @@ jon-platform `docs/adr/`.
 | [0005](0005-rounds-and-browser-capture.md) | Rounds: a due-list of sources, captured in the in-app browser while Jon reads, on the Capture tab; a source fixed from the app; every source with its state; Next, look, Next; looking counts | accepted |
 | [0006](0006-screening-and-the-taste-record.md) | Screening: new listings are kept or cleared, and a taste record outlives them; one review across sources (Amendment 1, proposed) | accepted |
 | [0007](0007-places-and-the-check-sheet.md) | Places: a map and an ideas list, with one shared standing per place (the check sheet) and an optional season; two places that are one are merged (Amendment 1, proposed) | accepted |
-| [0008](0008-the-stay-plan.md) | The stay plan: a list and the days, with errands from a shared Reminders list; While we're here is the trip, Coming up the to-do, and Stays the season | accepted |
+| [0008](0008-the-stay-plan.md) | The stay plan: a list and the days, with errands from a shared Reminders list; While we're here is the trip, Coming up the to-do, and Stays the season; the trip's pins show their name and weekday, and the day chips their color (Amendment 4, proposed) | accepted |
 | [0009](0009-production-and-wendy.md) | Production starts empty; registry writes gated by version; a shared household survives; Wendy joins through a share; one store per environment (Amendment 1) | accepted |
 | [0010](0010-taste-suggests-jon-decides.md) | Taste: counts sort a screen, the model suggests keep or clear with a reason, and only a tap decides; taste notes; the suggestion kept beside the decision | proposed |
 | [0011](0011-place-lists.md) | Place lists: a published list we follow, every entry a place, the check mark is the place's standing, and our score on it; a list's ratings, correctable by hand; a list on several pages; places added by hand; a tally across lists | accepted |
@@ -27,6 +27,7 @@ jon-platform `docs/adr/`.
 | [0020](0020-when-to-come-next.md) | When to come next: the app scores each possible week from what's only on then, weighted by reactions and taste counts; home commitments on the calendar rule weeks out; a tap adds the stay | proposed |
 | [0021](0021-where-we-are.md) | Where we are: the blue dot on the Places map and a Near me filter; location is Galavant's ADR-0046 (when-in-use, asked on use, never stored or synced) and never leaves the device | proposed |
 | [0022](0022-artists-jon-plays.md) | Artists Jon plays: Vinyl Fever writes an artist file on the mini, the mini matches it to listings by exact name and syncs only the matches; a row says "Jon played 214×", and Likely first puts them first | proposed |
+| [0023](0023-the-apartment.md) | The apartment: an address and coordinate on the household, chosen from Apple Maps; a house pin on the maps, and Near the apartment on Places | proposed |
+| [0024](0024-getting-home.md) | Getting home: venue locations in the source registry; the trip's evening shows say the walk or transit time home from Apple Maps, and details show both; nothing stored | proposed |
 
 Status changes to **accepted** when Jon merges the plan PR that proposes it.
-| [0023](0023-the-apartment.md) | The apartment: an address and coordinate on the household, chosen from Apple Maps; a house pin on the maps, and Near the apartment on Places | proposed |

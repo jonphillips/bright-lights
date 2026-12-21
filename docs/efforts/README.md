@@ -9,3 +9,5 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
+| [trip-map-labels](trip-map-labels.md) | [ADR-0008](../decisions/0008-the-stay-plan.md) Amendment 4 | Ready |
+| [getting-home](getting-home.md) | [ADR-0024](../decisions/0024-getting-home.md) | Ready |

@@ -1,6 +1,6 @@
 # Bright Lights — Product Brief
 
-*Last updated: 2026-12-20. Grew out of [BRAINSTORM.md](BRAINSTORM.md); the facts about sources come from
+*Last updated: 2026-12-21. Grew out of [BRAINSTORM.md](BRAINSTORM.md); the facts about sources come from
 [sources/SURVEY.md](sources/SURVEY.md).*
 
 ## What it is
@@ -67,7 +67,8 @@ Sources seeded from the survey; automated checks on the Mac; the extraction engi
 - **Editorial picks** attached to listings (The New Yorker Goings On RSS first).
 - **The apartment** ([ADR-0023](decisions/0023-the-apartment.md)): its location on the household, a house pin on the
   maps, and Near the apartment on Places.
-- **Getting home:** travel-time estimates from the apartment.
+- **Getting home:** the trip's evening shows say the walk or transit time home from the apartment, from venue
+  locations in the source registry ([ADR-0024](decisions/0024-getting-home.md)).
 - **Chat access** through jon-platform's `MCPServerKit` / `ChatAccessKit`: chat staging is M7 (ADR-0014).
 - **The calendar and stays (M11):** a stay's days show what's on one chosen calendar, read live. Matches offer to
   mark a listing booked or put a place on a day, and flights offer stays. Only a tap changes anything

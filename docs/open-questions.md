@@ -82,16 +82,17 @@
     Revisit once M9 has run for a while: its hours may be enough to fill meals.
   - **Progress by neighborhood** ("tried 11 of 27 in Williamsburg"). Needs a neighborhood per place, maybe from the
     Apple Maps address.
-  - **Getting home** from places as well as listings, and **places in chat access**.
+  - **Getting home** is [ADR-0024](decisions/0024-getting-home.md), for listings and places. Still open: **places in
+    chat access**.
 - **Stays.** M11 reads one chosen calendar into stays (ADR-0019), and M12 suggests when to come next (ADR-0020).
   After M12 has run for a couple of months: if home commitments live on another calendar, a second choice ("Rule
   out weeks from"); and whether the chat should read the candidate weeks through a tool.
 - **What the trip's map can't pin yet** (ADR-0008 Amendment 3 D4, 2026-12-19). Decide after M14 S2's device pass,
   from what Jon says he wanted pinned:
-  - **The apartment** is settled by [ADR-0023](decisions/0023-the-apartment.md) (Jon, 2026-12-20). Later: walking
-    times from it ("getting home"), and the chat's `near` taking "the apartment".
-  - **Listings.** Venues aren't places (ADR-0007) and a source has no location, so options stay in the list. A
-    location per venue in the source registry would pin them without making venues places.
+  - **The apartment** is settled by [ADR-0023](decisions/0023-the-apartment.md) (Jon, 2026-12-20). Getting home
+    from it is [ADR-0024](decisions/0024-getting-home.md). Later: the chat's `near` taking "the apartment".
+  - **Listings.** Venues aren't places (ADR-0007), so options stay in the list. ADR-0024 puts a location on each
+    venue in the source registry, which would pin them without making venues places.
 - **Recaps, past the first one** (Jon, 2026-12-11: "à la Spotify Wrapped or Beli reports"). The stay recap effort
   is the placeholder. Ideas for later:
   - **A quarter or a year:** top venue, neighborhood and cuisine; the mix of what we saw ("40% stand-up"); the
