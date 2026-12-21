@@ -1324,22 +1324,26 @@ struct PlaceDetailView: View {
 
   private var currentPlace: Place { livePlace ?? place }
   private var currentWhen: PlaceWhen { currentPlace.when }
+  private var placeTravelRequest: TravelRequest? {
+    guard let apartment = households.first(where: { $0.id == currentPlace.householdID })?.apartment else { return nil }
+    return TravelRequest(from: Coordinate(latitude: apartment.latitude, longitude: apartment.longitude),
+      to: Coordinate(latitude: currentPlace.latitude, longitude: currentPlace.longitude), departure: nil)
+  }
 
   private func placeForm(labels: PlaceDetailLabels) -> some View {
     Form {
       PlacePicturesHeader(place: currentPlace)
       Section {
         if case .navigationBar = chrome { Text(currentPlace.name).font(.title2.weight(.semibold)) }
-        Text(placeMetadata(labels: labels)).font(.subheadline).foregroundStyle(.secondary)
-          .accessibilityIdentifier("place-detail-metadata")
         if let address = currentPlace.address, !address.isEmpty {
+          Text(placeMetadata(labels: labels)).font(.subheadline).foregroundStyle(.secondary)
+            .accessibilityIdentifier("place-detail-metadata")
           Text(address).font(.subheadline).foregroundStyle(.secondary)
-        }
-        if let apartment = households.first(where: { $0.id == currentPlace.householdID })?.apartment {
-          GettingHomeEstimate(request: TravelRequest(
-            from: Coordinate(latitude: apartment.latitude, longitude: apartment.longitude),
-            to: Coordinate(latitude: currentPlace.latitude, longitude: currentPlace.longitude), departure: nil),
-            style: .placeDetail)
+            .modifier(GettingHomeEstimate(request: placeTravelRequest, style: .placeDetail))
+        } else {
+          Text(placeMetadata(labels: labels)).font(.subheadline).foregroundStyle(.secondary)
+            .accessibilityIdentifier("place-detail-metadata")
+            .modifier(GettingHomeEstimate(request: placeTravelRequest, style: .placeDetail))
         }
         let otherLabels = labels.labeledFacets.filter { $0.seedKey != .neighborhood }
           .flatMap(\.labels).filter { labels.assignedIDs.contains($0.id) }.map(\.name)

@@ -167,7 +167,7 @@ struct StayPlanView: View {
                           Text(item.listing.title).font(.headline)
                           Text("\(ListingDisplay.newYorkDateTime(item.listing.startsAt)) · \(item.sourceName)")
                             .font(.subheadline).foregroundStyle(.secondary)
-                          ListingGettingHome(listing: item.listing, style: .row)
+                            .modifier(ListingGettingHome(listing: item.listing, style: .row))
                         }
                       }
                     }

@@ -14,7 +14,7 @@ struct TravelRequest: Hashable {
   var departure: Date?
 }
 
-struct GettingHomeEstimate: View {
+struct GettingHomeEstimate: ViewModifier {
   enum Style { case row, listingDetail, placeDetail }
   let request: TravelRequest?
   let style: Style
@@ -23,8 +23,21 @@ struct GettingHomeEstimate: View {
   @State private var walk: Int?
   @State private var transit: Int?
 
-  var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
+  func body(content: Content) -> some View {
+    Group {
+      content.task(id: request) {
+        walk = nil; transit = nil
+        guard let request, let travelTimes else { return }
+        let departure = request.departure ?? (style == .placeDetail ? now : nil)
+        let walking = await travelTimes.minutes(from: request.from, to: request.to, mode: .walking, departingAt: departure)
+        guard !Task.isCancelled else { return }
+        walk = walking
+        if style != .row || walking.map({ $0 > 20 }) != false {
+          let transitTime = await travelTimes.minutes(from: request.from, to: request.to, mode: .transit, departingAt: departure)
+          guard !Task.isCancelled else { return }
+          transit = transitTime
+        }
+      }
       switch style {
       case .row:
         if let text = GettingHome.rowText(walk: walk, transit: transit) {
@@ -48,27 +61,20 @@ struct GettingHomeEstimate: View {
         }
       }
     }
-    .task(id: request) {
-      walk = nil; transit = nil
-      guard let request, let travelTimes else { return }
-      let departure = request.departure ?? (style == .placeDetail ? now : nil)
-      let walking = await travelTimes.minutes(from: request.from, to: request.to, mode: .walking, departingAt: departure)
-      guard !Task.isCancelled else { return }
-      walk = walking
-      if style != .row || walking.map({ $0 > 20 }) != false {
-        let transitTime = await travelTimes.minutes(from: request.from, to: request.to, mode: .transit, departingAt: departure)
-        guard !Task.isCancelled else { return }
-        transit = transitTime
-      }
-    }
   }
 }
 
-struct ListingGettingHome: View {
+struct ListingGettingHome: ViewModifier {
   let listing: Listing
   let style: GettingHomeEstimate.Style
   @FetchAll private var sources: [Source]
   @FetchAll private var households: [Household]
+
+  init(listing: Listing, style: GettingHomeEstimate.Style) {
+    self.listing = listing
+    self.style = style
+    _sources = FetchAll(Source.where { $0.id.eq(listing.sourceID) })
+  }
 
   private var request: TravelRequest? {
     guard let source = sources.first(where: { $0.id == listing.sourceID }),
@@ -79,5 +85,7 @@ struct ListingGettingHome: View {
       to: Coordinate(latitude: apartment.latitude, longitude: apartment.longitude), departure: departure)
   }
 
-  var body: some View { GettingHomeEstimate(request: request, style: style) }
+  func body(content: Content) -> some View {
+    content.modifier(GettingHomeEstimate(request: request, style: style))
+  }
 }

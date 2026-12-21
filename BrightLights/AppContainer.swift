@@ -517,7 +517,7 @@ struct ListingDetailView: View {
           Text(line).font(.caption).foregroundStyle(.secondary)
         }
         LabeledContent("When", value: item.listing.closesAt.map { "\(ListingDisplay.newYorkDateTime(item.listing.startsAt)) – \(ListingDisplay.newYorkDateTime($0))" } ?? ListingDisplay.newYorkDateTime(item.listing.startsAt))
-        ListingGettingHome(listing: item.listing, style: .listingDetail)
+          .modifier(ListingGettingHome(listing: item.listing, style: .listingDetail))
         LabeledContent("Status", value: item.badge ?? item.listing.status.rawValue.capitalized)
         if let onSale = item.listing.onSaleAt { LabeledContent("On sale", value: ListingDisplay.newYorkDateTime(onSale)) }
         ForEach(ListingDisplay.links(

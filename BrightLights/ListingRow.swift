@@ -58,6 +58,10 @@ struct ListingRow: View {
     }
     return nyTime(item.listing.startsAt) + (TimeZone.current.identifier == "America/New_York" ? "" : " ET")
   }
+  private var dateLine: some View {
+    Text("\(listingDate) · \(item.sourceName)\(item.listing.room.map { " · \($0)" } ?? "")")
+      .font(.subheadline).foregroundStyle(.secondary)
+  }
   var body: some View {
     VStack(alignment: .leading, spacing: 3) {
       HStack {
@@ -72,9 +76,11 @@ struct ListingRow: View {
           )).font(.caption).foregroundStyle(.secondary)
         }
       }
-      Text("\(listingDate) · \(item.sourceName)\(item.listing.room.map { " · \($0)" } ?? "")")
-        .font(.subheadline).foregroundStyle(.secondary)
-      if gettingHome { ListingGettingHome(listing: item.listing, style: .row) }
+      if gettingHome {
+        dateLine.modifier(ListingGettingHome(listing: item.listing, style: .row))
+      } else {
+        dateLine
+      }
       if let badge = item.badge { Text(badge).font(.caption).foregroundStyle(.orange) }
     }
     .padding(.vertical, 3)
