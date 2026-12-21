@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode-beta.app/Contents/Developer ]]; then
+  export DEVELOPER_DIR=/Applications/Xcode-beta.app/Contents/Developer
+fi
+quiet_run="${JON_PLATFORM:-$HOME/code/jon-platform}/scripts/quiet-run"
+qr=(); if [[ -x "$quiet_run" ]]; then qr=("$quiet_run"); fi
+"${qr[@]}" xcodebuild -project BrightLights.xcodeproj -scheme BrightLights \
+  -destination 'generic/platform=iOS Simulator' -onlyUsePackageVersionsFromResolvedFile -configuration Release build

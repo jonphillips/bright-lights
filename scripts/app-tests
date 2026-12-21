@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+selectors=(-only-testing:BrightLightsTests)
+if [[ "${1:-}" == --all && "$#" == 1 ]]; then
+  selectors=()
+else
+  for class in "$@"; do
+    if [[ ! "$class" =~ ^[A-Za-z_][A-Za-z0-9_]*$ || ! -f "BrightLightsUITests/$class.swift" ]]; then
+      echo "app-tests: unknown UI-test class: $class" >&2
+      exit 1
+    fi
+    selectors+=("-only-testing:BrightLightsUITests/$class")
+  done
+fi
+if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode-beta.app/Contents/Developer ]]; then
+  export DEVELOPER_DIR=/Applications/Xcode-beta.app/Contents/Developer
+fi
+simulator_udid="$(xcrun simctl list devices available --json | python3 -c '
+import json, sys
+name = sys.argv[1]
+devices = json.load(sys.stdin)["devices"]
+matches = [device["udid"] for group in devices.values() for device in group if device["name"] == name]
+if len(matches) != 1:
+    sys.exit(f"app-tests: expected one available simulator named {name}; found {len(matches)}.")
+print(matches[0])
+' 'iPad Pro 13-inch (M5)')"
+xcrun simctl bootstatus "$simulator_udid" -b
+xcrun simctl uninstall "$simulator_udid" com.jonphillips.BrightLights
+quiet_run="${JON_PLATFORM:-$HOME/code/jon-platform}/scripts/quiet-run"
+qr=(); if [[ -x "$quiet_run" ]]; then qr=("$quiet_run"); fi
+"${qr[@]}" xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights \
+  -destination "platform=iOS Simulator,id=$simulator_udid" -onlyUsePackageVersionsFromResolvedFile \
+  -parallel-testing-enabled YES -parallel-testing-worker-count 3 ${selectors[@]+"${selectors[@]}"}

@@ -2,8 +2,6 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-app_test_simulator="iPad Pro 13-inch (M5)"
-app_test_workers=3
 cd "$repo_root"
 
 if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode-beta.app/Contents/Developer ]]; then
@@ -62,35 +60,12 @@ if [[ "$ui_test_source_count" -eq 0 ]]; then
 fi
 "${qr[@]}" xcodebuild -project BrightLights.xcodeproj -scheme BrightLights \
   -destination 'generic/platform=iOS Simulator' -onlyUsePackageVersionsFromResolvedFile build-for-testing
-if [[ "${BRIGHT_LIGHTS_RUN_APP_TESTS:-}" == 1 ]]; then
-  simulator_udid="$(xcrun simctl list devices available --json | python3 -c '
-import json, sys
-name = sys.argv[1]
-devices = json.load(sys.stdin)["devices"]
-matches = [device["udid"] for group in devices.values() for device in group if device["name"] == name]
-if len(matches) != 1:
-    sys.exit(f"check-drift.sh: expected one available simulator named {name}; found {len(matches)}.")
-print(matches[0])
-' "$app_test_simulator")"
-  xcrun simctl bootstatus "$simulator_udid" -b
-  xcrun simctl uninstall "$simulator_udid" com.jonphillips.BrightLights
-  "${qr[@]}" xcodebuild test-without-building -project BrightLights.xcodeproj -scheme BrightLights \
-    -destination "platform=iOS Simulator,id=$simulator_udid" -onlyUsePackageVersionsFromResolvedFile \
-    -parallel-testing-enabled YES -parallel-testing-worker-count "$app_test_workers"
-fi
-"${qr[@]}" xcodebuild -project BrightLights.xcodeproj -scheme BrightLights \
-  -destination 'generic/platform=iOS Simulator' -onlyUsePackageVersionsFromResolvedFile -configuration Release build
 "${qr[@]}" xcodebuild -project BrightLights.xcodeproj -scheme BrightLights \
   -destination 'generic/platform=macOS' -onlyUsePackageVersionsFromResolvedFile \
   CODE_SIGNING_ALLOWED=NO build
 
-if [[ "${BRIGHT_LIGHTS_RUN_APP_TESTS:-}" == 1 ]]; then
-  echo "check-drift.sh: registry, SwiftLint, BrightLightsLibrary and BrightLightsMCP tests, check-report fixture, app tests, iOS Release and macOS builds passed."
-else
-  echo "App tests: COMPILED AND LINKED, NOT RUN."
-  echo "Set BRIGHT_LIGHTS_RUN_APP_TESTS=1 to run them on the iPad simulator (verification.md line 2)."
-  echo "check-drift.sh: registry, SwiftLint, BrightLightsLibrary and BrightLightsMCP tests, check-report fixture, app test bundle, iOS Release and macOS builds passed."
-fi
+echo "App tests: COMPILED AND LINKED, NOT RUN."
+echo "check-drift.sh: registry, SwiftLint, package tests, check-report fixture, app test bundle and macOS build passed."
 
 check_handoff="${JON_PLATFORM:-$HOME/code/jon-platform}/scripts/check-handoff"
 if [[ -x "$check_handoff" ]]; then
