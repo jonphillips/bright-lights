@@ -547,7 +547,8 @@ struct StayPlanView: View {
           dayChip("All", selected: selectedDay == nil, hasPins: true) { chooseDay(nil) }
           ForEach(Array(days.enumerated()), id: \.element.id) { index, day in
             dayChip(day.date.formatted(Date.FormatStyle(timeZone: Calendar.newYork.timeZone).weekday(.abbreviated).day()),
-              selected: selectedDay == index, hasPins: pins.contains { $0.dayIndex == index }) { chooseDay(index) }
+              selected: selectedDay == index, hasPins: pins.contains { $0.dayIndex == index },
+              color: DayPalette.color(forDay: index + 1)) { chooseDay(index) }
           }
         }.padding(8)
       }.background(.bar)
@@ -562,11 +563,22 @@ struct StayPlanView: View {
           Annotation(pin.title, coordinate: CLLocationCoordinate2D(latitude: pin.latitude, longitude: pin.longitude)) {
             Button { selectPin(pin.target, pins: pins) } label: {
               Circle().fill(pin.dayIndex.map { DayPalette.color(forDay: $0 + 1) } ?? .secondary)
-                .frame(width: selectedPin == pin.target ? 24 : 18, height: selectedPin == pin.target ? 24 : 18)
+                .frame(width: pin.dayCode == nil ? (selectedPin == pin.target ? 24 : 18) : (selectedPin == pin.target ? 26 : 20),
+                  height: pin.dayCode == nil ? (selectedPin == pin.target ? 24 : 18) : (selectedPin == pin.target ? 26 : 20))
+                .overlay {
+                  if let code = pin.dayCode, let index = pin.dayIndex {
+                    Text(code).font(.system(size: selectedPin == pin.target ? 12 : 10, weight: .bold, design: .rounded))
+                      .foregroundStyle(DayPalette.foreground(forDay: index + 1))
+                      .lineLimit(1).minimumScaleFactor(0.8)
+                  }
+                }
                 .overlay(Circle().strokeBorder(.white, lineWidth: 2))
                 .opacity(selectedDay == nil || selectedDay == pin.dayIndex ? 1 : 0.3)
             }.buttonStyle(.plain).accessibilityLabel(pin.title)
-          }.annotationTitles(.hidden)
+              .accessibilityValue(pin.dayIndex.map {
+                days[$0].date.formatted(Date.FormatStyle(timeZone: Calendar.newYork.timeZone).weekday(.wide))
+              } ?? "")
+          }.annotationTitles(.automatic)
         }
       }.accessibilityIdentifier("stay-trip-map")
       if horizontalSizeClass == .compact, let selectedPin,
@@ -597,9 +609,12 @@ struct StayPlanView: View {
     }.padding().frame(maxWidth: .infinity, alignment: .leading).background(.bar)
   }
 
-  private func dayChip(_ title: String, selected: Bool, hasPins: Bool, action: @escaping () -> Void) -> some View {
+  private func dayChip(_ title: String, selected: Bool, hasPins: Bool, color: Color? = nil, action: @escaping () -> Void) -> some View {
     Button(action: action) {
-      Text(title).font(.subheadline.weight(selected ? .semibold : .regular))
+      HStack(spacing: 6) {
+        if let color { Circle().fill(color).frame(width: 8, height: 8).accessibilityHidden(true) }
+        Text(title).font(.subheadline.weight(selected ? .semibold : .regular))
+      }
         .padding(.horizontal, 12).padding(.vertical, 6)
         .background(Capsule().fill(selected ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.12)))
         .opacity(hasPins ? 1 : 0.5)
