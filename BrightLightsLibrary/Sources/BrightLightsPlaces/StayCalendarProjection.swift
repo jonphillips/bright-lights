@@ -223,13 +223,17 @@ public struct StayCalendarProjection: Sendable {
       let name = normalized(candidate.name)
       return !named.contains { other in
         let otherName = normalized(other.name)
-        return other.id != candidate.id && otherName != name && containsWords(name, in: otherName)
+        return other.id != candidate.id && otherName != name && otherName.contains(name)
       }
     }
     let location = streetNormalized(event.location ?? "")
     let addressed = places.filter { place in
       let street = streetNormalized(place.address?.components(separatedBy: ",").first ?? "")
-      return street.first?.isNumber == true && containsWords(street, in: location)
+      let first = street.split(separator: " ").first ?? ""
+      let digits = first.prefix(while: \.isNumber)
+      let suffix = first.dropFirst(digits.count)
+      let isHouseNumber = !digits.isEmpty && (suffix.isEmpty || (suffix.count == 1 && suffix.allSatisfy(\.isLetter)))
+      return isHouseNumber && containsWords(street, in: location)
     }
     let nearby = venue == nil ? places.filter { place in
       event.latitude.flatMap { lat in
@@ -268,7 +272,7 @@ public struct StayCalendarProjection: Sendable {
     var consumed: Set<String> = []
     let bookingRows = bookings.map { item in
       let event = ordered.first { $0.matchedListingID == item.listing.id && !consumed.contains($0.id) }
-      if let event { consumed.insert(event.id) }
+      for match in ordered where match.matchedListingID == item.listing.id { consumed.insert(match.id) }
       return Positioned(row: .booking(item, event: event), date: item.listing.startsAt, rank: 1, tieBreak: item.listing.title)
     }
     let placeRows = places.compactMap { item -> Positioned? in
@@ -340,16 +344,20 @@ public struct StayCalendarProjection: Sendable {
         let range = Range(match.range(at: 1), in: title) else { continue }
       venue = String(title[range]); break
     }
+    func validVenue(_ value: String?) -> String? {
+      guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), value.count >= 2,
+        !["breakfast", "brunch", "lunch", "dinner", "supper", "drinks"].contains(normalized(value)) else { return nil }
+      return value
+    }
+    venue = validVenue(venue)
     if venue == nil, let location = event.location {
       let lines = location.components(separatedBy: .newlines)
       let evidence = event.title + " " + (event.notes ?? "")
       if lines.count >= 2, !lines[0].contains(where: \.isNumber),
-        evidence.range(of: #"resy|opentable|tock|sevenrooms|reservation"#,
+        evidence.range(of: #"\b(?:resy|opentable|tock|sevenrooms|reservations?)\b"#,
           options: [.regularExpression, .caseInsensitive]) != nil { venue = lines[0] }
     }
-    guard let value = venue?.trimmingCharacters(in: .whitespacesAndNewlines), value.count >= 2,
-      !["breakfast", "brunch", "lunch", "dinner", "supper", "drinks"].contains(normalized(value)) else { return nil }
-    return value
+    return validVenue(venue)
   }
 
   private static func containsWords(_ needle: String, in text: String) -> Bool {

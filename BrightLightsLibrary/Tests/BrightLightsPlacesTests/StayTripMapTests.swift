@@ -68,4 +68,24 @@ import Testing
 
     #expect(pins.map(\.dayIndex) == [0])
   }
+  @Test func keepsLocatedCalendarEventPinWhenBookingFolds() {
+    var ny = Calendar(identifier: .gregorian)
+    ny.timeZone = TimeZone(identifier: "America/New_York")!
+    let day = ny.date(from: DateComponents(year: 2027, month: 2, day: 1))!
+    let start = ny.date(byAdding: .hour, value: 20, to: day)!
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: day, departure: .booked(day))
+    let listing = Listing(id: UUID(), sourceID: UUID(), stableKey: "show", title: "Orchard Room show",
+      startsAt: start, rung: .model, capturedBy: .mac)
+    let reaction = Reaction(id: UUID(), listingID: listing.id, kind: .booked)
+    let event = CalendarObservedEvent(id: "event", title: "Orchard Room show", latitude: 40.7, longitude: -73.95,
+      temporal: .absolute(start: start, end: start.addingTimeInterval(3600), timeZone: ny.timeZone), calendarTitle: "Shared")
+    let plan = StayPlanProjection(stay: stay, stays: [stay], places: [], planItems: [], visits: [],
+      listings: [listing], sources: [], reactions: [reaction], now: day, calendar: ny)
+    let calendar = StayCalendarProjection(read: .events([event]), stay: stay, plan: plan, places: [],
+      listings: [listing], sources: [], reactions: [reaction], dismissed: [], calendar: ny)
+    let pins = StayTripMap.pins(plan: plan, calendar: calendar, places: [])
+    #expect(pins.count == 1)
+    #expect(pins.first?.target == .event(calendar.days[0].events[0].id))
+  }
+
 }

@@ -187,7 +187,10 @@ import Testing
 
     #expect(result.days[1].events.first?.matchedPlaceID == lilia.id)
     #expect(result.days[2].events.first(where: { $0.event.id == "geo" })?.matchedPlaceID == lilia.id)
-    #expect(result.days[2].events.first(where: { $0.event.id == "many" })?.offer == nil)
+    let ambiguousRow = result.days[2].events.first(where: { $0.event.id == "many" })
+    #expect(ambiguousRow != nil)
+    #expect(ambiguousRow?.matchedPlaceID == nil)
+    #expect(ambiguousRow?.offer == nil)
     #expect(result.days[2].events.first(where: { $0.event.id == "short" })?.offer == nil)
   }
 
@@ -303,6 +306,8 @@ import Testing
     #expect(StayCalendarProjection.reservationVenue(for: event("a", "Dinner", start: date(2), location: location, notes: "Tock reservation")) == "Orchard Room")
     #expect(StayCalendarProjection.reservationVenue(for: event("b", "Dinner", start: date(2), location: location)) == nil)
     #expect(StayCalendarProjection.reservationVenue(for: event("c", "Dinner at Lunch", start: date(2))) == nil)
+    #expect(StayCalendarProjection.reservationVenue(for: event("d", "Dinner Reservation", start: date(2), location: location)) == "Orchard Room")
+    #expect(StayCalendarProjection.reservationVenue(for: event("e", "Drive to Woodstock", start: date(2), location: location)) == nil)
   }
 
   @Test func reservationMatchingUsesOrderedTiers() {
@@ -311,7 +316,7 @@ import Testing
     let neighbor = Place(id: UUID(), householdID: current.householdID, name: "Orchard Room", latitude: 40.70036, longitude: -73.95)
     let longer = Place(id: UUID(), householdID: current.householdID, name: "Le Lézard Lounge", latitude: 40.71, longitude: -73.95)
     let examples = [
-      event("named", "Dinner at Le Lézard", start: date(2, 19), latitude: 40.70036, longitude: -73.95),
+      event("named", "Dinner at Le Lézard", start: date(2, 19), location: "Orchard Room", latitude: 40.70036, longitude: -73.95),
       event("long", "Visit Le Lézard Lounge", start: date(2, 18)),
       event("address", "Appointment", start: date(2, 17), location: "12 Orchard St, Brooklyn"),
       event("near", "Appointment", start: date(2, 16), latitude: 40.6999, longitude: -73.95),
@@ -369,14 +374,28 @@ import Testing
     let observed = event("booked", "Orchard Room show", start: date(2, 20))
     let plan = StayPlanProjection(stay: current, stays: [current], places: [], planItems: [], visits: [],
       listings: [listing], sources: [], reactions: [reaction], now: date(1), calendar: ny)
-    let projected = projection(.events([observed]), stay: current, listings: [listing], reactions: [reaction])
+    let duplicate = event("duplicate", "Orchard Room show", start: date(2, 20))
+    let projected = projection(.events([observed, duplicate]), stay: current, listings: [listing], reactions: [reaction])
     let timeline = StayCalendarProjection.timelineRows(calendarEvents: projected.days[1].events,
       bookings: plan.days[1].bookings, places: [], on: date(2), calendar: ny)
     #expect(timeline.count == 1)
     if case let .booking(item, folded) = timeline.first {
       #expect(item.listing.id == listing.id)
-      #expect(folded?.event.id == "booked")
+      #expect(["booked", "duplicate"].contains(folded?.event.id ?? ""))
     } else { Issue.record("Expected folded booking") }
+  }
+
+  @Test func nameSubstringAndStreetNumberRules() {
+    let current = stay()
+    let short = Place(id: UUID(), householdID: current.householdID, name: "Orchard", latitude: 0, longitude: 0)
+    let long = Place(id: UUID(), householdID: current.householdID, name: "Orchardroom", latitude: 0, longitude: 0)
+    let street = Place(id: UUID(), householdID: current.householdID, name: "Halfmoon Noodle", latitude: 0, longitude: 0,
+      address: "5th Avenue, Brooklyn")
+    let names = event("names", "Visit Orchardroom", start: date(2), location: "Orchard, Brooklyn")
+    let address = event("address", "Appointment", start: date(2), location: "99 5th Ave, Brooklyn")
+    let result = projection(.events([names, address]), stay: current, places: [short, long, street]).days[1].events
+    #expect(result.first { $0.event.id == "names" }?.matchedPlaceID == long.id)
+    #expect(result.first { $0.event.id == "address" }?.matchedPlaceID == nil)
   }
 
 }

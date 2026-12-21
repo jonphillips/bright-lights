@@ -173,6 +173,7 @@ struct StayPlanView: View {
                     .contextMenu {
                       if let event { Button("Open in Calendar", systemImage: "arrow.up.forward.app") { openCalendarEvent(event.event) } }
                     }
+                    .id(event.map { StayTripMap.Pin.Target.event($0.id) } ?? .event("booking|\(item.listing.id)"))
                   case let .place(planned, event):
                     mapPlaceRow(planned, event: event, pins: pins)
                   case let .reservation(row, place):

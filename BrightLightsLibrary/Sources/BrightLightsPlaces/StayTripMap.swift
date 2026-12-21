@@ -53,7 +53,12 @@ public enum StayTripMap {
             result.append(Pin(title: place.name, latitude: place.latitude, longitude: place.longitude,
               dayIndex: index, target: .event(row.id)))
           }
-        case .booking: break
+        case let .booking(_, event):
+          if let event, let latitude = event.event.latitude, let longitude = event.event.longitude,
+            !result.contains(where: { $0.target == .event(event.id) }) {
+            result.append(Pin(title: event.event.title, latitude: latitude, longitude: longitude,
+              dayIndex: index, target: .event(event.id)))
+          }
         }
       }
       for planned in StayCalendarProjection.unmealedPlaces(day.places, timeline: timeline) { appendPlace(planned.place) }
