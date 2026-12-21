@@ -148,7 +148,7 @@ struct StayPlanView: View {
                     let eventTarget = StayTripMap.Pin.Target.event(row.id)
                     let rowSelectsPin = horizontalSizeClass != .compact && pins.contains { $0.target == eventTarget }
                     CalendarEventRow(
-                      row: row, tintHex: calendarTintHex, places: places,
+                      row: row, tintHex: calendarTintHex,
                       openEvent: {
                         if rowSelectsPin { selectPin(eventTarget, pins: pins) } else { openCalendarEvent(row.event) }
                       }, openInCalendar: rowSelectsPin ? { openCalendarEvent(row.event) } : nil, markBooked: markBooked,
@@ -171,7 +171,10 @@ struct StayPlanView: View {
                       }
                     }
                     .contextMenu {
-                      if let event { Button("Open in Calendar", systemImage: "arrow.up.forward.app") { openCalendarEvent(event.event) } }
+                      if let event {
+                        Button("Open in Calendar", systemImage: "arrow.up.forward.app") { openCalendarEvent(event.event) }
+                        Button("Not this", systemImage: "xmark") { dismiss(event.event) }
+                      }
                     }
                     .id(event.map { StayTripMap.Pin.Target.event($0.id) } ?? .event("booking|\(item.listing.id)"))
                   case let .place(planned, event):
@@ -337,7 +340,7 @@ struct StayPlanView: View {
     }
     .sheet(item: $addingVenue) { venue in
       NavigationStack {
-        AddPlaceView(householdID: stay.householdID, initialQuery: venue.name) { _, _ in }
+        AddPlaceView(householdID: stay.householdID, initialQuery: venue.name)
       }
     }
     .confirmationDialog(
@@ -632,7 +635,10 @@ struct StayPlanView: View {
       }
     }
     .contextMenu {
-      if let event { Button("Open in Calendar", systemImage: "arrow.up.forward.app") { openCalendarEvent(event.event) } }
+      if let event {
+        Button("Open in Calendar", systemImage: "arrow.up.forward.app") { openCalendarEvent(event.event) }
+        Button("Not this", systemImage: "xmark") { dismiss(event.event) }
+      }
       Button("Change day or meal", systemImage: "pencil") { editingPin = planned }
       if planned.visit != nil {
         Button("Log another visit", systemImage: "plus") { visitingPlace = planned }

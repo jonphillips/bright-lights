@@ -393,6 +393,29 @@ import Testing
     if case .calendar = plain.first {} else { Issue.record("Expected dismissed calendar event") }
   }
 
+  @Test func foldsUnmealedPinnedPlaceAndLeavesItOutOfUnmealed() {
+    let current = stay()
+    let place = Place(id: UUID(), householdID: current.householdID, name: "Orchard Room", latitude: 40.7, longitude: -73.95)
+    let pin = StayPlanItem(id: UUID(), stayID: current.id, placeID: place.id, day: date(2), meal: nil)
+    let dinner = event("dinner", "Dinner at Orchard Room", start: date(2, 19))
+    let plan = StayPlanProjection(stay: current, stays: [current], places: [place], planItems: [pin], visits: [],
+      listings: [], sources: [], reactions: [], now: date(1), calendar: ny)
+    let projected = projection(.events([dinner]), stay: current, places: [place], planItems: [pin])
+    let timeline = StayCalendarProjection.timelineRows(calendarEvents: projected.days[1].events, bookings: [],
+      places: plan.days[1].places, allPlaces: [place], on: date(2), calendar: ny)
+    #expect(timeline.count == 1)
+    if case let .place(planned, folded) = timeline.first {
+      #expect(planned.place.id == place.id)
+      #expect(folded?.event.id == "dinner")
+    } else { Issue.record("Expected the unmealed place folded at the reservation time") }
+    #expect(StayCalendarProjection.unmealedPlaces(plan.days[1].places, timeline: timeline).isEmpty)
+
+    let alone = StayCalendarProjection.timelineRows(calendarEvents: [], bookings: [],
+      places: plan.days[1].places, allPlaces: [place], on: date(2), calendar: ny)
+    #expect(alone.isEmpty)
+    #expect(StayCalendarProjection.unmealedPlaces(plan.days[1].places, timeline: alone).map(\.place.id) == [place.id])
+  }
+
   @Test func foldsBookedListingIntoOneTimelineRow() {
     let current = stay()
     let listing = Listing(id: UUID(), sourceID: UUID(), stableKey: "show", title: "Orchard Room show",

@@ -11,7 +11,6 @@ struct CalendarEventRow: View {
 
   let row: StayCalendarProjection.Row
   let tintHex: String?
-  let places: [Place]
   let openEvent: () -> Void
   var openInCalendar: (() -> Void)? = nil
   var markBooked: ((UUID) -> Void)? = nil
