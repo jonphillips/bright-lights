@@ -573,11 +573,16 @@ enum BookingReminderCalendarChoices {
   }
 }
 
+private struct CalendarPickerItem: Identifiable {
+  let id = UUID()
+  let calendars: [CalendarSource]
+}
+
 private struct BookingCalendarSettingsRow: View {
   @Shared(.appStorage("brightLightsBookingCalendar")) private var calendarID = ""
   @Dependency(\.calendarReader) private var client
   @State private var calendars: [CalendarSource] = []
-  @State private var isChoosingCalendar = false
+  @State private var picker: CalendarPickerItem?
   @State private var errorMessage: String?
 
   private var selectedCalendarName: String? { calendars.first { $0.id == calendarID }?.title }
@@ -590,37 +595,42 @@ private struct BookingCalendarSettingsRow: View {
           else { setCalendarID("") }
         }
       ))
+      .sheet(item: $picker) { item in
+        NavigationStack {
+          List(item.calendars) { calendar in
+            Button {
+              setCalendarID(calendar.id)
+              picker = nil
+            } label: {
+              HStack {
+                Text(calendar.title)
+                Spacer()
+                if calendar.id == calendarID { Image(systemName: "checkmark") }
+              }
+            }
+          }
+          .navigationTitle("Booking calendar")
+          .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { picker = nil } } }
+        }
+      }
+      .alert("Booking reminders", isPresented: Binding(
+        get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
+      )) { Button("OK", role: .cancel) { errorMessage = nil } } message: { Text(errorMessage ?? "") }
       if !calendarID.isEmpty {
         Button {
           calendars = BookingReminderCalendarChoices.writable(from: client.calendars())
             .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-          isChoosingCalendar = true
+          picker = CalendarPickerItem(calendars: calendars)
         } label: {
           LabeledContent("Calendar", value: selectedCalendarName ?? "Choose a calendar")
         }
       }
     }
-    .sheet(isPresented: $isChoosingCalendar) {
-      NavigationStack {
-        List(calendars) { calendar in
-          Button {
-            setCalendarID(calendar.id)
-            isChoosingCalendar = false
-          } label: {
-            HStack {
-              Text(calendar.title)
-              Spacer()
-              if calendar.id == calendarID { Image(systemName: "checkmark") }
-            }
-          }
-        }
-        .navigationTitle("Booking calendar")
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { isChoosingCalendar = false } } }
+    .task {
+      if !calendarID.isEmpty && client.hasFullAccess() {
+        calendars = BookingReminderCalendarChoices.writable(from: client.calendars())
       }
     }
-    .alert("Booking reminders", isPresented: Binding(
-      get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
-    )) { Button("OK", role: .cancel) { errorMessage = nil } } message: { Text(errorMessage ?? "") }
   }
 
   @MainActor
@@ -636,7 +646,7 @@ private struct BookingCalendarSettingsRow: View {
         errorMessage = "No writable calendars are available."
         return
       }
-      isChoosingCalendar = true
+      picker = CalendarPickerItem(calendars: calendars)
     } catch { errorMessage = error.localizedDescription }
   }
 
@@ -649,7 +659,7 @@ private struct ReadCalendarSettingsRow: View {
   @Shared(.appStorage("brightLightsReadCalendar")) private var calendarID = ""
   @Dependency(\.calendarReader) private var reader
   @State private var calendars: [CalendarSource] = []
-  @State private var isChoosingCalendar = false
+  @State private var picker: CalendarPickerItem?
   @State private var errorMessage: String?
 
   private var selectedCalendarName: String? { calendars.first { $0.id == calendarID }?.title }
@@ -662,39 +672,44 @@ private struct ReadCalendarSettingsRow: View {
           else { setCalendarID("") }
         }
       ))
+      .sheet(item: $picker) { item in
+        NavigationStack {
+          List {
+            Button("Off") { setCalendarID(""); picker = nil }
+            ForEach(item.calendars) { calendar in
+              Button {
+                setCalendarID(calendar.id)
+                picker = nil
+              } label: {
+                HStack {
+                  Text(calendar.title)
+                  Spacer()
+                  if calendar.id == calendarID { Image(systemName: "checkmark") }
+                }
+              }
+            }
+          }
+          .navigationTitle("Read from")
+          .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { picker = nil } } }
+        }
+      }
+      .alert("Calendar access", isPresented: Binding(
+        get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
+      )) { Button("OK", role: .cancel) { errorMessage = nil } } message: { Text(errorMessage ?? "") }
       if !calendarID.isEmpty {
         Button {
           calendars = reader.calendars().sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-          isChoosingCalendar = true
+          picker = CalendarPickerItem(calendars: calendars)
         } label: {
           LabeledContent("Calendar", value: selectedCalendarName ?? "Choose a calendar")
         }
       }
     }
-    .sheet(isPresented: $isChoosingCalendar) {
-      NavigationStack {
-        List {
-          Button("Off") { setCalendarID(""); isChoosingCalendar = false }
-          ForEach(calendars) { calendar in
-            Button {
-              setCalendarID(calendar.id)
-              isChoosingCalendar = false
-            } label: {
-              HStack {
-                Text(calendar.title)
-                Spacer()
-                if calendar.id == calendarID { Image(systemName: "checkmark") }
-              }
-            }
-          }
-        }
-        .navigationTitle("Read from")
-        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { isChoosingCalendar = false } } }
+    .task {
+      if !calendarID.isEmpty && reader.hasFullAccess() {
+        calendars = reader.calendars()
       }
     }
-    .alert("Calendar access", isPresented: Binding(
-      get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
-    )) { Button("OK", role: .cancel) { errorMessage = nil } } message: { Text(errorMessage ?? "") }
   }
 
   @MainActor
@@ -709,7 +724,7 @@ private struct ReadCalendarSettingsRow: View {
         errorMessage = "No calendars are available."
         return
       }
-      isChoosingCalendar = true
+      picker = CalendarPickerItem(calendars: calendars)
     } catch { errorMessage = error.localizedDescription }
   }
 
