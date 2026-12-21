@@ -17,12 +17,17 @@ if [[ "$full" == 1 ]]; then
   commands+=("scripts/app-tests --all" "scripts/release-build")
 else
   base="${base:-$(git merge-base HEAD origin/main)}"
-  changed="$( { git diff --name-only "$base"; git ls-files --others --exclude-standard; } | LC_ALL=C sort -u)"
+  changed="$( { git -c core.quotepath=false diff --no-renames --name-only "$base"; git -c core.quotepath=false ls-files --others --exclude-standard; } | LC_ALL=C sort -u)"
   if printf '%s\n' "$changed" | grep -Eq '^(BrightLights/|BrightLightsTests/|BrightLightsUITests/|project\.yml$)'; then
     if printf '%s\n' "$changed" | grep -Eq '(^|/)BrightLightsUITestCase\.swift$|^project\.yml$'; then
       commands+=("scripts/app-tests --all")
     else
-      classes="$(printf '%s\n' "$changed" | sed -n 's@^BrightLightsUITests/\([^/]*UITests\)\.swift$@\1@p' | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//')"
+      classes="$(while IFS= read -r path; do
+        case "$path" in
+          BrightLightsUITests/*UITests.swift)
+            if [[ -f "$path" ]]; then class="${path##*/}"; printf '%s\n' "${class%.swift}"; fi ;;
+        esac
+      done <<< "$changed" | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//')"
       commands+=("scripts/app-tests${classes:+ $classes}")
     fi
   fi
