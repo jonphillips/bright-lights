@@ -6,8 +6,8 @@ reservation for a saved place that isn't pinned reads as that place, with Log vi
 so a named reservation isn't lost to a neighbor's coordinates. A reservation for an unsaved place offers **Add
 *venue***. No schema change.
 
-**Implements:** [ADR-0019](../decisions/0019-the-calendar-and-stays.md) Amendment 2. Branch
-`effort/calendar-reservations`. One PR. Queued after [calendar-pickers](archive/calendar-pickers.md).
+**Implements:** [ADR-0019](../../decisions/0019-the-calendar-and-stays.md) Amendment 2. Branch
+`effort/calendar-reservations`. One PR. Queued after [calendar-pickers](calendar-pickers.md).
 **Model:** `StayCalendarProjection` (matching, `Row`, `Offer`, `TimelineRow`, `timelineRows`) and `StayGlance` in
 `BrightLightsPlaces`. `StayPlanView` (`placeRow`, `pin`, `logVisit`, the timeline `switch`) and `CalendarEventRow`
 in the app. `MapPlacePicker(initialQuery:)` and `PlaceOperations.add` for the Add offer, as `AddPlaceView` uses
@@ -101,7 +101,7 @@ UI tests: none new. Existing ones pass.
 
 ## Done when
 
-The tests pass, verification lines 1 and 2 pass ([verification.md](../verification.md)), and closeout (ADR-0005
+The tests pass, verification lines 1 and 2 pass ([verification.md](../../verification.md)), and closeout (ADR-0005
 D16) appends the device gate below.
 
 ## Device gate (Jon)

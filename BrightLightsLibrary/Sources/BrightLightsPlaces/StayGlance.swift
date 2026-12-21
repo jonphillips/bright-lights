@@ -42,30 +42,25 @@ public enum StayGlance {
   }
 
   public static func days(
-    plan: StayPlanProjection, calendar: StayCalendarProjection, newYork: Calendar
+    plan: StayPlanProjection, calendar: StayCalendarProjection, newYork: Calendar, places: [Place] = []
   ) -> [Day] {
     let calendarDays = Dictionary(uniqueKeysWithValues: calendar.days.map { ($0.date, $0.events) })
     return plan.days.map { day in
-      let bookings = Set(day.bookings.map(\.listing.id))
       let events = calendarDays[day.date] ?? []
-      let matchedPlaces = Set(events.compactMap(\.matchedPlaceID))
       let timeline = StayCalendarProjection.timelineRows(
         calendarEvents: events, bookings: day.bookings, places: day.places,
-        on: day.date, calendar: newYork
+        allPlaces: places, on: day.date, calendar: newYork
       )
-      var items: [Item] = timeline.compactMap { row in
+      var items: [Item] = timeline.map { row in
         switch row {
-        case let .calendar(event):
-          if let id = event.matchedListingID, bookings.contains(id) { return nil }
-          return .event(title: event.event.title, time: event.start)
-        case let .booking(item):
-          return .booking(title: item.listing.title, time: item.listing.startsAt)
-        case let .place(item):
-          if matchedPlaces.contains(item.place.id) { return nil }
-          return .place(name: item.place.name, meal: item.item.meal)
+        case let .calendar(event): .event(title: event.event.title, time: event.start)
+        case let .booking(item, _): .booking(title: item.listing.title, time: item.listing.startsAt)
+        case let .place(item, event):
+          event.map { .event(title: item.place.name, time: $0.start) } ?? .place(name: item.place.name, meal: item.item.meal)
+        case let .reservation(event, place): .event(title: place.name, time: event.start)
         }
       }
-      let unmealed = day.places.filter { $0.item.meal == nil && !matchedPlaces.contains($0.place.id) }.sorted {
+      let unmealed = StayCalendarProjection.unmealedPlaces(day.places, timeline: timeline).sorted {
         let order = NameOrder.compare($0.place.name, $1.place.name)
         return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
       }

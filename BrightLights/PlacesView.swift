@@ -343,10 +343,7 @@ struct PlacesView: View {
       }
     }
     .sheet(item: searchDestination) { _ in
-      NavigationStack { AddPlaceView(householdID: household?.id) { place, isNew in
-        destination = .detail(place)
-        if isNew { findPictureForNewPlace(place) }
-      } }
+      NavigationStack { AddPlaceView(householdID: household?.id) { place in destination = .detail(place) } }
     }
     .sheet(item: detailDestination, onDismiss: {
       if let id = pendingOpenListID { pendingOpenListID = nil; router.openList(id) }
@@ -1038,20 +1035,23 @@ struct PlacesView: View {
   }
 
   private func findPictureForNewPlace(_ place: Place) {
-    guard place.websiteURL != nil else { return }
-    let finder = PlacePictureFinder()
-    let database = database
-    let now = dateNow
-    let idGenerator = uuid
-    let makeID: @Sendable () -> UUID = { idGenerator() }
-    Task {
-      guard let results = try? await finder.find(websiteURL: place.websiteURL, limit: PlaceImageOperations.limit),
-        !results.isEmpty else { return }
-      let images = results.map { PlaceImageOperations.FoundImage(image: $0.image, sourceURL: $0.imageURL) }
-      _ = try? await database.write { db in
-        try PlaceImageOperations.addFoundIfNone(images, to: place.id, source: .website,
-          now: now, makeID: makeID, in: db)
-      }
+    findWebsitePictures(for: place, database: database, now: dateNow, uuid: uuid)
+  }
+}
+
+/// Looks for pictures on a newly added place's website, and saves them if the place has none yet.
+@MainActor
+func findWebsitePictures(for place: Place, database: any DatabaseWriter, now: Date, uuid idGenerator: UUIDGenerator) {
+  guard place.websiteURL != nil else { return }
+  let finder = PlacePictureFinder()
+  let makeID: @Sendable () -> UUID = { idGenerator() }
+  Task {
+    guard let results = try? await finder.find(websiteURL: place.websiteURL, limit: PlaceImageOperations.limit),
+      !results.isEmpty else { return }
+    let images = results.map { PlaceImageOperations.FoundImage(image: $0.image, sourceURL: $0.imageURL) }
+    _ = try? await database.write { db in
+      try PlaceImageOperations.addFoundIfNone(images, to: place.id, source: .website,
+        now: now, makeID: makeID, in: db)
     }
   }
 }
@@ -1195,17 +1195,18 @@ private struct PlaceCheckSheetRowView: View {
   }
 }
 
-private struct AddPlaceView: View {
+struct AddPlaceView: View {
   @Environment(\.dismiss) private var dismiss
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.uuid) private var uuid
   @Dependency(\.date.now) private var dateNow
   let householdID: UUID?
-  let onAdd: (Place, Bool) -> Void
+  var initialQuery = ""
+  var onAdd: (Place) -> Void = { _ in }
   @State private var errorMessage: String?
 
   var body: some View {
-    MapPlacePicker(initialQuery: "", title: "Add place", onSelect: select)
+    MapPlacePicker(initialQuery: initialQuery, title: "Add place", onSelect: select)
     .alert("Couldn't add place", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
       Button("OK", role: .cancel) { errorMessage = nil }
     } message: { Text(errorMessage ?? "") }
@@ -1223,7 +1224,8 @@ private struct AddPlaceView: View {
           try PlaceOperations.add(captured, kind: kind, householdID: householdID, now: now, id: newID, in: db)
         }
         dismiss()
-        onAdd(place, place.id == newID)
+        if place.id == newID { findWebsitePictures(for: place, database: database, now: now, uuid: uuid) }
+        onAdd(place)
       } catch { errorMessage = error.localizedDescription }
     }
   }

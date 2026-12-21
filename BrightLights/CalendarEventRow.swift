@@ -11,11 +11,10 @@ struct CalendarEventRow: View {
 
   let row: StayCalendarProjection.Row
   let tintHex: String?
-  let places: [Place]
   let openEvent: () -> Void
   var openInCalendar: (() -> Void)? = nil
   var markBooked: ((UUID) -> Void)? = nil
-  var pinPlace: ((UUID, Date, Meal?) -> Void)? = nil
+  var addPlace: ((String) -> Void)? = nil
   var dismiss: (() -> Void)? = nil
 
   var body: some View {
@@ -43,18 +42,14 @@ struct CalendarEventRow: View {
         Button("Open in Calendar", systemImage: "info.circle", action: openInCalendar)
           .labelStyle(.iconOnly).buttonStyle(.borderless)
       }
-      if let offer = row.offer, markBooked != nil || pinPlace != nil {
+      if let offer = row.offer {
         switch offer {
         case let .markBooked(listingID):
           if let markBooked {
             Button("Mark booked") { markBooked(listingID) }.buttonStyle(.bordered)
           }
-        case let .pinPlace(placeID, day, meal):
-          if let place = places.first(where: { $0.id == placeID }), let pinPlace {
-            Button("Put \(place.name) on \(day.formatted(Date.FormatStyle(date: .complete, time: .omitted, timeZone: Self.newYork.timeZone).weekday(.wide)))\(meal.map { ", \($0.title.lowercased())" } ?? "")") {
-              pinPlace(placeID, day, meal)
-            }.buttonStyle(.bordered)
-          }
+        case let .addPlace(venue):
+          if let addPlace { Button("Add \(venue)") { addPlace(venue) }.buttonStyle(.bordered) }
         }
       }
     }

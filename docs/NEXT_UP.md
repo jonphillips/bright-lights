@@ -1,6 +1,6 @@
-# Next Up — A reservation is one row, and it can log the visit
+# Next Up — Verify in tiers: `scripts/verify` runs what the slice touched
 
-**Slices:** effort `calendar-reservations`
-**Briefs:** [docs/efforts/calendar-reservations.md](efforts/calendar-reservations.md)
+**Slices:** effort `verify-in-tiers`
+**Briefs:** [docs/efforts/verify-in-tiers.md](efforts/verify-in-tiers.md)
 **Done when:** per the brief
 **Owed:** see [device-passes.md](device-passes.md)

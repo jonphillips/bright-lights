@@ -19,24 +19,27 @@ public struct StayCalendarProjection: Sendable {
     public let matchedListingID: UUID?
     public let matchedPlaceID: UUID?
     public let offer: Offer?
+    public var reservationVenue: String? = nil
     public var id: String { event.id + "|" + event.temporal.identityDescription }
   }
 
   public enum Offer: Equatable, Sendable {
     case markBooked(UUID)
-    case pinPlace(UUID, day: Date, meal: Meal?)
+    case addPlace(venue: String)
   }
 
   public enum TimelineRow: Identifiable, Sendable {
     case calendar(Row)
-    case booking(WhatsOnItem)
-    case place(StayPlanPlace)
+    case booking(WhatsOnItem, event: Row?)
+    case place(StayPlanPlace, event: Row?)
+    case reservation(Row, Place)
 
     public var id: String {
       switch self {
       case let .calendar(row): "calendar|\(row.id)"
-      case let .booking(item): "booking|\(item.listing.id.uuidString)"
-      case let .place(item): "place|\(item.id.uuidString)"
+      case let .booking(item, _): "booking|\(item.listing.id.uuidString)"
+      case let .place(item, _): "place|\(item.id.uuidString)"
+      case let .reservation(row, _): "calendar|\(row.id)"
       }
     }
   }
@@ -89,11 +92,13 @@ public struct StayCalendarProjection: Sendable {
             event: event, day: day, places: places, listings: listed, sourceNames: sourceNames,
             plan: plan, calendar: newYork
           )
-          let offer: Offer? = dismissed.contains(dismissedKey) ? nil : candidates.offer
+          let isDismissed = dismissed.contains(dismissedKey)
+          let offer: Offer? = isDismissed ? nil : candidates.offer
           return (day, Row(
             event: event, start: Self.start(for: event.temporal, calendar: newYork),
-            isAllDay: event.isAllDay, matchedListingID: candidates.listingID,
-            matchedPlaceID: candidates.placeID, offer: offer
+            isAllDay: event.isAllDay, matchedListingID: isDismissed ? nil : candidates.listingID,
+            matchedPlaceID: isDismissed ? nil : candidates.placeID, offer: offer,
+            reservationVenue: Self.reservationVenue(for: event)
           ))
         }
       }
@@ -188,11 +193,10 @@ public struct StayCalendarProjection: Sendable {
       return (listing.id, nil, .markBooked(listing.id))
     }
     guard placeCandidates.count <= 1 else { return (nil, nil, nil) }
-    guard let place = placeCandidates.first else { return (nil, nil, nil) }
-    if plan.days.first(where: { $0.date == day })?.places.contains(where: { $0.place.id == place.id }) == true {
-      return (nil, place.id, nil)
+    guard let place = placeCandidates.first else {
+      return (nil, nil, reservationVenue(for: event).map { .addPlace(venue: $0) })
     }
-    return (nil, place.id, .pinPlace(place.id, day: day, meal: meal(for: event.temporal, calendar: calendar)))
+    return (nil, place.id, nil)
   }
 
   private static func matchingCandidates(
@@ -209,15 +213,40 @@ public struct StayCalendarProjection: Sendable {
         .compactMap { $0 }.map(normalized).filter { !$0.isEmpty }
       return names.contains { name in texts.contains(where: { $0.contains(name) }) }
     }
-    let placeCandidates = places.filter { place in
+    let venue = reservationVenue(for: event)
+    let exact = places.filter { place in venue.map { normalized($0) == normalized(place.name) } ?? false }
+    let named = places.filter { place in
       let name = normalized(place.name)
-      guard name.count >= 4 else { return false }
-      let byName = texts.contains { $0.contains(name) }
-      let byCoordinate = event.latitude.flatMap { lat in
-        event.longitude.map { lon in distance(lat, lon, place.latitude, place.longitude) <= 100 }
-      } ?? false
-      return byName || byCoordinate
+      return name.count >= 4 && texts.contains { containsWords(name, in: $0) }
     }
+    let longestNames = named.filter { candidate in
+      let name = normalized(candidate.name)
+      return !named.contains { other in
+        let otherName = normalized(other.name)
+        return other.id != candidate.id && otherName != name && otherName.contains(name)
+      }
+    }
+    let forwardIDs = Set(longestNames.map(\.id))
+    let reverse = places.filter { place in
+      guard let venue else { return false }
+      let name = normalized(venue)
+      return name.count >= 4 && !forwardIDs.contains(place.id) && containsWords(name, in: normalized(place.name))
+    }
+    let location = streetNormalized(event.location ?? "")
+    let addressed = places.filter { place in
+      let street = streetNormalized(place.address?.components(separatedBy: ",").first ?? "")
+      let first = street.split(separator: " ").first ?? ""
+      let digits = first.prefix(while: \.isNumber)
+      let suffix = first.dropFirst(digits.count)
+      let isHouseNumber = !digits.isEmpty && (suffix.isEmpty || (suffix.count == 1 && suffix.allSatisfy(\.isLetter)))
+      return isHouseNumber && containsWords(street, in: location)
+    }
+    let nearby = venue == nil ? places.filter { place in
+      event.latitude.flatMap { lat in
+        event.longitude.map { lon in distance(lat, lon, place.latitude, place.longitude) <= 50 }
+      } ?? false
+    } : []
+    let placeCandidates = [exact, longestNames + reverse, addressed, nearby].first { !$0.isEmpty } ?? []
     return (listingCandidates, placeCandidates)
   }
 
@@ -234,11 +263,10 @@ public struct StayCalendarProjection: Sendable {
     return .lateNight
   }
 
-  /// Merges timed calendar events, bookings, and meal-pinned places for one day.
-  /// All-day rows lead; callers append errands and places without a meal afterward.
+  /// Merges calendar events into their booked listing or day-pinned place.
   public static func timelineRows(
-    calendarEvents: [Row], bookings: [WhatsOnItem], places: [StayPlanPlace], on day: Date,
-    calendar: Calendar
+    calendarEvents: [Row], bookings: [WhatsOnItem], places: [StayPlanPlace],
+    allPlaces: [Place] = [], on day: Date, calendar: Calendar
   ) -> [TimelineRow] {
     struct Positioned {
       let row: TimelineRow
@@ -246,29 +274,36 @@ public struct StayCalendarProjection: Sendable {
       let rank: Int
       let tieBreak: String
     }
-
-    let calendarRows = calendarEvents.map { row in
-      Positioned(row: .calendar(row), date: row.start ?? .distantPast, rank: 0, tieBreak: row.event.title)
-    }
+    let ordered = calendarEvents.sorted { ($0.start ?? .distantPast, $0.id) < ($1.start ?? .distantPast, $1.id) }
+    var consumed: Set<String> = []
     let bookingRows = bookings.map { item in
-      Positioned(row: .booking(item), date: item.listing.startsAt, rank: 1, tieBreak: item.listing.title)
+      let event = ordered.first { $0.matchedListingID == item.listing.id && !consumed.contains($0.id) }
+      for match in ordered where match.matchedListingID == item.listing.id { consumed.insert(match.id) }
+      return Positioned(row: .booking(item, event: event), date: item.listing.startsAt, rank: 1, tieBreak: item.listing.title)
     }
     let placeRows = places.compactMap { item -> Positioned? in
-      guard let meal = item.item.meal else { return nil }
-      // The stay plan anchors meal rows at their windows: breakfast 00:00, lunch 11:00, dinner 15:00, late night 22:00.
+      let event = ordered.first { $0.matchedPlaceID == item.place.id && !consumed.contains($0.id) }
+      if let event { consumed.insert(event.id) }
+      guard event != nil || item.item.meal != nil else { return nil }
       let hour: Int
-      switch meal {
+      switch item.item.meal {
       case .breakfast: hour = 0
       case .lunch: hour = 11
       case .dinner: hour = 15
       case .lateNight: hour = 22
+      case nil: hour = 0
       }
-      guard let date = calendar.date(byAdding: .hour, value: hour, to: calendar.startOfDay(for: day)) else {
-        return nil
-      }
-      return Positioned(row: .place(item), date: date, rank: 2, tieBreak: item.place.name)
+      let anchor = calendar.date(byAdding: .hour, value: hour, to: calendar.startOfDay(for: day)) ?? day
+      return Positioned(row: .place(item, event: event), date: event.map { $0.start ?? .distantPast } ?? anchor,
+        rank: 2, tieBreak: item.place.name)
     }
-
+    let pinnedIDs = Set(places.map(\.place.id))
+    let calendarRows = ordered.filter { !consumed.contains($0.id) }.map { row in
+      if let id = row.matchedPlaceID, !pinnedIDs.contains(id), let place = allPlaces.first(where: { $0.id == id }) {
+        return Positioned(row: .reservation(row, place), date: row.start ?? .distantPast, rank: 0, tieBreak: place.name)
+      }
+      return Positioned(row: .calendar(row), date: row.start ?? .distantPast, rank: 0, tieBreak: row.event.title)
+    }
     return (calendarRows + bookingRows + placeRows).sorted {
       if $0.date != $1.date { return $0.date < $1.date }
       if $0.rank != $1.rank { return $0.rank < $1.rank }
@@ -277,12 +312,74 @@ public struct StayCalendarProjection: Sendable {
     }.map(\.row)
   }
 
+  public static func unmealedPlaces(_ places: [StayPlanPlace], timeline: [TimelineRow]) -> [StayPlanPlace] {
+    let folded = Set(timeline.compactMap { row -> UUID? in
+      if case let .place(place, _) = row { return place.id }
+      return nil
+    })
+    return places.filter { $0.item.meal == nil && !folded.contains($0.id) }
+  }
+
   public static func unavailableMessage(for reason: CalendarUnavailable) -> String {
     switch reason {
     case .noCalendarChosen, .calendarMissing: "Choose a calendar in Settings to see it here"
     case .noAccess: "Allow calendar access in Settings"
     case .failed: "Can't read the calendar right now"
     }
+  }
+
+  public static func reservationVenue(for event: CalendarObservedEvent) -> String? {
+    var title = event.title.trimmingCharacters(in: .whitespacesAndNewlines)
+    let tails = [#"\s+for\s+\d+$"#, #",\s*party of\s+\d+$"#, #"\s+\(\d+\)$"#,
+      #"\s+[-–|]\s+(resy|opentable|tock)$"#]
+    var previous: String
+    repeat {
+      previous = title
+      for tail in tails {
+        title = title.replacingOccurrences(of: tail, with: "", options: [.regularExpression, .caseInsensitive])
+      }
+    } while title != previous
+    let patterns = [#"^(?:breakfast|brunch|lunch|dinner|supper|drinks)\s+(?:at|@)\s+(.+)$"#,
+      #"^reservations?(?: at|:| -| –)\s*(.+)$"#,
+      #"^(?:resy|opentable|tock|sevenrooms)\s*[:\-–]\s*(.+)$"#,
+      #"^(.+?)\s+(?:reservation|resy|opentable)$"#]
+    var venue: String?
+    for pattern in patterns {
+      guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
+        let match = regex.firstMatch(in: title, range: NSRange(title.startIndex..., in: title)),
+        let range = Range(match.range(at: 1), in: title) else { continue }
+      venue = String(title[range]); break
+    }
+    func validVenue(_ value: String?) -> String? {
+      guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), value.count >= 2,
+        !["breakfast", "brunch", "lunch", "dinner", "supper", "drinks"].contains(normalized(value)) else { return nil }
+      return value
+    }
+    venue = validVenue(venue)
+    if venue == nil, let location = event.location {
+      let lines = location.components(separatedBy: .newlines)
+      let evidence = event.title + " " + (event.notes ?? "")
+      if lines.count >= 2, !lines[0].contains(where: \.isNumber),
+        evidence.range(of: #"\b(?:resy|opentable|tock|sevenrooms|reservations?)\b"#,
+          options: [.regularExpression, .caseInsensitive]) != nil { venue = lines[0] }
+    }
+    return validVenue(venue)
+  }
+
+  private static func containsWords(_ needle: String, in text: String) -> Bool {
+    !needle.isEmpty && (" " + text + " ").contains(" " + needle + " ")
+  }
+
+  private static func streetNormalized(_ text: String) -> String {
+    normalized(text).split(separator: " ").map { word in
+      switch word {
+      case "avenue": "ave"
+      case "street": "st"
+      case "place": "pl"
+      case "boulevard": "blvd"
+      default: String(word)
+      }
+    }.joined(separator: " ")
   }
 
   private static func firstPerformer(_ encoded: String) -> String? {
