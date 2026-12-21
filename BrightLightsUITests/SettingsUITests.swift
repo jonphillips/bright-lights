@@ -2,6 +2,51 @@ import XCTest
 
 @MainActor
 final class SettingsUITests: BrightLightsUITestCase {
+  func testBookingCalendarPickerListsWritableCalendars() {
+    checkCalendarPicker(toggle: "Booking reminders", title: "Booking calendar", row: "booking-calendar-row", includesHolidays: false)
+  }
+
+  func testReadCalendarPickerListsCalendars() {
+    checkCalendarPicker(toggle: "Read from", title: "Read from", row: "read-calendar-row", includesHolidays: true)
+  }
+
+  private func checkCalendarPicker(toggle: String, title: String, row: String, includesHolidays: Bool) {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsCalendarUITest"])
+    openCalendarSettings(in: app)
+    let control = app.switches[toggle]
+    XCTAssertTrue(control.waitForExistence(timeout: 10), app.debugDescription)
+    let switchControl = control.switches.firstMatch
+    if control.value as? String == "1" { switchControl.tap() }
+    switchControl.tap()
+    XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.buttons["Invented Home"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.buttons["Invented Shared"].exists, app.debugDescription)
+    XCTAssertEqual(app.buttons["Invented Holidays"].exists, includesHolidays, app.debugDescription)
+    app.buttons["Invented Shared"].tap()
+    XCTAssertTrue(app.navigationBars[title].waitForNonExistence(timeout: 10), app.debugDescription)
+    assertCalendarRow(row, names: "Invented Shared", in: app)
+    app.terminate()
+    app.launch()
+    openCalendarSettings(in: app)
+    assertCalendarRow(row, names: "Invented Shared", in: app)
+    // The chosen calendar lives in UserDefaults, which outlives this test on its simulator clone.
+    app.switches[toggle].switches.firstMatch.tap()
+    XCTAssertTrue(app.buttons[row].waitForNonExistence(timeout: 10), app.debugDescription)
+  }
+
+  private func assertCalendarRow(_ identifier: String, names name: String, in app: XCUIApplication) {
+    let row = app.buttons[identifier]
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    let predicate = NSPredicate(format: "label CONTAINS %@", name)
+    expectation(for: predicate, evaluatedWith: row)
+    waitForExpectations(timeout: 10)
+  }
+
+  private func openCalendarSettings(in app: XCUIApplication) {
+    selectSidebar("Settings", in: app)
+    openSettingsPane("Errands and calendar", in: app)
+  }
+
   func testLeavingNewAndListsForSettingsDoesNotCrash() {
     let app = launchSeededApp()
 

@@ -7,7 +7,7 @@ list must reproduce the bug first. No schema change.
 
 **Implements:** a bug fix, no ADR. `BookingCalendarSettingsRow` came from M10 S4 (#120), and
 `ReadCalendarSettingsRow` from M11 S2 (#154). Branch `effort/calendar-pickers`. One PR. Queued after
-[faster-ui-tests](archive/faster-ui-tests.md).
+[faster-ui-tests](faster-ui-tests.md).
 **Model:** `BookingCalendarSettingsRow`, `ReadCalendarSettingsRow` and `BookingReminderCalendarChoices`
 (`BrightLights/SettingsView.swift`), and the UI-test dependency setup in `BrightLights/BrightLightsApp.swift`.
 `CalendarReader` is jon-platform's `CalendarKit`. Don't change it.
@@ -65,7 +65,7 @@ Decision 2's two UI tests, red before the fix (decision 3) and green after. Veri
 
 ## Done when
 
-The tests pass, verification lines 1 and 2 pass ([verification.md](../verification.md)), and closeout (ADR-0005
+The tests pass, verification lines 1 and 2 pass ([verification.md](../../verification.md)), and closeout (ADR-0005
 D16) appends the device gate below.
 
 ## Device gate (Jon)

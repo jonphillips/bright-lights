@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-20 — The calendar pickers list the calendars (`effort/calendar-pickers`)
+
+- **Result:** Calendar pickers present their sorted choices and show the selected name after launch; invented calendar UI tests cover both pickers.
+- **Verification:** Ran against a61990b (pushed to origin/effort/calendar-pickers). Passed: xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild test-without-building -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled YES -parallel-testing-worker-count 3; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,name=iPad Pro 13-inch (M5) -onlyUsePackageVersionsFromResolvedFile -only-testing:BrightLightsUITests/SettingsUITests/testBookingCalendarPickerListsWritableCalendars -only-testing:BrightLightsUITe. Failed: none. Verification lines 1 and 2 passed; both picker UI tests reproduced empty sheets before the fix and passed afterward.
+- **Owed:** calendar-pickers's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-20 — Faster UI tests (`effort/faster-ui-tests`)
 
 - **Result:** Split 36 UI tests into four area classes with shared fixtures, shortened the crash regression to two trips per path, and run app tests on three simulator workers.

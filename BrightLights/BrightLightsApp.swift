@@ -1,6 +1,7 @@
 import CloudKit
 import ChatAccessKit
 import CloudSyncKit
+import CalendarKitEventKit
 import Dependencies
 import ImagingKit
 #if os(macOS)
@@ -40,6 +41,18 @@ struct BrightLightsApp: App {
           if ProcessInfo.processInfo.arguments.contains(where: {
             $0.hasPrefix("-BrightLights") && ($0.hasSuffix("UITest") || $0 == "-BrightLightsNavigationCrashTest")
           }) {
+            if ProcessInfo.processInfo.arguments.contains("-BrightLightsCalendarUITest") {
+              var reader = CalendarReader.testValue
+              reader.calendars = {
+                [
+                  CalendarSource(id: "invented-shared", title: "Invented Shared", allowsContentModifications: true, colorHex: nil),
+                  CalendarSource(id: "invented-home", title: "Invented Home", allowsContentModifications: true, colorHex: nil),
+                  CalendarSource(id: "invented-holidays", title: "Invented Holidays", allowsContentModifications: false, colorHex: nil),
+                ]
+              }
+              $0.calendarReader = reader
+              $0.calendarWriter = CalendarWriter.testValue
+            }
             var configuration = Configuration()
             configuration.prepareDatabase { db in
               try db.attachMetadatabase(containerIdentifier: "iCloud.com.jonphillips.BrightLights")
