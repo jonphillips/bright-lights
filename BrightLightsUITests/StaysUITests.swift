@@ -82,7 +82,7 @@ final class StaysUITests: BrightLightsUITestCase {
     ny.timeZone = TimeZone(identifier: "America/New_York")!
     let secondDay = ny.date(byAdding: .day, value: 11, to: ny.startOfDay(for: seedDate))!
     let label = secondDay.formatted(Date.FormatStyle(timeZone: ny.timeZone).weekday(.abbreviated).day())
-    let pin = app.buttons["Fictional Trip Cafe"]
+    let pin = app.descendants(matching: .any)["stay-trip-map"].buttons["Fictional Trip Cafe"]
     XCTAssertTrue(pin.waitForExistence(timeout: 10), app.debugDescription)
     let weekday = secondDay.formatted(Date.FormatStyle(timeZone: ny.timeZone).weekday(.wide))
     XCTAssertEqual(pin.value as? String, weekday, app.debugDescription)
