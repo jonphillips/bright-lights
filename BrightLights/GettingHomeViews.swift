@@ -1,0 +1,80 @@
+import BrightLightsPlaces
+import BrightLightsSchema
+import SQLiteData
+import SwiftUI
+
+extension EnvironmentValues {
+  @Entry var travelTimes: TravelTimes?
+}
+
+struct TravelRequest: Hashable {
+  var from: Coordinate
+  var to: Coordinate
+  var departure: Date?
+}
+
+struct GettingHomeEstimate: View {
+  enum Style { case row, listingDetail, placeDetail }
+  let request: TravelRequest?
+  let style: Style
+  @Environment(\.travelTimes) private var travelTimes
+  @State private var walk: Int?
+  @State private var transit: Int?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      switch style {
+      case .row:
+        if let text = GettingHome.rowText(walk: walk, transit: transit) {
+          Label(text, systemImage: walk.map { $0 <= 20 } == true ? "figure.walk" : "tram.fill")
+            .font(.caption).foregroundStyle(.secondary)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("listing-getting-home")
+        }
+      case .listingDetail:
+        if let text = GettingHome.detailText(walk: walk, transit: transit), let departure = request?.departure {
+          VStack(alignment: .leading) {
+            LabeledContent("Getting home", value: text)
+            Text("leaving about \(departure.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: TimeZone(identifier: "America/New_York")!)))")
+              .font(.caption).foregroundStyle(.secondary)
+          }.accessibilityElement(children: .combine).accessibilityIdentifier("listing-detail-getting-home")
+        }
+      case .placeDetail:
+        if let text = GettingHome.detailText(walk: walk, transit: transit) {
+          LabeledContent("From the apartment", value: text)
+            .accessibilityIdentifier("place-detail-from-apartment")
+        }
+      }
+    }
+    .task(id: request) {
+      walk = nil; transit = nil
+      guard let request, let travelTimes else { return }
+      let walking = await travelTimes.minutes(from: request.from, to: request.to, mode: .walking, departingAt: request.departure)
+      guard !Task.isCancelled else { return }
+      walk = walking
+      if style != .row || walking.map({ $0 > 20 }) != false {
+        let transitTime = await travelTimes.minutes(from: request.from, to: request.to, mode: .transit, departingAt: request.departure)
+        guard !Task.isCancelled else { return }
+        transit = transitTime
+      }
+    }
+  }
+}
+
+struct ListingGettingHome: View {
+  let listing: Listing
+  let style: GettingHomeEstimate.Style
+  @FetchAll private var sources: [Source]
+  @FetchAll private var households: [Household]
+
+  private var request: TravelRequest? {
+    guard let source = sources.first(where: { $0.id == listing.sourceID }),
+      let venue = Source.venueLocation(for: source.registryID),
+      let apartment = households.first(where: { $0.id == source.householdID })?.apartment,
+      let departure = GettingHome.departure(for: listing) else { return nil }
+    return TravelRequest(from: Coordinate(latitude: venue.latitude, longitude: venue.longitude),
+      to: Coordinate(latitude: apartment.latitude, longitude: apartment.longitude), departure: departure)
+  }
+
+  var body: some View { GettingHomeEstimate(request: request, style: style) }
+}

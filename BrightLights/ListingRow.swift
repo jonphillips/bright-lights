@@ -6,6 +6,7 @@ import SwiftUI
 
 struct InteractiveListingRow: View {
   let item: WhatsOnItem
+  var showsGettingHome = false
   @FetchAll(Person.order(by: \.createdAt)) private var people: [Person]
   @Shared(.currentPersonID) private var currentPersonIDString
   @Dependency(\.defaultDatabase) private var database
@@ -16,7 +17,8 @@ struct InteractiveListingRow: View {
     NavigationLink { ListingDetailView(item: item) } label: {
       ListingRow(item: item,
         authorName: item.reaction.flatMap { reaction in people.first { $0.id == reaction.authorID }?.displayName },
-        isCurrentPerson: item.reaction?.authorID == UUID(uuidString: currentPersonIDString))
+        isCurrentPerson: item.reaction?.authorID == UUID(uuidString: currentPersonIDString),
+        gettingHome: showsGettingHome)
     }
     .contextMenu {
       Button("Interested") { setReaction(.interested) }
@@ -49,6 +51,7 @@ struct ListingRow: View {
   let item: WhatsOnItem
   let authorName: String?
   let isCurrentPerson: Bool
+  var gettingHome = false
   private var listingDate: String {
     if let close = item.listing.closesAt {
       return "Through " + close.formatted(Date.FormatStyle(timeZone: TimeZone(identifier: "America/New_York")!).month(.abbreviated).day())
@@ -71,6 +74,7 @@ struct ListingRow: View {
       }
       Text("\(listingDate) · \(item.sourceName)\(item.listing.room.map { " · \($0)" } ?? "")")
         .font(.subheadline).foregroundStyle(.secondary)
+      if gettingHome { ListingGettingHome(listing: item.listing, style: .row) }
       if let badge = item.badge { Text(badge).font(.caption).foregroundStyle(.orange) }
     }
     .padding(.vertical, 3)

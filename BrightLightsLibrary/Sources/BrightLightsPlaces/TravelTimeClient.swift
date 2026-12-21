@@ -69,6 +69,7 @@ public actor TravelTimes {
   private let client: TravelTimeClient
   private var answers: [Key: Int] = [:]
   private var pending: [Key: Task<Int?, Never>] = [:]
+  private var lastRequest: Task<Int?, Never>?
 
   public init(client: TravelTimeClient) { self.client = client }
 
@@ -76,7 +77,12 @@ public actor TravelTimes {
     let key = Key(from: from, to: to, mode: mode, departure: departingAt)
     if let answer = answers[key] { return answer }
     if let task = pending[key] { return await task.value }
-    let task = Task { await client.minutes(from, to, mode, departingAt) }
+    let previous = lastRequest
+    let task = Task {
+      _ = await previous?.value
+      return await client.minutes(from, to, mode, departingAt)
+    }
+    lastRequest = task
     pending[key] = task
     let answer = await task.value
     pending[key] = nil

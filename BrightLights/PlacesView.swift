@@ -1258,6 +1258,7 @@ struct PlaceDetailView: View {
   @Environment(AppRouter.self) private var router
   @Environment(PlaceLabelSuggestionsModel.self) private var labelSuggestionsModel
   @FetchOne var livePlace: Place?
+  @FetchAll private var households: [Household]
   @FetchAll private var allVisits: [PlaceVisit]
   @FetchAll private var allLists: [PlaceList]
   @FetchAll private var allListEntries: [PlaceListEntry]
@@ -1331,6 +1332,12 @@ struct PlaceDetailView: View {
         if case .navigationBar = chrome { Text(currentPlace.name).font(.title2.weight(.semibold)) }
         Text(placeMetadata(labels: labels)).font(.subheadline).foregroundStyle(.secondary)
           .accessibilityIdentifier("place-detail-metadata")
+        if let apartment = households.first(where: { $0.id == currentPlace.householdID })?.apartment {
+          GettingHomeEstimate(request: TravelRequest(
+            from: Coordinate(latitude: apartment.latitude, longitude: apartment.longitude),
+            to: Coordinate(latitude: currentPlace.latitude, longitude: currentPlace.longitude), departure: nil),
+            style: .placeDetail)
+        }
         let otherLabels = labels.labeledFacets.filter { $0.seedKey != .neighborhood }
           .flatMap(\.labels).filter { labels.assignedIDs.contains($0.id) }.map(\.name)
           + labels.looseLabels.map(\.name)
