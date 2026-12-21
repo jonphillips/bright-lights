@@ -17,6 +17,26 @@ if ! cmp -s docs/sources/registry.json BrightLightsLibrary/Sources/BrightLightsS
   exit 1
 fi
 
+python3 - docs/sources/registry.json <<'PYTHON'
+import json
+import math
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as file:
+    registry = json.load(file)
+for source in registry["sources"]:
+    location = source.get("location")
+    if location is None:
+        continue
+    address = location.get("address")
+    latitude, longitude = location.get("latitude"), location.get("longitude")
+    if (not isinstance(address, str) or not address.strip()
+            or not isinstance(latitude, (int, float)) or not math.isfinite(latitude)
+            or not isinstance(longitude, (int, float)) or not math.isfinite(longitude)
+            or not 40.555 <= latitude <= 40.905 or not -74.135 <= longitude <= -73.785):
+        raise SystemExit(f"check-drift.sh: invalid location for {source['id']}")
+PYTHON
+
 if git cat-file -e origin/main:docs/sources/registry.json 2>/dev/null; then
   if ! git diff --quiet origin/main -- docs/sources/registry.json; then
     python3 - docs/sources/registry.json <(git show origin/main:docs/sources/registry.json) <<'PY'

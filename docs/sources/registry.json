@@ -1,5 +1,5 @@
 {
-  "registry_version": "1.6",
+  "registry_version": "1.7",
   "as_of": "2026-12-05",
   "purpose": "NYC cultural discovery for one-week-per-month visits; personalized intimate music, stand-up, live podcasts, talks and theater",
   "about": "The curated list of sources Bright Lights follows, and the seed for the Source table (M1 S2). Corrected from the 2026-11-18 source survey; survey.json holds the evidence behind each field. mode: automated (the Mac checks it, ADR-0003), manual (Rounds and the in-app browser, ADR-0005), or skip. method: how the survey found it can be read. adapter: a named ADR-0004 adapter, if any. cadence: how often to check outside a stay (manual sources are weekly so Rounds doesn't nag while away); every source is checked nightly during a stay. registered_hosts: sites where browser capture applies (a host or any subdomain of it, ADR-0005). excluded_hosts: links to drop from model extraction, such as a sister venue (ADR-0004 amendment). adapter_venue: the venue filter for a shared adapter feed.",
@@ -38,6 +38,11 @@
         "template": "https://mercuryeastpresents.com/boweryballroom/page/{n}/",
         "first": 2,
         "max": 6
+      },
+      "location": {
+        "address": "6 Delancey St",
+        "latitude": 40.720384,
+        "longitude": -73.9933383
       }
     },
     {
@@ -61,7 +66,12 @@
       "operational_status": "active_confirmed",
       "horizon_days_observed": 336,
       "extraction_focus": "venue-filtered show listings, artist, dates, ticket links",
-      "adapter_venue": "Brooklyn Steel"
+      "adapter_venue": "Brooklyn Steel",
+      "location": {
+        "address": "319 Frost St",
+        "latitude": 40.7193161,
+        "longitude": -73.9390896
+      }
     },
     {
       "id": "brooklyn-bowl",
@@ -82,7 +92,12 @@
       "cadence": "nightly",
       "operational_status": "active_confirmed",
       "horizon_days_observed": 7,
-      "extraction_focus": "Brooklyn-only events, artist, showtime, ticket link"
+      "extraction_focus": "Brooklyn-only events, artist, showtime, ticket link",
+      "location": {
+        "address": "61 Wythe Ave",
+        "latitude": 40.7219051,
+        "longitude": -73.9577227
+      }
     },
     {
       "id": "beacon",
@@ -103,7 +118,12 @@
       "operational_status": "access_blocked_or_stale_url",
       "horizon_days_observed": null,
       "extraction_focus": "music/comedy events, performers, dates, prices",
-      "note": "Registry URL was stale. MSG's robots.txt disallows the calendar path, so manual."
+      "note": "Registry URL was stale. MSG's robots.txt disallows the calendar path, so manual.",
+      "location": {
+        "address": "2124 Broadway",
+        "latitude": 40.7804727,
+        "longitude": -73.9812003
+      }
     },
     {
       "id": "music-hall-williamsburg",
@@ -146,7 +166,12 @@
       "operational_status": "active_site_response",
       "horizon_days_observed": null,
       "extraction_focus": "music calendar, artist, genre, ticket links",
-      "note": "Homepage was navigation and branding only. Its Calendar link points to this SeeTickets page, whose host was not fetched in this pass; weekly manual review."
+      "note": "Homepage was navigation and branding only. Its Calendar link points to this SeeTickets page, whose host was not fetched in this pass; weekly manual review.",
+      "location": {
+        "address": "146 Broadway",
+        "latitude": 40.7099986,
+        "longitude": -73.9634942
+      }
     },
     {
       "id": "kings-theatre",
@@ -167,7 +192,12 @@
       "cadence": "weekly",
       "operational_status": "active_site_response",
       "horizon_days_observed": null,
-      "extraction_focus": "music/comedy listings, dates, ticket links"
+      "extraction_focus": "music/comedy listings, dates, ticket links",
+      "location": {
+        "address": "1027 Flatbush Ave",
+        "latitude": 40.6459604,
+        "longitude": -73.9573592
+      }
     },
     {
       "id": "forest-hills",
@@ -188,7 +218,12 @@
       "operational_status": "active_site_response",
       "horizon_days_observed": null,
       "extraction_focus": "seasonal concerts, performers, dates",
-      "note": "Homepage showed an Upcoming Events teaser but no listings. The visible Calendar path is used for weekly manual review."
+      "note": "Homepage showed an Upcoming Events teaser but no listings. The visible Calendar path is used for weekly manual review.",
+      "location": {
+        "address": "1 Tennis Pl",
+        "latitude": 40.7196481,
+        "longitude": -73.8502157
+      }
     },
     {
       "id": "brooklyn-paramount",
@@ -209,7 +244,12 @@
       "operational_status": "active_site_response",
       "horizon_days_observed": null,
       "extraction_focus": "genre-filtered calendar, performer, ticket links",
-      "note": "robots.txt returned HTTP 429 on the checking Mac; no listing page was fetched. Weekly manual review."
+      "note": "robots.txt returned HTTP 429 on the checking Mac; no listing page was fetched. Weekly manual review.",
+      "location": {
+        "address": "385 Flatbush Avenue Ext",
+        "latitude": 40.6902788,
+        "longitude": -73.9810807
+      }
     },
     {
       "id": "town-hall",
@@ -229,7 +269,12 @@
       "cadence": "weekly",
       "operational_status": "active_confirmed",
       "horizon_days_observed": null,
-      "extraction_focus": "all events; classify performance vs conversation"
+      "extraction_focus": "all events; classify performance vs conversation",
+      "location": {
+        "address": "123 W 43rd St",
+        "latitude": 40.7559801,
+        "longitude": -73.9844762
+      }
     },
     {
       "id": "radio-city",
@@ -249,7 +294,12 @@
       "cadence": "weekly",
       "operational_status": "active_site_response",
       "horizon_days_observed": null,
-      "extraction_focus": "named favorite-artist matches only"
+      "extraction_focus": "named favorite-artist matches only",
+      "location": {
+        "address": "1260 Sixth Ave",
+        "latitude": 40.7600921,
+        "longitude": -73.9798458
+      }
     },
     {
       "id": "mercury-lounge",
@@ -277,6 +327,11 @@
         "template": "https://mercuryeastpresents.com/mercurylounge/page/{n}/",
         "first": 2,
         "max": 8
+      },
+      "location": {
+        "address": "217 E Houston St",
+        "latitude": 40.7221129,
+        "longitude": -73.9867702
       }
     },
     {
@@ -298,7 +353,12 @@
       "operational_status": "active_site_response",
       "horizon_days_observed": null,
       "extraction_focus": "music calendar, artists and dates",
-      "note": "robots.txt returned HTTP 429 on the checking Mac; no listing page was fetched. Weekly manual review."
+      "note": "robots.txt returned HTTP 429 on the checking Mac; no listing page was fetched. Weekly manual review.",
+      "location": {
+        "address": "17 Irving Pl",
+        "latitude": 40.7348626,
+        "longitude": -73.9882913
+      }
     },
     {
       "id": "comedy-cellar",
@@ -318,7 +378,12 @@
       "cadence": "weekly",
       "operational_status": "active_confirmed",
       "horizon_days_observed": null,
-      "extraction_focus": "show-by-show lineups, rooms, set times, named comics, changes"
+      "extraction_focus": "show-by-show lineups, rooms, set times, named comics, changes",
+      "location": {
+        "address": "117 MacDougal St",
+        "latitude": 40.7302061,
+        "longitude": -74.0005799
+      }
     },
     {
       "id": "bell-house",
@@ -339,7 +404,12 @@
       "operational_status": "active_site_response",
       "horizon_days_observed": 31,
       "extraction_focus": "comedy, live podcast, conversation and occasional music listings",
-      "note": "robots.txt returned HTTP 429 on the checking Mac; no listing page was fetched. Weekly manual review."
+      "note": "robots.txt returned HTTP 429 on the checking Mac; no listing page was fetched. Weekly manual review.",
+      "location": {
+        "address": "149 Seventh St",
+        "latitude": 40.6736185,
+        "longitude": -73.9917862
+      }
     },
     {
       "id": "ucb",
@@ -359,7 +429,12 @@
       "cadence": "weekly",
       "operational_status": "active_confirmed",
       "horizon_days_observed": null,
-      "extraction_focus": "NYC shows, format, cast, venue, ticket links"
+      "extraction_focus": "NYC shows, format, cast, venue, ticket links",
+      "location": {
+        "address": "242 E 14th St",
+        "latitude": 40.7324421,
+        "longitude": -73.9855586
+      }
     },
     {
       "id": "union-hall",
@@ -382,7 +457,17 @@
       "extraction_focus": "comedy/podcast events, cast, host, tickets",
       "adapter": "spacecraftEvents",
       "capture_helper": "spacecraftScroll",
-      "detail_pages": { "hosts": ["eventbrite.com"], "max_per_pass": 30 }
+      "detail_pages": {
+        "hosts": [
+          "eventbrite.com"
+        ],
+        "max_per_pass": 30
+      },
+      "location": {
+        "address": "702 Union St",
+        "latitude": 40.6761262,
+        "longitude": -73.9800487
+      }
     },
     {
       "id": "the-stand",
@@ -410,6 +495,11 @@
         "kind": "months",
         "template": "https://thestandnyc.com/shows/{yyyy-MM}",
         "months_ahead": 7
+      },
+      "location": {
+        "address": "116 E 16th St",
+        "latitude": 40.7354545,
+        "longitude": -73.9883876
       }
     },
     {
@@ -435,6 +525,11 @@
         "kind": "months",
         "template": "https://newyorkcomedyclub.com/calendar/{yyyy-MM}",
         "months_ahead": 6
+      },
+      "location": {
+        "address": "85 E Fourth St",
+        "latitude": 40.7264734,
+        "longitude": -73.9898829
       }
     },
     {
@@ -457,7 +552,12 @@
       "cadence": "weekly",
       "operational_status": "active_confirmed",
       "horizon_days_observed": 129,
-      "extraction_focus": "shows, topics, hosts, performers"
+      "extraction_focus": "shows, topics, hosts, performers",
+      "location": {
+        "address": "21 A Clinton St",
+        "latitude": 40.7206734,
+        "longitude": -73.9843884
+      }
     },
     {
       "id": "littlefield",
@@ -477,7 +577,12 @@
       "cadence": "nightly",
       "operational_status": "active_site_response",
       "horizon_days_observed": null,
-      "extraction_focus": "comedy and podcast events"
+      "extraction_focus": "comedy and podcast events",
+      "location": {
+        "address": "635 Sackett St",
+        "latitude": 40.6784727,
+        "longitude": -73.9833605
+      }
     },
     {
       "id": "gotham-comedy",
@@ -498,7 +603,12 @@
       "operational_status": "active_site_response",
       "horizon_days_observed": null,
       "extraction_focus": "show lineups and named performers",
-      "note": "No JSON-LD Event or JSON event array was present. The page has repeated gsc-schedule-row listings and uses the split model rung."
+      "note": "No JSON-LD Event or JSON event array was present. The page has repeated gsc-schedule-row listings and uses the split model rung.",
+      "location": {
+        "address": "208 W 23rd St",
+        "latitude": 40.7443045,
+        "longitude": -73.996514
+      }
     },
     {
       "id": "92ny",
@@ -519,7 +629,12 @@
       "cadence": "weekly",
       "operational_status": "active_confirmed",
       "horizon_days_observed": null,
-      "extraction_focus": "talks, speakers, moderators, subjects, dates"
+      "extraction_focus": "talks, speakers, moderators, subjects, dates",
+      "location": {
+        "address": "1395 Lexington Ave",
+        "latitude": 40.7829961,
+        "longitude": -73.9527481
+      }
     },
     {
       "id": "live-nypl",
@@ -539,7 +654,12 @@
       "cadence": "weekly",
       "operational_status": "active_site_listing_unconfirmed",
       "horizon_days_observed": null,
-      "extraction_focus": "LIVE series filtering, speakers, event descriptions"
+      "extraction_focus": "LIVE series filtering, speakers, event descriptions",
+      "location": {
+        "address": "12 W 42nd St",
+        "latitude": 40.753532,
+        "longitude": -73.981982
+      }
     },
     {
       "id": "cooper-union",
@@ -559,7 +679,12 @@
       "cadence": "nightly",
       "operational_status": "active_confirmed",
       "horizon_days_observed": 22,
-      "extraction_focus": "public talks, panelists, event topics"
+      "extraction_focus": "public talks, panelists, event topics",
+      "location": {
+        "address": "7 E 7th St",
+        "latitude": 40.729167,
+        "longitude": -73.990592
+      }
     },
     {
       "id": "strand",
@@ -579,7 +704,12 @@
       "cadence": "weekly",
       "operational_status": "access_blocked_or_stale_url",
       "horizon_days_observed": null,
-      "extraction_focus": "author, interviewer, book, event date"
+      "extraction_focus": "author, interviewer, book, event date",
+      "location": {
+        "address": "828 Broadway",
+        "latitude": 40.7331408,
+        "longitude": -73.9907319
+      }
     },
     {
       "id": "symphony-space",
@@ -599,7 +729,12 @@
       "cadence": "weekly",
       "operational_status": "active_site_response",
       "horizon_days_observed": null,
-      "extraction_focus": "literary/conversation series and special shows"
+      "extraction_focus": "literary/conversation series and special shows",
+      "location": {
+        "address": "2537 Broadway",
+        "latitude": 40.7939543,
+        "longitude": -73.9726213
+      }
     },
     {
       "id": "greene-space",
@@ -620,7 +755,12 @@
       "cadence": "nightly",
       "operational_status": "active_confirmed",
       "horizon_days_observed": 28,
-      "extraction_focus": "live audience events, guests, hosts, dates"
+      "extraction_focus": "live audience events, guests, hosts, dates",
+      "location": {
+        "address": "44 Charlton St",
+        "latitude": 40.7270318,
+        "longitude": -74.0052512
+      }
     },
     {
       "id": "brooklyn-book-festival",
@@ -661,7 +801,12 @@
       "operational_status": "active_site_access_blocked",
       "horizon_days_observed": null,
       "extraction_focus": "production runs, casts, previews, reviews",
-      "note": "403 to automated requests; check in the in-app browser (ADR-0005)."
+      "note": "403 to automated requests; check in the in-app browser (ADR-0005).",
+      "location": {
+        "address": "425 Lafayette St",
+        "latitude": 40.7289723,
+        "longitude": -73.99178
+      }
     },
     {
       "id": "atlantic-theater",
@@ -681,7 +826,12 @@
       "cadence": "weekly",
       "operational_status": "active_confirmed",
       "horizon_days_observed": 227,
-      "extraction_focus": "productions, run dates, cast, reviews"
+      "extraction_focus": "productions, run dates, cast, reviews",
+      "location": {
+        "address": "336 W 20th St",
+        "latitude": 40.7438878,
+        "longitude": -74.0015405
+      }
     },
     {
       "id": "playwrights-horizons",
@@ -702,7 +852,12 @@
       "operational_status": "active_site_response",
       "horizon_days_observed": null,
       "extraction_focus": "productions, creators, run dates",
-      "note": "Homepage lists a production run (DEGENERATES, extended through January 17), not individual performances. Weekly manual review; theater runs remain an open product question."
+      "note": "Homepage lists a production run (DEGENERATES, extended through January 17), not individual performances. Weekly manual review; theater runs remain an open product question.",
+      "location": {
+        "address": "416 W 42nd St",
+        "latitude": 40.7586498,
+        "longitude": -73.9936086
+      }
     },
     {
       "id": "broadway-com",

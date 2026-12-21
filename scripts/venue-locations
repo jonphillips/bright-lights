@@ -1,0 +1,31 @@
+#!/usr/bin/env swift
+import Foundation
+import MapKit
+
+struct Registry: Decodable { let sources: [Source] }
+struct Source: Decodable {
+  let id: String
+  let name: String
+  let source_type: String
+  let mode: String
+}
+
+let presenters: Set<String> = ["ucb", "92ny", "live-nypl", "cooper-union", "strand", "greene-space", "public-theater", "atlantic-theater", "playwrights-horizons"]
+let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+let registry = try JSONDecoder().decode(Registry.self, from: Data(contentsOf: root.appendingPathComponent("docs/sources/registry.json")))
+for source in registry.sources where source.mode != "skip" && (source.source_type == "venue" || presenters.contains(source.id)) {
+  let request = MKLocalSearch.Request()
+  request.naturalLanguageQuery = "\(source.name) New York"
+  request.region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 40.73, longitude: -73.96), span: MKCoordinateSpan(latitudeDelta: 0.35, longitudeDelta: 0.35))
+  do {
+    let response = try await MKLocalSearch(request: request).start()
+    if let item = response.mapItems.first {
+      let place = item.placemark
+      let address = [place.subThoroughfare, place.thoroughfare].compactMap { $0 }.joined(separator: " ")
+      let result: [String: Any] = ["id": source.id, "result_name": item.name ?? "", "location": ["address": address, "latitude": place.coordinate.latitude, "longitude": place.coordinate.longitude]]
+      let data = try JSONSerialization.data(withJSONObject: result, options: [.sortedKeys])
+      print(String(decoding: data, as: UTF8.self))
+    } else { fputs("No result: \(source.id)\n", stderr) }
+  } catch { fputs("Search failed for \(source.id): \(error)\n", stderr) }
+  try await Task.sleep(for: .seconds(1))
+}
