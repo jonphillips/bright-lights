@@ -3,6 +3,11 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-20 — Faster UI tests (`effort/faster-ui-tests`)
+
+- **Result:** Split 36 UI tests into four area classes with shared fixtures, shortened the crash regression to two trips per path, and run app tests on three simulator workers.
+- **Verification:** Ran against e392fbe (pushed to origin/effort/faster-ui-tests). Passed: xcodebuild test-without-building -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled NO -only-testing:BrightLightsUITests/SettingsUITests/testLeavingNewAndLi; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile -configuration Release build; xcodebuild test-without-building -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled YES -parallel-testing-worker-count 3; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. Line 2 passed twice at the pushed head in 11m 31s and 11m 33s; the standalone crash-loop test passed. No device gate.
+
 ## 2026-12-20 — The apartment (`effort/the-apartment`)
 
 - **Result:** Households can choose a synced apartment, see its house marker on Places and trip maps, and filter nearby places by distance.

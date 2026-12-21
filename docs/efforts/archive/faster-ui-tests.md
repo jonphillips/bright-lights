@@ -4,7 +4,7 @@
 does two trips each instead of ten, `NavigationAndReviewUITests` splits into one class per area over a shared base
 class, and `check-drift.sh` runs the app tests on three parallel simulator clones. No app code, no schema change.
 
-**Implements:** [verification.md](../verification.md) line 2, after [app-tests-run](archive/app-tests-run.md).
+**Implements:** [verification.md](../../verification.md) line 2, after [app-tests-run](app-tests-run.md).
 Branch `effort/faster-ui-tests`. One PR.
 **Model:** `scripts/check-drift.sh`, `BrightLightsUITests/` (today one file, `NavigationAndReviewUITests.swift`),
 and `docs/verification.md`.
@@ -23,7 +23,7 @@ and runs no app tests, so it isn't the problem.
 
 1. **`testLeavingNewAndListsForSettingsDoesNotCrash` runs each loop twice, not ten times.** Change only the two
    `0..<10` ranges to `0..<2`, and leave the steps and `openSettingsAndRelaunch` unchanged. The crash it guards
-   against ([device-pass round 2](archive/device-pass-round-2.md) § C) was structural: SwiftUI trapped whenever a
+   against ([device-pass round 2](device-pass-round-2.md) § C) was structural: SwiftUI trapped whenever a
    bound, non-empty stack was swapped for an unbound one in the detail column, and it tripped on the first move
    away from New. One trip catches that crash returning. The second catches one that needs state left by a
    relaunch.
