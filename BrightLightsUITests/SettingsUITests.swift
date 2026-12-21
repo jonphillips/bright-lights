@@ -3,14 +3,14 @@ import XCTest
 @MainActor
 final class SettingsUITests: BrightLightsUITestCase {
   func testBookingCalendarPickerListsWritableCalendars() {
-    checkCalendarPicker(toggle: "Booking reminders", title: "Booking calendar", includesHolidays: false)
+    checkCalendarPicker(toggle: "Booking reminders", title: "Booking calendar", row: "booking-calendar-row", includesHolidays: false)
   }
 
   func testReadCalendarPickerListsCalendars() {
-    checkCalendarPicker(toggle: "Read from", title: "Read from", includesHolidays: true)
+    checkCalendarPicker(toggle: "Read from", title: "Read from", row: "read-calendar-row", includesHolidays: true)
   }
 
-  private func checkCalendarPicker(toggle: String, title: String, includesHolidays: Bool) {
+  private func checkCalendarPicker(toggle: String, title: String, row: String, includesHolidays: Bool) {
     let app = launchSeededApp(extraArguments: ["-BrightLightsCalendarUITest"])
     openCalendarSettings(in: app)
     let control = app.switches[toggle]
@@ -24,13 +24,19 @@ final class SettingsUITests: BrightLightsUITestCase {
     XCTAssertEqual(app.buttons["Invented Holidays"].exists, includesHolidays, app.debugDescription)
     app.buttons["Invented Shared"].tap()
     XCTAssertTrue(app.navigationBars[title].waitForNonExistence(timeout: 10), app.debugDescription)
-    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Invented Shared")).firstMatch
-      .waitForExistence(timeout: 10), app.debugDescription)
+    assertCalendarRow(row, names: "Invented Shared", in: app)
     app.terminate()
     app.launch()
     openCalendarSettings(in: app)
-    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Invented Shared")).firstMatch
-      .waitForExistence(timeout: 10), app.debugDescription)
+    assertCalendarRow(row, names: "Invented Shared", in: app)
+  }
+
+  private func assertCalendarRow(_ identifier: String, names name: String, in app: XCUIApplication) {
+    let row = app.buttons[identifier]
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    let predicate = NSPredicate(format: "label CONTAINS %@", name)
+    expectation(for: predicate, evaluatedWith: row)
+    waitForExpectations(timeout: 10)
   }
 
   private func openCalendarSettings(in app: XCUIApplication) {

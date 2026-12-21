@@ -51,6 +51,7 @@ struct BrightLightsApp: App {
                 ]
               }
               $0.calendarReader = reader
+              $0.calendarWriter = CalendarWriter.testValue
             }
             var configuration = Configuration()
             configuration.prepareDatabase { db in

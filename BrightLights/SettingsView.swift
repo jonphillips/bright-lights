@@ -624,6 +624,7 @@ private struct BookingCalendarSettingsRow: View {
         } label: {
           LabeledContent("Calendar", value: selectedCalendarName ?? "Choose a calendar")
         }
+        .accessibilityIdentifier("booking-calendar-row")
       }
     }
     .task {
@@ -703,6 +704,7 @@ private struct ReadCalendarSettingsRow: View {
         } label: {
           LabeledContent("Calendar", value: selectedCalendarName ?? "Choose a calendar")
         }
+        .accessibilityIdentifier("read-calendar-row")
       }
     }
     .task {
