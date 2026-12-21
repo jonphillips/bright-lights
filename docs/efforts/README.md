@@ -10,3 +10,4 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 | Brief | Implements | Status |
 | --- | --- | --- |
 | [calendar-reservations](calendar-reservations.md) | [ADR-0019](../decisions/0019-the-calendar-and-stays.md) Amendment 2 | Ready |
+| [verify-in-tiers](verify-in-tiers.md) | jon-platform [verify-in-tiers](https://github.com/jonphillips/jon-platform/blob/main/docs/efforts/verify-in-tiers.md) D1, D5 | Ready |
