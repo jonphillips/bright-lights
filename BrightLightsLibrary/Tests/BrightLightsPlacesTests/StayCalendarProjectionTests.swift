@@ -294,6 +294,7 @@ import Testing
       ("Reservation: Halfmoon Noodle (2)", "Halfmoon Noodle"),
       ("Reservations – Orchard Room - Resy", "Orchard Room"),
       ("OpenTable: Le Lézard", "Le Lézard"), ("Halfmoon Noodle reservation", "Halfmoon Noodle"),
+      ("Dinner at Orchard Room for 2 - Resy", "Orchard Room"),
     ]
     for (title, expected) in examples {
       #expect(StayCalendarProjection.reservationVenue(for: event(title, title, start: date(2, 19))) == expected)
@@ -336,14 +337,17 @@ import Testing
     let pin = StayPlanItem(id: UUID(), stayID: current.id, placeID: place.id, day: date(2), meal: .dinner)
     let early = event("early", "Dinner at Orchard Room", start: date(2, 19))
     let late = event("late", "Dinner at Orchard Room", start: date(2, 20))
+    let before = event("before", "A walk", start: date(2, 18))
     let plan = StayPlanProjection(stay: current, stays: [current], places: [place], planItems: [pin], visits: [],
       listings: [], sources: [], reactions: [], now: date(1), calendar: ny)
-    let projected = projection(.events([late, early]), stay: current, places: [place], planItems: [pin])
+    let projected = projection(.events([late, early, before]), stay: current, places: [place], planItems: [pin])
     let timeline = StayCalendarProjection.timelineRows(calendarEvents: projected.days[1].events, bookings: [],
       places: plan.days[1].places, allPlaces: [place], on: date(2), calendar: ny)
-    #expect(timeline.count == 2)
-    if case let .place(_, folded) = timeline.first { #expect(folded?.event.id == "early") }
-    else { Issue.record("Expected folded place first") }
+    #expect(timeline.count == 3)
+    if case let .calendar(row) = timeline.first { #expect(row.event.id == "before") }
+    else { Issue.record("Expected the walk before the reservation time") }
+    if case let .place(_, folded) = timeline[1] { #expect(folded?.event.id == "early") }
+    else { Issue.record("Expected folded place at the reservation time") }
     if case let .calendar(row) = timeline.last { #expect(row.event.id == "late") }
     else { Issue.record("Expected remaining calendar row") }
     let unpinned = projection(.events([early]), stay: current, places: [place])

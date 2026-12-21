@@ -335,7 +335,9 @@ struct StayPlanView: View {
       }
     }
     .sheet(item: $addingVenue) { venue in
-      AddPlaceView(householdID: stay.householdID, initialQuery: venue.name) { _, _ in }
+      NavigationStack {
+        AddPlaceView(householdID: stay.householdID, initialQuery: venue.name) { _, _ in }
+      }
     }
     .confirmationDialog(
       "Move these places to \(projection.nextStay.map(stayTitle) ?? "the next stay")?",

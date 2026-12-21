@@ -322,9 +322,13 @@ public struct StayCalendarProjection: Sendable {
     var title = event.title.trimmingCharacters(in: .whitespacesAndNewlines)
     let tails = [#"\s+for\s+\d+$"#, #",\s*party of\s+\d+$"#, #"\s+\(\d+\)$"#,
       #"\s+[-–|]\s+(resy|opentable|tock)$"#]
-    for tail in tails {
-      title = title.replacingOccurrences(of: tail, with: "", options: [.regularExpression, .caseInsensitive])
-    }
+    var previous: String
+    repeat {
+      previous = title
+      for tail in tails {
+        title = title.replacingOccurrences(of: tail, with: "", options: [.regularExpression, .caseInsensitive])
+      }
+    } while title != previous
     let patterns = [#"^(?:breakfast|brunch|lunch|dinner|supper|drinks)\s+(?:at|@)\s+(.+)$"#,
       #"^reservations?(?: at|:| -| –)\s*(.+)$"#,
       #"^(?:resy|opentable|tock|sevenrooms)\s*[:\-–]\s*(.+)$"#,
