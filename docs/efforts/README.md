@@ -9,4 +9,3 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [verify-in-tiers](verify-in-tiers.md) | jon-platform [verify-in-tiers](https://github.com/jonphillips/jon-platform/blob/main/docs/efforts/verify-in-tiers.md) D1, D5 | Ready |
