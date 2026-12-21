@@ -1,6 +1,5 @@
-# Next Up — Getting home
+# Next Up — nothing dispatched
 
-**Slices:** effort `getting-home`
-**Briefs:** [docs/efforts/getting-home.md](efforts/getting-home.md)
-**Done when:** per the brief
+Nothing dispatched.
+
 **Owed:** see [device-passes.md](device-passes.md)
