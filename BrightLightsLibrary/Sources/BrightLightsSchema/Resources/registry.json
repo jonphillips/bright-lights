@@ -525,11 +525,6 @@
         "kind": "months",
         "template": "https://newyorkcomedyclub.com/calendar/{yyyy-MM}",
         "months_ahead": 6
-      },
-      "location": {
-        "address": "85 E Fourth St",
-        "latitude": 40.7264734,
-        "longitude": -73.9898829
       }
     },
     {

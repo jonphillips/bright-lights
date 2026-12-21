@@ -18,12 +18,13 @@ final class StaysUITests: BrightLightsUITestCase {
         XCTAssertFalse(row.exists, app.debugDescription)
       }
       show.tap()
+      XCTAssertTrue(app.staticTexts["Performers"].waitForExistence(timeout: 10), app.debugDescription)
       let detail = app.descendants(matching: .any)["listing-detail-getting-home"].firstMatch
       if hasApartment {
         XCTAssertTrue(detail.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(detail.label.contains("Walk 14 min · Transit 22 min"), app.debugDescription)
       } else {
-        XCTAssertFalse(detail.exists, app.debugDescription)
+        XCTAssertFalse(detail.waitForExistence(timeout: 2), app.debugDescription)
       }
       app.terminate()
     }

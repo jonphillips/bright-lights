@@ -45,7 +45,42 @@ private actor RequestTracker {
   func end() { active -= 1 }
 }
 
+private actor RequestGate {
+  var continuation: CheckedContinuation<Void, Never>?
+  func wait(signal: AsyncStream<Void>.Continuation) async {
+    await withCheckedContinuation { continuation in
+      self.continuation = continuation
+      signal.yield(())
+    }
+  }
+  func release() { continuation?.resume(); continuation = nil }
+}
+
 struct TravelTimesTests {
+  @Test func sharesInFlightRequest() async {
+    let gate = RequestGate()
+    let counter = Counter()
+    let (started, signal) = AsyncStream<Void>.makeStream()
+    let cache = TravelTimes(client: TravelTimeClient { _, _, _, _ in
+      let call = await counter.next()
+      if call == 1 {
+        await gate.wait(signal: signal)
+      }
+      return 14
+    })
+    let from = Coordinate(latitude: 40.7, longitude: -73.9)
+    let to = Coordinate(latitude: 40.8, longitude: -74.0)
+    let first = Task { await cache.minutes(from: from, to: to, mode: .walking, departingAt: nil) }
+    var iterator = started.makeAsyncIterator()
+    _ = await iterator.next()
+    let second = Task { await cache.minutes(from: from, to: to, mode: .walking, departingAt: nil) }
+    for _ in 0..<100 { await Task.yield() }
+    await gate.release()
+    #expect(await first.value == 14)
+    #expect(await second.value == 14)
+    #expect(await counter.calls == 1)
+  }
+
   @Test func differentKeysNeverOverlap() async {
     let tracker = RequestTracker()
     let cache = TravelTimes(client: TravelTimeClient { _, _, _, _ in

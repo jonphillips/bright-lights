@@ -13,7 +13,7 @@ struct Source: Decodable {
 let presenters: Set<String> = ["ucb", "92ny", "live-nypl", "cooper-union", "strand", "greene-space", "public-theater", "atlantic-theater", "playwrights-horizons"]
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
 let registry = try JSONDecoder().decode(Registry.self, from: Data(contentsOf: root.appendingPathComponent("docs/sources/registry.json")))
-for source in registry.sources where source.mode != "skip" && (source.source_type == "venue" || presenters.contains(source.id)) {
+for source in registry.sources where source.mode != "skip" && source.id != "ny-comedy-club" && (source.source_type == "venue" || presenters.contains(source.id)) {
   let request = MKLocalSearch.Request()
   request.naturalLanguageQuery = "\(source.name) New York"
   request.region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 40.73, longitude: -73.96), span: MKCoordinateSpan(latitudeDelta: 0.35, longitudeDelta: 0.35))

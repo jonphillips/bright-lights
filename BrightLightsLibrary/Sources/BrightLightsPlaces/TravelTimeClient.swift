@@ -68,7 +68,12 @@ public actor TravelTimes {
 
   private let client: TravelTimeClient
   private var answers: [Key: Int] = [:]
-  private var pending: [Key: Task<Int?, Never>] = [:]
+  private struct Pending {
+    var id: UUID
+    var task: Task<Int?, Never>
+    var waiters: Set<UUID>
+  }
+  private var pending: [Key: Pending] = [:]
   private var lastRequest: Task<Int?, Never>?
 
   public init(client: TravelTimeClient) { self.client = client }
@@ -76,17 +81,43 @@ public actor TravelTimes {
   public func minutes(from: Coordinate, to: Coordinate, mode: TravelMode, departingAt: Date?) async -> Int? {
     let key = Key(from: from, to: to, mode: mode, departure: departingAt)
     if let answer = answers[key] { return answer }
-    if let task = pending[key] { return await task.value }
-    let previous = lastRequest
-    let task = Task {
-      _ = await previous?.value
-      return await client.minutes(from, to, mode, departingAt)
+    let waiter = UUID()
+    let entry: Pending
+    if var existing = pending[key] {
+      existing.waiters.insert(waiter)
+      pending[key] = existing
+      entry = existing
+    } else {
+      let previous = lastRequest
+      let task = Task<Int?, Never> {
+        _ = await previous?.value
+        guard !Task.isCancelled else { return nil }
+        return await client.minutes(from, to, mode, departingAt)
+      }
+      lastRequest = task
+      entry = Pending(id: UUID(), task: task, waiters: [waiter])
+      pending[key] = entry
     }
-    lastRequest = task
-    pending[key] = task
-    let answer = await task.value
-    pending[key] = nil
-    if let answer { answers[key] = answer }
+    let answer = await withTaskCancellationHandler {
+      await entry.task.value
+    } onCancel: {
+      Task { await self.cancelWaiter(waiter, key: key, requestID: entry.id) }
+    }
+    if pending[key]?.id == entry.id {
+      pending[key] = nil
+      if let answer { answers[key] = answer }
+    }
     return answer
+  }
+
+  private func cancelWaiter(_ waiter: UUID, key: Key, requestID: UUID) {
+    guard var entry = pending[key], entry.id == requestID else { return }
+    entry.waiters.remove(waiter)
+    if entry.waiters.isEmpty {
+      entry.task.cancel()
+      pending[key] = nil
+    } else {
+      pending[key] = entry
+    }
   }
 }

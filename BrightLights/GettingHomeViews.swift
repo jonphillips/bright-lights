@@ -1,5 +1,6 @@
 import BrightLightsPlaces
 import BrightLightsSchema
+import Dependencies
 import SQLiteData
 import SwiftUI
 
@@ -18,6 +19,7 @@ struct GettingHomeEstimate: View {
   let request: TravelRequest?
   let style: Style
   @Environment(\.travelTimes) private var travelTimes
+  @Dependency(\.date.now) private var now
   @State private var walk: Int?
   @State private var transit: Int?
 
@@ -49,11 +51,12 @@ struct GettingHomeEstimate: View {
     .task(id: request) {
       walk = nil; transit = nil
       guard let request, let travelTimes else { return }
-      let walking = await travelTimes.minutes(from: request.from, to: request.to, mode: .walking, departingAt: request.departure)
+      let departure = request.departure ?? (style == .placeDetail ? now : nil)
+      let walking = await travelTimes.minutes(from: request.from, to: request.to, mode: .walking, departingAt: departure)
       guard !Task.isCancelled else { return }
       walk = walking
       if style != .row || walking.map({ $0 > 20 }) != false {
-        let transitTime = await travelTimes.minutes(from: request.from, to: request.to, mode: .transit, departingAt: request.departure)
+        let transitTime = await travelTimes.minutes(from: request.from, to: request.to, mode: .transit, departingAt: departure)
         guard !Task.isCancelled else { return }
         transit = transitTime
       }

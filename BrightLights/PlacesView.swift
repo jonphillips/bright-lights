@@ -1332,6 +1332,9 @@ struct PlaceDetailView: View {
         if case .navigationBar = chrome { Text(currentPlace.name).font(.title2.weight(.semibold)) }
         Text(placeMetadata(labels: labels)).font(.subheadline).foregroundStyle(.secondary)
           .accessibilityIdentifier("place-detail-metadata")
+        if let address = currentPlace.address, !address.isEmpty {
+          Text(address).font(.subheadline).foregroundStyle(.secondary)
+        }
         if let apartment = households.first(where: { $0.id == currentPlace.householdID })?.apartment {
           GettingHomeEstimate(request: TravelRequest(
             from: Coordinate(latitude: apartment.latitude, longitude: apartment.longitude),
