@@ -129,7 +129,7 @@ import Testing
     let lilia = Place(id: UUID(), householdID: stay.householdID, name: "Lilia", latitude: 40.7, longitude: -73.95)
     let pin = StayPlanItem(id: UUID(), stayID: stay.id, placeID: lilia.id, day: date(12), meal: meal)
     let reservation = date(12, 19).addingTimeInterval(30 * 60)
-    let event = CalendarObservedEvent(id: "reservation", title: "Lilia", temporal: .absolute(
+    let event = CalendarObservedEvent(id: "reservation", title: "Dinner at Lilia", temporal: .absolute(
       start: reservation, end: date(12, 21), timeZone: ny.timeZone
     ), calendarTitle: "Shared")
     let plan = StayPlanProjection(

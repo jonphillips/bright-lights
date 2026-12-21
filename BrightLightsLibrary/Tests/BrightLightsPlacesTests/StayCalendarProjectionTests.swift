@@ -168,7 +168,7 @@ import Testing
 
     let result = projection(.events([observed]), stay: currentStay, places: [warehouse])
 
-    #expect(result.days[1].events.first?.offer == .pinPlace(warehouse.id, day: date(2), meal: .dinner))
+    #expect(result.days[1].events.first?.matchedPlaceID == warehouse.id)
   }
 
   @Test func placeNameAndCoordinatesOfferPinWithMealAndAmbiguitySuppressesOffers() {
@@ -185,7 +185,7 @@ import Testing
     let result = projection(.events([byName, byCoordinate, ambiguous, shortName]), stay: currentStay,
       places: [lilia, quiet, short], planItems: [pinned])
 
-    #expect(result.days[1].events.first?.offer == .pinPlace(lilia.id, day: date(2), meal: .dinner))
+    #expect(result.days[1].events.first?.matchedPlaceID == lilia.id)
     #expect(result.days[2].events.first(where: { $0.event.id == "geo" })?.matchedPlaceID == lilia.id)
     #expect(result.days[2].events.first(where: { $0.event.id == "many" })?.offer == nil)
     #expect(result.days[2].events.first(where: { $0.event.id == "short" })?.offer == nil)
@@ -288,4 +288,91 @@ import Testing
       "booking|\(listing.id.uuidString)", "place|\(lunch.id.uuidString)"
     ])
   }
+  @Test func recognizesReservationTitlesAndLocationEvidence() {
+    let examples = [
+      ("Dinner at Le Lézard for 2", "Le Lézard"), ("Brunch @ Orchard Room, party of 4", "Orchard Room"),
+      ("Reservation: Halfmoon Noodle (2)", "Halfmoon Noodle"),
+      ("Reservations – Orchard Room - Resy", "Orchard Room"),
+      ("OpenTable: Le Lézard", "Le Lézard"), ("Halfmoon Noodle reservation", "Halfmoon Noodle"),
+    ]
+    for (title, expected) in examples {
+      #expect(StayCalendarProjection.reservationVenue(for: event(title, title, start: date(2, 19))) == expected)
+    }
+    let location = "Orchard Room\n123 Orchard Street"
+    #expect(StayCalendarProjection.reservationVenue(for: event("a", "Dinner", start: date(2), location: location, notes: "Tock reservation")) == "Orchard Room")
+    #expect(StayCalendarProjection.reservationVenue(for: event("b", "Dinner", start: date(2), location: location)) == nil)
+    #expect(StayCalendarProjection.reservationVenue(for: event("c", "Dinner at Lunch", start: date(2))) == nil)
+  }
+
+  @Test func reservationMatchingUsesOrderedTiers() {
+    let current = stay()
+    let named = Place(id: UUID(), householdID: current.householdID, name: "Le Lézard", latitude: 40.7, longitude: -73.95, address: "12 Orchard Street, Brooklyn")
+    let neighbor = Place(id: UUID(), householdID: current.householdID, name: "Orchard Room", latitude: 40.70036, longitude: -73.95)
+    let longer = Place(id: UUID(), householdID: current.householdID, name: "Le Lézard Lounge", latitude: 40.71, longitude: -73.95)
+    let examples = [
+      event("named", "Dinner at Le Lézard", start: date(2, 19), latitude: 40.70036, longitude: -73.95),
+      event("long", "Visit Le Lézard Lounge", start: date(2, 18)),
+      event("address", "Appointment", start: date(2, 17), location: "12 Orchard St, Brooklyn"),
+      event("near", "Appointment", start: date(2, 16), latitude: 40.6999, longitude: -73.95),
+      event("far", "Appointment", start: date(2, 15), latitude: 40.70072, longitude: -73.95),
+      event("unknown", "Dinner at Halfmoon Noodle", start: date(2, 14), latitude: 40.7, longitude: -73.95),
+    ]
+    let result = projection(.events(examples), stay: current, places: [named, neighbor, longer]).days[1].events
+    func row(_ id: String) -> StayCalendarProjection.Row? { result.first { $0.event.id == id } }
+    #expect(row("named")?.matchedPlaceID == named.id)
+    #expect(row("long")?.matchedPlaceID == longer.id)
+    #expect(row("address")?.matchedPlaceID == named.id)
+    #expect(row("near")?.matchedPlaceID == named.id)
+    // Test the 80 m boundary without a second nearby venue.
+    let far = projection(.events([examples[4]]), stay: current, places: [named]).days[1].events.first
+    #expect(far?.matchedPlaceID == nil)
+    #expect(row("unknown")?.matchedPlaceID == nil)
+    #expect(row("unknown")?.offer == .addPlace(venue: "Halfmoon Noodle"))
+  }
+
+  @Test func foldsEarliestEventAndLeavesDismissedReservationAsCalendar() {
+    let current = stay()
+    let place = Place(id: UUID(), householdID: current.householdID, name: "Orchard Room", latitude: 40.7, longitude: -73.95)
+    let pin = StayPlanItem(id: UUID(), stayID: current.id, placeID: place.id, day: date(2), meal: .dinner)
+    let early = event("early", "Dinner at Orchard Room", start: date(2, 19))
+    let late = event("late", "Dinner at Orchard Room", start: date(2, 20))
+    let plan = StayPlanProjection(stay: current, stays: [current], places: [place], planItems: [pin], visits: [],
+      listings: [], sources: [], reactions: [], now: date(1), calendar: ny)
+    let projected = projection(.events([late, early]), stay: current, places: [place], planItems: [pin])
+    let timeline = StayCalendarProjection.timelineRows(calendarEvents: projected.days[1].events, bookings: [],
+      places: plan.days[1].places, allPlaces: [place], on: date(2), calendar: ny)
+    #expect(timeline.count == 2)
+    if case let .place(_, folded) = timeline.first { #expect(folded?.event.id == "early") }
+    else { Issue.record("Expected folded place first") }
+    if case let .calendar(row) = timeline.last { #expect(row.event.id == "late") }
+    else { Issue.record("Expected remaining calendar row") }
+    let unpinned = projection(.events([early]), stay: current, places: [place])
+    let reservation = StayCalendarProjection.timelineRows(calendarEvents: unpinned.days[1].events, bookings: [],
+      places: [], allPlaces: [place], on: date(2), calendar: ny)
+    if case .reservation = reservation.first {} else { Issue.record("Expected reservation") }
+    let dismissed = projection(.events([early]), stay: current, places: [place],
+      dismissed: [StayCalendarProjection.dismissalKey(for: early)])
+    let plain = StayCalendarProjection.timelineRows(calendarEvents: dismissed.days[1].events, bookings: [],
+      places: [], allPlaces: [place], on: date(2), calendar: ny)
+    if case .calendar = plain.first {} else { Issue.record("Expected dismissed calendar event") }
+  }
+
+  @Test func foldsBookedListingIntoOneTimelineRow() {
+    let current = stay()
+    let listing = Listing(id: UUID(), sourceID: UUID(), stableKey: "show", title: "Orchard Room show",
+      startsAt: date(2, 20), rung: .model, capturedBy: .mac)
+    let reaction = Reaction(id: UUID(), listingID: listing.id, kind: .booked)
+    let observed = event("booked", "Orchard Room show", start: date(2, 20))
+    let plan = StayPlanProjection(stay: current, stays: [current], places: [], planItems: [], visits: [],
+      listings: [listing], sources: [], reactions: [reaction], now: date(1), calendar: ny)
+    let projected = projection(.events([observed]), stay: current, listings: [listing], reactions: [reaction])
+    let timeline = StayCalendarProjection.timelineRows(calendarEvents: projected.days[1].events,
+      bookings: plan.days[1].bookings, places: [], on: date(2), calendar: ny)
+    #expect(timeline.count == 1)
+    if case let .booking(item, folded) = timeline.first {
+      #expect(item.listing.id == listing.id)
+      #expect(folded?.event.id == "booked")
+    } else { Issue.record("Expected folded booking") }
+  }
+
 }

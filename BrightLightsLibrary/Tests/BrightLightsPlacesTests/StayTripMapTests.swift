@@ -41,7 +41,7 @@ import Testing
     let pins = StayTripMap.pins(plan: plan, calendar: calendar, places: places)
     #expect(pins.map(\.dayIndex) == [0, 0, 1, nil])
     #expect(pins.first(where: { $0.title == "A gathering" })?.latitude == 40.75)
-    #expect(pins.first(where: { $0.title == "Willow Garden lunch" })?.latitude == matched.latitude)
+    #expect(pins.first(where: { $0.title == "Willow Garden" })?.latitude == matched.latitude)
     #expect(pins.filter { $0.target == .place(planned.id) }.count == 1)
     #expect(!pins.contains { $0.title == "Orchid Cafe lunch" || $0.title == "A call" })
     #expect(pins.last?.target == .place(neutral.id))

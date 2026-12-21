@@ -1195,17 +1195,18 @@ private struct PlaceCheckSheetRowView: View {
   }
 }
 
-private struct AddPlaceView: View {
+struct AddPlaceView: View {
   @Environment(\.dismiss) private var dismiss
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.uuid) private var uuid
   @Dependency(\.date.now) private var dateNow
   let householdID: UUID?
+  var initialQuery = ""
   let onAdd: (Place, Bool) -> Void
   @State private var errorMessage: String?
 
   var body: some View {
-    MapPlacePicker(initialQuery: "", title: "Add place", onSelect: select)
+    MapPlacePicker(initialQuery: initialQuery, title: "Add place", onSelect: select)
     .alert("Couldn't add place", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
       Button("OK", role: .cancel) { errorMessage = nil }
     } message: { Text(errorMessage ?? "") }
