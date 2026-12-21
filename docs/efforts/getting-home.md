@@ -4,7 +4,8 @@
 long it takes to get home: "12 min walk home" or "35 min home by transit", from Apple Maps at about the time the show
 lets out. A listing's detail and a place's dossier show walking and transit minutes. No schema change.
 
-**Implements:** [ADR-0024](../decisions/0024-getting-home.md). Branch `effort/getting-home`. One PR.
+**Implements:** [ADR-0024](../decisions/0024-getting-home.md). Branch `effort/getting-home`. One PR. Queued after
+[trip-map-labels](trip-map-labels.md).
 **Model:** `docs/sources/registry.json` and its bundled copy, `RegistrySource` and `Source.checkingOptions(for:)`
 (`BrightLightsSchema/SourceRegistry.swift`), `Household.apartment`, `WhatsOnItem`, `WalkingTimeClient`
 (`BrightLightsMCP/Sources/BrightLightsMCPServer/WalkingTimeClient.swift`), `PlaceDistance`, `ListingRow` and

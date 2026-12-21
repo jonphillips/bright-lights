@@ -273,3 +273,36 @@ alternatives, and no schema change.
   column in `TripPlanningView` are the references). The shape is in jon-platform's seam ledger.
 - The stays-at-a-glance device gate is passed on the iPad (Jon's screenshot, 2026-12-19). The season slice owes
   the iPhone half.
+
+## Amendment 4 — pins say their day and their name (proposed 2026-12-21)
+
+### Context
+
+Jon, 2026-12-21, after using M14's map: "color coded dots need names next to them … the colors are not enough. And
+the day capsules across the top need to have their color dot so I can know which day is which." He also asked
+whether a pin could carry its day and its place in the day, "M1" for Monday's first stop, "TH1" for Thursday's.
+
+The pins hide their titles (`.annotationTitles(.hidden)`), and the chips are gray capsules with no color, so the
+map's only key is remembering which color is which day. Ten colors include near neighbors (red and pink, blue,
+indigo and cyan, orange and brown), and a week's stay uses seven.
+
+### Decision
+
+1. **A pin shows its place's name.** MapKit draws the title beside the pin and drops it where titles would collide,
+   so a zoomed-out map stays readable and zooming in brings the names back.
+2. **A pin carries its weekday.** Inside the day's color: M, Tu, W, Th, F, Sa or Su, from the day's date in New York.
+   Two letters at most, so it fits a small circle and is readable without the color. A stay of eight days or more
+   repeats a weekday, in a different color, and the chips tell them apart. A place pinned to the stay with no day
+   keeps its neutral pin, with no letters.
+3. **The day chips carry the day's color.** Each day chip starts with a dot in its day's color, so the chips are the
+   map's key. All has none.
+4. **Pins still have no numbers.** D4's reason holds: a day's list isn't a planned order. Places with no meal come
+   after the timed rows and errands, so a "3" would read as the third stop when it's only the third row. The name
+   now does what a number would have: it ties a pin to its row.
+
+### Considered and rejected
+
+- **"M1", "TH1":** weekday and position. It fits (a capsule about 30 points wide for "Th12"), but it's wider than
+  the letters alone, and its number promises the order D4 rejected. If a busy day's pins prove hard to match to their
+  rows once names show, revisit it as a number on both the pin and its row.
+- **Color alone, with a legend.** A legend is a second place to look, and color is the problem.
