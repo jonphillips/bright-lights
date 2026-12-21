@@ -226,6 +226,12 @@ public struct StayCalendarProjection: Sendable {
         return other.id != candidate.id && otherName != name && otherName.contains(name)
       }
     }
+    let forwardIDs = Set(longestNames.map(\.id))
+    let reverse = places.filter { place in
+      guard let venue else { return false }
+      let name = normalized(venue)
+      return name.count >= 4 && !forwardIDs.contains(place.id) && containsWords(name, in: normalized(place.name))
+    }
     let location = streetNormalized(event.location ?? "")
     let addressed = places.filter { place in
       let street = streetNormalized(place.address?.components(separatedBy: ",").first ?? "")
@@ -240,7 +246,7 @@ public struct StayCalendarProjection: Sendable {
         event.longitude.map { lon in distance(lat, lon, place.latitude, place.longitude) <= 50 }
       } ?? false
     } : []
-    let placeCandidates = [exact, longestNames, addressed, nearby].first { !$0.isEmpty } ?? []
+    let placeCandidates = [exact, longestNames + reverse, addressed, nearby].first { !$0.isEmpty } ?? []
     return (listingCandidates, placeCandidates)
   }
 

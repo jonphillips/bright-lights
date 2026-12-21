@@ -336,6 +336,33 @@ import Testing
     #expect(row("unknown")?.offer == .addPlace(venue: "Halfmoon Noodle"))
   }
 
+  @Test func reservationVenueMatchesLongerPlaceNamesWithoutHidingAmbiguity() {
+    let current = stay()
+    func place(_ name: String) -> Place {
+      Place(id: UUID(), householdID: current.householdID, name: name, latitude: 40.7, longitude: -73.95)
+    }
+    let noodle = place("Halfmoon Noodle Bar")
+    let namedEvent = event("noodle", "Dinner at Halfmoon Noodle", start: date(2, 19))
+    let matched = projection(.events([namedEvent]), stay: current, places: [noodle]).days[1].events.first
+    #expect(matched?.matchedPlaceID == noodle.id)
+    #expect(matched?.offer == nil)
+    #expect(StayCalendarProjection.hasMatchingCandidate(event: namedEvent, places: [noodle], listings: [], sources: [], calendar: ny))
+    let bothDirections = event("both", "Dinner at Halfmoon Noodle", start: date(2, 19), location: "Halfmoon Noodle Bar")
+    let bothRow = projection(.events([bothDirections]), stay: current, places: [noodle]).days[1].events.first
+    #expect(bothRow?.matchedPlaceID == noodle.id)
+
+    let lezard = [place("Le Lézard"), place("Lézard Lounge")]
+    let ambiguous = event("ambiguous", "Dinner at Lézard", start: date(2, 19))
+    let ambiguousRow = projection(.events([ambiguous]), stay: current, places: lezard).days[1].events.first
+    #expect(ambiguousRow?.matchedPlaceID == nil)
+    #expect(ambiguousRow?.offer == nil)
+
+    let short = event("short-venue", "Dinner at Orb", start: date(2, 19))
+    let shortRow = projection(.events([short]), stay: current, places: [place("Orb Lounge")]).days[1].events.first
+    #expect(shortRow?.matchedPlaceID == nil)
+    #expect(shortRow?.offer == .addPlace(venue: "Orb"))
+  }
+
   @Test func foldsEarliestEventAndLeavesDismissedReservationAsCalendar() {
     let current = stay()
     let place = Place(id: UUID(), householdID: current.householdID, name: "Orchard Room", latitude: 40.7, longitude: -73.95)
