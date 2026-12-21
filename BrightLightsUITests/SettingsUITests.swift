@@ -15,8 +15,9 @@ final class SettingsUITests: BrightLightsUITestCase {
     openCalendarSettings(in: app)
     let control = app.switches[toggle]
     XCTAssertTrue(control.waitForExistence(timeout: 10), app.debugDescription)
-    if control.value as? String == "1" { control.tap() }
-    control.tap()
+    let switchControl = control.switches.firstMatch
+    if control.value as? String == "1" { switchControl.tap() }
+    switchControl.tap()
     XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10), app.debugDescription)
     XCTAssertTrue(app.buttons["Invented Home"].waitForExistence(timeout: 10), app.debugDescription)
     XCTAssertTrue(app.buttons["Invented Shared"].exists, app.debugDescription)
