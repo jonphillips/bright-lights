@@ -12,8 +12,15 @@ public enum StayTripMap {
     public let latitude: Double
     public let longitude: Double
     public let dayIndex: Int?
+    public let dayCode: String?
     public let target: Target
     public var id: Target { target }
+  }
+
+  public static func dayCode(for date: Date) -> String {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/New_York")!
+    return ["Su", "M", "Tu", "W", "Th", "F", "Sa"][calendar.component(.weekday, from: date) - 1]
   }
 
   public static func pins(plan: StayPlanProjection, calendar: StayCalendarProjection, places: [Place]) -> [Pin] {
@@ -29,7 +36,7 @@ public enum StayTripMap {
       )
       func appendPlace(_ place: Place) {
         result.append(Pin(title: place.name, latitude: place.latitude, longitude: place.longitude,
-          dayIndex: index, target: .place(place.id)))
+          dayIndex: index, dayCode: dayCode(for: day.date), target: .place(place.id)))
       }
       for row in timeline {
         switch row {
@@ -46,18 +53,18 @@ public enum StayTripMap {
           } else { coordinates = nil }
           guard let (latitude, longitude) = coordinates else { continue }
           result.append(Pin(title: row.event.title, latitude: latitude, longitude: longitude,
-            dayIndex: index, target: .event(row.id)))
+            dayIndex: index, dayCode: dayCode(for: day.date), target: .event(row.id)))
         case let .place(planned, _): appendPlace(planned.place)
         case let .reservation(row, place):
           if !result.contains(where: { $0.target == .event(row.id) }) {
             result.append(Pin(title: place.name, latitude: place.latitude, longitude: place.longitude,
-              dayIndex: index, target: .event(row.id)))
+              dayIndex: index, dayCode: dayCode(for: day.date), target: .event(row.id)))
           }
         case let .booking(_, event):
           if let event, let latitude = event.event.latitude, let longitude = event.event.longitude,
             !result.contains(where: { $0.target == .event(event.id) }) {
             result.append(Pin(title: event.event.title, latitude: latitude, longitude: longitude,
-              dayIndex: index, target: .event(event.id)))
+              dayIndex: index, dayCode: dayCode(for: day.date), target: .event(event.id)))
           }
         }
       }
@@ -65,7 +72,7 @@ public enum StayTripMap {
     }
     for planned in plan.thisStay {
       result.append(Pin(title: planned.place.name, latitude: planned.place.latitude, longitude: planned.place.longitude,
-        dayIndex: nil, target: .place(planned.place.id)))
+        dayIndex: nil, dayCode: nil, target: .place(planned.place.id)))
     }
     return result
   }
