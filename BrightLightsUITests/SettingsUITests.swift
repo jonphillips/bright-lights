@@ -29,6 +29,9 @@ final class SettingsUITests: BrightLightsUITestCase {
     app.launch()
     openCalendarSettings(in: app)
     assertCalendarRow(row, names: "Invented Shared", in: app)
+    // The chosen calendar lives in UserDefaults, which outlives this test on its simulator clone.
+    app.switches[toggle].switches.firstMatch.tap()
+    XCTAssertTrue(app.buttons[row].waitForNonExistence(timeout: 10), app.debugDescription)
   }
 
   private func assertCalendarRow(_ identifier: String, names name: String, in app: XCUIApplication) {
