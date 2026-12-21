@@ -37,7 +37,6 @@ target runs, because a slice can break a screen its brief never mentions.
   simulator, one class at a time per clone. A new UI test goes in the class for the screen it opens first
   (`StaysUITests`, `PlacesAndListsUITests`, `SettingsUITests` or `CaptureAndResponsivenessUITests`) and
   uses the helpers in `BrightLightsUITestCase`. No test may rely on another having run.
-
 - **The Xcode project is generated from `project.yml` and never committed;** only
   `project.xcworkspace/xcshareddata/swiftpm/Package.resolved` is tracked (jon-platform `docs/ios/drift-control.md`).
   `check-drift.sh` regenerates it. A new `.swift` file is invisible to its target until the project regenerates.
