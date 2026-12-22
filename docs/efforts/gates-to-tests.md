@@ -29,7 +29,8 @@ many passes we can eliminate with tests."
    shortened line and the tests that cover it.
 5. **Seeding stays small.** A claim is uncovered when reaching its state would need more than seeding in the test
    or the UI-test launch: a new dependency seam over EventKit, MapKit or WebKit, or a change to app code. Keep its
-   line and say why in the PR. `TravelTimeClient` is already a seam. The calendar claims below use
+   line and say why in the PR. Invented rows in the `#if DEBUG` `seed…UITestData` functions, or a new launch argument
+   for them, in `BrightLights/BrightLightsApp.swift` are seeding, not app code. `TravelTimeClient` is already a seam. The calendar claims below use
    `StayCalendarProjection` and `StayCalendarSuggestions`, which are library types.
 
 ## Unchanged
@@ -91,7 +92,7 @@ Remaining text:
 - `device-passes.md` reflects D4 exactly for that dispatch's lines, and `DONE-LOG.md` has the entry.
 - `scripts/verify` passed, and `ran --required` passes (closeout runs it).
 - No file under `BrightLights/`, `BrightLightsShare/`, `BrightLightsMCP/Sources/` or `BrightLightsLibrary/Sources/`
-  changed.
+  changed, except the UI-test seeds D5 allows.
 
 ## Out of scope
 
