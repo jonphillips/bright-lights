@@ -17,6 +17,37 @@ import Testing
 struct ListsModelTests {
   @Dependency(\.defaultDatabase) private var database
 
+  @Test func handRatingSurvivesReimportAlongsideExtractedStars() async throws {
+    let household = Household(id: UUID())
+    let places = (0..<4).map { index in
+      MapPlace(id: UUID(), name: "Invented Cafe \(index)", latitude: 40.7, longitude: -73.9,
+        mapItemIdentifier: "invented-cafe-\(index)")
+    }
+    let page = "https://example.com/invented-guide"
+    let entry = try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      let result = try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "Invented guide",
+        publisher: nil, pageURL: page, entries: places.map {
+          PlaceListImportEntry(place: $0, kind: .coffee, rank: nil, nameAsListed: $0.name)
+        }, now: .now, ids: UUID.init, in: db)
+      return try #require(try PlaceListEntry.where { $0.listID.eq(result.list.id) }.fetchAll(db)
+        .first { $0.nameAsListed == places[0].name })
+    }
+    let model = ListsModel()
+    model.show(.editEntry(entry))
+    try await model.editEntry(entryID: entry.id, fields: .init(nameAsListed: entry.nameAsListed, ratingAsListed: "★"))
+    let ratings: [String?] = [nil, "★", "★★", "★★★"]
+    try await database.write { db in
+      _ = try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "Invented guide",
+        publisher: nil, pageURL: page, entries: zip(places, ratings).map { place, rating in
+          PlaceListImportEntry(place: place, kind: .coffee, rank: nil, nameAsListed: place.name, ratingAsListed: rating)
+        }, now: .now, ids: UUID.init, in: db)
+      let entries = try PlaceListEntry.where { $0.listID.eq(entry.listID) }.fetchAll(db)
+      #expect(entries.first { $0.id == entry.id }?.ratingAsListed == "★")
+      #expect(Set(entries.compactMap(\.ratingAsListed)) == ["★", "★★", "★★★"])
+    }
+  }
+
   @Test func editingRatingSavesClearsAndDismisses() async throws {
     let household = Household(id: UUID())
     let mapPlace = MapPlace(id: UUID(), name: "Cafe", latitude: 40.7, longitude: -73.9)

@@ -23,6 +23,8 @@ struct PlaceMergeTests {
         publisher: nil, pageURL: "https://example.com/guide", entries: [], now: now, ids: UUID.init, in: db).list
       try PlaceListOperations.addEntry(.init(nameAsListed: copy.name, ratingAsListed: "★★", blurb: "Warm light"),
         placeID: copy.id, listID: list.id, now: now, in: db)
+      let keptVisit = PlaceVisit(id: UUID(), placeID: kept.id, day: now.addingTimeInterval(-86_400), createdAt: now)
+      try PlaceOperations.logVisit(keptVisit, in: db)
       try PlaceOperations.logVisit(PlaceVisit(id: UUID(), placeID: copy.id, day: now, createdAt: now), in: db)
       let stay = Stay(id: UUID(), householdID: household.id, arrivesOn: now, departure: .open)
       try Stay.insert { Stay.Draft(stay) }.execute(db)
@@ -41,7 +43,7 @@ struct PlaceMergeTests {
       let entry = try #require(try PlaceListEntry.find(PlaceListEntry.id(listID: list.id, placeID: kept.id)).fetchOne(db))
       #expect(entry.ratingAsListed == "★★")
       #expect(entry.blurb == "Warm light")
-      #expect(try PlaceVisit.where { $0.placeID.eq(kept.id) }.fetchAll(db).count == 1)
+      #expect(try PlaceVisit.where { $0.placeID.eq(kept.id) }.fetchAll(db).count == 2)
       #expect(try StayPlanItem.find(StayPlanItem.id(stayID: stayID, placeID: kept.id)).fetchOne(db) != nil)
     }
   }

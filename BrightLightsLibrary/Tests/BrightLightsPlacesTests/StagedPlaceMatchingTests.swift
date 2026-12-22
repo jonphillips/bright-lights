@@ -131,6 +131,7 @@ struct StagedPlaceMatchingTests {
       let second = StagedPlaceMatching()
       await second.enqueue(contract, fileURL: fileURL)
       #expect(second.progress[fileURL]?.done == 2)
+      #expect(second.progress[fileURL]?.results == first.progress[fileURL]?.results)
       #expect(await searches.queries.count == 2)
 
       let changed = try BLPlacesContract.decode(#"{"title":"Chat picks","places":[{"name":"Cafe One","area":"Manhattan","why":"Try it"},{"name":"Cafe Two","why":"Try it"}]}"#)

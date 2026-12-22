@@ -2,6 +2,28 @@ import XCTest
 
 @MainActor
 final class PlacesAndListsUITests: BrightLightsUITestCase {
+  func testDossierControlsInPortraitAndSelectionSurvivesRotation() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsDossierUITest"])
+    selectSidebar("Places", in: app)
+    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "The Fable Room")).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    row.tap()
+    let sheet = app.descendants(matching: .any)["place-detail-sheet"].firstMatch
+    XCTAssertTrue(sheet.staticTexts["The Fable Room"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.buttons["place-detail-edit"].isHittable, app.debugDescription)
+    XCTAssertTrue(app.buttons["Close"].isHittable, app.debugDescription)
+    app.buttons["Close"].tap()
+
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    row.tap()
+    XCTAssertTrue(sheet.staticTexts["The Fable Room"].waitForExistence(timeout: 10), app.debugDescription)
+    XCUIDevice.shared.orientation = .portrait
+    XCTAssertTrue(sheet.staticTexts["The Fable Room"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.buttons["place-detail-edit"].isHittable, app.debugDescription)
+  }
+
   func testFiledPlaceNamesAndDossierOrder() {
     XCUIDevice.shared.orientation = .landscapeLeft
     defer { XCUIDevice.shared.orientation = .portrait }

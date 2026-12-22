@@ -15,6 +15,59 @@ import Testing
 struct PlaceRefreshReviewModelTests {
   @Dependency(\.defaultDatabase) private var database
 
+  @Test func recentUndoRestoresRefreshWhileKeepingAHandEdit() async throws {
+    let now = Date().addingTimeInterval(60)
+    let household = Household(id: UUID())
+    let source = PlaceSource(url: "https://invented.example", at: now)
+    let facts = try #require(PlaceFacts(businessStatus: .open, priceLevel: 1,
+      dossier: .init(sources: .init(businessStatus: source, priceLevel: source))))
+    let place = Place(id: UUID(), householdID: household.id, name: "Invented Cafe", latitude: 0, longitude: 0,
+      createdAt: now, updatedAt: now, facts: facts)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try Place.insert { Place.Draft(place) }.execute(db)
+    }
+    let raw = """
+    BL-REFRESH v1
+    {"places":[{"ref":"\(PlaceRefreshQueue.ref(for: place.id))","name":"Invented Cafe","status":{"value":"closed","source":"https://invented.example/status","quote":"Closed."},"price":{"value":2,"source":"https://invented.example/price","quote":"Two."}}]}
+    """
+    let contract = try BLRefreshContract.decode(raw)
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    let folder = ChatAccessFolder(containerURL: root, isDevelopment: false)
+    try FileManager.default.createDirectory(at: folder.processedURL, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let url = folder.processedURL.appending(path: "invented.blrefresh")
+    try Data(raw.utf8).write(to: url)
+    let (stream, continuation) = AsyncStream<[ChatInboxSnapshot]>.makeStream()
+    let review = PlaceRefreshReviewModel()
+    let inbox = ChatInboxModel()
+    try await withDependencies {
+      $0.date.now = now
+      $0.brightLightsPlacesChatAccessContainer = ChatAccessContainerClient(
+        resolveFolder: { folder }, resolveAndCreateInbox: { folder })
+      $0.chatInboxFiles = ChatInboxFileClient(read: { try String(contentsOf: $0, encoding: .utf8) },
+        claim: { _, _, _ in }, maintain: { _, _, _ in })
+      $0.chatInboxRefreshFiles = .live
+      $0.chatInboxWatcher = { _ in ChatInboxObservation(snapshots: stream, stop: { continuation.finish() }) }
+    } operation: {
+      await review.prepare(contract, fileURL: url)
+      review.setEnabled(true, for: review.activeLines)
+      #expect(await review.accept())
+      try await database.write { db in
+        var edited = try #require(try Place.find(place.id).fetchOne(db)).facts
+        edited.priceLevel = 3
+        edited.dossier.sources.priceLevel = PlaceSource(url: "https://hand-edit.example", at: now.addingTimeInterval(60))
+        try PlaceOperations.setFacts(edited, for: place.id, now: now.addingTimeInterval(60), in: db)
+      }
+      await inbox.prepare()
+      let recent = try #require(inbox.recentRefreshes.first { $0.fileURL.lastPathComponent == url.lastPathComponent })
+      #expect(await review.undo(try #require(recent.receipt), at: recent.fileURL))
+      let restored = try await database.read { db in try #require(try Place.find(place.id).fetchOne(db)) }
+      #expect(restored.facts.businessStatus == .open)
+      #expect(restored.facts.priceLevel == 3)
+    }
+  }
+
   @Test func summarySectionsAndTogglesBelongToTheModel() async throws {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let household = Household(id: UUID())
