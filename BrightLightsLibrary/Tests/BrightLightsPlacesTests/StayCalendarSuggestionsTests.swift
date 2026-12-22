@@ -179,6 +179,23 @@ import Testing
     #expect(result[date(13)] == nil)
   }
 
+  @Test func aWeekHoldingOnlyNewYorkEventsBlocksNoDay() {
+    let flightIn = CalendarObservedEvent(
+      id: "flight", title: "Flight BOS to JFK", startDate: date(16, 9), endDate: date(16, 11), isAllDay: false,
+      calendarTitle: "Home", calendar: ny, availability: .busy
+    )
+    let reservation = CalendarObservedEvent(
+      id: "reservation", title: "Dinner at Halfmoon Noodle", location: "12 Orchard Street, Brooklyn",
+      startDate: date(17, 19), endDate: date(17, 21), isAllDay: false,
+      calendarTitle: "Home", calendar: ny, availability: .busy
+    )
+    let result = HomeCommitments.blockedDays(
+      from: .events([flightIn, reservation]), listings: [], places: [], sources: [], calendar: ny
+    )
+
+    #expect(result.isEmpty)
+  }
+
   @Test func homeCommitmentsMarkEveryDayOfAMultidayEventAndKeepTheEarliestTitle() {
     let later = CalendarObservedEvent(
       id: "later", title: "Later", startDate: date(15, 14), endDate: date(15, 15), isAllDay: false,

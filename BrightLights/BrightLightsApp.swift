@@ -1,6 +1,7 @@
 import CloudKit
 import ChatAccessKit
 import CloudSyncKit
+import CalendarKit
 import CalendarKitEventKit
 import Dependencies
 import ImagingKit
@@ -52,6 +53,7 @@ struct BrightLightsApp: App {
                   CalendarSource(id: "invented-holidays", title: "Invented Holidays", allowsContentModifications: false, colorHex: nil),
                 ]
               }
+              reader.events = { _, _ in calendarUITestEvents() }
               $0.calendarReader = reader
               $0.calendarWriter = CalendarWriter.testValue
             }
@@ -137,6 +139,7 @@ struct BrightLightsApp: App {
               if ProcessInfo.processInfo.arguments.contains("-BrightLightsEverySourceUITest") {
                 try seedEverySourceUITestData(householdID: household.id, in: db)
               }
+              try seedDeviceGateUITestData(householdID: household.id, in: db)
             }
           #endif
         }
@@ -522,6 +525,102 @@ private func seedEverySourceUITestData(householdID: UUID, in db: Database) throw
       let reaction = Reaction(id: listingID, listingID: listingID, kind: .cleared, updatedAt: now)
       try Reaction.upsert { Reaction.Draft(reaction) }.execute(db)
     }
+  }
+}
+
+private let uiTestCalendarToken = UUID().uuidString
+
+/// A New York time on a day of the seeded next stay; day 0 is its arrival.
+private func uiTestStayTime(day: Int, hour: Int) -> Date {
+  var calendar = Calendar(identifier: .gregorian)
+  calendar.timeZone = TimeZone(identifier: "America/New_York")!
+  let seedDate = ProcessInfo.processInfo.environment["BRIGHT_LIGHTS_STAY_SEED_DATE"]
+    .flatMap(Double.init).map(Date.init(timeIntervalSince1970:)) ?? .now
+  let date = calendar.date(byAdding: .day, value: 10 + day, to: calendar.startOfDay(for: seedDate))!
+  return calendar.date(bySettingHour: hour, minute: 0, second: 0, of: date)!
+}
+
+// UI-test fixture only: invented events on the invented calendar.
+private func calendarUITestEvents() -> [CalendarObservedEvent] {
+  let arguments = ProcessInfo.processInfo.arguments
+  func event(_ title: String, day: Int, hour: Int, location: String? = nil) -> CalendarObservedEvent {
+    let start = uiTestStayTime(day: day, hour: hour)
+    return CalendarObservedEvent(
+      id: "\(uiTestCalendarToken)-\(title)", title: title, location: location,
+      temporal: .absolute(start: start, end: start.addingTimeInterval(3_600),
+        timeZone: TimeZone(identifier: "America/New_York")!),
+      calendarTitle: "Invented Shared"
+    )
+  }
+  var events: [CalendarObservedEvent] = []
+  if arguments.contains("-BrightLightsMarkBookedUITest") {
+    events.append(event("An Invented Night", day: 0, hour: 19, location: "Fictional Navigation Test Source"))
+  }
+  if arguments.contains("-BrightLightsReservationUITest") {
+    events.append(event("Dinner at Invented Reservation Room", day: 1, hour: 19))
+    events.append(event("Dinner at Invented Saved Table", day: 2, hour: 19))
+  }
+  if arguments.contains("-BrightLightsTripPlanUITest") {
+    events.append(event("Invented Dentist", day: 1, hour: 9))
+  }
+  return events
+}
+
+// UI-test fixture only: rows for the device-gate steps a test can prove.
+private func seedDeviceGateUITestData(householdID: UUID, in db: Database) throws {
+  let arguments = ProcessInfo.processInfo.arguments
+  let now = Date.now
+  func id(_ value: Int) -> UUID { UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", value))! }
+  func listing(
+    _ value: Int, _ title: String, startsAt: Date, closesAt: Date? = nil, onSaleAt: Date? = nil,
+    performers: String = "[]", reaction: ReactionKind? = .kept
+  ) throws {
+    let listing = Listing(id: id(value), sourceID: id(94), stableKey: "invented-\(value)", title: title,
+      performers: performers, onSaleAt: onSaleAt, startsAt: startsAt, closesAt: closesAt,
+      rung: .adapter, capturedBy: .browser, firstSeenAt: now, updatedAt: now)
+    try Listing.upsert { Listing.Draft(listing) }.execute(db)
+    if let reaction {
+      let row = Reaction(id: id(value), listingID: id(value), kind: reaction, updatedAt: now)
+      try Reaction.upsert { Reaction.Draft(row) }.execute(db)
+    }
+  }
+  func place(_ value: Int, _ name: String, latitude: Double, pinnedOn day: Int? = nil, meal: Meal? = nil) throws {
+    let place = Place(id: id(value), householdID: householdID, name: name, latitude: latitude,
+      longitude: -73.94, kind: .food, createdAt: now, updatedAt: now)
+    try Place.upsert { Place.Draft(place) }.execute(db)
+    guard let day else { return }
+    let item = StayPlanItem(id: StayPlanItem.id(stayID: id(701), placeID: place.id), stayID: id(701),
+      placeID: place.id, day: uiTestStayTime(day: day, hour: 0), meal: meal, createdAt: now, updatedAt: now)
+    try StayPlanItem.upsert { StayPlanItem.Draft(item) }.execute(db)
+  }
+
+  if arguments.contains("-BrightLightsReservationUITest") {
+    try place(710, "Invented Reservation Room", latitude: 40.745, pinnedOn: 1, meal: .dinner)
+    try place(711, "Invented Saved Table", latitude: 40.75)
+  }
+  if arguments.contains("-BrightLightsTripPlanUITest") {
+    try listing(720, "Invented Booked Show", startsAt: uiTestStayTime(day: 1, hour: 20), reaction: .booked)
+    try listing(721, "Invented Long Run", startsAt: uiTestStayTime(day: -2, hour: 12),
+      closesAt: uiTestStayTime(day: 30, hour: 12))
+    try listing(722, "Invented Day Option", startsAt: uiTestStayTime(day: 1, hour: 21))
+    try listing(723, "Invented On Sale Show", startsAt: now.addingTimeInterval(45 * 86_400),
+      onSaleAt: now.addingTimeInterval(3 * 86_400))
+    try place(724, "Invented Last Night Bar", latitude: 40.74, pinnedOn: 5)
+  }
+  if arguments.contains("-BrightLightsTripPaddingUITest") {
+    for value in 750..<760 {
+      try listing(value, "Invented Filler Show \(value)", startsAt: uiTestStayTime(day: 1, hour: 22))
+    }
+  }
+  if arguments.contains("-BrightLightsFarListingUITest") {
+    try listing(730, "Invented Far Show", startsAt: now.addingTimeInterval(30 * 86_400))
+  }
+  if arguments.contains("-BrightLightsArtistPlaysUITest") {
+    try listing(740, "Invented Harbor Show", startsAt: now.addingTimeInterval(2 * 86_400),
+      performers: "[\"Invented Harbor Lights\"]", reaction: nil)
+    let play = ArtistPlay(id: id(741), householdID: householdID, artistKey: "invented harbor lights",
+      name: "Invented Harbor Lights", plays: 42, selectionsYear: nil, replayYear: nil, updatedAt: now)
+    try ArtistPlay.upsert { ArtistPlay.Draft(play) }.execute(db)
   }
 }
 

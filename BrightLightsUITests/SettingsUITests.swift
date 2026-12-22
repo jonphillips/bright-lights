@@ -29,6 +29,14 @@ final class SettingsUITests: BrightLightsUITestCase {
     app.launch()
     openCalendarSettings(in: app)
     assertCalendarRow(row, names: "Invented Shared", in: app)
+    // Off and on again offers the choice again.
+    app.switches[toggle].switches.firstMatch.tap()
+    XCTAssertTrue(app.buttons[row].waitForNonExistence(timeout: 10), app.debugDescription)
+    app.switches[toggle].switches.firstMatch.tap()
+    XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.buttons["Invented Home"].waitForExistence(timeout: 10), app.debugDescription)
+    app.buttons["Invented Shared"].tap()
+    XCTAssertTrue(app.navigationBars[title].waitForNonExistence(timeout: 10), app.debugDescription)
     // The chosen calendar lives in UserDefaults, which outlives this test on its simulator clone.
     app.switches[toggle].switches.firstMatch.tap()
     XCTAssertTrue(app.buttons[row].waitForNonExistence(timeout: 10), app.debugDescription)

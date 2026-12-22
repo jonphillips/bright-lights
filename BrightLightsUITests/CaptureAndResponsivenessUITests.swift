@@ -4,6 +4,11 @@ import XCTest
 final class CaptureAndResponsivenessUITests: BrightLightsUITestCase {
   func testCaptureReviewAllOpensOneScreenAndDoneClearsIt() {
     let app = launchSeededApp(extraArguments: ["-BrightLightsOneReviewUITest"])
+    let reviewScreen = app.collectionViews["Sidebar"].cells.containing(.staticText, identifier: "Events to Review")
+      .firstMatch
+    XCTAssertTrue(reviewScreen.waitForExistence(timeout: 10), app.debugDescription)
+    let badge = reviewScreen.staticTexts["2"]
+    XCTAssertTrue(badge.waitForExistence(timeout: 10), app.debugDescription)
     selectSidebar("Capture", in: app)
     let review = app.buttons["capture-review-all"].firstMatch
     XCTAssertTrue(review.waitForExistence(timeout: 10), app.debugDescription)
@@ -17,6 +22,8 @@ final class CaptureAndResponsivenessUITests: BrightLightsUITestCase {
     first.tap()
     app.buttons["Keep 1 · Clear 1"].tap()
     XCTAssertTrue(app.staticTexts["Nothing new"].waitForExistence(timeout: 10), app.debugDescription)
+    showSidebarIfHidden(in: app)
+    XCTAssertTrue(badge.waitForNonExistence(timeout: 10), app.debugDescription)
   }
 
   func testCaptureNextWalksEachDueSourceOnce() {
@@ -24,6 +31,8 @@ final class CaptureAndResponsivenessUITests: BrightLightsUITestCase {
     selectSidebar("Capture", in: app)
     let start = app.buttons["capture-summary-start-round"]
     XCTAssertTrue(start.waitForExistence(timeout: 10), app.debugDescription)
+    let summary = app.descendants(matching: .any)["capture-summary"].firstMatch
+    XCTAssertTrue(summary.buttons["Review 2"].exists, app.debugDescription)
     start.tap()
     let next = app.buttons["capture-next"].firstMatch
     XCTAssertTrue(next.waitForExistence(timeout: 10), app.debugDescription)
@@ -111,6 +120,24 @@ final class CaptureAndResponsivenessUITests: BrightLightsUITestCase {
     for _ in 0..<12 where !app.staticTexts["Add the page you're on"].exists { app.swipeUp() }
     XCTAssertTrue(app.staticTexts["Add the page you're on"].exists, app.debugDescription)
     XCTAssertTrue(app.buttons["Done"].exists, app.debugDescription)
+  }
+
+  func testAddingThisPageToMultiCaptureReportsThePageCount() {
+    let app = launchSeededApp()
+    selectSidebar("Capture", in: app)
+    let source = app.buttons["capture-source-fictional-settings-ui-test"].firstMatch
+    revealInDetailPane(source, in: app)
+    source.tap()
+    let actions = app.buttons["Fictional Settings Test Source actions"]
+    XCTAssertTrue(actions.waitForExistence(timeout: 5), app.debugDescription)
+    actions.tap()
+    let add = app.buttons["Add this page to MultiCapture"]
+    XCTAssertTrue(add.waitForExistence(timeout: 10), app.debugDescription)
+    add.tap()
+    let report = app.descendants(matching: .any).matching(NSPredicate(
+      format: "label CONTAINS %@", "Added to Fictional Settings Test Source · 3 pages"
+    )).firstMatch
+    XCTAssertTrue(report.waitForExistence(timeout: 10), app.debugDescription)
   }
 
   func testCaptureSourceWithoutPagesShowsCapture() {
