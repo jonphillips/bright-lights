@@ -110,10 +110,17 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     let add = app.buttons["Add to list…"]
     for _ in 0..<5 where !add.isHittable { scroll.swipeUp() }
     XCTAssertTrue(add.waitForExistence(timeout: 10), app.debugDescription)
-    add.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
     let beta = app.descendants(matching: .any)["add-to-list-00000000-0000-4000-8000-000000000098"].firstMatch
-    XCTAssertTrue(beta.waitForExistence(timeout: 5), app.debugDescription)
-    beta.tap()
+    for offset in [0.05, 0.5, 0.95] {
+      add.coordinate(withNormalizedOffset: CGVector(dx: offset, dy: 0.5)).tap()
+      XCTAssertTrue(beta.waitForExistence(timeout: 5), app.debugDescription)
+      beta.tap()
+      XCTAssertTrue(app.textFields["list-entry-rating"].waitForExistence(timeout: 10), app.debugDescription)
+      if offset != 0.95 {
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(add.waitForExistence(timeout: 10), app.debugDescription)
+      }
+    }
     let rating = app.textFields["list-entry-rating"]
     XCTAssertTrue(rating.waitForExistence(timeout: 10), app.debugDescription)
     rating.tap()
