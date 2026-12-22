@@ -113,6 +113,9 @@ struct ListPageTests {
       #expect(entries.filter { $0.pageURL == "https://example.com/b" }.count == 2)
       #expect(try read("a", a).leftCount == 0)
       #expect(try read("a", Array(a.prefix(2))).leftCount == 1)
+      let otherPage = try PlaceListEntry.fetchAll(db).filter { $0.pageURL == "https://example.com/b" }
+      #expect(Set(otherPage.map(\.nameAsListed)) == ["Four", "Five"])
+      #expect(otherPage.allSatisfy { $0.leftOn == nil })
       #expect(try read("b", b).list.id == first.list.id)
       #expect(try read("b", b + [a[0]]).updatedCount == 3)
       #expect(try read("a", [a[1]]).leftCount == 0)
