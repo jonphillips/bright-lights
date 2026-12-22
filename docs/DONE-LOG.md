@@ -3,6 +3,11 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-22 — Places, lists and chat steps move from device passes to tests (`effort/gates-to-tests`)
+
+- **Result:** Shortened five sittings whose listed claims are all covered. chat-sitting: PlaceStagingOperationsTests, ChatReviewRequestTests, PlaceRefreshReviewModelTests. crowd-lists: StagedPlaceMatchingTests, IncomingPlacesTests, PlaceFilterTests, SchemaTests. lists: SchemaTests, ListPageModelTests, ListPageTests, ListsModelTests, PlaceMergeTests. places-dossier: PlacesAndListsUITests, NameOrderProjectionTests, CaptureAndResponsivenessUITests. getting-home: GettingHomeTests, StaysUITests, PlacesAndListsUITests. several-lists and the-apartment keep their lines; several-lists (d) is a finding in the PR.
+- **Verification:** Ran against 224feac (pushed to origin/effort/gates-to-tests). Passed: scripts/verify; scripts/app-tests CaptureAndResponsivenessUITests PlacesAndListsUITests StaysUITests; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled YES -parallel-testing-worker-count 3 -only-testing:BrightLightsTests -only-testing:Bright; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; scripts/app-tests CaptureAndResponsivenessUITests. Failed: none. The package suite reports one known issue. One earlier CaptureAndResponsivenessUITests run failed when the app did not launch in the simulator; the rerun passed.
+
 ## 2026-12-21 — Getting home (`effort/getting-home`)
 
 - **Result:** Added public venue locations and Apple Maps walking and transit estimates for trip listings and places.
