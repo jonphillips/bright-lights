@@ -9,4 +9,3 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [gates-to-tests.md](gates-to-tests.md) | jon-platform § Device gates, Keeping the list short (#381) | Ready |
