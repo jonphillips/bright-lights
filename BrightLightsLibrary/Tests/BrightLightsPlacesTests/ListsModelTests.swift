@@ -17,6 +17,30 @@ import Testing
 struct ListsModelTests {
   @Dependency(\.defaultDatabase) private var database
 
+  @Test func addingPlaceToPageUpdatesItsRowAndScore() async throws {
+    let household = Household(id: UUID())
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let list = PlaceList(id: UUID(), householdID: household.id, title: "Invented guide",
+      pageURL: "https://example.com/one", importedAt: now, createdAt: now, updatedAt: now)
+    let place = Place(id: UUID(), householdID: household.id, name: "Invented Lantern", latitude: 40.7,
+      longitude: -73.9, standing: .tried(nil))
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try PlaceList.insert { PlaceList.Draft(list) }.execute(db)
+      try Place.insert { Place.Draft(place) }.execute(db)
+    }
+    let model = ListsModel()
+    try await model.addEntry(.init(nameAsListed: place.name, ratingAsListed: "★", blurb: "Invented blurb",
+      pageURL: "https://example.com/two"), placeID: place.id, listID: list.id)
+    let entries = try await database.read { db in try PlaceListEntry.fetchAll(db) }
+    let projection = PlaceListProjection(entries: entries, places: [place])
+    let row = try #require(projection.rows.first)
+    #expect(row.entry.pageURL == "https://example.com/two")
+    #expect(row.entry.ratingAsListed == "★")
+    #expect(row.entry.blurb == "Invented blurb")
+    #expect(projection.score == PlaceListScore(been: 1, ourPlaces: 0, notForUs: 0, total: 1))
+  }
+
   @Test func handRatingSurvivesReimportAlongsideExtractedStars() async throws {
     let household = Household(id: UUID())
     let places = (0..<4).map { index in

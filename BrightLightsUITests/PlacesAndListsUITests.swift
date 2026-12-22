@@ -2,6 +2,22 @@ import XCTest
 
 @MainActor
 final class PlacesAndListsUITests: BrightLightsUITestCase {
+  func testPlaceShowsBothTravelTimesFromApartment() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsGettingHomeUITest"])
+    selectSidebar("Places", in: app)
+    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", mapPlaceTitle)).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    row.tap()
+    let sheet = app.descendants(matching: .any)["place-detail-sheet"].firstMatch
+    XCTAssertTrue(sheet.waitForExistence(timeout: 10), app.debugDescription)
+    let travel = app.descendants(matching: .any)["place-detail-from-apartment"].firstMatch
+    for _ in 0..<8 where !travel.isHittable { sheet.swipeUp() }
+    XCTAssertTrue(travel.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(travel.label.contains("From the apartment"), app.debugDescription)
+    XCTAssertTrue(travel.label.contains("Walk 14 min"), app.debugDescription)
+    XCTAssertTrue(travel.label.contains("Transit 22 min"), app.debugDescription)
+  }
+
   func testDossierControlsInPortraitAndSelectionSurvivesRotation() {
     let app = launchSeededApp(extraArguments: ["-BrightLightsDossierUITest"])
     selectSidebar("Places", in: app)

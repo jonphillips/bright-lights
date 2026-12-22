@@ -1130,6 +1130,8 @@ struct SchemaTests {
       #expect(try PlaceLabelAssignment.find(assignmentID).fetchOne(db) != nil)
       #expect(try Place.where { $0.householdID.eq(household.id) }.fetchAll(db).count == 2)
       #expect(second.leftOn == nil)
+      #expect(try PlaceList.fetchAll(db).map(\.id) == [listID])
+      #expect(try PlaceListEntry.fetchAll(db).allSatisfy { $0.leftOn == nil })
 
       _ = try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "Ignored",
         publisher: "r/InventedFood", pageURL: "https://old.reddit.com/r/INVENTEDFOOD/comments/ABC/slug?utm=x", entries: [
