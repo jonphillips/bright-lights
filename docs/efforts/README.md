@@ -9,3 +9,4 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
+| [found-bugs-and-visit-title.md](found-bugs-and-visit-title.md) | jon-platform § Conventions, A found bug has one home (#382); #223 and #224's findings | Ready |
