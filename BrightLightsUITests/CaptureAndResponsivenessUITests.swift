@@ -83,6 +83,12 @@ final class CaptureAndResponsivenessUITests: BrightLightsUITestCase {
     revealInDetailPane(app.staticTexts["Fictional Mini Alpha"].firstMatch, in: app)
     XCTAssertTrue(app.staticTexts["✓ The mini reads this · nightly"].exists, app.debugDescription)
     revealInDetailPane(app.staticTexts["Fictional Mini Beta"].firstMatch, in: app)
+    // A leading "The" doesn't file: Alto sits between Alpha and Beta, not after them.
+    let filed = ["Fictional Mini Alpha", "The Fictional Mini Alto", "Fictional Mini Beta"]
+      .map { app.staticTexts[$0].firstMatch }
+    XCTAssertTrue(filed.allSatisfy(\.isHittable), app.debugDescription)
+    XCTAssertLessThan(filed[0].frame.minY, filed[1].frame.minY, app.debugDescription)
+    XCTAssertLessThan(filed[1].frame.minY, filed[2].frame.minY, app.debugDescription)
     revealInDetailPane(app.staticTexts["Fictional Current Manual"].firstMatch, in: app)
   }
 

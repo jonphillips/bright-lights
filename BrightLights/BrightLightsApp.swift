@@ -500,6 +500,7 @@ private func seedEverySourceUITestData(householdID: UUID, in db: Database) throw
     ("701", "Fictional Current Manual", SourceMode.manual),
     ("702", "Fictional Mini Alpha", .automated),
     ("703", "Fictional Mini Beta", .automated),
+    ("704", "The Fictional Mini Alto", .automated),
   ] {
     let id = UUID(uuidString: "00000000-0000-4000-8000-000000000\(suffix)")!
     let source = Source(id: id, householdID: householdID, registryID: "fictional-every-source-\(suffix)",
