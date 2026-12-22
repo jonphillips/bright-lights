@@ -16,7 +16,9 @@ import Testing
     let farther = place("Farther", latitude: 40.7190)
     let outside = place("Outside", latitude: 40.73)
     let sheet = PlaceCheckSheet(places: [outside, farther, closest, middle], visits: [], filter: PlaceFilter(near: near))
-    #expect(sheet.groups.flatMap(\.rows).map(\.place.id) == [closest.id, middle.id, farther.id])
+    let rows = sheet.groups.flatMap(\.rows)
+    #expect(rows.map(\.place.id) == [closest.id, middle.id, farther.id])
+    #expect(rows.allSatisfy { $0.distanceMeters != nil && $0.distanceMeters! <= NearRadius.halfMile.meters })
   }
 
   @Test func distancesAndFormatting() {

@@ -2,6 +2,46 @@ import XCTest
 
 @MainActor
 final class PlacesAndListsUITests: BrightLightsUITestCase {
+  func testPlaceShowsBothTravelTimesFromApartment() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsGettingHomeUITest"])
+    selectSidebar("Places", in: app)
+    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", mapPlaceTitle)).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    row.tap()
+    let sheet = app.descendants(matching: .any)["place-detail-sheet"].firstMatch
+    XCTAssertTrue(sheet.waitForExistence(timeout: 10), app.debugDescription)
+    let travel = app.descendants(matching: .any)["place-detail-from-apartment"].firstMatch
+    for _ in 0..<8 where !travel.isHittable { sheet.swipeUp() }
+    XCTAssertTrue(travel.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(travel.label.contains("From the apartment"), app.debugDescription)
+    XCTAssertTrue(travel.label.contains("Walk 14 min"), app.debugDescription)
+    XCTAssertTrue(travel.label.contains("Transit 22 min"), app.debugDescription)
+  }
+
+  func testDossierControlsInPortraitAndSelectionSurvivesRotation() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsDossierUITest"])
+    selectSidebar("Places", in: app)
+    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "The Fable Room")).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    row.tap()
+    let sheet = app.descendants(matching: .any)["place-detail-sheet"].firstMatch
+    XCTAssertTrue(sheet.staticTexts["The Fable Room"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.buttons["place-detail-edit"].isHittable, app.debugDescription)
+    XCTAssertTrue(app.buttons["Close"].isHittable, app.debugDescription)
+    app.buttons["Close"].tap()
+
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    row.tap()
+    XCTAssertTrue(sheet.staticTexts["The Fable Room"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertGreaterThan(app.frame.width, app.frame.height, "The dossier should be open in landscape")
+    XCUIDevice.shared.orientation = .portrait
+    XCTAssertTrue(sheet.staticTexts["The Fable Room"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertLessThan(app.frame.width, app.frame.height, "The dossier should still be open in portrait")
+    XCTAssertTrue(app.buttons["place-detail-edit"].isHittable, app.debugDescription)
+  }
+
   func testFiledPlaceNamesAndDossierOrder() {
     XCUIDevice.shared.orientation = .landscapeLeft
     defer { XCUIDevice.shared.orientation = .portrait }
@@ -72,10 +112,17 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     let add = app.buttons["Add to list…"]
     for _ in 0..<5 where !add.isHittable { scroll.swipeUp() }
     XCTAssertTrue(add.waitForExistence(timeout: 10), app.debugDescription)
-    add.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
     let beta = app.descendants(matching: .any)["add-to-list-00000000-0000-4000-8000-000000000098"].firstMatch
-    XCTAssertTrue(beta.waitForExistence(timeout: 5), app.debugDescription)
-    beta.tap()
+    for offset in [0.05, 0.5, 0.95] {
+      add.coordinate(withNormalizedOffset: CGVector(dx: offset, dy: 0.5)).tap()
+      XCTAssertTrue(beta.waitForExistence(timeout: 5), app.debugDescription)
+      beta.tap()
+      XCTAssertTrue(app.textFields["list-entry-rating"].waitForExistence(timeout: 10), app.debugDescription)
+      if offset != 0.95 {
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(add.waitForExistence(timeout: 10), app.debugDescription)
+      }
+    }
     let rating = app.textFields["list-entry-rating"]
     XCTAssertTrue(rating.waitForExistence(timeout: 10), app.debugDescription)
     rating.tap()
@@ -99,6 +146,21 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     XCTAssertTrue(app.navigationBars[secondListTitle].waitForExistence(timeout: 10), app.debugDescription)
     app.navigationBars.buttons["BackButton"].tap()
     XCTAssertTrue(app.navigationBars["Lists"].waitForExistence(timeout: 10), app.debugDescription)
+  }
+
+  func testListsScreenFilesTitlesWithoutTheArticle() {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let app = launchSeededApp(extraArguments: ["-BrightLightsDossierUITest"])
+    selectSidebar("Lists", in: app)
+    let titles = ["Fictional Night Guide", "The Fictional Opera Guide", "Fictional Supper Guide"]
+      .map { app.staticTexts[$0].firstMatch }
+    for title in titles { XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription) }
+    // The cards are a grid, so compare in reading order: by row, then across it.
+    for (first, second) in zip(titles.map(\.frame), titles.map(\.frame).dropFirst()) {
+      let sameRow = abs(first.midY - second.midY) < 60
+      XCTAssertTrue(sameRow ? first.minX < second.minX : first.midY < second.midY, app.debugDescription)
+    }
   }
 
   func testSeveralListsIsFirstAndNamesEachMembership() {

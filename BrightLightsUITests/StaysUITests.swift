@@ -23,6 +23,7 @@ final class StaysUITests: BrightLightsUITestCase {
       if hasApartment {
         XCTAssertTrue(detail.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(detail.label.contains("Walk 14 min · Transit 22 min"), app.debugDescription)
+        XCTAssertTrue(detail.label.contains("leaving about"), app.debugDescription)
       } else {
         XCTAssertFalse(detail.waitForExistence(timeout: 2), app.debugDescription)
       }

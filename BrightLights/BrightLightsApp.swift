@@ -474,6 +474,10 @@ private func seedDossierUITestData(householdID: UUID, in db: Database) throws {
       blurb: "A fictional recommendation from the guide.", firstSeenOn: now, createdAt: now, updatedAt: now)
     try PlaceListEntry.upsert { PlaceListEntry.Draft(entry) }.execute(db)
   }
+  // Files between the Night and Supper guides, and would come last if "The" counted.
+  let filedList = PlaceList(id: id(613), householdID: householdID, title: "The Fictional Opera Guide",
+    pageURL: "https://example.com/opera-guide", importedAt: now, createdAt: now, updatedAt: now)
+  try PlaceList.upsert { PlaceList.Draft(filedList) }.execute(db)
   #if os(iOS)
     let size = CGSize(width: 600, height: 240)
     let format = UIGraphicsImageRendererFormat()
@@ -500,6 +504,7 @@ private func seedEverySourceUITestData(householdID: UUID, in db: Database) throw
     ("701", "Fictional Current Manual", SourceMode.manual),
     ("702", "Fictional Mini Alpha", .automated),
     ("703", "Fictional Mini Beta", .automated),
+    ("704", "The Fictional Mini Alto", .automated),
   ] {
     let id = UUID(uuidString: "00000000-0000-4000-8000-000000000\(suffix)")!
     let source = Source(id: id, householdID: householdID, registryID: "fictional-every-source-\(suffix)",

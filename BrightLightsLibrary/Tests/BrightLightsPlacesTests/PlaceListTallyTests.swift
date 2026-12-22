@@ -16,8 +16,8 @@ import Testing
     let fourteen = fixture.place("Fourteen")
     let unranked = fixture.place("Unranked")
     let single = fixture.place("Single")
-    fixture.entry(three, on: first, rank: 30)
-    fixture.entry(three, on: second, rank: 30)
+    fixture.entry(three, on: first, rank: 30, rating: "★★")
+    fixture.entry(three, on: second, rank: 30, rating: "★")
     fixture.entry(three, on: third)
     fixture.entry(five, on: first, rank: 5)
     fixture.entry(five, on: second)
@@ -36,6 +36,7 @@ import Testing
     expectNoDifference(rows.map(\.place.name), ["Three", "Five", "Fourteen", "Unranked"])
     #expect(rows.last?.share == nil)
     #expect(rows.first?.memberships.count == 3)
+    #expect(rows.first?.line == "On 3 lists: First · #30 · ★★, Second · #30 · ★, Third")
     #expect(!rows.contains { $0.id == single.id })
   }
 

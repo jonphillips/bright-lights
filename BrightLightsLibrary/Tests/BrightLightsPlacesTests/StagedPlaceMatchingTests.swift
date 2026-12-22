@@ -131,6 +131,7 @@ struct StagedPlaceMatchingTests {
       let second = StagedPlaceMatching()
       await second.enqueue(contract, fileURL: fileURL)
       #expect(second.progress[fileURL]?.done == 2)
+      #expect(second.progress[fileURL]?.results == first.progress[fileURL]?.results)
       #expect(await searches.queries.count == 2)
 
       let changed = try BLPlacesContract.decode(#"{"title":"Chat picks","places":[{"name":"Cafe One","area":"Manhattan","why":"Try it"},{"name":"Cafe Two","why":"Try it"}]}"#)
@@ -179,6 +180,10 @@ struct StagedPlaceMatchingTests {
     } operation: {
       let matching = StagedPlaceMatching()
       await matching.enqueue(contract, fileURL: fileURL, savedEntries: [entry], places: [savedPlace])
+      #expect(matching.progress[fileURL]?.results[0]?.match == .matched(
+        MapPlace(id: savedPlace.id, name: savedPlace.name, latitude: savedPlace.latitude,
+          longitude: savedPlace.longitude, pointOfInterestCategory: savedPlace.kind.rawValue,
+          address: savedPlace.address, mapItemIdentifier: savedPlace.mapItemIdentifier), foundBy: nil))
       await matching.waitForMatching(fileURL)
       #expect(await search.queries == ["New Cafe"])
       #expect(matching.progress[fileURL]?.results[0]?.match == .matched(
