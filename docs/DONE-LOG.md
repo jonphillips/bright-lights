@@ -3,6 +3,10 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-22 — The calendar sitting absorbs its pickers and reservations (`plan/found-bugs-and-visit-title`)
+
+- **Result:** Architect prune, 22 owed lines to 20. The calendar line drops the claims #224 covered with tests ((a)–(c)'s one-device halves, (e)–(g)), drops (d), which describes the Put-on-day offer ADR-0019 Amendment 2 replaced with Log visit, and drops (h), which `found-bugs-and-visit-title` D4 tests under its right setting (Read from). calendar-pickers and calendar-reservations fold into it, since they need the same real calendars in the same sitting.
+
 ## 2026-12-22 — Stays, calendar and capture steps move from device passes to tests (`effort/gates-to-tests`)
 
 - **Result:** Shortened six sittings whose listed claims are all covered. when-to-come-next: NextStayWindowsTests, StayCalendarSuggestionsTests, StaysUITests. artist-plays: StaysUITests, ArtistPlaysTests. one-review: CaptureAndResponsivenessUITests, ReviewProjectionTests. looking-counts: CaptureAndResponsivenessUITests. calendar-pickers: SettingsUITests. calendar-reservations: StaysUITests, StayCalendarProjectionTests, StayGlanceTests. calendar and M14 keep their lines: two calendar claims describe behaviour the app no longer has, a trip day chip doesn't scroll to a day below the fold, and M14's two-line cap needs app code to assert (findings in the PR).
