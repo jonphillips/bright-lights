@@ -1,6 +1,5 @@
-# Next Up — Owed device passes lose the steps a test can prove
+# Next Up — nothing dispatched
 
-**Slices:** effort `gates-to-tests` · Dispatch 2 (Stays, calendar and capture)
-**Briefs:** [docs/efforts/gates-to-tests.md](efforts/gates-to-tests.md)
-**Done when:** per the brief
+Nothing dispatched.
+
 **Owed:** see [device-passes.md](device-passes.md)

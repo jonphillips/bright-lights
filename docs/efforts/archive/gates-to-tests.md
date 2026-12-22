@@ -103,4 +103,4 @@ Remaining text:
 ## Dispatch ledger
 
 - [x] Dispatch 1 — Places, lists and chat
-- [ ] Dispatch 2 — Stays, calendar and capture
+- [x] Dispatch 2 — Stays, calendar and capture

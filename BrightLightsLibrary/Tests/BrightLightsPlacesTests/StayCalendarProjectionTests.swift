@@ -448,4 +448,34 @@ import Testing
     #expect(result.first { $0.event.id == "address" }?.matchedPlaceID == nil)
   }
 
+  @Test func aTimedEventIsAPlainRowAndATwoDayEventLeadsEachOfItsDays() {
+    let current = stay()
+    let place = Place(id: UUID(), householdID: current.householdID, name: "Orchard Room", latitude: 0, longitude: 0)
+    let pins = [2, 3].map { day in
+      StayPlanItem(id: UUID(), stayID: current.id, placeID: place.id, day: date(day), meal: .breakfast)
+    }
+    let dentist = event("dentist", "Dentist", start: date(2, 9))
+    let twoDays = CalendarObservedEvent(
+      id: "two-days", title: "Conference", temporal: .allDay(
+        start: CalendarCivilDate(year: 2027, month: 2, day: 2)!,
+        endExclusive: CalendarCivilDate(year: 2027, month: 2, day: 4)!
+      ), calendarTitle: "Shared"
+    )
+    let result = projection(.events([dentist, twoDays]), stay: current, places: [place], planItems: pins)
+    let plan = StayPlanProjection(stay: current, stays: [current], places: [place], planItems: pins, visits: [],
+      listings: [], sources: [], reactions: [], now: date(1), calendar: ny)
+
+    for index in [1, 2] {
+      let timeline = StayCalendarProjection.timelineRows(calendarEvents: result.days[index].events, bookings: [],
+        places: plan.days[index].places, allPlaces: [place], on: result.days[index].date, calendar: ny)
+      if case let .calendar(row) = timeline.first { #expect(row.event.id == "two-days") }
+      else { Issue.record("Expected the all-day event at the top of the day") }
+    }
+    let row = result.days[1].events.first { $0.event.id == "dentist" }
+    #expect(row != nil)
+    #expect(row?.matchedPlaceID == nil)
+    #expect(row?.matchedListingID == nil)
+    #expect(row?.offer == nil)
+  }
+
 }

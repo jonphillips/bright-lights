@@ -137,6 +137,18 @@ struct NextStayWindowsTests {
     #expect(zip(result.candidates, result.candidates.dropFirst()).allSatisfy { $0.end < $1.start })
   }
 
+  @Test func offersAtMostThreeWeeksAndGivesEachItsReasons() {
+    let source = source(cadence: "weekly")
+    let events = [date(2027, 2, 10), date(2027, 3, 10), date(2027, 4, 10), date(2027, 4, 25)].map {
+      listing(source: source, title: "Invented event", date: $0)
+    }
+    let reactions = events.map { Reaction(id: UUID(), listingID: $0.id, kind: .kept, updatedAt: date(2026, 12, 1)) }
+    let result = make(listings: events, sources: [source], reactions: reactions)
+
+    #expect(result.candidates.count == 3)
+    #expect(result.candidates.allSatisfy { !$0.items.isEmpty && $0.items.allSatisfy { !$0.reason.isEmpty } })
+  }
+
   @Test func stretchMentionsAnExtraDayAndTheItemItAdds() {
     let source = source(cadence: "weekly")
     let dates = [date(2027, 2, 10), date(2027, 2, 17), date(2027, 2, 18)]
