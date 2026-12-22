@@ -55,6 +55,8 @@ struct PlaceRefreshReviewModelTests {
       #expect(await review.accept())
       try await database.write { db in
         var edited = try #require(try Place.find(place.id).fetchOne(db)).facts
+        #expect(edited.businessStatus == .closed)
+        #expect(edited.priceLevel == 2)
         edited.priceLevel = 3
         edited.dossier.sources.priceLevel = PlaceSource(url: "https://hand-edit.example", at: now.addingTimeInterval(60))
         try PlaceOperations.setFacts(edited, for: place.id, now: now.addingTimeInterval(60), in: db)
