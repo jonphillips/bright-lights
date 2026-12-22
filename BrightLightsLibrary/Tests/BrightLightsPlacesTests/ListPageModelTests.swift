@@ -47,8 +47,7 @@ struct ListPageModelTests {
     let allPlaces = try await database.read { db in try Place.fetchAll(db) }
     #expect(Set(allEntries.map(\.nameAsListed)) == ["First", "Second", "Third"])
     #expect(allEntries.allSatisfy { $0.leftOn == nil && $0.listID == list.id })
-    let listedPlaceIDs = Set(allEntries.map(\.placeID))
-    #expect(PlaceListScore(places: allPlaces.filter { listedPlaceIDs.contains($0.id) }).total == 3)
+    #expect(PlaceListProjection(entries: allEntries, places: allPlaces).score.total == 3)
     #expect(CaptureListAction.action(for: URL(string: "https://example.com/b?x=1"), among: lists, entries: allEntries) == .update(list))
     let updating = ListImportModel(extraction: ListExtractionResult(entries: [], rung: .itemList),
       matching: ListMatchingResult(matches: [], throttleRetries: 0), pageURL: "https://example.com/b")

@@ -35,8 +35,10 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
     row.tap()
     XCTAssertTrue(sheet.staticTexts["The Fable Room"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertGreaterThan(app.frame.width, app.frame.height, "The dossier should be open in landscape")
     XCUIDevice.shared.orientation = .portrait
     XCTAssertTrue(sheet.staticTexts["The Fable Room"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertLessThan(app.frame.width, app.frame.height, "The dossier should still be open in portrait")
     XCTAssertTrue(app.buttons["place-detail-edit"].isHittable, app.debugDescription)
   }
 
@@ -144,6 +146,21 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     XCTAssertTrue(app.navigationBars[secondListTitle].waitForExistence(timeout: 10), app.debugDescription)
     app.navigationBars.buttons["BackButton"].tap()
     XCTAssertTrue(app.navigationBars["Lists"].waitForExistence(timeout: 10), app.debugDescription)
+  }
+
+  func testListsScreenFilesTitlesWithoutTheArticle() {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let app = launchSeededApp(extraArguments: ["-BrightLightsDossierUITest"])
+    selectSidebar("Lists", in: app)
+    let titles = ["Fictional Night Guide", "The Fictional Opera Guide", "Fictional Supper Guide"]
+      .map { app.staticTexts[$0].firstMatch }
+    for title in titles { XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription) }
+    // The cards are a grid, so compare in reading order: by row, then across it.
+    for (first, second) in zip(titles.map(\.frame), titles.map(\.frame).dropFirst()) {
+      let sameRow = abs(first.midY - second.midY) < 60
+      XCTAssertTrue(sameRow ? first.minX < second.minX : first.midY < second.midY, app.debugDescription)
+    }
   }
 
   func testSeveralListsIsFirstAndNamesEachMembership() {
