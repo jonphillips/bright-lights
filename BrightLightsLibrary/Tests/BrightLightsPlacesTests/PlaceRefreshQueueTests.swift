@@ -74,6 +74,24 @@ import Testing
     #expect(result.map(\.stay?.id) == [soon.id, soon.id, later.id])
   }
 
+  @Test func tryingWithoutRuleComesAfterPinnedUntilRefreshed() throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000), household = UUID()
+    let stay = Stay(id: UUID(), householdID: household, arrivesOn: now, departure: .open)
+    let pinned = Place(id: UUID(), householdID: household, name: "Pinned", latitude: 0, longitude: 0)
+    var trying = Place(id: UUID(), householdID: household, name: "Trying", latitude: 0, longitude: 0,
+      facts: try #require(PlaceFacts(refreshedAt: now.addingTimeInterval(-100))), triesForTableSince: now)
+    let ordinary = Place(id: UUID(), householdID: household, name: "Ordinary", latitude: 0, longitude: 0)
+    let plan = [PlaceRefreshQueue.Plan(item: StayPlanItem(id: UUID(), stayID: stay.id, placeID: pinned.id), stay: stay)]
+    #expect(PlaceRefreshQueue.due(places: [ordinary, trying, pinned], plan: plan, now: now).map(\.place.name) == ["Pinned", "Trying", "Ordinary"])
+    let source = PlaceSource(url: "https://example.com/status", at: now)
+    var closed = trying
+    closed.facts = try #require(PlaceFacts(businessStatus: .closed,
+      dossier: PlaceDossier(sources: .init(businessStatus: source)), refreshedAt: now.addingTimeInterval(-100)))
+    #expect(PlaceRefreshQueue.due(places: [closed], plan: [], now: now).isEmpty)
+    trying.facts = try #require(PlaceFacts(refreshedAt: now))
+    #expect(PlaceRefreshQueue.due(places: [ordinary, trying, pinned], plan: plan, now: now).map(\.place.name) == ["Pinned", "Ordinary"])
+  }
+
   @Test func dueCountsEveryPlaceThatNextPages() {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let householdID = UUID()

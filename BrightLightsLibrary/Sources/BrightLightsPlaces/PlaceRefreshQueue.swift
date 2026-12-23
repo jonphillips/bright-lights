@@ -82,7 +82,7 @@ public struct PlaceRefreshQueue: Sendable {
     let eligible = places.filter { place in
       if case .notForUs = place.standing { return false }
       if stayFilter != nil && !matchingPlans.contains(where: { $0.place.id == place.id }) { return false }
-      if pinnedPriority[place.id] != nil { return true }
+      if pinnedPriority[place.id] != nil || needsTableRefresh(place) { return true }
       return place.facts.refreshedAt.map { now.timeIntervalSince($0) >= refreshInterval } ?? true
     }
     // The stay a place is shown with: its first-tier stay, else its earliest stay that hasn't ended. Never an ended one.
@@ -101,6 +101,8 @@ public struct PlaceRefreshQueue: Sendable {
         return NameOrder.areInIncreasingOrder(lhs.name, rhs.name)
       }
       if leftPinned != nil || rightPinned != nil { return leftPinned != nil }
+      let leftTrying = needsTableRefresh(lhs), rightTrying = needsTableRefresh(rhs)
+      if leftTrying != rightTrying { return leftTrying }
       let leftTier = tier(lhs)
       let rightTier = tier(rhs)
       if leftTier != rightTier { return leftTier < rightTier }
@@ -110,6 +112,12 @@ public struct PlaceRefreshQueue: Sendable {
       }
       return NameOrder.areInIncreasingOrder(lhs.name, rhs.name)
     }.map { place in byID[place.id] ?? Candidate(place: place) }
+  }
+
+  private static func needsTableRefresh(_ place: Place) -> Bool {
+    guard let since = place.triesForTableSince, place.facts.bookingWindow == nil,
+      place.facts.businessStatus != .closed, !place.facts.dossier.walkInOnly else { return false }
+    return place.facts.refreshedAt.map { $0 < since } ?? true
   }
 
   private static func tier(_ place: Place) -> Int {

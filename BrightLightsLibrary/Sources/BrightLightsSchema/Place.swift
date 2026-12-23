@@ -84,29 +84,6 @@ public struct Meals: Equatable, Sendable, RawRepresentable, QueryBindable {
   }
 }
 
-public enum PlaceHoursSource: String, Codable, Sendable {
-  case website
-  case hand
-}
-
-/// A weekly schedule and its provenance as one value. Hand edits cannot retain a URL or quote.
-public struct PlaceHours: Equatable, Codable, Sendable {
-  public var hours: WeeklyHours
-  public var source: PlaceHoursSource
-  public var sourceURL: String?
-  public var asPrinted: String?
-  public var readAt: Date
-
-  public init(hours: WeeklyHours, source: PlaceHoursSource, sourceURL: String? = nil,
-    asPrinted: String? = nil, readAt: Date) {
-    self.hours = hours
-    self.source = source
-    self.sourceURL = source == .website ? sourceURL : nil
-    self.asPrinted = source == .website ? asPrinted : nil
-    self.readAt = readAt
-  }
-}
-
 public struct MonthDay: Equatable, Sendable {
   public var month: Int
   public var day: Int
@@ -217,6 +194,13 @@ public struct Place: Identifiable, Equatable, Sendable {
   public private(set) var hoursAsPrinted: String?
   public private(set) var hoursReadAt: Date?
   public var hoursCheckedAt: Date?
+  public var triesForTableSince: Date?
+
+  public var canTryForTable: Bool {
+    guard kind == .food || kind == .drink, standing != .notForUs,
+      facts.businessStatus != .closed, !facts.dossier.walkInOnly else { return false }
+    return true
+  }
 
   public var hours: PlaceHours? {
     get {
@@ -272,7 +256,7 @@ public struct Place: Identifiable, Equatable, Sendable {
     kind: PlaceKind = .other, meals: Meals = Meals(), standing: PlaceStanding = .toTry(.normal),
     authorID: UUID? = nil, note: String? = nil, when: PlaceWhen = .always,
     createdAt: Date = .now, updatedAt: Date = .now, hours: PlaceHours? = nil,
-    hoursCheckedAt: Date? = nil, facts: PlaceFacts = .empty
+    hoursCheckedAt: Date? = nil, facts: PlaceFacts = .empty, triesForTableSince: Date? = nil
   ) {
     self.id = id; self.householdID = householdID; self.name = name
     self.latitude = latitude; self.longitude = longitude; self.address = address
@@ -283,7 +267,7 @@ public struct Place: Identifiable, Equatable, Sendable {
     self.businessStatus = nil; self.priceLevel = nil; self.bookingWindowEncoded = nil
     self.bookingURL = nil; self.dossierEncoded = nil; self.refreshedAt = nil
     self.hoursEncoded = nil; self.hoursSource = nil; self.hoursSourceURL = nil; self.hoursAsPrinted = nil
-    self.hoursReadAt = nil; self.hoursCheckedAt = hoursCheckedAt
+    self.hoursReadAt = nil; self.hoursCheckedAt = hoursCheckedAt; self.triesForTableSince = triesForTableSince
     self.when = when
     self.hours = hours
     self.facts = facts
@@ -476,6 +460,9 @@ public enum PlaceOperations {
   public static func deletePlace(_ id: UUID, in db: Database) throws {
     for item in try StayPlanItem.where({ $0.placeID.eq(id) }).fetchAll(db) {
       try StayPlanItem.find(item.id).delete().execute(db)
+    }
+    for outcome in try TableOutcome.where({ $0.placeID.eq(id) }).fetchAll(db) {
+      try TableOutcome.find(outcome.id).delete().execute(db)
     }
     for entry in try PlaceListEntry.where({ $0.placeID.eq(id) }).fetchAll(db) {
       try PlaceListEntry.find(entry.id).delete().execute(db)

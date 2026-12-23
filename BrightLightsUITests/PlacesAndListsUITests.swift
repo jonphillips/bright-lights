@@ -2,6 +2,27 @@ import XCTest
 
 @MainActor
 final class PlacesAndListsUITests: BrightLightsUITestCase {
+  func testTryingForTableFromDetailAndFilter() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsDossierUITest"])
+    selectSidebar("Places", in: app)
+    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "The Fable Room")).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    row.tap()
+    let detail = app.descendants(matching: .any)["place-detail-sheet"].firstMatch
+    let toggle = app.switches["place-try-for-table"]
+    for _ in 0..<8 where !toggle.isHittable { detail.swipeUp() }
+    XCTAssertTrue(toggle.waitForExistence(timeout: 10), app.debugDescription)
+    toggle.switches.firstMatch.tap()
+    let switchedOn = NSPredicate(format: "value == %@", "1")
+    expectation(for: switchedOn, evaluatedWith: toggle)
+    waitForExpectations(timeout: 10)
+    app.buttons["Close"].tap()
+    app.buttons["place-filter-toggles-menu"].tap()
+    app.descendants(matching: .any)["place-filter-trying-for-table"].tap()
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Eagle Room")).firstMatch.exists)
+  }
+
   func testPlaceShowsBothTravelTimesFromApartment() {
     let app = launchSeededApp(extraArguments: ["-BrightLightsGettingHomeUITest"])
     selectSidebar("Places", in: app)

@@ -17,8 +17,8 @@ public struct PlaceFilter: Equatable, Sendable {
       }
     }
     public static func labels(count: Int) -> String { count == 0 ? "Labels" : "Labels \(count)" }
-    public static func filters(includesNotForUs: Bool, hidesOutOfSeason: Bool) -> String {
-      let count = [includesNotForUs, hidesOutOfSeason].filter { $0 }.count
+    public static func filters(includesNotForUs: Bool, hidesOutOfSeason: Bool, onlyTryingForTable: Bool = false) -> String {
+      let count = [includesNotForUs, hidesOutOfSeason, onlyTryingForTable].filter { $0 }.count
       return count == 0 ? "Filters" : "Filters \(count)"
     }
   }
@@ -124,6 +124,7 @@ public struct PlaceFilter: Equatable, Sendable {
   public var standing: Standing
   public var includesNotForUs: Bool
   public var hidesOutOfSeason: Bool
+  public var onlyTryingForTable: Bool
   public var listChoice: ListChoice
   public var memberships: [UUID: [PlaceListMembership]]
   public var lists: [PlaceList]
@@ -157,6 +158,7 @@ public struct PlaceFilter: Equatable, Sendable {
     standing: Standing = .everything,
     includesNotForUs: Bool = false,
     hidesOutOfSeason: Bool = false,
+    onlyTryingForTable: Bool = false,
     listChoice: ListChoice = .anyPlace,
     memberships: [UUID: [PlaceListMembership]] = [:],
     lists: [PlaceList] = [],
@@ -172,6 +174,7 @@ public struct PlaceFilter: Equatable, Sendable {
     self.standing = standing
     self.includesNotForUs = includesNotForUs
     self.hidesOutOfSeason = hidesOutOfSeason
+    self.onlyTryingForTable = onlyTryingForTable
     self.listChoice = listChoice
     self.memberships = memberships
     self.lists = lists.isEmpty ? PlaceListSurvivors.uniqueLists(memberships.values.flatMap { $0.map(\.list) }) : lists
@@ -219,6 +222,7 @@ public struct PlaceFilter: Equatable, Sendable {
 
   /// Rules that shape the Places screen but are not part of a saved query.
   public func passesScreenChoices(_ place: Place) -> Bool {
+    if onlyTryingForTable && place.triesForTableSince == nil { return false }
     if let near, near.distance(to: place) > near.radius.meters { return false }
     guard passesOpenDay(place) else { return false }
     let season = PlaceSeason.resolve(place.when, today: today)

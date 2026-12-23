@@ -221,7 +221,7 @@ extension DependencyValues {
     try SyncEngine(
       for: database,
       tables: Household.self, Source.self, Listing.self, Stay.self, Reaction.self, TasteRecord.self, Person.self,
-      TasteNote.self, Place.self, PlaceVisit.self, StayPlanItem.self, PlaceList.self, PlaceListEntry.self,
+      TasteNote.self, Place.self, PlaceVisit.self, StayPlanItem.self, TableOutcome.self, PlaceList.self, PlaceListEntry.self,
       PlaceImage.self,
       PlaceFacet.self, PlaceLabel.self, PlaceLabelAssignment.self,
       PlaceLens.self, PlaceLensShelf.self,

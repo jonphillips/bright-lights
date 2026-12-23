@@ -559,7 +559,7 @@ struct SchemaTests {
     }
     #expect(fields.count == rows.count)
     let tables = Set(fields.map(\.0))
-    #expect(tables == ["households", "sources", "listings", "stays", "reactions", "tasteRecords", "people", "tasteNotes", "places", "placeVisits", "stayPlanItems", "placeLists", "placeListEntries", "placeImages", "placeFacets", "placeLabels", "placeLabelAssignments", "placeLenses", "placeLensShelves", "artistPlays"])
+    #expect(tables == ["households", "sources", "listings", "stays", "reactions", "tasteRecords", "people", "tasteNotes", "places", "placeVisits", "stayPlanItems", "tableOutcomes", "placeLists", "placeListEntries", "placeImages", "placeFacets", "placeLabels", "placeLabelAssignments", "placeLenses", "placeLensShelves", "artistPlays"])
     #expect(Set(fields.filter { $0.0 == "placeImages" }.map(\.1)).isSuperset(of: ["display_hash", "thumbnail_hash"]))
     try await database.read { db in
       for table in tables {
@@ -1400,7 +1400,7 @@ struct SchemaTests {
         "kind", "meals", "standing", "authorID", "note", "whenKind", "seasonStart", "seasonEnd",
         "onceStart", "onceEnd", "createdAt", "updatedAt", "businessStatus", "priceLevel", "bookingWindow",
         "bookingURL", "dossier", "refreshedAt", "hours", "hoursSource", "hoursSourceURL", "hoursAsPrinted",
-        "hoursReadAt", "hoursCheckedAt"
+        "hoursReadAt", "hoursCheckedAt", "triesForTableSince"
       ])
       #expect(visitColumns == [
         "id", "placeID", "day", "meal", "note", "authorID", "createdAt"

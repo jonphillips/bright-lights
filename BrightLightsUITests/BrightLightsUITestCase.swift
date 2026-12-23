@@ -83,6 +83,7 @@ class BrightLightsUITestCase: XCTestCase {
     ["-brightLightsPlaceKindFilter", "all", "-brightLightsPlaceMealFilter", "any",
       "-brightLightsPlaceOpenFilter", "", "-brightLightsPlaceStandingFilter", "everything",
       "-brightLightsShowNotForUsPlaces", "NO", "-brightLightsHideOutOfSeason", "NO",
+      "-brightLightsOnlyTryingForTable", "NO",
       "-brightLightsPlaceListFilter", "", "-brightLightsPlaceLabelFilter", ""]
   }
 
