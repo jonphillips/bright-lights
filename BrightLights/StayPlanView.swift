@@ -567,10 +567,10 @@ struct StayPlanView: View {
   }
 
   private func framePins(_ pins: [StayTripMap.Pin], includingApartment: Bool = false) {
-    lastFraming = (pins, includingApartment)
     let home = includingApartment ? apartment : nil
     guard let region = PlaceMapFraming.region(latitudes: pins.map(\.latitude) + (home.map { [$0.latitude] } ?? []),
       longitudes: pins.map(\.longitude) + (home.map { [$0.longitude] } ?? [])) else { return }
+    lastFraming = (pins, includingApartment)
     let fitted = PlaceMapFraming.fitted(region, width: mapSize.width, height: mapSize.height)
     mapCamera = .region(MKCoordinateRegion(
       center: CLLocationCoordinate2D(latitude: fitted.latitude, longitude: fitted.longitude),

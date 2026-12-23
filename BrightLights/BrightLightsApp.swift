@@ -664,14 +664,16 @@ private func seedNavigationUITestData(householdID: UUID, includeCrashList: Bool,
       let departure = calendar.date(byAdding: .day, value: 5, to: arrival)!
       let stay = Stay(id: stayID, householdID: householdID, arrivesOn: arrival, departure: .booked(departure))
       try Stay.upsert { Stay.Draft(stay) }.execute(db)
-      let placeID = UUID(uuidString: "00000000-0000-4000-8000-000000000702")!
-      let place = Place(id: placeID, householdID: householdID, name: "Fictional Trip Cafe",
-        latitude: 40.73, longitude: -73.95, createdAt: now, updatedAt: now)
-      try Place.upsert { Place.Draft(place) }.execute(db)
-      let day = calendar.date(byAdding: .day, value: 1, to: arrival)!
-      let item = StayPlanItem(id: StayPlanItem.id(stayID: stayID, placeID: placeID),
-        stayID: stayID, placeID: placeID, day: day, createdAt: now, updatedAt: now)
-      try StayPlanItem.upsert { StayPlanItem.Draft(item) }.execute(db)
+      if !ProcessInfo.processInfo.arguments.contains("-BrightLightsTripMapFrameUITest") {
+        let placeID = UUID(uuidString: "00000000-0000-4000-8000-000000000702")!
+        let place = Place(id: placeID, householdID: householdID, name: "Fictional Trip Cafe",
+          latitude: 40.73, longitude: -73.95, createdAt: now, updatedAt: now)
+        try Place.upsert { Place.Draft(place) }.execute(db)
+        let day = calendar.date(byAdding: .day, value: 1, to: arrival)!
+        let item = StayPlanItem(id: StayPlanItem.id(stayID: stayID, placeID: placeID),
+          stayID: stayID, placeID: placeID, day: day, createdAt: now, updatedAt: now)
+        try StayPlanItem.upsert { StayPlanItem.Draft(item) }.execute(db)
+      }
     }
   }
   let sourceID = UUID(uuidString: "00000000-0000-4000-8000-000000000094")!
