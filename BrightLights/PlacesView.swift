@@ -58,6 +58,7 @@ struct PlacesView: View {
   @Shared(.appStorage("brightLightsPlaceStandingFilter")) private var standingFilterRaw = PlaceFilter.Standing.everything.rawValue
   @Shared(.appStorage("brightLightsShowNotForUsPlaces")) private var includesNotForUs = false
   @Shared(.appStorage("brightLightsHideOutOfSeason")) private var hidesOutOfSeason = false
+  @Shared(.appStorage("brightLightsOnlyTryingForTable")) private var onlyTryingForTable = false
   @Shared(.appStorage("brightLightsPlaceListFilter")) private var listFilterRaw = PlaceFilter.ListChoice.anyPlace.storedValue
   @Shared(.appStorage("brightLightsPlaceLabelFilter")) private var labelFilterRaw = ""
 
@@ -103,7 +104,7 @@ struct PlacesView: View {
   private var placeFilter: PlaceFilter {
     PlaceFilter(
       kind: kindFilter, meal: mealFilter, standing: standingFilter,
-      includesNotForUs: includesNotForUs, hidesOutOfSeason: hidesOutOfSeason,
+      includesNotForUs: includesNotForUs, hidesOutOfSeason: hidesOutOfSeason, onlyTryingForTable: onlyTryingForTable,
       listChoice: listChoice, memberships: listMemberships, lists: placeLists, today: dateNow,
       selectedLabelIDs: selectedLabelIDs,
       labelIDs: Dictionary(grouping: activeLabelAssignments, by: \.placeID).mapValues { Set($0.map(\.labelID)) },
@@ -159,7 +160,7 @@ struct PlacesView: View {
   private var framingKey: PlaceMapFilterKey {
     PlaceMapFilterKey(kind: kindFilterRaw, meal: mealFilterRaw, standing: standingFilterRaw,
       open: openFilterRaw, list: listFilterRaw, labels: labelFilterRaw,
-      includesNotForUs: includesNotForUs, hidesOutOfSeason: hidesOutOfSeason)
+      includesNotForUs: includesNotForUs, hidesOutOfSeason: hidesOutOfSeason, onlyTryingForTable: onlyTryingForTable)
   }
   private var isFoodSelected: Bool { kindFilter == .food }
   private var householdPlaces: [Place] { places.filter { $0.householdID == household?.id } }
@@ -489,6 +490,12 @@ struct PlacesView: View {
                 }
                 .buttonStyle(.plain)
                 .id(row.place.id)
+                .contextMenu {
+                  if row.place.canTryForTable {
+                    Toggle("Try for a table", isOn: Binding(get: { row.place.triesForTableSince != nil },
+                      set: { setTrying($0, for: row.place) }))
+                  }
+                }
                 .swipeActions(edge: .trailing) {
                   Button("Not for us", systemImage: "xmark.circle") { markNotForUs(row.place) }
                     .tint(.orange)
@@ -699,11 +706,13 @@ struct PlacesView: View {
           Menu {
             Toggle("Not for us", isOn: Binding(get: { includesNotForUs }, set: { newValue in $includesNotForUs.withLock { $0 = newValue } }))
               .accessibilityIdentifier("place-filter-not-for-us")
+            Toggle("Trying for a table", isOn: Binding(get: { onlyTryingForTable }, set: { value in $onlyTryingForTable.withLock { $0 = value } }))
+              .accessibilityIdentifier("place-filter-trying-for-table")
             Toggle("Hide out of season", isOn: Binding(get: { hidesOutOfSeason }, set: { newValue in $hidesOutOfSeason.withLock { $0 = newValue } }))
               .accessibilityIdentifier("place-filter-hide-out-of-season")
           } label: {
             PlaceFilterMenuLabel(title: PlaceFilter.ChipTitle.filters(includesNotForUs: includesNotForUs,
-              hidesOutOfSeason: hidesOutOfSeason), selected: includesNotForUs || hidesOutOfSeason,
+              hidesOutOfSeason: hidesOutOfSeason, onlyTryingForTable: onlyTryingForTable), selected: includesNotForUs || hidesOutOfSeason || onlyTryingForTable,
               symbol: "line.3.horizontal.decrease")
           }
           .accessibilityIdentifier("place-filter-toggles-menu")
@@ -736,7 +745,7 @@ struct PlacesView: View {
 
   private var hasNarrowingFilters: Bool {
     mealFilter != .any || openDay != nil || listChoice != .anyPlace || !selectedLabelIDs.isEmpty
-      || includesNotForUs || hidesOutOfSeason || activeNearRadius != nil
+      || includesNotForUs || hidesOutOfSeason || onlyTryingForTable || activeNearRadius != nil
   }
 
   private func clearNarrowingFilters() {
@@ -750,6 +759,7 @@ struct PlacesView: View {
     $labelFilterRaw.withLock { $0 = "" }
     $includesNotForUs.withLock { $0 = false }
     $hidesOutOfSeason.withLock { $0 = false }
+    $onlyTryingForTable.withLock { $0 = false }
   }
 
   private func mapPane(places: [Place]) -> some View {
@@ -977,6 +987,14 @@ struct PlacesView: View {
       if place.id == captured.id { findPictureForNewPlace(place) }
     } catch {
       errorMessage = error.localizedDescription
+    }
+  }
+
+  private func setTrying(_ value: Bool, for place: Place) {
+    let now = dateNow
+    Task {
+      do { try await database.write { db in try TableOperations.setTrying(value, placeID: place.id, now: now, in: db) } }
+      catch { errorMessage = error.localizedDescription }
     }
   }
 
@@ -1371,7 +1389,8 @@ struct PlaceDetailView: View {
       }
       PlaceBusinessStatusBanner(place: currentPlace, removeFact: removeFact)
       PlaceHoursDetailSection(place: currentPlace) { confirmingHoursReset = true }
-      PlaceFactsDetailSections(place: currentPlace, removeFact: removeFact, editBooking: { showingBookingEditor = true })
+      PlaceFactsDetailSections(place: currentPlace, removeFact: removeFact, editBooking: { showingBookingEditor = true },
+        setTrying: setTrying)
       labelsSection(labels: labels)
       if !visits.isEmpty {
         Section("Visits") {
@@ -1823,6 +1842,14 @@ struct PlaceDetailView: View {
     if case let .panel(onClose) = chrome { onClose() } else { dismiss() }
   }
 
+  private func setTrying(_ value: Bool) {
+    let now = dateNow, placeID = place.id
+    Task {
+      do { try await database.write { db in try TableOperations.setTrying(value, placeID: placeID, now: now, in: db) } }
+      catch { errorMessage = error.localizedDescription }
+    }
+  }
+
   private func setStanding(_ value: PlaceStanding) {
     applyStanding(value)
     if case .navigationBar = chrome { dismiss() }
@@ -2195,6 +2222,7 @@ struct PlaceMapFilterKey: Equatable {
   var labels: String
   var includesNotForUs: Bool
   var hidesOutOfSeason: Bool
+  var onlyTryingForTable: Bool = false
 }
 
 /// Add to list… from a place: the page choices come from every entry on the list, not only this place's.

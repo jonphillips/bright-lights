@@ -57,6 +57,10 @@ public enum StayPlanOperations {
   }
 
   public static func remove(placeID: UUID, from stayID: UUID, in db: Database) throws {
+    let outcomeID = TableOutcome.id(stayID: stayID, placeID: placeID)
+    if try TableOutcome.find(outcomeID).fetchOne(db)?.outcome == .booked {
+      try TableOutcome.find(outcomeID).delete().execute(db)
+    }
     try StayPlanItem.find(StayPlanItem.id(stayID: stayID, placeID: placeID)).delete().execute(db)
   }
 

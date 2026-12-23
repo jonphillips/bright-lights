@@ -7,6 +7,14 @@ import Testing
 @Suite struct PlaceFilterTests {
   private let householdID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
 
+  @Test func tryingForTableFilterKeepsOnlyMarkedPlaces() {
+    var marked = makePlace(name: "Marked", kind: .food)
+    let other = makePlace(name: "Other", kind: .food)
+    marked.triesForTableSince = Date(timeIntervalSince1970: 100)
+    #expect(PlaceFilter(onlyTryingForTable: true).filtered([marked, other]).map(\.id) == [marked.id])
+    #expect(PlaceFilter.ChipTitle.filters(includesNotForUs: true, hidesOutOfSeason: false, onlyTryingForTable: true) == "Filters 2")
+  }
+
   @Test func eachKindFiltersPlacesAndAllKeepsEveryKind() {
     let places = PlaceKind.allCases.map { kind in
       makePlace(name: kind.rawValue, kind: kind)

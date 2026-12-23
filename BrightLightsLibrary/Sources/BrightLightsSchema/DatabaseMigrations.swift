@@ -27,6 +27,7 @@ public enum BrightLightsDatabaseMigrations {
     registerListEntryPagesV21(on: &migrator)
     registerArtistPlaysV22(on: &migrator)
     registerApartmentV23(on: &migrator)
+    registerTryForTableV24(on: &migrator)
     return migrator
   }
 
@@ -369,6 +370,21 @@ public enum BrightLightsDatabaseMigrations {
         ALTER TABLE "households" ADD COLUMN "homeAddress" TEXT;
         ALTER TABLE "households" ADD COLUMN "homeLatitude" REAL;
         ALTER TABLE "households" ADD COLUMN "homeLongitude" REAL;
+        """)
+    }
+  }
+
+  private static func registerTryForTableV24(on migrator: inout DatabaseMigrator) {
+    migrator.registerMigration("Add try for a table v24") { db in
+      try db.execute(sql: """
+        ALTER TABLE "places" ADD COLUMN "triesForTableSince" TEXT;
+        CREATE TABLE "tableOutcomes" (
+          "id" TEXT PRIMARY KEY NOT NULL,
+          "stayID" TEXT NOT NULL REFERENCES "stays"("id") ON DELETE CASCADE,
+          "placeID" TEXT NOT NULL, "outcome" TEXT NOT NULL, "authorID" TEXT,
+          "createdAt" TEXT NOT NULL, "updatedAt" TEXT NOT NULL
+        ) STRICT;
+        CREATE INDEX "index_tableOutcomes_on_stayID" ON "tableOutcomes"("stayID");
         """)
     }
   }

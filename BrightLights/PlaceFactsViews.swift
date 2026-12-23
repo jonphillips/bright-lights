@@ -83,6 +83,7 @@ struct PlaceFactsDetailSections: View {
   let place: Place
   let removeFact: (PlaceFact) -> Void
   let editBooking: () -> Void
+  let setTrying: (Bool) -> Void
 
   var body: some View {
     let facts = place.facts
@@ -114,6 +115,14 @@ struct PlaceFactsDetailSections: View {
       }
     }
     Section("Booking") {
+      if place.canTryForTable {
+        Toggle("Try for a table", isOn: Binding(get: { place.triesForTableSince != nil }, set: { setTrying($0) }))
+          .accessibilityIdentifier("place-try-for-table")
+        if place.triesForTableSince != nil && facts.bookingWindow == nil {
+          Text("No booking rule yet. The next refresh looks for one.")
+            .font(.caption).foregroundStyle(.secondary)
+        }
+      }
       Button("Edit", systemImage: "pencil", action: editBooking)
         if let window = facts.bookingWindow {
           VStack(alignment: .leading, spacing: 4) {

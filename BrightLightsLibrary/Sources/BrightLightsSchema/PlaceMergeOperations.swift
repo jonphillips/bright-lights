@@ -31,11 +31,13 @@ extension PlaceOperations {
       kept.standing = copy.standing
       kept.authorID = copy.authorID
     }
+    kept.triesForTableSince = [kept.triesForTableSince, copy.triesForTableSince].compactMap { $0 }.min()
     kept.updatedAt = now
     try Place.upsert { Place.Draft(kept) }.execute(db)
     try moveVisitsAndPictures(copyID, to: keptID, in: db)
     try moveLabels(copyID, to: keptID, in: db)
     try moveEntriesAndPins(copyID, to: keptID, now: now, in: db)
+    try moveOutcomes(copyID, to: keptID, in: db)
     try deletePlace(copyID, in: db)
   }
 
@@ -87,11 +89,31 @@ extension PlaceOperations {
     }
     for item in try StayPlanItem.where({ $0.placeID.eq(copyID) }).fetchAll(db) {
       let id = StayPlanItem.id(stayID: item.stayID, placeID: keptID)
+      let keptOutcomeID = TableOutcome.id(stayID: item.stayID, placeID: keptID)
+      if try TableOutcome.find(keptOutcomeID).fetchOne(db)?.outcome == .skipped {
+        try StayPlanItem.find(item.id).delete().execute(db)
+        continue
+      }
       var moved = try StayPlanItem.find(id).fetchOne(db) ?? StayPlanItem(id: id, stayID: item.stayID,
         placeID: keptID, authorID: item.authorID, createdAt: item.createdAt, updatedAt: now)
       moved.day = moved.day ?? item.day; moved.meal = moved.meal ?? item.meal; moved.updatedAt = now
       try StayPlanItem.upsert { StayPlanItem.Draft(moved) }.execute(db)
       try StayPlanItem.find(item.id).delete().execute(db)
+    }
+  }
+
+  private static func moveOutcomes(_ copyID: UUID, to keptID: UUID, in db: Database) throws {
+    for outcome in try TableOutcome.where({ $0.placeID.eq(copyID) }).fetchAll(db) {
+      let id = TableOutcome.id(stayID: outcome.stayID, placeID: keptID)
+      if try TableOutcome.find(id).fetchOne(db) == nil {
+        let moved = TableOutcome(id: id, stayID: outcome.stayID, placeID: keptID, outcome: outcome.outcome,
+          authorID: outcome.authorID, createdAt: outcome.createdAt, updatedAt: outcome.updatedAt)
+        try TableOutcome.insert { TableOutcome.Draft(moved) }.execute(db)
+      }
+      if try TableOutcome.find(id).fetchOne(db)?.outcome == .skipped {
+        try StayPlanOperations.remove(placeID: keptID, from: outcome.stayID, in: db)
+      }
+      try TableOutcome.find(outcome.id).delete().execute(db)
     }
   }
 
