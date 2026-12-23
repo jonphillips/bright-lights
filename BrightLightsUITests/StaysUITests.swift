@@ -7,7 +7,7 @@ final class StaysUITests: BrightLightsUITestCase {
       let arguments = ["-BrightLightsNextStayUITest", "-BrightLightsGettingHomeUITest"]
         + (hasApartment ? [] : ["-BrightLightsNoApartmentUITest"])
       let app = launchSeededApp(extraArguments: arguments, staySeedDate: Date())
-      selectSidebar("While we're here", in: app)
+      selectSidebar("Next visit", in: app)
       let show = app.staticTexts["Imaginary Evening Show"].firstMatch
       XCTAssertTrue(show.waitForExistence(timeout: 10), app.debugDescription)
       let row = app.descendants(matching: .any)["listing-getting-home"].firstMatch
@@ -34,7 +34,7 @@ final class StaysUITests: BrightLightsUITestCase {
   func testWhileHereShowsAndOpensNextStay() {
     let seedDate = Date()
     let app = launchSeededApp(extraArguments: ["-BrightLightsNextStayUITest"], staySeedDate: seedDate)
-    selectSidebar("While we're here", in: app)
+    selectSidebar("Next visit", in: app)
     let nextStay = app.descendants(matching: .any)["while-here-next-stay"].firstMatch
     XCTAssertTrue(nextStay.waitForExistence(timeout: 10), app.debugDescription)
     XCTAssertTrue(nextStay.label.contains("Starts in 10 days"), app.debugDescription)
@@ -104,7 +104,7 @@ final class StaysUITests: BrightLightsUITestCase {
     defer { XCUIDevice.shared.orientation = .portrait }
     let seedDate = Date()
     let app = launchSeededApp(extraArguments: ["-BrightLightsNextStayUITest"], staySeedDate: seedDate)
-    selectSidebar("While we're here", in: app)
+    selectSidebar("Next visit", in: app)
     XCTAssertTrue(app.descendants(matching: .any)["stay-trip-map"].firstMatch.waitForExistence(timeout: 10))
     XCTAssertTrue(app.buttons["All"].exists)
     var ny = Calendar(identifier: .gregorian)
@@ -123,9 +123,61 @@ final class StaysUITests: BrightLightsUITestCase {
     XCTAssertTrue(section.isHittable, app.debugDescription)
   }
 
+  func testTripMapDayChipScrollsToADayBelowTheFold() {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let seedDate = Date()
+    // Ten options on the second day push the last day below the fold. The last day holds one
+    // place, too little to reach the top unless the list makes room below it.
+    let app = launchCalendarApp(["-BrightLightsTripPlanUITest", "-BrightLightsTripPaddingUITest"], seedDate: seedDate)
+    selectSidebar("Next visit", in: app)
+    let map = app.descendants(matching: .any)["stay-trip-map"].firstMatch
+    XCTAssertTrue(map.waitForExistence(timeout: 10), app.debugDescription)
+    let lastDay = stayDay(5, after: seedDate)
+    let header = app.staticTexts.matching(NSPredicate(
+      format: "identifier == %@ AND label ==[c] %@", planDayID(5, after: seedDate),
+      lastDay.date.formatted(Date.FormatStyle(date: .complete, time: .omitted, timeZone: lastDay.timeZone))
+    )).firstMatch
+    XCTAssertFalse(header.exists && header.isHittable, app.debugDescription)
+    let chip = app.buttons[
+      lastDay.date.formatted(Date.FormatStyle(timeZone: lastDay.timeZone).weekday(.abbreviated).day())
+    ]
+    XCTAssertTrue(chip.waitForExistence(timeout: 10), app.debugDescription)
+    chip.tap()
+    XCTAssertTrue(header.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(header.isHittable, app.debugDescription)
+    // The map sits under the day chips, level with the first rows of the list beside it.
+    XCTAssertLessThan(header.frame.minY, map.frame.minY + 60, app.debugDescription)
+  }
+
+  func testComingBackFromADetailKeepsTheScrolledPlaceAfterADayChip() {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let seedDate = Date()
+    let app = launchCalendarApp(["-BrightLightsTripPlanUITest", "-BrightLightsTripPaddingUITest"], seedDate: seedDate)
+    selectSidebar("Next visit", in: app)
+    let day = stayDay(1, after: seedDate)
+    let chip = app.buttons[day.date.formatted(Date.FormatStyle(timeZone: day.timeZone).weekday(.abbreviated).day())]
+    XCTAssertTrue(chip.waitForExistence(timeout: 10), app.debugDescription)
+    chip.tap()
+    let shows = (750..<760).map { app.staticTexts["Invented Filler Show \($0)"].firstMatch }
+    XCTAssertTrue(shows[0].waitForExistence(timeout: 10), app.debugDescription)
+    scrollTripList(in: app)
+    guard let show = shows.first(where: { $0.exists && $0.isHittable }) else {
+      return XCTFail("No filler show is on screen: \(app.debugDescription)")
+    }
+    let scrolledTo = show.frame.minY
+    show.tap()
+    XCTAssertTrue(app.staticTexts["Performers"].waitForExistence(timeout: 10), app.debugDescription)
+    app.navigationBars.buttons["BackButton"].tap()
+    XCTAssertTrue(app.staticTexts["Performers"].waitForNonExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(show.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertEqual(show.frame.minY, scrolledTo, accuracy: 40, app.debugDescription)
+  }
+
   func testMarkBookedBooksTheMatchedListing() {
     let app = launchCalendarApp(["-BrightLightsMarkBookedUITest"])
-    selectSidebar("While we're here", in: app)
+    selectSidebar("Next visit", in: app)
     let offer = app.buttons["Mark booked"]
     XCTAssertTrue(offer.waitForExistence(timeout: 10), app.debugDescription)
     let booked = NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Fictional Stay Option", "Booked")
@@ -140,7 +192,7 @@ final class StaysUITests: BrightLightsUITestCase {
 
   func testReservationFoldsIntoThePinnedRowAndNotThisSplitsIt() {
     let app = launchCalendarApp(["-BrightLightsReservationUITest"])
-    selectSidebar("While we're here", in: app)
+    selectSidebar("Next visit", in: app)
     let folded = app.buttons.matching(NSPredicate(
       format: "label CONTAINS %@ AND label CONTAINS %@", "Invented Reservation Room", "Dinner · 7:00"
     ))
@@ -164,7 +216,7 @@ final class StaysUITests: BrightLightsUITestCase {
   func testLoggingAReservationVisitPinsThePlaceAndReadsWent() {
     let seedDate = Date()
     let app = launchCalendarApp(["-BrightLightsReservationUITest"], seedDate: seedDate)
-    selectSidebar("While we're here", in: app)
+    selectSidebar("Next visit", in: app)
     let details = app.buttons["Details for Invented Saved Table"]
     XCTAssertTrue(details.waitForExistence(timeout: 10), app.debugDescription)
     XCTAssertFalse(app.buttons["Log visit to Invented Saved Table"].exists, app.debugDescription)
@@ -185,10 +237,53 @@ final class StaysUITests: BrightLightsUITestCase {
     XCTAssertTrue(pinned.exists, app.debugDescription)
   }
 
+  func testReadFromOffLeavesOneSetupLineAndTheOtherRows() {
+    // No launch argument names the calendar: it would override what Settings writes.
+    let app = launchSeededApp(
+      extraArguments: ["-BrightLightsNextStayUITest", "-BrightLightsCalendarUITest", "-BrightLightsTripPlanUITest"],
+      staySeedDate: Date()
+    )
+    func setReadFrom(on: Bool) {
+      selectSidebar("Settings", in: app)
+      openSettingsPane("Errands and calendar", in: app)
+      let control = app.switches["Read from"]
+      XCTAssertTrue(control.waitForExistence(timeout: 10), app.debugDescription)
+      let switchControl = control.switches.firstMatch
+      // The chosen calendar lives in UserDefaults, which outlives a test on its simulator clone.
+      if on, control.value as? String == "1" { switchControl.tap() }
+      switchControl.tap()
+      if on {
+        XCTAssertTrue(app.buttons["Invented Shared"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Invented Shared"].tap()
+        XCTAssertTrue(app.navigationBars["Read from"].waitForNonExistence(timeout: 10), app.debugDescription)
+      } else {
+        XCTAssertTrue(app.buttons["read-calendar-row"].waitForNonExistence(timeout: 10), app.debugDescription)
+      }
+    }
+    let event = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Invented Dentist"))
+      .firstMatch
+    let setup = app.staticTexts.matching(NSPredicate(format: "label == %@", "Choose a calendar in Settings to see it here"))
+
+    setReadFrom(on: true)
+    selectSidebar("Next visit", in: app)
+    XCTAssertTrue(event.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertEqual(setup.count, 0, app.debugDescription)
+
+    setReadFrom(on: false)
+    selectSidebar("Next visit", in: app)
+    XCTAssertTrue(setup.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertEqual(setup.count, 1, app.debugDescription)
+    XCTAssertFalse(event.exists, app.debugDescription)
+    for kept in ["Invented Booked Show", "Fictional Trip Cafe", "Invented Day Option"] {
+      let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", kept)).firstMatch
+      XCTAssertTrue(row.exists, "\(kept) is gone: \(app.debugDescription)")
+    }
+  }
+
   func testWhileHereListsEveryDayWithOptionsLast() {
     let seedDate = Date()
     let app = launchCalendarApp(["-BrightLightsTripPlanUITest"], seedDate: seedDate)
-    selectSidebar("While we're here", in: app)
+    selectSidebar("Next visit", in: app)
     let through = app.descendants(matching: .any).matching(NSPredicate(
       format: "label CONTAINS %@", "Through \(shortDay(30, after: seedDate))"
     )).firstMatch
@@ -226,7 +321,7 @@ final class StaysUITests: BrightLightsUITestCase {
     defer { XCUIDevice.shared.orientation = .portrait }
     let seedDate = Date()
     let app = launchCalendarApp(["-BrightLightsTripPlanUITest", "-BrightLightsTripPaddingUITest"], seedDate: seedDate)
-    selectSidebar("While we're here", in: app)
+    selectSidebar("Next visit", in: app)
     let map = app.descendants(matching: .any)["stay-trip-map"]
     XCTAssertTrue(map.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
     let row = app.descendants(matching: .any).matching(NSPredicate(

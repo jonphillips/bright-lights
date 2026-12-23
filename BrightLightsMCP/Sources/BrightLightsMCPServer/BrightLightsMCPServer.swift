@@ -23,6 +23,7 @@ private struct FindPlacesInput: Decodable, Sendable {
   var standing: String?
   var list: String?
   var not_yet: Bool?
+  var several_lists: Bool?
   var open_on: String?
   var near: String?
   var within: Int?
@@ -190,7 +191,7 @@ public enum BrightLightsMCPServer {
 
   Call get_vocabulary first for labels. For a refresh, call places_to_refresh, search its places, then ask before stage_place_updates. Use existing labels; invent no facets. Give each suggested place a reason. Never use generated, stock, or search-result images. Call stage_places instead of printing the set.
 
-  Call get_stay first for anything about a stay or a day. Use find_places with near for walking times; never guess them, and say when a time is estimated. For a given day, pass open_on; unknown hours are not closed, so say to check whether a place is open. Answers are text. Nothing is pinned from chat; Jon pins in the app.
+  Call get_stay first for anything about a stay or a day. Use find_places with near for walking times; never guess them, and say when a time is estimated. For a given day, pass open_on; unknown hours are not closed, so say to check whether a place is open. Answers are text. Nothing is pinned from chat; Jon pins in the app. For places on several of our lists, call find_places with several_lists: true, adding not_yet: true for untried ones; they come back most lists first.
 
   Stage one complete BL-PLACES v1 text. Example:
   BL-PLACES v1
@@ -244,7 +245,7 @@ public enum BrightLightsMCPServer {
           ))
         }
       },
-      tool("find_places", "Find places using optional filters. Filters combine with AND; labels within one facet are alternatives. `several_lists` is the place's position among places on two or more of our lists, most lists first.", schema: schema([
+      tool("find_places", "Find places using optional filters. Filters combine with AND; labels within one facet are alternatives. `several_lists` is the place's position among places on two or more of our lists, most lists first. Filtering with `several_lists: true` keeps only those places, in that order.", schema: schema([
         "name": .object(["type": .string("string")]),
         "labels": .object(["type": .string("array"), "items": .object(["type": .string("object"), "properties": .object([
           "facet": .object(["type": .string("string")]), "label": .object(["type": .string("string")])
@@ -253,6 +254,8 @@ public enum BrightLightsMCPServer {
         "meal": .object(["type": .string("string"), "enum": .array(BrightLightsSchema.Meal.allCases.map { .string($0.rawValue) })]),
         "standing": .object(["type": .string("string"), "enum": .array([.string("to_try"), .string("tried"), .string("not_for_us")])]),
         "list": .object(["type": .string("string")]), "not_yet": .object(["type": .string("boolean")]),
+        "several_lists": .object(["type": .string("boolean"), "description": .string(
+          "Only places on two or more of our lists, most lists first.")]),
         "open_on": .object(["type": .string("string"), "enum": .array([.string("today")] + Weekday.allCases.map { .string($0.label.lowercased()) })]),
         "near": .object(["type": .string("string"), "description": .string(
           "A place we have, a neighborhood, a venue (a booked listing's venue from get_stay), or a New York address. Adds walk_minutes and sorts by them.")]),
@@ -513,13 +516,17 @@ public enum BrightLightsMCPServer {
     let filtered = places.filter { place in
       guard filter.passesScreenChoices(place), resolvedQuery.includes(place, context: queryContext) else { return false }
       if input.not_yet == true { guard case .toTry = place.standing else { return false } }
+      if input.several_lists == true, severalLists[place.id] == nil { return false }
       if let facet = selectedFacet {
         let facetIDs = Set(facet.labels.map(\.id))
         let assigned = Set(labelIDs[place.id, default: []].compactMap { vocabulary.survivorIDs[$0] })
         if assigned.isDisjoint(with: facetIDs) { return false }
       }
       return true
-    }.sorted { NameOrder.areInIncreasingOrder($0.name, $1.name) }
+    }.sorted { lhs, rhs in
+      if input.several_lists == true { return severalLists[lhs.id, default: .max] < severalLists[rhs.id, default: .max] }
+      return NameOrder.areInIncreasingOrder(lhs.name, rhs.name)
+    }
     let lastVisits = try PlaceVisit.fetchAll(db).reduce(into: [UUID: Date]()) { latest, visit in
       latest[visit.placeID] = max(latest[visit.placeID] ?? visit.day, visit.day)
     }

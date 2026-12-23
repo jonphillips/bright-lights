@@ -77,4 +77,4 @@ several-lists because only a real model round trip proves it.
 
 ## Dispatch ledger
 
-- [ ] Dispatch 1 — chip scroll, `find_places` several lists, the visit title, and the missing tests
+- [x] Dispatch 1 — chip scroll, `find_places` several lists, the visit title, and the missing tests

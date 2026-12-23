@@ -24,9 +24,10 @@ enum AppScreen: String, CaseIterable, Identifiable {
   static var sidebarOrder: [Self] { [.whileHere, .comingUp, .places, .lists, .new, .capture, .stays, .settings] }
   static var tabOrder: [Self] { [.whileHere, .comingUp, .new, .capture, .stays, .settings, .places, .lists] }
   var id: Self { self }
-  var title: String {
+  /// `visit` names the trip tab: it is titled by the stay it shows.
+  func title(visit: WhatsOnProjection.WhileHere) -> String {
     switch self {
-    case .whileHere: "While we're here"
+    case .whileHere: visit.title
     case .comingUp: "Coming up"
     case .places: "Places"
     case .lists: "Lists"
@@ -105,13 +106,14 @@ struct AppContainer: View {
       listings: listings, sources: sources, reactions: reactions,
       tasteRecordIDs: Set(tasteRecords.map(\.id)), now: .now
     ).total
+    let visit = WhatsOnProjection.visit(stays: stays, now: dateNow)
     Group {
       if horizontalSizeClass == .compact {
         TabView(selection: $router.selection) {
           ForEach(AppScreen.tabOrder) { screen in
             navigationStack(for: screen)
               .tag(screen as AppScreen?)
-              .tabItem { Label(screen.title, systemImage: screen.symbol) }
+              .tabItem { Label(screen.title(visit: visit), systemImage: screen.symbol) }
               .badge(screen == .capture ? roundsBadgeCount : screen == .new ? newBadgeCount : 0)
           }
         }
@@ -119,7 +121,7 @@ struct AppContainer: View {
         NavigationSplitView(columnVisibility: $router.columnVisibility) {
           List(AppScreen.sidebarOrder, selection: $router.selection) { screen in
             HStack {
-              Label(screen.title, systemImage: screen.symbol)
+              Label(screen.title(visit: visit), systemImage: screen.symbol)
               Spacer()
               if screen == .capture, roundsBadgeCount > 0 {
                 Text(roundsBadgeCount.formatted()).font(.caption).foregroundStyle(.secondary)
@@ -236,24 +238,33 @@ struct AppContainer: View {
   }
 }
 
+private extension WhatsOnProjection {
+  /// What the trip tab shows: the sidebar, the tab bar and the screen all build it here.
+  static func visit(stays: [Stay], now: Date) -> WhileHere {
+    WhatsOnProjection(listings: [], sources: [], stays: stays, reactions: [], now: now, calendar: .newYork).whileHere
+  }
+}
+
 private struct WhileHereScreen: View {
   @FetchAll(Stay.order(by: \.arrivesOn)) private var stays: [Stay]
   @Dependency(\.date.now) private var now
 
   var body: some View {
-    let projection = WhatsOnProjection(listings: [], sources: [], stays: stays, reactions: [], now: now, calendar: .newYork)
-    switch projection.whileHere {
+    let visit = WhatsOnProjection.visit(stays: stays, now: now)
+    switch visit {
     case let .here(group):
-      if let stay = group.stay { StayPlanView(stay: stay, whileHere: .current) }
+      if let stay = group.stay { StayPlanView(stay: stay, whileHere: .current(title: visit.title)) }
     case let .next(group, daysUntil):
-      if let stay = group.stay { StayPlanView(stay: stay, whileHere: .next(daysUntil: daysUntil)) }
+      if let stay = group.stay {
+        StayPlanView(stay: stay, whileHere: .next(title: visit.title, daysUntil: daysUntil))
+      }
     case .noStay:
       ContentUnavailableView {
         Label("No stay planned", systemImage: "house")
       } actions: {
         NavigationLink("Add stay", destination: StaysView(showEditorOnAppear: true))
       }
-      .navigationTitle("While we're here")
+      .navigationTitle(visit.title)
     }
   }
 }

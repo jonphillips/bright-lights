@@ -6,6 +6,7 @@
 - [Efforts](efforts/README.md)
 - [Completed dispatches](DONE-LOG.md)
 - [Device passes](device-passes.md)
+- [Open bugs](bugs.md)
 - [Verification](verification.md)
 - [Open questions](open-questions.md)
 
