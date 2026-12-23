@@ -337,6 +337,35 @@ final class StaysUITests: BrightLightsUITestCase {
     XCTAssertGreaterThan(pin.frame.width, unselectedWidth, app.debugDescription)
   }
 
+  func testGotItFromTheStaysPlanShowsBookedOnThatDay() {
+    let seedDate = Date()
+    let app = launchSeededApp(
+      extraArguments: ["-BrightLightsNextStayUITest", "-BrightLightsTableTryUITest"], staySeedDate: seedDate)
+    selectSidebar("Next visit", in: app)
+    let trying = app.buttons["stay-table-try-00000000-0000-4000-8000-000000000760"]
+    XCTAssertTrue(app.descendants(matching: .any)["stay-trip-map"].firstMatch.waitForExistence(timeout: 10))
+    for _ in 0..<8 where !(trying.exists && trying.isHittable) { scrollTripList(in: app) }
+    XCTAssertTrue(trying.exists && trying.isHittable, app.debugDescription)
+    XCTAssertTrue(trying.label.contains("Open now"), app.debugDescription)
+
+    trying.press(forDuration: 1.2)
+    let gotIt = app.buttons["Got it"]
+    XCTAssertTrue(gotIt.waitForExistence(timeout: 5), app.debugDescription)
+    gotIt.tap()
+    let sheet = app.navigationBars["Got it"]
+    XCTAssertTrue(sheet.waitForExistence(timeout: 10), app.debugDescription)
+    sheet.buttons["Save"].tap()
+
+    XCTAssertTrue(trying.waitForNonExistence(timeout: 10), app.debugDescription)
+    // Save keeps the first night, which is above the section.
+    let booked = app.descendants(matching: .any).matching(NSPredicate(
+      format: "identifier == %@ AND label CONTAINS %@ AND label CONTAINS %@",
+      planDayID(0, after: seedDate), "Invented Table House", "Booked"
+    )).firstMatch
+    for _ in 0..<8 where !booked.exists { scrollTripListBack(in: app) }
+    XCTAssertTrue(booked.waitForExistence(timeout: 10), app.debugDescription)
+  }
+
   func testComingUpListsDeadlinesBeforeStays() {
     let app = launchCalendarApp(["-BrightLightsTripPlanUITest"])
     selectSidebar("Coming up", in: app)
@@ -420,6 +449,11 @@ final class StaysUITests: BrightLightsUITestCase {
   private func scrollTripList(in app: XCUIApplication) {
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.75))
       .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.35)))
+  }
+
+  private func scrollTripListBack(in app: XCUIApplication) {
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.35))
+      .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.75)))
   }
 
   private func stayDay(_ day: Int, after seedDate: Date) -> (date: Date, timeZone: TimeZone) {

@@ -65,6 +65,7 @@ struct AppContainer: View {
   @FetchAll private var reactions: [Reaction]
   @FetchAll private var places: [Place]
   @FetchAll private var stayPlanItems: [StayPlanItem]
+  @FetchAll private var tableOutcomes: [TableOutcome]
   @FetchAll private var tasteRecords: [TasteRecord]
   @State private var router: AppRouter
   @State private var filter = WhatsOnFilter.picked
@@ -87,14 +88,17 @@ struct AppContainer: View {
   }
 
   private var roundsBadgeCount: Int { RoundsProjection(sources: sources, stays: stays, now: .now).badgeCount }
-  private var bookingOpenings: [BookingOpening] {
-    BookingOpening.all(places: places, stays: stays, planItems: stayPlanItems, now: dateNow)
+  /// Everything the booking events are computed from: a change to any of it reconciles the calendar.
+  private struct BookingReconciliationKey: Equatable {
+    let calendarID: String
+    let places: [Place]
+    let stays: [Stay]
+    let planItems: [StayPlanItem]
+    let outcomes: [TableOutcome]
   }
-  private var bookingReconciliationKey: String {
-    let pins = stayPlanItems.map { "\($0.id):\($0.updatedAt.timeIntervalSince1970)" }.sorted().joined(separator: ",")
-    let rules = places.map { "\($0.id):\($0.bookingWindowEncoded ?? ""):\($0.bookingURL ?? "")" }.sorted().joined(separator: ",")
-    let stayDates = stays.map { "\($0.id):\($0.arrivesOn.timeIntervalSince1970)" }.sorted().joined(separator: ",")
-    return "\(bookingCalendarID)|\(pins)|\(rules)|\(stayDates)"
+  private var bookingReconciliationKey: BookingReconciliationKey {
+    BookingReconciliationKey(calendarID: bookingCalendarID, places: places, stays: stays,
+      planItems: stayPlanItems, outcomes: tableOutcomes)
   }
 
   var body: some View {
@@ -171,7 +175,10 @@ struct AppContainer: View {
     guard calendarReader.hasFullAccess() else { return }
     let data = bookingEventIdentifiers.data(using: .utf8) ?? Data()
     var identifiers = (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
-    let desired = bookingCalendarID.isEmpty ? [] : BookingCalendarPlan.desired(openings: bookingOpenings, now: dateNow)
+    let openings = StayOpenings(places: places, stays: stays, planItems: stayPlanItems, outcomes: tableOutcomes,
+      now: dateNow)
+    let desired = bookingCalendarID.isEmpty
+      ? [] : BookingCalendarPlan.desired(openings: openings.pinned, tries: openings.tries, now: dateNow)
     do {
       try AppEventReconciler(writer: calendarWriter).reconcile(
         desired: desired, calendarID: bookingCalendarID, now: dateNow, storedIdentifiers: &identifiers
@@ -311,11 +318,13 @@ private struct NewScreen: View {
 private enum ComingUpDeadline: Identifiable {
   case onSale(WhatsOnItem)
   case booking(BookingOpening)
+  case tableTry(TableTry, opensAt: Date)
 
   var id: String {
     switch self {
     case let .onSale(item): "sale:\(item.id)"
     case let .booking(opening): "booking:\(opening.id)"
+    case let .tableTry(tableTry, _): "try:\(tableTry.id)"
     }
   }
 
@@ -323,6 +332,7 @@ private enum ComingUpDeadline: Identifiable {
     switch self {
     case let .onSale(item): item.listing.onSaleAt ?? .distantFuture
     case let .booking(opening): opening.opensAt
+    case let .tableTry(_, opensAt): opensAt
     }
   }
 }
@@ -336,8 +346,10 @@ private struct WhatsOnScreen: View {
   @FetchAll(Stay.order(by: \.arrivesOn)) private var stays
   @FetchAll private var places: [Place]
   @FetchAll private var stayPlanItems: [StayPlanItem]
+  @FetchAll private var tableOutcomes: [TableOutcome]
   @FetchAll private var reactions: [Reaction]
   @Dependency(\.date.now) private var dateNow
+  @State private var tableModel = TableActionsModel()
   @State private var showEverything = false
   @State private var showingPassed = false
 
@@ -352,10 +364,8 @@ private struct WhatsOnScreen: View {
     WhatsOnProjection(listings: allListings, sources: sources, stays: stays, reactions: reactions, places: places, now: dateNow, calendar: .current)
   }
 
-  private var bookingOpenings: [BookingOpening] {
-    let now = Date.now
-    return BookingOpening.all(places: places, stays: stays, planItems: stayPlanItems, now: now)
-      .filter { $0.isShownInComingUp(now: now) }
+  private var stayOpenings: StayOpenings {
+    StayOpenings(places: places, stays: stays, planItems: stayPlanItems, outcomes: tableOutcomes, now: dateNow)
   }
 
   private var allListings: [Listing] {
@@ -383,14 +393,18 @@ private struct WhatsOnScreen: View {
       .sheet(isPresented: $showingPassed) {
         NavigationStack { PassedListingsView(items: passedItems) }
       }
+      .tableActionsPresentation(tableModel)
   }
 
   private var passedItems: [WhatsOnItem] { projection.passedItems }
 
-  private var mixedDeadlines: [ComingUpDeadline] {
+  private func mixedDeadlines(_ openings: StayOpenings) -> [ComingUpDeadline] {
     let sales = projection.deadlines.onSale.map { ComingUpDeadline.onSale($0) }
-    let openings = bookingOpenings.map { ComingUpDeadline.booking($0) }
-    return (sales + openings).sorted { $0.date < $1.date }
+    let pinned = openings.pinned.filter { $0.isShownInComingUp(now: dateNow) }.map { ComingUpDeadline.booking($0) }
+    let tries = openings.tries.compactMap { tableTry in
+      tableTry.nextOpening(now: dateNow).map { ComingUpDeadline.tableTry(tableTry, opensAt: $0.opensAt) }
+    }
+    return (sales + pinned + tries).sorted { $0.date < $1.date }
   }
 
   @ViewBuilder
@@ -403,19 +417,27 @@ private struct WhatsOnScreen: View {
     }
   }
 
+  private func tableTryRow(_ tableTry: TableTry) -> some View {
+    TableTryRow(tableTry: tableTry, now: dateNow)
+      .tableActions(place: tableTry.place, stay: tableTry.stay, pin: stayPlanItems.first {
+        $0.stayID == tableTry.stay.id && $0.placeID == tableTry.place.id
+      }, model: tableModel)
+  }
+
   private var upcomingStays: [ComingUpStay] {
     ComingUpStay.upcoming(stays: stays, listings: tripListings, sources: sources, reactions: reactions, now: dateNow, calendar: .current)
   }
 
-  private var hasDeadlines: Bool {
-    !projection.deadlines.onSale.isEmpty || !bookingOpenings.isEmpty || !projection.deadlines.closing.isEmpty || !projection.deadlines.ending.isEmpty
-  }
-
   private var comingUpContent: some View {
-    List {
+    let openings = stayOpenings
+    let deadlines = mixedDeadlines(openings)
+    // Every night can be booked, or any time: kept below the dates, so old openings don't crowd them out.
+    let openTries = openings.tries.filter { $0.nextOpening(now: dateNow) == nil }
+    let hasDeadlines = !deadlines.isEmpty || !projection.deadlines.closing.isEmpty || !projection.deadlines.ending.isEmpty
+    return List {
       if hasDeadlines {
         Section("Deadlines") {
-          ForEach(mixedDeadlines) { deadline in
+          ForEach(deadlines) { deadline in
             switch deadline {
             case let .onSale(item):
               NavigationLink { ListingDetailView(item: item) } label: {
@@ -426,6 +448,9 @@ private struct WhatsOnScreen: View {
               }
             case let .booking(opening):
               bookingOpeningRow(opening)
+                .tableActions(place: opening.place, stay: opening.stay, pin: opening.planItem, model: tableModel)
+            case let .tableTry(tableTry, _):
+              tableTryRow(tableTry)
             }
           }
           ForEach(projection.deadlines.closing, id: \.item.id) { deadline in
@@ -446,6 +471,11 @@ private struct WhatsOnScreen: View {
           }
         }
       }
+      if !openTries.isEmpty {
+        Section("Trying for a table") {
+          ForEach(openTries) { tableTryRow($0) }
+        }
+      }
       ForEach(upcomingStays) { entry in
         NavigationLink { StayPlanView(stay: entry.stay) } label: {
           VStack(alignment: .leading) {
@@ -456,7 +486,7 @@ private struct WhatsOnScreen: View {
         }
         .accessibilityIdentifier("coming-up-stay-\(entry.id)")
       }
-      if !hasDeadlines && upcomingStays.isEmpty {
+      if !hasDeadlines && openTries.isEmpty && upcomingStays.isEmpty {
         ContentUnavailableView("Nothing to do in the next 60 days", systemImage: "checklist")
       }
       Toggle("Show everything", isOn: $showEverything)

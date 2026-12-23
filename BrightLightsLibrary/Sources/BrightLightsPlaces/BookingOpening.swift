@@ -45,19 +45,9 @@ public struct BookingOpening: Equatable, Identifiable, Sendable {
       var stayCalendar = calendar
       stayCalendar.timeZone = TimeZone(identifier: "America/New_York") ?? calendar.timeZone
       guard stay.dayRange(calendar: stayCalendar).upperBound >= stayCalendar.startOfDay(for: now) else { return nil }
-      guard let timeZone = TimeZone(identifier: window.timeZoneID) else { return nil }
       let targetDay = item.day.map(stayCalendar.startOfDay(for:)) ?? stayCalendar.startOfDay(for: stay.arrivesOn)
-      let mealTime: LocalTime?
-      switch item.meal {
-      case .lunch: mealTime = LocalTime(hour: 12, minute: 0)
-      case .dinner: mealTime = LocalTime(hour: 19, minute: 0)
-      default: mealTime = nil
-      }
-      // The pinned day is a New York calendar day: read it there, not in the place's zone.
-      let openingDay = LocalDate(date: targetDay, in: stayCalendar.timeZone)
-      guard let opensAt = window.rule.usingMealTimeWhenUnstated(mealTime)
-        .opening(forMealOn: openingDay, mealTime: mealTime, in: timeZone, now: now),
-        window.rule != .anyTime
+      guard window.rule != .anyTime,
+        let opensAt = moment(window: window, day: targetDay, meal: item.meal, now: now)
       else { return nil }
       let scope: Scope = item.day.map { .day(stayCalendar.startOfDay(for: $0)) }
         ?? .onward(stayCalendar.startOfDay(for: stay.arrivesOn))
@@ -66,6 +56,21 @@ public struct BookingOpening: Equatable, Identifiable, Sendable {
       if $0.opensAt != $1.opensAt { return $0.opensAt < $1.opensAt }
       return NameOrder.areInIncreasingOrder($0.place.name, $1.place.name)
     }
+  }
+
+  /// When booking opens for a meal on `day`, a New York calendar day, by the place's rule in its own zone.
+  static func moment(window: PlaceBookingWindow, day: Date, meal: BrightLightsSchema.Meal?, now: Date) -> Date? {
+    guard let timeZone = TimeZone(identifier: window.timeZoneID) else { return nil }
+    let mealTime: LocalTime?
+    switch meal {
+    case .lunch: mealTime = LocalTime(hour: 12, minute: 0)
+    case .dinner: mealTime = LocalTime(hour: 19, minute: 0)
+    default: mealTime = nil
+    }
+    // The day is a New York calendar day: read it there, not in the place's zone.
+    let openingDay = LocalDate(date: day, in: newYorkCalendar.timeZone)
+    return window.rule.usingMealTimeWhenUnstated(mealTime)
+      .opening(forMealOn: openingDay, mealTime: mealTime, in: timeZone, now: now)
   }
 
   /// Coming up keeps a passed opening ("Booking open now") until the stay starts.
@@ -90,6 +95,10 @@ public struct BookingOpening: Equatable, Identifiable, Sendable {
   /// The opening in the device's zone, with the place's own time named when the zones differ:
   /// "Fri Feb 13, 2:00 PM (9:00 AM New York)".
   public func openingDescription(deviceTimeZone: TimeZone = .current, locale: Locale = .current) -> String {
+    Self.openingDescription(opensAt, place: place, deviceTimeZone: deviceTimeZone, locale: locale)
+  }
+
+  static func openingDescription(_ opensAt: Date, place: Place, deviceTimeZone: TimeZone, locale: Locale) -> String {
     let dayAndTime = Date.FormatStyle(date: .omitted, time: .omitted, locale: locale, timeZone: deviceTimeZone)
       .weekday(.abbreviated).month(.abbreviated).day().hour().minute()
     var value = opensAt.formatted(dayAndTime)
@@ -141,23 +150,37 @@ public enum BookingCalendarPlan {
   /// Readers can recognize app-made events without sharing their identifiers.
   public static let marker = "Added by Bright Lights"
 
-  public static func desired(openings: [BookingOpening], now: Date) -> [AppEvent] {
-    openings.compactMap { opening in
-      guard !opening.hasPassed, opening.opensAt >= now,
-        let window = opening.place.facts.bookingWindow else { return nil }
-      let target = opening.targetDescription
-      let provenance = [window.rule.summary, window.quote, window.sourceURL].compactMap { $0 }.joined(separator: "\n")
-      let notes = provenance.isEmpty ? marker : "\(provenance)\n\n\(marker)"
-      return AppEvent(
-        key: opening.id,
-        title: "Book \(opening.place.name) (\(target))",
-        start: opening.opensAt,
-        end: opening.opensAt.addingTimeInterval(eventDuration),
-        url: opening.place.facts.bookingURL.flatMap(URL.init(string:)),
-        notes: notes,
-        alarmOffsets: [-earlyAlert, 0]
-      )
+  public static func desired(openings: [BookingOpening], tries: [TableTry] = [], now: Date) -> [AppEvent] {
+    let pinned = openings.compactMap { opening -> AppEvent? in
+      guard !opening.hasPassed, opening.opensAt >= now else { return nil }
+      return event(key: opening.id, place: opening.place, target: opening.targetDescription,
+        opensAt: opening.opensAt, note: nil)
     }
+    // One event a try, at the first night's opening. Once that has passed there's none.
+    let trying = tries.compactMap { tableTry -> AppEvent? in
+      guard case let .opens(nights) = tableTry.booking, let first = nights.first, first.opensAt >= now else { return nil }
+      return event(key: tableTry.id, place: tableTry.place, target: "for \(BookingOpening.targetDate(first.day))",
+        opensAt: first.opensAt,
+        note: nights.contains { $0.opensAt > first.opensAt } ? laterNightsNote : nil)
+    }
+    return pinned + trying
+  }
+
+  static let laterNightsNote = "Other nights open after this. See Coming up."
+
+  private static func event(key: String, place: Place, target: String, opensAt: Date, note: String?) -> AppEvent? {
+    guard let window = place.facts.bookingWindow else { return nil }
+    let provenance = [window.rule.summary, window.quote, window.sourceURL, note].compactMap { $0 }.joined(separator: "\n")
+    let notes = provenance.isEmpty ? marker : "\(provenance)\n\n\(marker)"
+    return AppEvent(
+      key: key,
+      title: "Book \(place.name) (\(target))",
+      start: opensAt,
+      end: opensAt.addingTimeInterval(eventDuration),
+      url: place.facts.bookingURL.flatMap(URL.init(string:)),
+      notes: notes,
+      alarmOffsets: [-earlyAlert, 0]
+    )
   }
 }
 

@@ -5,7 +5,7 @@
 **Implements:** [ADR-0025](../decisions/0025-try-for-a-table.md), on top of ADR-0018 D10 and D11. Read both.
 
 - [x] **S1** — The switch, its storage, the filter and the refresh queue
-- [ ] **S2** — Openings for every stay, Got it, Not this time
+- [x] **S2** — Openings for every stay, Got it, Not this time
 
 Each slice is one dispatch and one PR, in this order. S1's PR sets `NEXT_UP.md` to S2.
 
