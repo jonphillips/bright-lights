@@ -11,6 +11,9 @@ away, and one **Accept** button. A refresh can be undone, and the chat never cle
 rule that's pinned to a stay puts a **"Book it" event on a calendar Jon chooses**, at the moment booking opens. The
 app makes no model calls for any of it.*
 
+*Extended 2026-12-22 by [ADR-0025](0025-try-for-a-table.md): a restaurant marked Try for a table gets openings (D10) and
+an event (D11) for every upcoming stay, without a pin, and a booked table ends them.*
+
 ## Context
 
 Jon, 2026-12-07, on M9's nightly hours read: "I actually have spare tokens currently in the ChatGPT world. And it
