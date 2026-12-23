@@ -89,14 +89,21 @@ extension PlaceOperations {
     }
     for item in try StayPlanItem.where({ $0.placeID.eq(copyID) }).fetchAll(db) {
       let id = StayPlanItem.id(stayID: item.stayID, placeID: keptID)
-      let keptOutcomeID = TableOutcome.id(stayID: item.stayID, placeID: keptID)
-      if try TableOutcome.find(keptOutcomeID).fetchOne(db)?.outcome == .skipped {
+      let keptOutcome = try TableOutcome.find(TableOutcome.id(stayID: item.stayID, placeID: keptID)).fetchOne(db)?.outcome
+      let copyOutcome = try TableOutcome.find(TableOutcome.id(stayID: item.stayID, placeID: copyID)).fetchOne(db)?.outcome
+      if keptOutcome == .skipped {
         try StayPlanItem.find(item.id).delete().execute(db)
         continue
       }
       var moved = try StayPlanItem.find(id).fetchOne(db) ?? StayPlanItem(id: id, stayID: item.stayID,
         placeID: keptID, authorID: item.authorID, createdAt: item.createdAt, updatedAt: now)
-      moved.day = moved.day ?? item.day; moved.meal = moved.meal ?? item.meal; moved.updatedAt = now
+      if keptOutcome == nil, copyOutcome == .booked, item.day != nil {
+        // The copy's booking is the one that moves, so its night does too.
+        moved.day = item.day; moved.meal = item.meal
+      } else {
+        moved.day = moved.day ?? item.day; moved.meal = moved.meal ?? item.meal
+      }
+      moved.updatedAt = now
       try StayPlanItem.upsert { StayPlanItem.Draft(moved) }.execute(db)
       try StayPlanItem.find(item.id).delete().execute(db)
     }

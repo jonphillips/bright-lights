@@ -38,6 +38,7 @@ public struct StayPlanItem: Identifiable, Equatable, Sendable {
 }
 
 public enum StayPlanOperations {
+  /// Pinning a place the stay had skipped takes the skip back: a skipped place has no pin (ADR-0025 D5).
   @discardableResult
   public static func pin(
     placeID: UUID, to stayID: UUID, day: Date? = nil, meal: Meal? = nil,
@@ -53,6 +54,10 @@ public enum StayPlanOperations {
       updatedAt: now
     )
     try StayPlanItem.upsert { StayPlanItem.Draft(item) }.execute(db)
+    let outcomeID = TableOutcome.id(stayID: stayID, placeID: placeID)
+    if try TableOutcome.find(outcomeID).fetchOne(db)?.outcome == .skipped {
+      try TableOutcome.find(outcomeID).delete().execute(db)
+    }
     return item
   }
 
@@ -96,7 +101,8 @@ public enum StayPlanOperations {
         $0.placeID == row.placeID && calendar.startOfDay(for: $0.day) >= start && calendar.startOfDay(for: $0.day) <= end
       }),
         try Place.find(row.placeID).fetchOne(db) != nil,
-        try StayPlanItem.find(StayPlanItem.id(stayID: next.id, placeID: row.placeID)).fetchOne(db) == nil
+        try StayPlanItem.find(StayPlanItem.id(stayID: next.id, placeID: row.placeID)).fetchOne(db) == nil,
+        try TableOutcome.find(TableOutcome.id(stayID: next.id, placeID: row.placeID)).fetchOne(db)?.outcome != .skipped
       else { continue }
       if try pin(placeID: row.placeID, to: next.id, meal: row.meal, authorID: authorID, now: now, in: db) != nil {
         moved += 1

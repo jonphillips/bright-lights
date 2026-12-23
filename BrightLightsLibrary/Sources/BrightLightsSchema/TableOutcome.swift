@@ -45,9 +45,11 @@ public enum TableOperations {
 
   public static func gotIt(placeID: UUID, stayID: UUID, day: Date, meal: Meal?, authorID: UUID? = nil,
     now: Date = .now, in db: Database) throws {
-    guard try StayPlanOperations.pin(placeID: placeID, to: stayID, day: day, meal: meal,
-      authorID: authorID, now: now, in: db) != nil else { return }
+    guard let stay = try Stay.find(stayID).fetchOne(db), let place = try Place.find(placeID).fetchOne(db),
+      place.householdID == stay.householdID else { return }
+    // Before the pin, which deletes a skipped row: this one is updated in place.
     try write(.booked, placeID: placeID, stayID: stayID, authorID: authorID, now: now, in: db)
+    try StayPlanOperations.pin(placeID: placeID, to: stayID, day: day, meal: meal, authorID: authorID, now: now, in: db)
   }
 
   public static func skip(placeID: UUID, stayID: UUID, authorID: UUID? = nil,
