@@ -2,10 +2,10 @@
 
 **Status:** Ready · **Summary:** Mark a restaurant **Try for a table** and every upcoming stay shows when its booking opens, with one calendar event for the first night, until you tap **Got it** or **Not this time**. Two slices: the switch and its storage, then the openings and actions. Adds `places.triesForTableSince` and the `tableOutcomes` table, so S1 owes a Production schema deploy.
 
-**Implements:** [ADR-0025](../decisions/0025-try-for-a-table.md), on top of ADR-0018 D10 and D11. Read both.
+**Implements:** [ADR-0025](../../decisions/0025-try-for-a-table.md), on top of ADR-0018 D10 and D11. Read both.
 
 - [x] **S1** — The switch, its storage, the filter and the refresh queue
-- [ ] **S2** — Openings for every stay, Got it, Not this time
+- [x] **S2** — Openings for every stay, Got it, Not this time
 
 Each slice is one dispatch and one PR, in this order. S1's PR sets `NEXT_UP.md` to S2.
 

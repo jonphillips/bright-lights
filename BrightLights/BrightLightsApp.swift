@@ -621,6 +621,15 @@ private func seedDeviceGateUITestData(householdID: UUID, in db: Database) throws
       onSaleAt: now.addingTimeInterval(3 * 86_400))
     try place(724, "Invented Last Night Bar", latitude: 40.74, pinnedOn: 5)
   }
+  if arguments.contains("-BrightLightsTableTryUITest") {
+    // Booking 30 days ahead of a stay 10 days out: every night is already open.
+    let window = PlaceBookingWindow(rule: .daysAhead(30, releaseTime: nil), timeZoneID: "America/New_York",
+      source: .hand, foundAt: now)
+    let table = Place(id: id(760), householdID: householdID, name: "Invented Table House", latitude: 40.735,
+      longitude: -73.945, kind: .food, meals: Meals([.dinner]), createdAt: now, updatedAt: now,
+      facts: PlaceFacts(bookingWindow: window) ?? .empty, triesForTableSince: now)
+    try Place.upsert { Place.Draft(table) }.execute(db)
+  }
   if arguments.contains("-BrightLightsTripPaddingUITest") {
     for value in 750..<760 {
       try listing(value, "Invented Filler Show \(value)", startsAt: uiTestStayTime(day: 1, hour: 22))

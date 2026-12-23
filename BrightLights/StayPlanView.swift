@@ -35,6 +35,7 @@ struct StayPlanView: View {
   @FetchAll private var households: [Household]
   @FetchAll private var places: [Place]
   @FetchAll private var planItems: [StayPlanItem]
+  @FetchAll private var tableOutcomes: [TableOutcome]
   @FetchAll private var visits: [PlaceVisit]
   @FetchAll private var facets: [PlaceFacet]
   @FetchAll private var labels: [PlaceLabel]
@@ -51,6 +52,7 @@ struct StayPlanView: View {
   @Shared(.appStorage("brightLightsReadCalendar")) private var readCalendarID = ""
   @Shared(.appStorage("brightLightsCalendarDismissals")) private var dismissalData = "{}"
   @State private var errandsModel = StayErrandsModel()
+  @State private var tableModel = TableActionsModel()
   @State private var editingPin: StayPlanPlace?
   @State private var visitingPlace: StayPlanPlace?
   @State private var visitingReservation: ReservationVisit?
@@ -255,6 +257,10 @@ struct StayPlanView: View {
                 Text("Errands from Reminders · \(listName)")
               }
             }
+            StayTableSection(
+              stay: stay, places: places, planItems: planItems, outcomes: tableOutcomes, now: dateNow,
+              model: tableModel
+            )
             if !projection.onOnlyNow.isEmpty {
               Section("On only now") {
                 ForEach(projection.onOnlyNow) { offer in
@@ -344,6 +350,7 @@ struct StayPlanView: View {
         }
       }
     }
+    .tableActionsPresentation(tableModel)
     .sheet(item: $editingPin) { planned in
       NavigationStack {
         AddPlaceToStayView(place: planned.place, editing: stay, day: planned.item.day, meal: planned.item.meal)
@@ -683,6 +690,11 @@ struct StayPlanView: View {
         Button("Open in Calendar", systemImage: "arrow.up.forward.app") { openCalendarEvent(event.event) }
         Button("Not this", systemImage: "xmark") { dismiss(event.event) }
       }
+      if isBooked(planned.place) {
+        Button("Not booked", systemImage: "arrow.uturn.backward") {
+          Task { await tableModel.clearOutcomeButtonTapped(placeID: planned.place.id, stayID: stay.id) }
+        }
+      }
       Button("Change day or meal", systemImage: "pencil") { editingPin = planned }
       if planned.visit != nil {
         Button("Log another visit", systemImage: "plus") { visitingPlace = planned }
@@ -699,9 +711,13 @@ struct StayPlanView: View {
       }
       let details = [planned.item.meal?.title, event?.start.map {
         $0.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: Calendar.newYork.timeZone))
-      }].compactMap { $0 }
+      }, isBooked(planned.place) ? "Booked" : nil].compactMap { $0 }
       if !details.isEmpty { Text(details.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary) }
     }
+  }
+
+  private func isBooked(_ place: Place) -> Bool {
+    tableOutcomes.contains { $0.stayID == stay.id && $0.placeID == place.id && $0.outcome == .booked }
   }
 
   private func visitVerdict(_ place: Place) -> String? {
