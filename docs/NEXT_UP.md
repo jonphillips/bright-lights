@@ -1,6 +1,5 @@
-# Next Up — Try for a table · S2, openings, Got it, Not this time
+# Next Up — nothing dispatched
 
-**Slices:** effort `try-for-a-table`, S2 only, one PR
-**Briefs:** [docs/efforts/try-for-a-table.md](efforts/try-for-a-table.md) § S2
-**Done when:** per the brief
+Nothing dispatched.
+
 **Owed:** see [device-passes.md](device-passes.md)

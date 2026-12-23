@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-23 — Try for a table · S2, openings, Got it, Not this time (`effort/try-for-a-table-s2`)
+
+- **Result:** Every upcoming stay now shows when booking opens for each restaurant being tried for: in Coming up, in the stay's plan, and as one calendar event for the first night. Got it records the night and Not this time skips the stay; both can be undone. No schema change; S1's Production deploy is still owed.
+- **Verification:** Ran against 5d752c0 (pushed to origin/effort/try-for-a-table-s2). Passed: scripts/verify; scripts/app-tests StaysUITests; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled YES -parallel-testing-worker-count 3 -only-testing:BrightLightsTests -only-testing:Bright; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. The new UI test, testGotItFromTheStaysPlanShowsBookedOnThatDay, ran and passed in StaysUITests.
+- **Owed:** try-for-a-table, S2 only, one PR's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-23 — Try for a table · S1, the switch (`effort/try-for-a-table-s1`)
 
 - **Result:** A food or drink place can be marked Try for a table from its detail or row menu, filtered to in Places, and put first in the refresh queue while it has no booking rule. Adds `places.triesForTableSince`, the synced `tableOutcomes` table and `TableOperations` for S2; the Production schema deploy is owed.
