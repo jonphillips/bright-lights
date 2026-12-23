@@ -12,7 +12,10 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     let toggle = app.switches["place-try-for-table"]
     for _ in 0..<8 where !toggle.isHittable { detail.swipeUp() }
     XCTAssertTrue(toggle.waitForExistence(timeout: 10), app.debugDescription)
-    toggle.tap()
+    toggle.switches.firstMatch.tap()
+    let switchedOn = NSPredicate(format: "value == %@", "1")
+    expectation(for: switchedOn, evaluatedWith: toggle)
+    waitForExpectations(timeout: 10)
     app.buttons["Close"].tap()
     app.buttons["place-filter-toggles-menu"].tap()
     app.descendants(matching: .any)["place-filter-trying-for-table"].tap()

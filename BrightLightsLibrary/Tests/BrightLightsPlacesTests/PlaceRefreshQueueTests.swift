@@ -83,6 +83,11 @@ import Testing
     let ordinary = Place(id: UUID(), householdID: household, name: "Ordinary", latitude: 0, longitude: 0)
     let plan = [PlaceRefreshQueue.Plan(item: StayPlanItem(id: UUID(), stayID: stay.id, placeID: pinned.id), stay: stay)]
     #expect(PlaceRefreshQueue.due(places: [ordinary, trying, pinned], plan: plan, now: now).map(\.place.name) == ["Pinned", "Trying", "Ordinary"])
+    let source = PlaceSource(url: "https://example.com/status", at: now)
+    var closed = trying
+    closed.facts = try #require(PlaceFacts(businessStatus: .closed,
+      dossier: PlaceDossier(sources: .init(businessStatus: source)), refreshedAt: now.addingTimeInterval(-100)))
+    #expect(PlaceRefreshQueue.due(places: [closed], plan: [], now: now).isEmpty)
     trying.facts = try #require(PlaceFacts(refreshedAt: now))
     #expect(PlaceRefreshQueue.due(places: [ordinary, trying, pinned], plan: plan, now: now).map(\.place.name) == ["Pinned", "Ordinary"])
   }

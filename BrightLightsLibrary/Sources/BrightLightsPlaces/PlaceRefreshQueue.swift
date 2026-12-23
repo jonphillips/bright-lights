@@ -116,7 +116,7 @@ public struct PlaceRefreshQueue: Sendable {
 
   private static func needsTableRefresh(_ place: Place) -> Bool {
     guard let since = place.triesForTableSince, place.facts.bookingWindow == nil,
-      !place.facts.dossier.walkInOnly else { return false }
+      place.facts.businessStatus != .closed, !place.facts.dossier.walkInOnly else { return false }
     return place.facts.refreshedAt.map { $0 < since } ?? true
   }
 

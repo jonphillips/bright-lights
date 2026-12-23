@@ -29,7 +29,7 @@ public struct PlaceCheckSheet: Equatable, Sendable {
     self.filteredPlaces = filteredPlaces
     let mealIndependentFilter = PlaceFilter(
       kind: filter.kind, meal: .any, standing: filter.standing, includesNotForUs: filter.includesNotForUs,
-      hidesOutOfSeason: filter.hidesOutOfSeason, listChoice: filter.listChoice,
+      hidesOutOfSeason: filter.hidesOutOfSeason, onlyTryingForTable: filter.onlyTryingForTable, listChoice: filter.listChoice,
       memberships: filter.memberships, lists: filter.lists, today: filter.today, selectedLabelIDs: filter.selectedLabelIDs,
       labelIDs: filter.labelIDs, vocabulary: filter.vocabulary, open: filter.open, near: filter.near
     )

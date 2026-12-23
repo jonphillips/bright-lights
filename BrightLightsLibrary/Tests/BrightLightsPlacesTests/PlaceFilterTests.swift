@@ -15,6 +15,16 @@ import Testing
     #expect(PlaceFilter.ChipTitle.filters(includesNotForUs: true, hidesOutOfSeason: false, onlyTryingForTable: true) == "Filters 2")
   }
 
+  @Test func missingMealsCountRespectsTryingFilter() {
+    var marked = makePlace(name: "Marked", kind: .food)
+    let other = makePlace(name: "Other", kind: .food)
+    marked.triesForTableSince = Date(timeIntervalSince1970: 100)
+    let filter = PlaceFilter(kind: .food, meal: .dinner, onlyTryingForTable: true)
+    let sheet = PlaceCheckSheet(places: [marked, other], visits: [], filter: filter)
+    #expect(sheet.placesMissingMeals.map(\.id) == [marked.id])
+    #expect(sheet.missingMealsCount == 1)
+  }
+
   @Test func eachKindFiltersPlacesAndAllKeepsEveryKind() {
     let places = PlaceKind.allCases.map { kind in
       makePlace(name: kind.rawValue, kind: kind)
