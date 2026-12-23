@@ -9,4 +9,3 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [map-opens-on-its-places.md](map-opens-on-its-places.md) | the `list-map-first-frame` bug | Ready |

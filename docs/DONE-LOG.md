@@ -3,6 +3,11 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-23 — A map opens on its places (`effort/map-opens-on-its-places`)
+
+- **Result:** List and trip maps fit their places to the visible map size and retain user-controlled framing.
+- **Verification:** Ran against 26e576f (pushed to origin/effort/map-opens-on-its-places). Passed: scripts/verify; scripts/app-tests PlacesAndListsUITests StaysUITests; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled YES -parallel-testing-worker-count 3 -only-testing:BrightLightsTests -only-testing:Bright; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. The list opening test was red on main per the architect; the isolated two-pin trip opening test passed on main.
+
 ## 2026-12-23 — Try for a table · S2, openings, Got it, Not this time (`effort/try-for-a-table-s2`)
 
 - **Result:** Every upcoming stay now shows when booking opens for each restaurant being tried for: in Coming up, in the stay's plan, and as one calendar event for the first night. Got it records the night and Not this time skips the stay; both can be undone. No schema change; S1's Production deploy is still owed.
