@@ -17,7 +17,16 @@ import SwiftUI
 #endif
 
 struct StayPlanView: View {
-  enum WhileHere: Equatable { case current, next(daysUntil: Int) }
+  enum WhileHere: Equatable {
+    case current(title: String)
+    case next(title: String, daysUntil: Int)
+
+    var title: String {
+      switch self {
+      case let .current(title), let .next(title, _): title
+      }
+    }
+  }
   let initialStay: Stay
   let whileHere: WhileHere?
   @Environment(\.scenePhase) private var scenePhase
@@ -53,6 +62,8 @@ struct StayPlanView: View {
   @State private var selectedCalendarEvent: CalendarObservedEvent?
   @State private var selectedPin: StayTripMap.Pin.Target?
   @State private var selectedDay: Int?
+  @State private var dayChipTaps = 0
+  @ScaledMetric private var dayHeaderHeight: CGFloat = 40
   @State private var showingMap = false
   @State private var mapCamera: MapCameraPosition = .region(PlacesView.initialMapRegion)
 
@@ -101,18 +112,20 @@ struct StayPlanView: View {
     let calendarProjection = makeCalendarProjection(projection)
     let recap = makeRecap(isEnded: projection.isEnded)
     let pins = StayTripMap.pins(plan: projection, calendar: calendarProjection, places: places)
-    ScrollViewReader { proxy in
-      HStack(spacing: 0) {
-        if horizontalSizeClass != .compact || showingMap {
-          tripMap(pins: pins, days: projection.days, calendar: calendarProjection) { day in
-            selectedDay = day
-            if let day { proxy.scrollTo(projection.days[day].date, anchor: .top) }
-            framePins(pins.filter { day == nil || $0.dayIndex == day }, includingApartment: day == nil)
-          }
+    HStack(spacing: 0) {
+      if horizontalSizeClass != .compact || showingMap {
+        tripMap(pins: pins, days: projection.days, calendar: calendarProjection) { day in
+          selectedDay = day
+          dayChipTaps += 1
+          framePins(pins.filter { day == nil || $0.dayIndex == day }, includingApartment: day == nil)
         }
-        if horizontalSizeClass != .compact || !showingMap {
+      }
+      if horizontalSizeClass != .compact || !showingMap {
+        // The reader holds the list alone: around the map too, it also held the chips' own
+        // scroll view, and could not reach a day the list had not yet built.
+        ScrollViewReader { proxy in
           List {
-            if case let .next(daysUntil) = whileHere {
+            if case let .next(_, daysUntil) = whileHere {
               VStack(alignment: .leading) {
                 Text(StayWindows.title(stay, calendar: .newYork)).font(.headline)
                 Text(daysUntil == 1 ? "Starts tomorrow" : "Starts in \(daysUntil) days")
@@ -275,6 +288,9 @@ struct StayPlanView: View {
             }
           }
           .frame(width: horizontalSizeClass != .compact ? 420 : nil)
+          // A list scrolls a section's first row to the top, never its header. This padding, one
+          // header tall, keeps a chosen day's title below the navigation bar.
+          .safeAreaPadding(.top, dayHeaderHeight)
           .onChange(of: selectedPin) { _, target in
             if let target { proxy.scrollTo(target, anchor: .center) }
           }
@@ -283,20 +299,23 @@ struct StayPlanView: View {
               proxy.scrollTo(Calendar.newYork.startOfDay(for: dateNow), anchor: .top)
             }
           }
+          .onChange(of: dayChipTaps) { _, _ in
+            if let selectedDay { proxy.scrollTo(projection.days[selectedDay].date, anchor: .top) }
+          }
         }
       }
-      .onAppear { framePins(pins, includingApartment: true) }
-      .onChange(of: pins.map(\.id)) { _, _ in framePins(pins, includingApartment: selectedDay == nil) }
-      .onChange(of: apartment) { _, _ in
-        if selectedDay == nil && selectedPin == nil { framePins(pins, includingApartment: true) }
-      }
+    }
+    .onAppear { framePins(pins, includingApartment: true) }
+    .onChange(of: pins.map(\.id)) { _, _ in framePins(pins, includingApartment: selectedDay == nil) }
+    .onChange(of: apartment) { _, _ in
+      if selectedDay == nil && selectedPin == nil { framePins(pins, includingApartment: true) }
     }
     .toolbar {
       if horizontalSizeClass == .compact {
         ToolbarItem { Button(showingMap ? "List" : "Map", systemImage: showingMap ? "list.bullet" : "map") { showingMap.toggle() } }
       }
     }
-    .navigationTitle(whileHere == nil ? StayWindows.title(stay, calendar: .newYork) : "While we're here")
+    .navigationTitle(whileHere?.title ?? StayWindows.title(stay, calendar: .newYork))
     .task(id: errandsModel.selectedListID) { await errandsModel.task() }
     .task(id: readCalendarID) { await readStayCalendar() }
     .onChange(of: scenePhase) { _, phase in

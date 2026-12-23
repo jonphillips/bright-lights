@@ -477,6 +477,20 @@ private func seedDossierUITestData(householdID: UUID, in db: Database) throws {
       blurb: "A fictional recommendation from the guide.", firstSeenOn: now, createdAt: now, updatedAt: now)
     try PlaceListEntry.upsert { PlaceListEntry.Draft(entry) }.execute(db)
   }
+  if ProcessInfo.processInfo.arguments.contains("-BrightLightsSeveralListsUITest") {
+    // A second untried place and a tried one on both guides, so Not yet has something to drop.
+    let tried = Place(id: id(615), householdID: householdID, name: "Heron Room", latitude: 40.72, longitude: -73.93,
+      kind: .food, standing: .tried(nil), createdAt: now, updatedAt: now)
+    try Place.upsert { Place.Draft(tried) }.execute(db)
+    for listID in [id(610), id(611)] {
+      for place in [places[2], tried] {
+        let entry = PlaceListEntry(id: PlaceListEntry.id(listID: listID, placeID: place.id),
+          listID: listID, placeID: place.id, rank: nil, nameAsListed: place.name,
+          firstSeenOn: now, createdAt: now, updatedAt: now)
+        try PlaceListEntry.upsert { PlaceListEntry.Draft(entry) }.execute(db)
+      }
+    }
+  }
   // Files between the Night and Supper guides, and would come last if "The" counted.
   let filedList = PlaceList(id: id(613), householdID: householdID, title: "The Fictional Opera Guide",
     pageURL: "https://example.com/opera-guide", importedAt: now, createdAt: now, updatedAt: now)
@@ -610,6 +624,11 @@ private func seedDeviceGateUITestData(householdID: UUID, in db: Database) throws
   if arguments.contains("-BrightLightsTripPaddingUITest") {
     for value in 750..<760 {
       try listing(value, "Invented Filler Show \(value)", startsAt: uiTestStayTime(day: 1, hour: 22))
+    }
+  }
+  if arguments.contains("-BrightLightsTripTailUITest") {
+    for value in 760..<774 {
+      try listing(value, "Invented Last Night Show \(value)", startsAt: uiTestStayTime(day: 5, hour: 22))
     }
   }
   if arguments.contains("-BrightLightsFarListingUITest") {

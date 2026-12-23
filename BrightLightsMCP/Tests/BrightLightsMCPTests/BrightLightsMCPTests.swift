@@ -62,6 +62,66 @@ private actor S4CallLog {
     #expect(solo["several_lists"] == nil || solo["several_lists"] is NSNull)
   }
 
+  @Test func findPlacesOnSeveralListsKeepsTallyOrderAheadOfTheCap() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let queue = try DatabaseQueue(path: directory.appendingPathComponent("bright-lights.sqlite").path)
+    try BrightLightsDatabaseMigrations.makeMigrator().migrate(queue)
+    let householdID = UUID()
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    func place(_ name: String, standing: PlaceStanding = .toTry(.normal)) -> Place {
+      Place(id: UUID(), householdID: householdID, name: name, latitude: 40.7, longitude: -73.9,
+        standing: standing, createdAt: now, updatedAt: now)
+    }
+    // The top place files last by name and is on three lists; the rest are on two.
+    let top = place("Invented Zulu")
+    let tried = place("Invented Tried", standing: .tried(nil))
+    let others = (1...39).map { place("Invented Place \($0)") }
+    let solo = place("Invented Alone")
+    let places = [top, tried, solo] + others
+    let lists = ["First", "Second", "Third"].map {
+      PlaceList(id: UUID(), householdID: householdID, title: $0, pageURL: "https://example.test/\($0)",
+        importedAt: now, createdAt: now, updatedAt: now)
+    }
+    let memberships = [(lists[0], places), (lists[1], [top, tried] + others), (lists[2], [top])]
+    try await queue.write { db in
+      try Household.insert { Household.Draft(Household(id: householdID, name: "Invented", createdAt: now)) }.execute(db)
+      try Place.insert { places.map(Place.Draft.init) }.execute(db)
+      try PlaceList.insert { lists.map(PlaceList.Draft.init) }.execute(db)
+      for (list, members) in memberships {
+        for member in members {
+          let entry = PlaceListEntry(id: PlaceListEntry.id(listID: list.id, placeID: member.id), listID: list.id,
+            placeID: member.id, rank: nil, nameAsListed: member.name, firstSeenOn: now, createdAt: now, updatedAt: now)
+          try PlaceListEntry.insert { PlaceListEntry.Draft(entry) }.execute(db)
+        }
+      }
+    }
+    let snapshot = directory.appendingPathComponent("chat-snapshot.sqlite")
+    try BrightLightsChatSnapshot.write(from: queue, to: snapshot)
+    let server = BrightLightsMCPServer.make(databaseURL: snapshot)
+    func names(_ arguments: [String: Any]) async throws -> (names: [String], total: Int) {
+      let output = try await call("find_places", arguments: arguments, on: server)
+      let object = try #require(try JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: Any])
+      let rows = try #require(object["places"] as? [[String: Any]])
+      return (rows.compactMap { $0["name"] as? String }, try #require(object["total"] as? Int))
+    }
+
+    // 41 places are on several lists; the one on a single list isn't among them.
+    let all = try await names(["several_lists": true])
+    #expect(all.total == 41)
+    #expect(all.names.count == 40)
+    #expect(all.names.first == "Invented Zulu")
+    #expect(!all.names.contains("Invented Alone"))
+    let notYet = try await names(["several_lists": true, "not_yet": true])
+    #expect(notYet.total == 40)
+    #expect(notYet.names.first == "Invented Zulu")
+    #expect(!notYet.names.contains("Invented Tried"))
+    let unfiltered = try await names([:])
+    #expect(unfiltered.total == 42)
+    #expect(unfiltered.names.first == "Invented Alone")
+  }
+
   @Test func readToolsUseInventedDataAndExposeNoIDs() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -213,6 +273,7 @@ private actor S4CallLog {
     let head = String((server.instructions ?? "").prefix(512))
     for tool in server.tools { #expect(head.contains(tool.name), "\(tool.name) is past the first 512 characters") }
     #expect(server.instructions?.contains("image_page") == true)
+    #expect(server.instructions?.contains("several_lists: true") == true)
     let instructions = server.instructions ?? ""
     let areaInstruction = "Give each place its neighborhood as `area`, such as \"Williamsburg\" or \"East Village\", when the thread or you know it; the app searches Maps with it."
     #expect(instructions.contains(areaInstruction))

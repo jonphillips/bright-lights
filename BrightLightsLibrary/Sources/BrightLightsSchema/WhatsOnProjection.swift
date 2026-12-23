@@ -78,6 +78,14 @@ public struct WhatsOnProjection: Sendable {
       case .noStay: nil
       }
     }
+
+    /// The tab's title, which follows what the tab shows.
+    public var title: String {
+      switch self {
+      case .here: "Current visit"
+      case .next, .noStay: "Next visit"
+      }
+    }
   }
 
   public let currentStay: Stay?
@@ -107,7 +115,7 @@ public struct WhatsOnProjection: Sendable {
     passedItems = allItems.filter { $0.reaction?.kind == .pass && Self.isOn($0.listing, at: now, calendar: calendar) }
     if let current {
       let group = Self.stayListings(current, listings: listings, sources: sources, reactions: reactions, now: now, calendar: calendar)
-      whileHere = .here(WhatsOnStayGroup(stay: group.stay, title: "While we're here", days: group.days, extraDay: group.extraDay, running: group.running))
+      whileHere = .here(WhatsOnStayGroup(stay: group.stay, title: WhileHere.here(group).title, days: group.days, extraDay: group.extraDay, running: group.running))
     } else if let next {
       let arrival = calendar.startOfDay(for: next.arrivesOn)
       let daysUntil = calendar.dateComponents([.day], from: today, to: arrival).day ?? 0

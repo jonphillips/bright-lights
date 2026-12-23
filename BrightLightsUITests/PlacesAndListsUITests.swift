@@ -188,6 +188,54 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
   }
 
+  func testSeveralListsNotYetLeavesOnlyUntriedPlaces() {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let app = openSeveralLists()
+    let rows = ["The Fable Room", "Garnet Room", "Heron Room"].map { severalListsRow($0, in: app) }
+    for row in rows { XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription) }
+    app.buttons["Not yet"].tap()
+    XCTAssertTrue(rows[2].waitForNonExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(rows[0].exists, app.debugDescription)
+    XCTAssertTrue(rows[1].exists, app.debugDescription)
+  }
+
+  func testSeveralListsMapShowsTheFilteredPlaces() {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let app = openSeveralLists()
+    let pins = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "lists-map-pin-"))
+    let pin = { (value: Int) in
+      app.buttons[String(format: "lists-map-pin-00000000-0000-4000-8000-%012d", value)]
+    }
+    func assertPins(_ values: [Int]) {
+      for value in values { XCTAssertTrue(pin(value).waitForExistence(timeout: 10), app.debugDescription) }
+      XCTAssertEqual(pins.count, values.count, app.debugDescription)
+    }
+    // The map reframes on each filter change. Its first framing is a recorded bug (docs/bugs.md).
+    app.buttons["Not yet"].tap()
+    assertPins([601, 602])
+    app.buttons["All"].tap()
+    assertPins([601, 602, 615])
+    app.buttons["Not yet"].tap()
+    XCTAssertTrue(pin(615).waitForNonExistence(timeout: 10), app.debugDescription)
+    assertPins([601, 602])
+  }
+
+  private func openSeveralLists() -> XCUIApplication {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsDossierUITest", "-BrightLightsSeveralListsUITest"])
+    selectSidebar("Lists", in: app)
+    let card = app.descendants(matching: .any)["several-lists-card"].firstMatch
+    XCTAssertTrue(card.waitForExistence(timeout: 10), app.debugDescription)
+    card.tap()
+    XCTAssertTrue(app.navigationBars["On several lists"].waitForExistence(timeout: 10), app.debugDescription)
+    return app
+  }
+
+  private func severalListsRow(_ name: String, in app: XCUIApplication) -> XCUIElement {
+    app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", name, "On 2 lists:")).firstMatch
+  }
+
   func testOneGalleryTapOpensOnlyTheSelectedLens() {
     let app = launchSeededApp()
     selectSidebar("Lists", in: app)

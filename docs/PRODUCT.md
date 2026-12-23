@@ -9,8 +9,8 @@ A private app for **Jon and Wendy** (two users, never on the App Store) for thei
 in north Brooklyn. It follows the venues and presenters they care about (indie rock and pop, stand-up, live
 podcasts, talks, Off-Broadway) and answers three questions:
 
-1. **While we're here:** the trip. This stay, or the next one, day by day and on a map: what's fixed, what we
-   picked, and is it worth staying an extra day? (M14)
+1. **Current visit**, or **Next visit** between stays: the trip. This stay, or the next one, day by day and on a
+   map: what's fixed, what we picked, and is it worth staying an extra day? (M14)
 2. **Coming up:** the to-do. What goes on sale, closes or needs booking before the next stay?
 3. **When should we come next?** The season, on Stays: the shape of the next months, and which week holds the
    most things we'd love that are only on then? (M12, M14)

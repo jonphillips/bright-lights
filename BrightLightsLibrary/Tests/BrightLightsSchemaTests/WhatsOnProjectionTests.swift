@@ -70,6 +70,7 @@ struct WhatsOnProjectionTests {
       return
     }
     #expect(daysUntil == 10)
+    #expect(result.whileHere.title == "Next visit")
     #expect(group.title == StayWindows.title(next, calendar: ny))
     #expect(group.days.map(\.date) == [date(2027, 3, 20)])
     #expect(group.days.flatMap(\.items).map(\.id) == [arrivalShow.id])
@@ -100,7 +101,8 @@ struct WhatsOnProjectionTests {
       return
     }
     #expect(group.stay?.id == current.id)
-    #expect(group.title == "While we're here")
+    #expect(group.title == "Current visit")
+    #expect(here.whileHere.title == "Current visit")
     for stays in [[], [past]] {
       let result = WhatsOnProjection(listings: [], sources: [], stays: stays, reactions: [], now: now, calendar: ny)
       guard case .noStay = result.whileHere else {
@@ -108,6 +110,7 @@ struct WhatsOnProjectionTests {
         continue
       }
       #expect(result.whileHere.group == nil)
+      #expect(result.whileHere.title == "Next visit")
     }
   }
 
