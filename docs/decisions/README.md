@@ -29,5 +29,6 @@ jon-platform `docs/adr/`.
 | [0022](0022-artists-jon-plays.md) | Artists Jon plays: Vinyl Fever writes an artist file on the mini, the mini matches it to listings by exact name and syncs only the matches; a row says "Jon played 214×", and Likely first puts them first | proposed |
 | [0023](0023-the-apartment.md) | The apartment: an address and coordinate on the household, chosen from Apple Maps; a house pin on the maps, and Near the apartment on Places | proposed |
 | [0024](0024-getting-home.md) | Getting home: venue locations in the source registry; the trip's evening shows say the walk or transit time home from Apple Maps, and details show both; nothing stored | proposed |
+| [0025](0025-try-for-a-table.md) | Try for a table: a switch on a restaurant makes every upcoming stay show when its booking opens, with one calendar event for the first night, until Got it or Not this time | proposed |
 
 Status changes to **accepted** when Jon merges the plan PR that proposes it.
