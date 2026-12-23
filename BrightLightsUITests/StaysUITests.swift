@@ -127,12 +127,9 @@ final class StaysUITests: BrightLightsUITestCase {
     XCUIDevice.shared.orientation = .landscapeLeft
     defer { XCUIDevice.shared.orientation = .portrait }
     let seedDate = Date()
-    // Ten options on the second day push the last day below the fold; the last day's own
-    // options give the list enough below its header to put that header at the top.
-    let app = launchCalendarApp(
-      ["-BrightLightsTripPlanUITest", "-BrightLightsTripPaddingUITest", "-BrightLightsTripTailUITest"],
-      seedDate: seedDate
-    )
+    // Ten options on the second day push the last day below the fold. The last day holds one
+    // place, too little to reach the top unless the list makes room below it.
+    let app = launchCalendarApp(["-BrightLightsTripPlanUITest", "-BrightLightsTripPaddingUITest"], seedDate: seedDate)
     selectSidebar("Next visit", in: app)
     let map = app.descendants(matching: .any)["stay-trip-map"].firstMatch
     XCTAssertTrue(map.waitForExistence(timeout: 10), app.debugDescription)

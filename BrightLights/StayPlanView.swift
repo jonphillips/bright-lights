@@ -63,6 +63,7 @@ struct StayPlanView: View {
   @State private var selectedPin: StayTripMap.Pin.Target?
   @State private var selectedDay: Int?
   @State private var dayChipTaps = 0
+  @State private var tripHeight: CGFloat = 0
   @ScaledMetric private var dayHeaderHeight: CGFloat = 40
   @State private var showingMap = false
   @State private var mapCamera: MapCameraPosition = .region(PlacesView.initialMapRegion)
@@ -291,6 +292,8 @@ struct StayPlanView: View {
           // A list scrolls a section's first row to the top, never its header. This padding, one
           // header tall, keeps a chosen day's title below the navigation bar.
           .safeAreaPadding(.top, dayHeaderHeight)
+          // While a day is chosen, leave room below the list so even a short last day reaches the top.
+          .contentMargins(.bottom, selectedDay == nil ? 0 : max(0, tripHeight - 4 * dayHeaderHeight), for: .scrollContent)
           .onChange(of: selectedPin) { _, target in
             if let target { proxy.scrollTo(target, anchor: .center) }
           }
@@ -299,12 +302,14 @@ struct StayPlanView: View {
               proxy.scrollTo(Calendar.newYork.startOfDay(for: dateNow), anchor: .top)
             }
           }
-          .onChange(of: dayChipTaps) { _, _ in
+          // A task, not `onChange`: it runs after the update that makes the room below the list.
+          .task(id: dayChipTaps) {
             if let selectedDay { proxy.scrollTo(projection.days[selectedDay].date, anchor: .top) }
           }
         }
       }
     }
+    .onGeometryChange(for: CGFloat.self, of: \.size.height) { tripHeight = $0 }
     .onAppear { framePins(pins, includingApartment: true) }
     .onChange(of: pins.map(\.id)) { _, _ in framePins(pins, includingApartment: selectedDay == nil) }
     .onChange(of: apartment) { _, _ in

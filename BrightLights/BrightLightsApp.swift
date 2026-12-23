@@ -626,11 +626,6 @@ private func seedDeviceGateUITestData(householdID: UUID, in db: Database) throws
       try listing(value, "Invented Filler Show \(value)", startsAt: uiTestStayTime(day: 1, hour: 22))
     }
   }
-  if arguments.contains("-BrightLightsTripTailUITest") {
-    for value in 760..<774 {
-      try listing(value, "Invented Last Night Show \(value)", startsAt: uiTestStayTime(day: 5, hour: 22))
-    }
-  }
   if arguments.contains("-BrightLightsFarListingUITest") {
     try listing(730, "Invented Far Show", startsAt: now.addingTimeInterval(30 * 86_400))
   }
