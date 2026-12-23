@@ -70,6 +70,8 @@ struct StayPlanView: View {
   @ScaledMetric private var dayHeaderHeight: CGFloat = 40
   @State private var showingMap = false
   @State private var mapCamera: MapCameraPosition = .region(PlacesView.initialMapRegion)
+  @State private var mapSize: CGSize = .zero
+  @State private var lastFraming: (pins: [StayTripMap.Pin], includingApartment: Bool)?
 
   init(stay: Stay, whileHere: WhileHere? = nil) { initialStay = stay; self.whileHere = whileHere }
 
@@ -565,12 +567,14 @@ struct StayPlanView: View {
   }
 
   private func framePins(_ pins: [StayTripMap.Pin], includingApartment: Bool = false) {
+    lastFraming = (pins, includingApartment)
     let home = includingApartment ? apartment : nil
     guard let region = PlaceMapFraming.region(latitudes: pins.map(\.latitude) + (home.map { [$0.latitude] } ?? []),
       longitudes: pins.map(\.longitude) + (home.map { [$0.longitude] } ?? [])) else { return }
+    let fitted = PlaceMapFraming.fitted(region, width: mapSize.width, height: mapSize.height)
     mapCamera = .region(MKCoordinateRegion(
-      center: CLLocationCoordinate2D(latitude: region.latitude, longitude: region.longitude),
-      span: MKCoordinateSpan(latitudeDelta: region.latitudeDelta, longitudeDelta: region.longitudeDelta)))
+      center: CLLocationCoordinate2D(latitude: fitted.latitude, longitude: fitted.longitude),
+      span: MKCoordinateSpan(latitudeDelta: fitted.latitudeDelta, longitudeDelta: fitted.longitudeDelta)))
   }
 
   private func tripMap(
@@ -616,7 +620,14 @@ struct StayPlanView: View {
               } ?? "")
           }.annotationTitles(.automatic)
         }
-      }.accessibilityIdentifier("stay-trip-map")
+      }
+      .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+        mapSize = size
+        if !mapCamera.positionedByUser, let lastFraming {
+          framePins(lastFraming.pins, includingApartment: lastFraming.includingApartment)
+        }
+      }
+      .accessibilityIdentifier("stay-trip-map")
       if horizontalSizeClass == .compact, let selectedPin,
         let pin = pins.first(where: { $0.target == selectedPin }) {
         switch pin.target {

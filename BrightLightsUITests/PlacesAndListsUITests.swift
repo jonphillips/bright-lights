@@ -221,6 +221,17 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     XCTAssertTrue(rows[1].exists, app.debugDescription)
   }
 
+  func testSeveralListsMapOpensWithItsPlacesInView() {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let app = openSeveralLists()
+    for value in [601, 602, 615] {
+      let pin = app.buttons[String(format: "lists-map-pin-00000000-0000-4000-8000-%012d", value)]
+      XCTAssertTrue(pin.waitForExistence(timeout: 10), app.debugDescription)
+      XCTAssertTrue(pin.isHittable, app.debugDescription)
+    }
+  }
+
   func testSeveralListsMapShowsTheFilteredPlaces() {
     XCUIDevice.shared.orientation = .landscapeLeft
     defer { XCUIDevice.shared.orientation = .portrait }
@@ -233,7 +244,6 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
       for value in values { XCTAssertTrue(pin(value).waitForExistence(timeout: 10), app.debugDescription) }
       XCTAssertEqual(pins.count, values.count, app.debugDescription)
     }
-    // The map reframes on each filter change. Its first framing is a recorded bug (docs/bugs.md).
     app.buttons["Not yet"].tap()
     assertPins([601, 602])
     app.buttons["All"].tap()

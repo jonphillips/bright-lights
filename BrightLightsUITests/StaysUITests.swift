@@ -99,6 +99,24 @@ final class StaysUITests: BrightLightsUITestCase {
     XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10), app.debugDescription)
   }
 
+  func testComingUpTripMapOpensWithItsPlacesInView() {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let app = launchSeededApp(extraArguments: ["-BrightLightsNextStayUITest", "-BrightLightsTripMapFrameUITest"],
+      staySeedDate: Date())
+    selectSidebar("Coming up", in: app)
+    let row = app.descendants(matching: .any)["coming-up-stay-00000000-0000-4000-8000-000000000701"].firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    row.tap()
+    let map = app.descendants(matching: .any)["stay-trip-map"].firstMatch
+    XCTAssertTrue(map.waitForExistence(timeout: 10), app.debugDescription)
+    for name in ["Invented West Cafe", "Invented East Cafe"] {
+      let pin = map.buttons[name]
+      XCTAssertTrue(pin.waitForExistence(timeout: 10), app.debugDescription)
+      XCTAssertTrue(pin.isHittable, app.debugDescription)
+    }
+  }
+
   func testTripMapDayChipScrollsTheList() {
     XCUIDevice.shared.orientation = .landscapeLeft
     defer { XCUIDevice.shared.orientation = .portrait }
