@@ -2,8 +2,8 @@
 
 What every Bright Lights dispatch runs before it hands off, and what the architect reruns at the PR head. The house
 rules for running it are jon-platform's and aren't restated here: noisy commands go through `quiet-run`, builds and
-tests run elevated from the first attempt, a failure from an elevated run is pasted and stops the work (`AGENTS.md`
-§ Token discipline; `agent-collaboration.md` § The loop, "A brief's verification stanza is lean"), and no agent
+tests run elevated from the first attempt, a red check is the executor's to fix and rerun (`AGENTS.md`
+§ Token discipline; `agent-collaboration.md` § Codex, "Red means fix it"), and no agent
 drives or screenshots a simulator ("A runtime check is either a UI test or Jon's").
 
 ## The commands
