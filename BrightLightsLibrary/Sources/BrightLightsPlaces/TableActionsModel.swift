@@ -36,7 +36,9 @@ public struct GotItDraft: Identifiable, Equatable, Sendable {
     stayID = stay.id
     self.nights = nights
     night = pinnedDay ?? bookable ?? possible.first ?? nights[0]
-    meals = served.count > 1 ? served : []
+    // A pin can name a meal the place doesn't list: the sheet offers it too.
+    let offered = BrightLightsSchema.Meal.allCases.filter { served.contains($0) || $0 == pin?.meal }
+    meals = offered.count > 1 ? offered : []
     meal = pin?.meal ?? (served.isEmpty ? nil : place.tableMeal)
   }
 }

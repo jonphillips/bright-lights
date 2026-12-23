@@ -49,7 +49,7 @@ struct StayTableSection: View {
       return Unsettled(place: tableTry.place, lines: [summary, open].compactMap { $0 })
     }
     // A pin with a day narrows the try to that day.
-    let narrowed = openings.pinned.filter(\.place.isTriedForTable).map { opening in
+    let narrowed = openings.triedPins(now: now).map { opening in
       let moment = opening.hasPassed ? "Open now" : "Opens \(opening.openingDescription())"
       return Unsettled(place: opening.place, lines: ["\(moment) \(opening.targetDescription)"])
     }

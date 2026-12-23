@@ -194,4 +194,10 @@ public struct StayOpenings: Equatable, Sendable {
       return NameOrder.areInIncreasingOrder($0.place.name, $1.place.name)
     }
   }
+
+  /// Pins that narrow a try to one day, until that day has passed.
+  public func triedPins(now: Date) -> [BookingOpening] {
+    let today = BookingOpening.newYorkCalendar.startOfDay(for: now)
+    return pinned.filter { $0.place.isTriedForTable && $0.day >= today }
+  }
 }

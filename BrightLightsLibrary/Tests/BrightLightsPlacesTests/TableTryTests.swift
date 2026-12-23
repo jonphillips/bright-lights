@@ -144,6 +144,19 @@ import Testing
     #expect(onward.pinned.map(\.id) == ["\(plain.id.uuidString):\(stay.id.uuidString)"])
   }
 
+  @Test func aPinnedDayLeavesTheTriesOnceItHasPassed() {
+    let trying = place(), plain = place(trying: false)
+    let stay = stay(departure: .booked(date("2027-03-18T00:00:00-04:00")))
+    let day = date("2027-03-15T00:00:00-04:00")
+    let pins = [trying, plain].map { StayPlanItem(id: UUID(), stayID: stay.id, placeID: $0.id, day: day) }
+    func triedPins(_ now: Date) -> [Place.ID] {
+      StayOpenings(places: [trying, plain], stays: [stay], planItems: pins, outcomes: [], now: now)
+        .triedPins(now: now).map(\.place.id)
+    }
+    #expect(triedPins(date("2027-03-15T23:00:00-04:00")) == [trying.id])
+    #expect(triedPins(date("2027-03-16T08:00:00-04:00")).isEmpty)
+  }
+
   @Test func aStayAddedOrMovedChangesTheTriesWithNothingWritten() {
     let now = date("2027-01-01T12:00:00-05:00")
     let place = place()
@@ -258,6 +271,11 @@ struct TableSettlementCalendarTests {
     #expect(pinned.night == departureDay)
     #expect(pinned.nights.count == 4)
     #expect(pinned.meal == .lunch)
+
+    let latePin = StayPlanItem(id: UUID(), stayID: stay.id, placeID: place.id, day: departureDay, meal: .lateNight)
+    let unlisted = GotItDraft(place: place, stay: stay, pin: latePin, now: now)
+    #expect(unlisted.meals == [.lunch, .dinner, .lateNight])
+    #expect(unlisted.meal == .lateNight)
 
     let oneMeal = GotItDraft(place: tableFixturePlace(), stay: stay, pin: nil, now: now)
     #expect(oneMeal.meals.isEmpty)
