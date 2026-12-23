@@ -62,7 +62,8 @@ struct StayPlanView: View {
   @State private var selectedCalendarEvent: CalendarObservedEvent?
   @State private var selectedPin: StayTripMap.Pin.Target?
   @State private var selectedDay: Int?
-  @State private var dayChipTaps = 0
+  /// The day a chip just asked for, cleared once the list has scrolled there.
+  @State private var dayToScrollTo: Date?
   @State private var tripHeight: CGFloat = 0
   @ScaledMetric private var dayHeaderHeight: CGFloat = 40
   @State private var showingMap = false
@@ -117,7 +118,7 @@ struct StayPlanView: View {
       if horizontalSizeClass != .compact || showingMap {
         tripMap(pins: pins, days: projection.days, calendar: calendarProjection) { day in
           selectedDay = day
-          dayChipTaps += 1
+          dayToScrollTo = day.map { projection.days[$0].date }
           framePins(pins.filter { day == nil || $0.dayIndex == day }, includingApartment: day == nil)
         }
       }
@@ -302,9 +303,12 @@ struct StayPlanView: View {
               proxy.scrollTo(Calendar.newYork.startOfDay(for: dateNow), anchor: .top)
             }
           }
-          // A task, not `onChange`: it runs after the update that makes the room below the list.
-          .task(id: dayChipTaps) {
-            if let selectedDay { proxy.scrollTo(projection.days[selectedDay].date, anchor: .top) }
+          // A task, not `onChange`: it runs after the update that makes the room below the list. It also
+          // runs each time the list comes back from a detail, so the day is cleared once it's used.
+          .task(id: dayToScrollTo) {
+            guard let day = dayToScrollTo else { return }
+            proxy.scrollTo(day, anchor: .top)
+            dayToScrollTo = nil
           }
         }
       }

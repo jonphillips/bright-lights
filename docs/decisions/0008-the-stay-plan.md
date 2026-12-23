@@ -222,6 +222,7 @@ alternatives, and no schema change.
    (Amendment 2 D1), with Amendment 2's header row ("Jan 3–8?" over "Starts in 15 days"), which no longer links
    anywhere since the plan is the screen. Stays' cards open the same screen. The toolbar's Plan button goes. The
    title is "While we're here" from the sidebar and the stay's own title ("Jan 3–8?") when opened from Stays.
+   *(Jon, 2026-12-22: from the sidebar it's now "Current visit" during a stay and "Next visit" otherwise.)*
 3. **A trip day holds what's fixed, then the options.** Every day of the stay shows, arrival through departure, as
    the plan's days do today, with "Nothing planned" on an empty one. A tentative or open departure adds "If you
    stay through Fri, Jan 9" after the last day, as While we're here does today. Each day lists:

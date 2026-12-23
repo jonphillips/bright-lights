@@ -150,6 +150,31 @@ final class StaysUITests: BrightLightsUITestCase {
     XCTAssertLessThan(header.frame.minY, map.frame.minY + 60, app.debugDescription)
   }
 
+  func testComingBackFromADetailKeepsTheScrolledPlaceAfterADayChip() {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let seedDate = Date()
+    let app = launchCalendarApp(["-BrightLightsTripPlanUITest", "-BrightLightsTripPaddingUITest"], seedDate: seedDate)
+    selectSidebar("Next visit", in: app)
+    let day = stayDay(1, after: seedDate)
+    let chip = app.buttons[day.date.formatted(Date.FormatStyle(timeZone: day.timeZone).weekday(.abbreviated).day())]
+    XCTAssertTrue(chip.waitForExistence(timeout: 10), app.debugDescription)
+    chip.tap()
+    let shows = (750..<760).map { app.staticTexts["Invented Filler Show \($0)"].firstMatch }
+    XCTAssertTrue(shows[0].waitForExistence(timeout: 10), app.debugDescription)
+    scrollTripList(in: app)
+    guard let show = shows.first(where: { $0.exists && $0.isHittable }) else {
+      return XCTFail("No filler show is on screen: \(app.debugDescription)")
+    }
+    let scrolledTo = show.frame.minY
+    show.tap()
+    XCTAssertTrue(app.staticTexts["Performers"].waitForExistence(timeout: 10), app.debugDescription)
+    app.navigationBars.buttons["BackButton"].tap()
+    XCTAssertTrue(app.staticTexts["Performers"].waitForNonExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(show.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertEqual(show.frame.minY, scrolledTo, accuracy: 40, app.debugDescription)
+  }
+
   func testMarkBookedBooksTheMatchedListing() {
     let app = launchCalendarApp(["-BrightLightsMarkBookedUITest"])
     selectSidebar("Next visit", in: app)
