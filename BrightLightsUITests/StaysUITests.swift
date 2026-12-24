@@ -206,7 +206,11 @@ final class StaysUITests: BrightLightsUITestCase {
     let shows = (750..<760).map { app.staticTexts["Invented Filler Show \($0)"].firstMatch }
     XCTAssertTrue(shows[0].waitForExistence(timeout: 10), app.debugDescription)
     scrollTripList(in: app)
-    guard let show = shows.first(where: { $0.exists && $0.isHittable }) else {
+    let navigationBottom = app.navigationBars["Next visit"].frame.maxY
+    guard let show = shows.first(where: {
+      $0.exists && $0.isHittable && $0.frame.minY > navigationBottom + 12
+        && $0.frame.maxY < app.frame.maxY - 20
+    }) else {
       return XCTFail("No filler show is on screen: \(app.debugDescription)")
     }
     let scrolledTo = show.frame.minY
