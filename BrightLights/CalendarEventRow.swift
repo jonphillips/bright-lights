@@ -18,7 +18,7 @@ struct CalendarEventRow: View {
   var dismiss: (() -> Void)? = nil
 
   var body: some View {
-    HStack(spacing: 10) {
+    HStack(spacing: 0) {
       Button(action: openEvent) {
         HStack(alignment: .top, spacing: 8) {
           Image(systemName: "calendar").foregroundStyle(Color(hexRGB: tintHex) ?? .secondary)
@@ -36,11 +36,12 @@ struct CalendarEventRow: View {
           }
           .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       if let openInCalendar {
-        Button("Open in Calendar", systemImage: "info.circle", action: openInCalendar)
-          .labelStyle(.iconOnly).buttonStyle(.borderless)
+        VisitRowInfoButton(label: "Open in Calendar", action: openInCalendar)
       }
       if let offer = row.offer {
         switch offer {
@@ -53,9 +54,39 @@ struct CalendarEventRow: View {
         }
       }
     }
+    .visitRow(action: openEvent)
     .contextMenu {
       if row.offer != nil, let dismiss { Button("Not this", systemImage: "xmark", action: dismiss) }
       Button("Open in Calendar", systemImage: "arrow.up.forward.app", action: openInCalendar ?? openEvent)
     }
+  }
+}
+
+/// A visit row's second target, beside its primary action.
+struct VisitRowInfoButton: View {
+  let label: String
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      Image(systemName: "info.circle").frame(width: 44, height: 44).contentShape(Rectangle())
+    }
+    .buttonStyle(.borderless)
+    .accessibilityLabel(label)
+  }
+}
+
+extension View {
+  /// Pads a visit row out to its cell and gives everything outside its own controls, the padding
+  /// included, to `action`. 20 points across line the text up with the list's other rows.
+  func visitRow(action: @escaping () -> Void) -> some View {
+    padding(.horizontal, 20)
+      .padding(.vertical, 12)
+      .background {
+        Button(action: action) { Color.clear.contentShape(Rectangle()) }
+          .buttonStyle(.plain)
+          .accessibilityHidden(true)
+      }
+      .listRowInsets(EdgeInsets())
   }
 }

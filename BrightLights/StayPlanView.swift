@@ -63,6 +63,7 @@ struct StayPlanView: View {
   @State private var calendarTintHex: String?
   @State private var selectedCalendarEvent: CalendarObservedEvent?
   @State private var selectedPin: StayTripMap.Pin.Target?
+  @State private var openedPlaceID: UUID?
   @State private var selectedDay: Int?
   /// The day a chip just asked for, cleared once the list has scrolled there.
   @State private var dayToScrollTo: Date?
@@ -175,7 +176,6 @@ struct StayPlanView: View {
                     )
                     .id(eventTarget)
                     .listRowBackground(selectedPin == eventTarget ? Color.accentColor.opacity(0.08) : nil)
-                    .simultaneousGesture(TapGesture().onEnded { selectPin(eventTarget, pins: pins) })
                   case let .booking(item, event):
                     NavigationLink { ListingDetailView(item: item) } label: {
                       HStack {
@@ -202,11 +202,13 @@ struct StayPlanView: View {
                   case let .reservation(row, place):
                     let target = StayTripMap.Pin.Target.event(row.id)
                     ReservationRow(row: row, place: place, tintHex: calendarTintHex,
+                      selected: selectedPin == target,
+                      select: horizontalSizeClass != .compact ? { selectPin(target, pins: pins) } : nil,
+                      openPlace: { openedPlaceID = place.id },
                       logVisit: { visitingReservation = ReservationVisit(place: place, day: day.date, event: row) },
                       dismiss: { dismiss(row.event) }, openCalendar: { openCalendarEvent(row.event) })
                     .id(target)
                     .listRowBackground(selectedPin == target ? Color.accentColor.opacity(0.08) : nil)
-                    .simultaneousGesture(TapGesture().onEnded { selectPin(target, pins: pins) })
                   }
                 }
                 ForEach(dayErrands) { errand in errandRow(errand) }
@@ -333,6 +335,9 @@ struct StayPlanView: View {
       }
     }
     .navigationTitle(whileHere?.title ?? StayWindows.title(stay, calendar: .newYork))
+    .navigationDestination(item: $openedPlaceID) { id in
+      if let place = places.first(where: { $0.id == id }) { PlaceDetailView(place: place) }
+    }
     .task(id: errandsModel.selectedListID) { await errandsModel.task() }
     .task(id: readCalendarID) { await readStayCalendar() }
     .onChange(of: scenePhase) { _, phase in
@@ -553,7 +558,6 @@ struct StayPlanView: View {
     return placeRow(planned, event: event, select: horizontalSizeClass != .compact ? { selectPin(target, pins: pins) } : nil)
       .id(target)
       .listRowBackground(selectedPin == target ? Color.accentColor.opacity(0.08) : nil)
-      .simultaneousGesture(TapGesture().onEnded { selectPin(target, pins: pins) })
   }
 
   private func selectPin(_ target: StayTripMap.Pin.Target, pins: [StayTripMap.Pin]) {
@@ -671,20 +675,20 @@ struct StayPlanView: View {
   private func placeRow(
     _ planned: StayPlanPlace, event: StayCalendarProjection.Row? = nil, select: (() -> Void)? = nil
   ) -> some View {
-    HStack(spacing: 10) {
+    HStack(spacing: 0) {
       if let select {
-        Button(action: select) { placeRowLabel(planned, event: event) }.buttonStyle(.plain)
-        NavigationLink { PlaceDetailView(place: planned.place) } label: {
-          Image(systemName: "info.circle")
-        }.accessibilityLabel("Details for \(planned.place.name)")
+        Button(action: select) { visitRowLabel(placeRowLabel(planned, event: event)) }
+          .buttonStyle(.plain)
+          .accessibilityHint("Selects the pin on the map")
+          .accessibilityAddTraits(selectedPin == .place(planned.place.id) ? .isSelected : [])
+        VisitRowInfoButton(label: "Details for \(planned.place.name)") { openedPlaceID = planned.place.id }
       } else {
-        NavigationLink { PlaceDetailView(place: planned.place) } label: {
-          placeRowLabel(planned, event: event)
-        }
+        Button { openedPlaceID = planned.place.id } label: {
+          visitRowLabel(placeRowLabel(planned, event: event), showsArrow: true)
+        }.buttonStyle(.plain)
       }
-      Spacer()
       if let visit = planned.visit {
-        NavigationLink { PlaceDetailView(place: planned.place) } label: {
+        Button { openedPlaceID = planned.place.id } label: {
           Label("Went · \(visit.day.formatted(Date.FormatStyle(timeZone: Calendar.newYork.timeZone).weekday(.abbreviated)))\(visit.meal.map { " · \($0.title)" } ?? "")\(visitVerdict(planned.place).map { " · \($0)" } ?? "")",
             systemImage: "checkmark.circle.fill")
             .font(.subheadline.weight(.semibold)).foregroundStyle(.green)
@@ -696,6 +700,7 @@ struct StayPlanView: View {
           .accessibilityLabel("Log visit to \(planned.place.name)")
       }
     }
+    .visitRow { if let select { select() } else { openedPlaceID = planned.place.id } }
     .contextMenu {
       if let event {
         Button("Open in Calendar", systemImage: "arrow.up.forward.app") { openCalendarEvent(event.event) }
@@ -817,15 +822,51 @@ private struct ReservationVisit: Identifiable {
   var id: String { event.id }
 }
 
+private func visitRowLabel<Content: View>(_ content: Content, showsArrow: Bool = false) -> some View {
+  HStack {
+    content
+    Spacer(minLength: 0)
+    if showsArrow {
+      Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+    }
+  }
+  .padding(.trailing, 8)
+  .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+  .contentShape(Rectangle())
+}
+
 private struct ReservationRow: View {
   let row: StayCalendarProjection.Row
   let place: Place
   let tintHex: String?
+  let selected: Bool
+  let select: (() -> Void)?
+  let openPlace: () -> Void
   let logVisit: () -> Void
   let dismiss: () -> Void
   let openCalendar: () -> Void
 
   var body: some View {
+    HStack(spacing: 0) {
+      Button(action: select ?? openPlace) {
+        visitRowLabel(label, showsArrow: select == nil)
+      }
+      .buttonStyle(.plain)
+      .accessibilityHint(select == nil ? "" : "Selects the pin on the map")
+      .accessibilityAddTraits(selected && select != nil ? .isSelected : [])
+      if select != nil {
+        VisitRowInfoButton(label: "Details for \(place.name)", action: openPlace)
+      }
+      Button("Log visit", action: logVisit).buttonStyle(.bordered)
+    }
+    .visitRow(action: select ?? openPlace)
+    .contextMenu {
+      Button("Not this", systemImage: "xmark", action: dismiss)
+      Button("Open in Calendar", systemImage: "arrow.up.forward.app", action: openCalendar)
+    }
+  }
+
+  private var label: some View {
     HStack(spacing: 10) {
       Image(systemName: "calendar").foregroundStyle(Color(hexRGB: tintHex) ?? .secondary)
       VStack(alignment: .leading, spacing: 3) {
@@ -838,13 +879,6 @@ private struct ReservationRow: View {
           Text(location).font(.caption).foregroundStyle(.secondary)
         }
       }.frame(maxWidth: .infinity, alignment: .leading)
-      NavigationLink { PlaceDetailView(place: place) } label: { Image(systemName: "info.circle") }
-        .accessibilityLabel("Details for \(place.name)")
-      Button("Log visit", action: logVisit).buttonStyle(.bordered)
-    }
-    .contextMenu {
-      Button("Not this", systemImage: "xmark", action: dismiss)
-      Button("Open in Calendar", systemImage: "arrow.up.forward.app", action: openCalendar)
     }
   }
 }

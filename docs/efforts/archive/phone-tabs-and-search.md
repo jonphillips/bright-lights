@@ -3,8 +3,8 @@
 Status: Ready
 Summary: Jon's device pass of 2026-12-24. On iPhone, every screen under More has two navigation bars, one of them ours and one the system's; the app gets its own More tab, with Places and Lists out in the tab bar. Places on iPhone gets a search box above the list. On iPad, the visit screen's info button opens the place and the rest of the row selects its pin. One dispatch, no schema change.
 
-**Implements:** [ADR-0011](../decisions/0011-place-lists.md) D10 as amended here (Lists is a tab on iPhone), and
-[ADR-0008](../decisions/0008-the-stay-plan.md) Amendment 3's visit screen. Every fixture is invented.
+**Implements:** [ADR-0011](../../decisions/0011-place-lists.md) D10 as amended here (Lists is a tab on iPhone), and
+[ADR-0008](../../decisions/0008-the-stay-plan.md) Amendment 3's visit screen. Every fixture is invented.
 
 - [ ] Dispatch 1 — D1 to D3
 

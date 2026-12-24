@@ -5,9 +5,43 @@ import Testing
 
 @MainActor
 struct AppRouterTests {
-  @Test func listsFollowsPlacesInSidebarAndIsLastTab() {
+  @Test func listsFollowsPlacesInSidebarAndPhoneTabs() {
     #expect(AppScreen.sidebarOrder.firstIndex(of: .lists) == AppScreen.sidebarOrder.firstIndex(of: .places)! + 1)
-    #expect(AppScreen.tabOrder.last == .lists)
+    #expect(PhoneTab.all == [.screen(.whileHere), .screen(.places), .screen(.lists), .screen(.comingUp), .more])
+    let screens = PhoneTab.all.compactMap { tab -> AppScreen? in
+      if case let .screen(screen) = tab { screen } else { nil }
+    } + PhoneTab.moreScreens
+    #expect(Set(screens) == Set(AppScreen.allCases))
+    #expect(screens.count == AppScreen.allCases.count)
+  }
+
+  @Test func phoneSelectionRoutesThroughMore() {
+    let router = AppRouter(browserModel: BrowserModel())
+    let expected: [(AppScreen, PhoneTab)] = [
+      (.whileHere, .screen(.whileHere)), (.places, .screen(.places)), (.lists, .screen(.lists)),
+      (.comingUp, .screen(.comingUp)), (.new, .more), (.capture, .more), (.stays, .more), (.settings, .more)
+    ]
+    for (screen, tab) in expected {
+      router.selection = screen
+      #expect(router.phoneTab == tab)
+      if PhoneTab.moreScreens.contains(screen) { #expect(router.morePath == [screen]) }
+    }
+    router.selection = .places
+    router.capture(URL(string: "https://example.com")!)
+    #expect(router.phoneTab == .more)
+    #expect(router.morePath == [.capture])
+    router.selection = .settings
+    router.selection = .capture
+    #expect(router.morePath == [.capture])
+    router.setMorePath([])
+    router.selectPhoneTab(.screen(.places))
+    router.selectPhoneTab(.more)
+    #expect(router.selection == nil)
+    #expect(router.morePath.isEmpty)
+    router.setRegularWidth(true)
+    #expect(router.selection == nil)
+    router.setRegularWidth(false)
+    #expect(router.phoneTab == .more)
   }
 
   @Test func openingListSelectsListsAndSetsItsNavigationPath() {

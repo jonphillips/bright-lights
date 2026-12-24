@@ -7,6 +7,24 @@ import Testing
 @Suite struct PlaceMapSearchTests {
   private let householdID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
 
+  @Test func listSearchUsesAllHouseholdPlacesRegardlessOfStandingOrKind() {
+    var places = (1...7).map { makePlace("Café Invented \($0)") }
+    places[0].standing = .notForUs
+    places[1].kind = .food
+    places.append(makePlace("The Café Annex"))
+    places.append(makePlace("Café Elsewhere", householdID: UUID()))
+    let foodFilter = PlaceFilter(kind: .food)
+    #expect(!foodFilter.filtered(places).contains { $0.id == places[0].id })
+    let result = PlaceCheckSheet.searching(places, householdID: householdID, query: " CAFE ",
+      visits: [], filter: foodFilter, today: .now)
+    #expect(result.filteredPlaces.count == 8)
+    #expect(result.groups.flatMap(\.rows).contains { $0.place.standing == .notForUs })
+    #expect(PlaceCheckSheet.searching(places, householdID: householdID, query: "invented",
+      visits: [], filter: foodFilter, today: .now).filteredPlaces.count == 7)
+    #expect(PlaceCheckSheet.searching(places, householdID: householdID, query: "   ",
+      visits: [], filter: foodFilter, today: .now).filteredPlaces.isEmpty)
+  }
+
   @Test func matchesPrefixesBeforeContainsIgnoringCaseAndAccentsAcrossAllPlaces() {
     let prefix = makePlace("Café Sample Two")
     let secondPrefix = makePlace("Cafe Sample One")

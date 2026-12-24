@@ -12,6 +12,19 @@ enum ListsRoute: Hashable {
 
 enum LensShelfRoute: Hashable { case shelf(UUID); case remainder }
 
+enum PhoneTab: Hashable {
+  case screen(AppScreen)
+  case more
+
+  static let all: [Self] = [.screen(.whileHere), .screen(.places), .screen(.lists), .screen(.comingUp), .more]
+  static let moreScreens: [AppScreen] = [.new, .capture, .stays, .settings]
+
+  static func tab(for screen: AppScreen?) -> Self {
+    guard let screen else { return .more }
+    return moreScreens.contains(screen) ? .more : .screen(screen)
+  }
+}
+
 /// App-level selection and cross-screen browser handoff.
 @MainActor
 @Observable
@@ -21,6 +34,31 @@ final class AppRouter {
       guard isRegularWidth, selection != newValue else { return }
       if selection == .lists { listsPath.removeAll() }
     }
+    didSet {
+      if let selection, PhoneTab.moreScreens.contains(selection) {
+        lastMoreScreen = selection
+        morePath = [selection]
+      }
+    }
+  }
+  private(set) var morePath: [AppScreen] = []
+  private var lastMoreScreen: AppScreen?
+
+  var phoneTab: PhoneTab { PhoneTab.tab(for: selection) }
+
+  func selectPhoneTab(_ tab: PhoneTab) {
+    switch tab {
+    case let .screen(screen): selection = screen
+    case .more: selection = lastMoreScreen
+    }
+  }
+
+  func setMorePath(_ path: [AppScreen]) {
+    let screen = path.last
+    guard screen == nil || PhoneTab.moreScreens.contains(screen!) else { return }
+    lastMoreScreen = screen
+    morePath = path
+    if phoneTab == .more { selection = screen }
   }
   var pendingPlaceID: UUID?
   var listsPath: [ListsRoute] = []

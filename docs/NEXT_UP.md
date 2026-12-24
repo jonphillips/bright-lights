@@ -1,6 +1,5 @@
-# Next Up — One bar on the iPhone, a search box in Places, and visit rows you can tap
+# Next Up — nothing dispatched
 
-**Slices:** effort `phone-tabs-and-search`, one PR
-**Briefs:** [docs/efforts/phone-tabs-and-search.md](efforts/phone-tabs-and-search.md)
-**Done when:** per the brief
+Nothing dispatched.
+
 **Owed:** see [device-passes.md](device-passes.md)

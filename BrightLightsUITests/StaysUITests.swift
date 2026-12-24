@@ -2,6 +2,52 @@ import XCTest
 
 @MainActor
 final class StaysUITests: BrightLightsUITestCase {
+  func testVisitPlaceRowHasSeparateDetailsAndPinTargets() {
+    checkVisitRowTargets(name: "Invented West Cafe")
+  }
+
+  func testVisitReservationRowHasSeparateDetailsAndPinTargets() {
+    checkVisitRowTargets(name: "Invented Saved Table")
+  }
+
+  /// Before each tap, East Cafe is selected: that clears this row's selection, and centers a row that
+  /// sits between West Cafe and Saved Table, so both stay on screen.
+  private func checkVisitRowTargets(name: String) {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let app = launchCalendarApp(["-BrightLightsTripMapFrameUITest", "-BrightLightsReservationUITest"])
+    selectSidebar("Next visit", in: app)
+    let details = app.buttons["Details for \(name)"]
+    XCTAssertTrue(details.waitForExistence(timeout: 10), app.debugDescription)
+    details.tap()
+    let title = app.staticTexts["place-detail-metadata"]
+    XCTAssertTrue(title.waitForExistence(timeout: 5), app.debugDescription)
+    app.navigationBars.buttons["BackButton"].tap()
+    func row(_ name: String) -> XCUIElement {
+      app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+    }
+    let target = row(name)
+    let other = row("Invented East Cafe")
+    XCTAssertTrue(target.waitForExistence(timeout: 10), app.debugDescription)
+    let cell = app.cells.containing(.button, identifier: "Details for \(name)").firstMatch
+    // Read as each tap is made: selecting a row scrolls the list.
+    let taps: KeyValuePairs<String, () -> CGPoint> = [
+      "middle": { CGPoint(x: target.frame.midX, y: target.frame.midY) },
+      "trailing edge": { CGPoint(x: cell.frame.maxX - 6, y: cell.frame.midY) },
+      "above the info button": { CGPoint(x: details.frame.midX, y: cell.frame.minY + 2) },
+      "below the info button": { CGPoint(x: details.frame.midX, y: cell.frame.maxY - 2) }
+    ]
+    for (place, location) in taps {
+      other.tap()
+      XCTAssertTrue(other.isSelected, "\(place): \(app.debugDescription)")
+      XCTAssertFalse(target.isSelected, "\(place): \(app.debugDescription)")
+      let point = location()
+      app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
+      XCTAssertTrue(target.isSelected, "\(place) at \(point), row \(cell.frame), info \(details.frame)")
+      XCTAssertFalse(title.exists, "\(place) opened the place")
+    }
+  }
+
   func testGettingHomeWithAndWithoutApartment() {
     for hasApartment in [true, false] {
       let arguments = ["-BrightLightsNextStayUITest", "-BrightLightsGettingHomeUITest"]
@@ -181,7 +227,11 @@ final class StaysUITests: BrightLightsUITestCase {
     let shows = (750..<760).map { app.staticTexts["Invented Filler Show \($0)"].firstMatch }
     XCTAssertTrue(shows[0].waitForExistence(timeout: 10), app.debugDescription)
     scrollTripList(in: app)
-    guard let show = shows.first(where: { $0.exists && $0.isHittable }) else {
+    let navigationBottom = app.navigationBars["Next visit"].frame.maxY
+    guard let show = shows.first(where: {
+      $0.exists && $0.isHittable && $0.frame.minY > navigationBottom + 12
+        && $0.frame.maxY < app.frame.maxY - 20
+    }) else {
       return XCTFail("No filler show is on screen: \(app.debugDescription)")
     }
     let scrolledTo = show.frame.minY
