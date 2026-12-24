@@ -48,7 +48,7 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
       case anyTime
       case noReservations
 
-      private enum Keys: String, CodingKey { case kind, days, months, day_of_month, months_ahead, time, at }
+      public enum Keys: String, CodingKey, CaseIterable { case kind, days, months, day_of_month, months_ahead, time, at }
       private enum Kind: String, Decodable { case days_ahead, same_day_months_ahead, monthly, fixed, any_time, no_reservations }
 
       public init(from decoder: any Decoder) throws {
@@ -149,7 +149,7 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
   public static func inspectJSON(_ json: String, hasMarker: Bool = true) -> (contract: Self?, problems: [String]) {
     let data = Data(json.utf8)
     guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-      let rows = object["places"] as? [[String: Any]] else {
+      let rows = object["places"] as? [Any] else {
       do { _ = try JSONDecoder().decode(Self.self, from: data) }
       catch { return (nil, ["Could not decode BL-REFRESH JSON: \(describe(error))"]) }
       return (nil, ["Could not decode BL-REFRESH JSON."])
@@ -159,9 +159,12 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
     var problems: [String] = []
     var seen = Set<String>()
     let fields = ["status", "hours", "website", "price", "known_for", "ratings", "menu", "booking"]
-    for row in rows {
-      let ref = row["ref"] as? String ?? ""
-      let name = row["name"] as? String ?? ""
+    for (index, rawRow) in rows.enumerated() {
+      guard let row = rawRow as? [String: Any] else {
+        problems.append("Could not decode BL-REFRESH JSON: places[\(index)] must be an object.")
+        continue
+      }
+      let ref = row["ref"] as? String ?? "", name = row["name"] as? String ?? ""
       let prefix = ref.isEmpty ? "" : "place \(ref): "
       func decodeRow(_ row: [String: Any]) throws -> Place {
         let data = try JSONSerialization.data(withJSONObject: ["places": [row]], options: [.sortedKeys])
@@ -171,22 +174,32 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
       for field in fields where row[field] != nil && !(row[field] is NSNull) {
         var single: [String: Any] = ["ref": ref, "name": name, field: row[field]!]
         if field == "ratings", (row[field] as? [Any])?.isEmpty == true { single["nothing_found"] = true }
-        do {
-          let place = try decodeRow(single)
-          try validate(place)
-        } catch {
-          let message: String
-          if error is ContractError { message = error.localizedDescription }
-          else { message = "\(prefix)Could not decode BL-REFRESH JSON: \(describe(error))" }
-          problems.append(message)
-          cleaned.removeValue(forKey: field)
+        var failedDecode = false
+        for _ in 0..<32 {
+          do {
+            let place = try decodeRow(single)
+            do { try validate(place) } catch { problems.append(error.localizedDescription) }
+            break
+          } catch {
+            failedDecode = true
+            let message = describe(error).replacingOccurrences(of: "places[0]", with: "places[\(index)]")
+            problems.append("\(prefix)Could not decode BL-REFRESH JSON: \(message)")
+            guard let path = decodingPath(error), path.count >= 3,
+              let repaired = repair(single, path: Array(path.dropFirst(2)), field: field) as? [String: Any] else { break }
+            single = repaired
+          }
         }
+        if failedDecode { cleaned.removeValue(forKey: field) }
       }
       do {
         let place = try decodeRow(cleaned)
-        // Cross-field validation only; individual findings were checked above.
-        if problems.isEmpty || cleaned.count == row.count {
-          do { try validate(place) } catch { if !problems.contains(error.localizedDescription) { problems.append(error.localizedDescription) } }
+        // Check cross-field conflicts even when another finding failed to decode.
+        do { try validate(place) } catch {
+          for message in error.localizedDescription.components(separatedBy: "\n") {
+            let absentAfterRepair = message.contains("include findings or nothing_found") && !place.nothing_found
+              && fields.contains { row[$0] != nil && !(row[$0] is NSNull) }
+            if !absentAfterRepair && !problems.flatMap({ $0.components(separatedBy: "\n") }).contains(message) { problems.append(message) }
+          }
         }
         if !seen.insert(place.ref).inserted { problems.append("place \(place.ref): appears more than once; send one entry per place.") }
         places.append(place)
@@ -195,6 +208,54 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
       }
     }
     return (Self(places: places, warnings: hasMarker ? [] : ["Missing BL-REFRESH v1 contract line."]), problems)
+  }
+
+  private static func decodingPath(_ error: any Error) -> [any CodingKey]? {
+    guard let error = error as? DecodingError else { return nil }
+    switch error {
+    case let .keyNotFound(key, context): return context.codingPath + [key]
+    case let .typeMismatch(_, context), let .valueNotFound(_, context), let .dataCorrupted(context): return context.codingPath
+    @unknown default: return nil
+    }
+  }
+
+  /// Substitute a valid sentinel only while checking the remaining fields; repaired data is never staged.
+  private static func repair(_ value: Any, path: [any CodingKey], field: String) -> Any? {
+    guard let key = path.first else { return nil }
+    if var array = value as? [Any], let index = key.intValue, array.indices.contains(index) {
+      guard path.count > 1, let child = repair(array[index], path: Array(path.dropFirst()), field: field) else { return nil }
+      array[index] = child
+      return array
+    }
+    guard var object = value as? [String: Any] else { return nil }
+    if path.count > 1 {
+      guard let child = object[key.stringValue], let repaired = repair(child, path: Array(path.dropFirst()), field: field) else { return nil }
+      object[key.stringValue] = repaired
+      return object
+    }
+    let replacement: Any
+    switch key.stringValue {
+    case "source", "url": replacement = "https://example.test"
+    case "quote": replacement = "Quoted"
+    case "lines": replacement = ["Mo closed"]
+    case "dishes", "ratings": replacement = [String]()
+    case "kind": replacement = "any_time"
+    case "time": replacement = "00:00"
+    case "at": replacement = "2027-01-01T00:00"
+    case "days", "months_ahead": replacement = 0
+    case "months", "day_of_month", "count": replacement = 1
+    case "scale": replacement = 5
+    case "value":
+      if field == "price" { replacement = 1 }
+      else if field == "ratings" { replacement = 4 }
+      else if field == "status" { replacement = "open" }
+      else { replacement = "https://example.test" }
+    case "site": replacement = "Example"
+    case "rule": replacement = ["kind": "any_time"]
+    default: return nil
+    }
+    object[key.stringValue] = replacement
+    return object
   }
 
   public static func validateName(_ sent: String, matches actual: String) -> Bool {

@@ -90,7 +90,8 @@ import Testing
     var closed = trying
     closed.facts = try #require(PlaceFacts(businessStatus: .closed,
       dossier: PlaceDossier(sources: .init(businessStatus: source)), refreshedAt: now.addingTimeInterval(-100)))
-    #expect(PlaceRefreshQueue.due(places: [closed], plan: [], now: now).isEmpty)
+    let closedPlan = [PlaceRefreshQueue.Plan(item: StayPlanItem(id: UUID(), stayID: stay.id, placeID: closed.id), stay: stay)]
+    #expect(PlaceRefreshQueue.due(places: [closed], plan: closedPlan, now: now).isEmpty)
     trying.facts = try #require(PlaceFacts(refreshedAt: now))
     #expect(PlaceRefreshQueue.due(places: [ordinary, trying, pinned], plan: plan, now: now).map(\.place.name) == ["Pinned", "Ordinary"])
   }

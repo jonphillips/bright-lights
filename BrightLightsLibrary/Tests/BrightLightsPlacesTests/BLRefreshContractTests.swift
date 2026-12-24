@@ -49,6 +49,21 @@ import Testing
     }
   }
 
+  @Test func reportsMalformedRowsAndIndependentErrorsTogether() throws {
+    let badRow = #"{"places":[null,{"ref":"second","name":"Two","hours":{"lines":["bad"],"source":"https://example.test","quote":"Hours"}}]}"#
+    do { _ = try BLRefreshContract.decode(badRow); Issue.record("Expected errors") }
+    catch { #expect(error.localizedDescription.contains("places[0]")); #expect(error.localizedDescription.contains("hours line")) }
+    let badHours = #"{"places":[{"ref":"first","name":"One","hours":{"lines":["bad"],"source":"http://example.test"}}]}"#
+    do { _ = try BLRefreshContract.decode(badHours); Issue.record("Expected errors") }
+    catch { #expect(error.localizedDescription.contains("hours.quote")); #expect(error.localizedDescription.contains("hours source")); #expect(error.localizedDescription.contains("hours line")) }
+    let conflict = #"{"places":[{"ref":"first","name":"One","nothing_found":true,"menu":{"url":"https://example.test"},"price":{"value":5,"source":"https://example.test","quote":"Price"}}]}"#
+    do { _ = try BLRefreshContract.decode(conflict); Issue.record("Expected errors") }
+    catch { #expect(error.localizedDescription.contains("price must")); #expect(error.localizedDescription.contains("include findings")) }
+    let badSecond = #"{"places":[{"ref":"first","name":"One","nothing_found":true},{"ref":"second","name":"Two","booking":{"rule":{"kind":"days_ahead","days":30,"time":"wrong"},"source":"https://example.test","quote":"Book"}}]}"#
+    do { _ = try BLRefreshContract.decode(badSecond); Issue.record("Expected error") }
+    catch { #expect(error.localizedDescription.contains("places[1].booking.rule.time")) }
+  }
+
   @Test func nameFoldContainmentAndMismatch() {
     #expect(BLRefreshContract.validateName("Cafe Invented", matches: "Café Invented"))
     #expect(BLRefreshContract.validateName("Invented", matches: "The Invented Café"))

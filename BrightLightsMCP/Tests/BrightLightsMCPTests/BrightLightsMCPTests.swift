@@ -696,7 +696,11 @@ private actor S4CallLog {
     let files = try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil)
     #expect(files.count == 1)
     #expect(files.first?.pathExtension == "blrefresh")
-    #expect(try BLRefreshContract.decode(String(contentsOf: #require(files.first), encoding: .utf8)).places.first?.ref == ref)
+    let stagedText = try String(contentsOf: #require(files.first), encoding: .utf8)
+    #expect(stagedText.hasPrefix("BL-REFRESH v1\n"))
+    let roundTrip = try BLRefreshContract.decode(stagedText)
+    let expected = try BLRefreshContract.decode("{\"places\":[{\"ref\":\"\(ref)\",\"name\":\"Cafe Invented\",\"nothing_found\":true}]}")
+    #expect(roundTrip.places == expected.places)
 
     let (mismatch, mismatchIsError) = try await callResult("stage_place_updates", arguments: ["places": [["ref": ref, "name": "Different Restaurant", "nothing_found": true]]], on: server)
     #expect(mismatchIsError)
@@ -718,7 +722,8 @@ private actor S4CallLog {
     let (multiple, multipleError) = try await callResult("stage_place_updates", arguments: ["places": [["ref": "unknown", "name": "Invented", "hours": ["lines": ["nonsense"], "source": "https://example.test", "quote": "Hours"]]]], on: server)
     #expect(multipleError)
     #expect(multiple.contains("hours line"))
-    #expect(multiple.contains("unknown"))
+    #expect(multiple.contains("Unknown place ref unknown"))
+    #expect(try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil).count == 1)
     let secondRef = PlaceRefreshQueue.ref(for: secondID)
     let pair: [[String: Any]] = [["ref": ref, "name": "Cafe Invented", "nothing_found": true], ["ref": secondRef, "name": "Second Invented", "nothing_found": true]]
     _ = try await callResult("stage_place_updates", arguments: ["places": pair], on: server)
@@ -746,7 +751,7 @@ private actor S4CallLog {
     let ratingSchema = try #require(fields["ratings"]?.objectValue?["items"])
     #expect(Set(try properties(ratingSchema).keys) == labels(place.ratings[0]))
     let booking = try properties(#require(fields["booking"]))
-    #expect(Set(try properties(#require(booking["rule"])).keys) == ["kind", "days", "months", "day_of_month", "months_ahead", "time", "at"])
+    #expect(Set(try properties(#require(booking["rule"])).keys) == Set(BLRefreshContract.Booking.Rule.Keys.allCases.map(\.rawValue)))
   }
 
   @Test func schemaMismatchesStopEveryTool() async throws {
