@@ -8,6 +8,8 @@ import Testing
     let prefix = #"{"places":[{"ref":"abc","name":"Cafe Invented","#
     let searched = try BLRefreshContract.decode(prefix + #""not_found":["status","booking"],"note":"Pages disagree."}]}"#)
     #expect(searched.places[0].searchedFields == [.status, .booking])
+    let emptyList = try BLRefreshContract.decode(prefix + #""not_found":[],"status":{"value":"open","source":"https://example.test","quote":"Open"}}]}"#)
+    #expect(emptyList.places[0].searchedFields == [.status])
     let note = try BLRefreshContract.decode(prefix + #""note":"Site unavailable.","nothing_found":true}]}"#)
     #expect(note.places[0].searchedFields.isEmpty)
     let legacy = try BLRefreshContract.decode(prefix + #""nothing_found":true}]}"#)

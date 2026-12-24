@@ -198,7 +198,7 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
           do {
             let place = try decodeRow(single)
             // The whole place is checked below, so its ref and name are reported once rather than once per field.
-            do { try validate(place) } catch {
+            do { try validate(place, checkCompleteness: false) } catch {
               problems += error.localizedDescription.components(separatedBy: "\n").filter { !$0.hasSuffix(identityProblem) }
             }
             break
@@ -301,7 +301,7 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
 
   private static let identityProblem = "ref and name are required."
 
-  private static func validate(_ place: Place) throws {
+  private static func validate(_ place: Place, checkCompleteness: Bool = true) throws {
     var problems: [String] = []
     func fail(_ message: String) -> ContractError { ContractError("place \(place.ref): \(message)") }
     func check(_ condition: Bool, _ message: String) { if !condition { problems.append(fail(message).localizedDescription) } }
@@ -316,8 +316,8 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
     if place.not_found == nil && place.note == nil {
       check(place.nothing_found != findings, "include findings or nothing_found: true, not both.")
     } else {
-      check(findings || !(place.not_found ?? []).isEmpty || !(place.note ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-        "include a finding, not_found, or a note.")
+      check(!checkCompleteness || findings || !(place.not_found ?? []).isEmpty
+        || !(place.note ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "include a finding, not_found, or a note.")
       for field in RefreshField.allCases where place.foundFields.contains(field) && (place.not_found ?? []).contains(field) {
         check(false, "\(field.rawValue) cannot be both found and not_found.")
       }

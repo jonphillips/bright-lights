@@ -52,7 +52,7 @@ public struct PlaceRefreshQueue: Sendable {
     case .menu: dossier.menuURL?.source.at
     case .booking:
       ([facts.bookingWindow?.foundAt, dossier.sources.bookingURL?.at,
-        dossier.walkInOnly ? facts.refreshedAt : nil]).compactMap { $0 }.max()
+        dossier.walkInOnly && dossier.lookedUp[.booking] == nil ? facts.refreshedAt : nil]).compactMap { $0 }.max()
     }
     return [dossier.lookedUp[field], valueDate].compactMap { $0 }.max()
   }

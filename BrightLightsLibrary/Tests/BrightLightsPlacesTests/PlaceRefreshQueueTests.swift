@@ -15,6 +15,9 @@ import Testing
     #expect(PlaceRefreshQueue.due(places: [place], plan: [], now: now).count == 1)
     #expect(!PlaceRefreshQueue.lookFor(place, now: now).contains(.hours))
     #expect(!PlaceRefreshQueue.lookFor(place, now: now).contains(.booking))
+    let day13 = try #require(PlaceRefreshQueue.due(places: [place], plan: plan, now: now).first)
+    if case .pinned = day13.reason { Issue.record("Booking should not be prioritized on day 13") }
+    #expect(!PlaceRefreshQueue.lookFor(day13, now: now).contains(.booking))
     let pinned = try #require(PlaceRefreshQueue.due(places: [place], plan: plan, now: now.addingTimeInterval(86_400)).first)
     if case .pinned = pinned.reason {} else { Issue.record("Booking should be prioritized on day 14") }
     #expect(PlaceRefreshQueue.lookFor(pinned, now: now.addingTimeInterval(86_400)).contains(.booking))

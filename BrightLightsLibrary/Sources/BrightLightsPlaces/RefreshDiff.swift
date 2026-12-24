@@ -44,7 +44,7 @@ public struct RefreshDiff: Equatable, Sendable {
   }
 
   public enum Outcome: Equatable, Sendable {
-    case changed, confirmed, nothingFound, noteOnly
+    case changed, confirmed, nothingFound
   }
 
   public struct PlaceDiff: Identifiable, Equatable, Sendable {
@@ -65,8 +65,7 @@ public struct RefreshDiff: Equatable, Sendable {
       let outcome: Outcome
       if !lines.isEmpty { outcome = .changed }
       else if !incoming.foundFields.isEmpty { outcome = .confirmed }
-      else if !incoming.searchedFields.isEmpty { outcome = .nothingFound }
-      else { outcome = .noteOnly }
+      else { outcome = .nothingFound }
       return PlaceDiff(place: place, lines: lines, outcome: outcome, note: incoming.note)
     })
   }

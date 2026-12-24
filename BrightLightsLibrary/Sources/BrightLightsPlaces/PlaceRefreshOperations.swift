@@ -80,6 +80,9 @@ public struct PlaceRefreshOperations {
       }
       try applyFindings(incoming, enabled: enabled, diff: placeDiff, place: place, facts: &facts,
         timeZoneID: timeZoneIDs[place.id] ?? "America/New_York", now: now, in: db)
+      if facts.dossier.walkInOnly && facts.dossier.lookedUp[.booking] == nil && !incoming.searchedFields.contains(.booking) {
+        facts.dossier.lookedUp[.booking] = place.facts.refreshedAt ?? .distantPast
+      }
       for field in incoming.searchedFields { facts.dossier.lookedUp[field] = now }
       facts.refreshedAt = now
       try PlaceOperations.setFacts(facts, for: place.id, now: now, in: db)

@@ -689,7 +689,17 @@ private actor S4CallLog {
     }
     let ref = PlaceRefreshQueue.ref(for: placeID)
     let server = BrightLightsMCPServer.make(databaseURL: databaseURL, inboxURL: inboxURL, now: { now })
-    let (staged, isError) = try await callResult("stage_place_updates", arguments: ["places": [["ref": ref, "name": "Cafe Invented", "nothing_found": true]]], on: server)
+    let initial = try await call("places_to_refresh", arguments: [:], on: server)
+    let result = try #require(JSONSerialization.jsonObject(with: Data(initial.utf8)) as? [String: Any])
+    let candidates = try #require(result["places"] as? [[String: Any]])
+    let candidate = try #require(candidates.first { $0["ref"] as? String == ref })
+    #expect(candidate["why"] as? String == "never refreshed")
+    #expect((candidate["look_for"] as? [String])?.contains("status") == true)
+    let (_, legacyError) = try await callResult("stage_place_updates", arguments: ["places": [[
+      "ref": ref, "name": "Cafe Invented", "nothing_found": true
+    ]]], on: server)
+    #expect(legacyError)
+    let (staged, isError) = try await callResult("stage_place_updates", arguments: ["places": [["ref": ref, "name": "Cafe Invented", "not_found": ["status"]]]], on: server)
     #expect(!isError)
     #expect(staged.contains("1 places · 1 nothing found"))
     #expect(staged.contains("Offer the next batch."))
@@ -699,10 +709,10 @@ private actor S4CallLog {
     let stagedText = try String(contentsOf: #require(files.first), encoding: .utf8)
     #expect(stagedText.hasPrefix("BL-REFRESH v1\n"))
     let roundTrip = try BLRefreshContract.decode(stagedText)
-    let expected = try BLRefreshContract.decode("{\"places\":[{\"ref\":\"\(ref)\",\"name\":\"Cafe Invented\",\"nothing_found\":true}]}")
-    #expect(roundTrip.places == expected.places)
+    let expected = try BLRefreshContract.decode("{\"places\":[{\"ref\":\"\(ref)\",\"name\":\"Cafe Invented\",\"not_found\":[\"status\"]}]}")
+    #expect(roundTrip.places.first?.searchedFields == expected.places.first?.searchedFields)
 
-    let (mismatch, mismatchIsError) = try await callResult("stage_place_updates", arguments: ["places": [["ref": ref, "name": "Different Restaurant", "nothing_found": true]]], on: server)
+    let (mismatch, mismatchIsError) = try await callResult("stage_place_updates", arguments: ["places": [["ref": ref, "name": "Different Restaurant", "not_found": ["status"]]]], on: server)
     #expect(mismatchIsError)
     #expect(mismatch.contains("Different Restaurant"))
     #expect(mismatch.contains("Café Invented"))
@@ -711,7 +721,7 @@ private actor S4CallLog {
     #expect(invalidIsError)
     #expect(try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil).count == 1)
 
-    let (again, againError) = try await callResult("stage_place_updates", arguments: ["places": [["ref": ref, "name": "Cafe Invented", "nothing_found": true, "address": "ignored", "hours": NSNull()]]], on: server)
+    let (again, againError) = try await callResult("stage_place_updates", arguments: ["places": [["ref": ref, "name": "Cafe Invented", "not_found": ["status"], "address": "ignored", "hours": NSNull()]]], on: server)
     #expect(!againError)
     #expect(again.contains("address"))
     #expect(again.contains("replaced"))
@@ -731,7 +741,7 @@ private actor S4CallLog {
     #expect(partial.contains("hours"))
     let partialFile = try #require(FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil).first)
     let partialText = try String(contentsOf: partialFile, encoding: .utf8)
-    #expect(partialText.contains(#""nothing_found":true"#))
+    #expect(partialText.contains(#""not_found":["status"]"#))
     #expect(try BLRefreshContract.decode(partialText).places.first?.searchedFields == [.status])
     let (due, _) = try await callResult("places_to_refresh", arguments: [:], on: server)
     #expect(due.contains("\"waiting\":1"))
@@ -742,7 +752,7 @@ private actor S4CallLog {
     #expect(multiple.contains("Unknown place ref unknown"))
     #expect(try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil).count == 1)
     let secondRef = PlaceRefreshQueue.ref(for: secondID)
-    let pair: [[String: Any]] = [["ref": ref, "name": "Cafe Invented", "nothing_found": true], ["ref": secondRef, "name": "Second Invented", "nothing_found": true]]
+    let pair: [[String: Any]] = [["ref": ref, "name": "Cafe Invented", "not_found": ["status"]], ["ref": secondRef, "name": "Second Invented", "not_found": ["status"]]]
     _ = try await callResult("stage_place_updates", arguments: ["places": pair], on: server)
     _ = try await callResult("stage_place_updates", arguments: ["places": [pair[0]]], on: server)
     #expect(try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil).count == 2)
