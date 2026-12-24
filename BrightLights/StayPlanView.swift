@@ -682,7 +682,7 @@ struct StayPlanView: View {
       if let select {
         Button(action: select) { visitRowLabel(placeRowLabel(planned, event: event)) }
           .buttonStyle(.plain)
-          .accessibilityIdentifier("visit-pin-\(planned.place.name)")
+          .accessibilityHint("Selects the pin on the map")
           .accessibilityAddTraits(selectedPin == .place(planned.place.id) ? .isSelected : [])
         detailsButton(planned.place)
       } else {
@@ -725,7 +725,7 @@ struct StayPlanView: View {
 
   private func detailsButton(_ place: Place) -> some View {
     Button { openedPlaceID = place.id } label: {
-      Image(systemName: "info.circle").frame(width: 44, height: 44)
+      Image(systemName: "info.circle").frame(width: 44, height: 44).contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .accessibilityLabel("Details for \(place.name)")
@@ -865,17 +865,16 @@ private struct ReservationRow: View {
         visitRowLabel(label, showsArrow: select == nil)
       }
       .buttonStyle(.plain)
-      .accessibilityIdentifier("visit-pin-\(place.name)")
+      .accessibilityHint(select == nil ? "" : "Selects the pin on the map")
       .accessibilityAddTraits(selected && select != nil ? .isSelected : [])
       if select != nil {
         Button(action: openPlace) {
-          Image(systemName: "info.circle").frame(width: 44, height: 44)
+          Image(systemName: "info.circle").frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Details for \(place.name)")
       }
       Button("Log visit", action: logVisit).buttonStyle(.bordered)
-        .accessibilityLabel("Log visit to \(place.name)")
         .padding(.trailing, 16)
     }
     .contextMenu {

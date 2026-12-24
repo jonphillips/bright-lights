@@ -20,8 +20,8 @@ final class StaysUITests: BrightLightsUITestCase {
     details.tap()
     let title = app.staticTexts["place-detail-title-\(name)"]
     XCTAssertTrue(title.waitForExistence(timeout: 5), app.debugDescription)
-    app.navigationBars.buttons.firstMatch.tap()
-    let target = app.buttons["visit-pin-\(name)"]
+    app.navigationBars.buttons["BackButton"].tap()
+    let target = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
     XCTAssertTrue(target.waitForExistence(timeout: 10), app.debugDescription)
     target.tap()
     XCTAssertTrue(target.isSelected, app.debugDescription)
