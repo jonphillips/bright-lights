@@ -36,17 +36,12 @@ struct CalendarEventRow: View {
           }
           .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.leading, 16)
         .frame(minHeight: 44)
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       if let openInCalendar {
-        Button(action: openInCalendar) {
-          Image(systemName: "info.circle").frame(width: 44, height: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Open in Calendar")
+        VisitRowInfoButton(label: "Open in Calendar", action: openInCalendar)
       }
       if let offer = row.offer {
         switch offer {
@@ -58,8 +53,8 @@ struct CalendarEventRow: View {
           if let addPlace { Button("Add \(venue)") { addPlace(venue) }.buttonStyle(.bordered) }
         }
       }
-      VisitRowEdge(action: openEvent)
     }
+    .visitRow(action: openEvent)
     .contextMenu {
       if row.offer != nil, let dismiss { Button("Not this", systemImage: "xmark", action: dismiss) }
       Button("Open in Calendar", systemImage: "arrow.up.forward.app", action: openInCalendar ?? openEvent)
@@ -67,15 +62,31 @@ struct CalendarEventRow: View {
   }
 }
 
-/// The trailing inset belongs to the row's primary action.
-struct VisitRowEdge: View {
+/// A visit row's second target, beside its primary action.
+struct VisitRowInfoButton: View {
+  let label: String
   let action: () -> Void
 
   var body: some View {
     Button(action: action) {
-      Color.clear.frame(width: 16, height: 44).contentShape(Rectangle())
+      Image(systemName: "info.circle").frame(width: 44, height: 44).contentShape(Rectangle())
     }
-    .buttonStyle(.plain)
-    .accessibilityHidden(true)
+    .buttonStyle(.borderless)
+    .accessibilityLabel(label)
+  }
+}
+
+extension View {
+  /// Pads a visit row out to its cell and gives everything outside its own controls, the padding
+  /// included, to `action`. 20 points across line the text up with the list's other rows.
+  func visitRow(action: @escaping () -> Void) -> some View {
+    padding(.horizontal, 20)
+      .padding(.vertical, 12)
+      .background {
+        Button(action: action) { Color.clear.contentShape(Rectangle()) }
+          .buttonStyle(.plain)
+          .accessibilityHidden(true)
+      }
+      .listRowInsets(EdgeInsets())
   }
 }

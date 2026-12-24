@@ -176,7 +176,6 @@ struct StayPlanView: View {
                     )
                     .id(eventTarget)
                     .listRowBackground(selectedPin == eventTarget ? Color.accentColor.opacity(0.08) : nil)
-                    .listRowInsets(EdgeInsets())
                   case let .booking(item, event):
                     NavigationLink { ListingDetailView(item: item) } label: {
                       HStack {
@@ -210,7 +209,6 @@ struct StayPlanView: View {
                       dismiss: { dismiss(row.event) }, openCalendar: { openCalendarEvent(row.event) })
                     .id(target)
                     .listRowBackground(selectedPin == target ? Color.accentColor.opacity(0.08) : nil)
-                    .listRowInsets(EdgeInsets())
                   }
                 }
                 ForEach(dayErrands) { errand in errandRow(errand) }
@@ -560,7 +558,6 @@ struct StayPlanView: View {
     return placeRow(planned, event: event, select: horizontalSizeClass != .compact ? { selectPin(target, pins: pins) } : nil)
       .id(target)
       .listRowBackground(selectedPin == target ? Color.accentColor.opacity(0.08) : nil)
-      .listRowInsets(EdgeInsets())
   }
 
   private func selectPin(_ target: StayTripMap.Pin.Target, pins: [StayTripMap.Pin]) {
@@ -684,7 +681,7 @@ struct StayPlanView: View {
           .buttonStyle(.plain)
           .accessibilityHint("Selects the pin on the map")
           .accessibilityAddTraits(selectedPin == .place(planned.place.id) ? .isSelected : [])
-        detailsButton(planned.place)
+        VisitRowInfoButton(label: "Details for \(planned.place.name)") { openedPlaceID = planned.place.id }
       } else {
         Button { openedPlaceID = planned.place.id } label: {
           visitRowLabel(placeRowLabel(planned, event: event), showsArrow: true)
@@ -702,10 +699,8 @@ struct StayPlanView: View {
           .buttonStyle(.bordered)
           .accessibilityLabel("Log visit to \(planned.place.name)")
       }
-      VisitRowEdge {
-        if let select { select() } else { openedPlaceID = planned.place.id }
-      }
     }
+    .visitRow { if let select { select() } else { openedPlaceID = planned.place.id } }
     .contextMenu {
       if let event {
         Button("Open in Calendar", systemImage: "arrow.up.forward.app") { openCalendarEvent(event.event) }
@@ -722,14 +717,6 @@ struct StayPlanView: View {
       }
       Button("Remove from stay", systemImage: "pin.slash", role: .destructive) { remove(planned) }
     }
-  }
-
-  private func detailsButton(_ place: Place) -> some View {
-    Button { openedPlaceID = place.id } label: {
-      Image(systemName: "info.circle").frame(width: 44, height: 44).contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel("Details for \(place.name)")
   }
 
   private func placeRowLabel(_ planned: StayPlanPlace, event: StayCalendarProjection.Row?) -> some View {
@@ -843,7 +830,6 @@ private func visitRowLabel<Content: View>(_ content: Content, showsArrow: Bool =
       Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
     }
   }
-  .padding(.leading, 16)
   .padding(.trailing, 8)
   .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
   .contentShape(Rectangle())
@@ -869,15 +855,11 @@ private struct ReservationRow: View {
       .accessibilityHint(select == nil ? "" : "Selects the pin on the map")
       .accessibilityAddTraits(selected && select != nil ? .isSelected : [])
       if select != nil {
-        Button(action: openPlace) {
-          Image(systemName: "info.circle").frame(width: 44, height: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Details for \(place.name)")
+        VisitRowInfoButton(label: "Details for \(place.name)", action: openPlace)
       }
       Button("Log visit", action: logVisit).buttonStyle(.bordered)
-      VisitRowEdge(action: select ?? openPlace)
     }
+    .visitRow(action: select ?? openPlace)
     .contextMenu {
       Button("Not this", systemImage: "xmark", action: dismiss)
       Button("Open in Calendar", systemImage: "arrow.up.forward.app", action: openCalendar)

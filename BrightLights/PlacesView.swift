@@ -250,7 +250,7 @@ struct PlacesView: View {
       })
 
     }
-    .modifier(PhonePlacesSearch(enabled: horizontalSizeClass == .compact && compactPresentation == .list,
+    .modifier(PhonePlacesBar(isPhone: horizontalSizeClass == .compact, showsList: compactPresentation == .list,
       query: $placeSearch))
     .background {
       if !assignmentQueryLabelIDs.isEmpty {
@@ -1135,22 +1135,28 @@ private enum PlacePane: String, CaseIterable, Identifiable {
   var title: String { rawValue.capitalized }
 }
 
-private struct PhonePlacesSearch: ViewModifier {
-  let enabled: Bool
+/// On iPhone the title is inline, and the list has a search box above it. The map has its own.
+private struct PhonePlacesBar: ViewModifier {
+  let isPhone: Bool
+  let showsList: Bool
   @Binding var query: String
 
-  @ViewBuilder
   func body(content: Content) -> some View {
     #if os(iOS)
-    if enabled {
-      content
-        .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a place")
-    } else { content }
+    searchable(content).navigationBarTitleDisplayMode(isPhone ? .inline : .automatic)
     #else
     content
     #endif
   }
+
+  #if os(iOS)
+  @ViewBuilder
+  private func searchable(_ content: Content) -> some View {
+    if isPhone && showsList {
+      content.searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a place")
+    } else { content }
+  }
+  #endif
 }
 
 private enum PlaceDestination: Identifiable {
@@ -1390,9 +1396,7 @@ struct PlaceDetailView: View {
     Form {
       PlacePicturesHeader(place: currentPlace)
       Section {
-        if case .navigationBar = chrome {
-          Text(currentPlace.name).font(.title2.weight(.semibold))
-        }
+        if case .navigationBar = chrome { Text(currentPlace.name).font(.title2.weight(.semibold)) }
         if let address = currentPlace.address, !address.isEmpty {
           Text(placeMetadata(labels: labels)).font(.subheadline).foregroundStyle(.secondary)
             .accessibilityIdentifier("place-detail-metadata")
