@@ -3,6 +3,13 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-24 — One bar on the iPhone, a search box in Places, and visit rows you can tap (`effort/phone-tabs-and-search`)
+
+- **Result:** The iPhone uses four primary tabs and a More stack, Places searches all saved household places, and visit rows separate pin selection from details.
+- **Verification:** Ran against e12d71d (pushed to origin/effort/phone-tabs-and-search). Passed: scripts/app-tests --all; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled YES -parallel-testing-worker-count 3; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,name=iPad Pro 13-inch (M5) -onlyUsePackageVersionsFromResolvedFile -only-testing:BrightLightsUITests/StaysUITests/testVisitPlaceRowHasSeparateDetailsAndPinTargets -only-testing:BrightLightsUITest. Failed: none. 115 UI tests passed; package tests, builds, lint and drift checks passed. Both visit target tests reached the info tap on main and failed pin selection.
+- **Waits:** 27 polls (0 short), 3.5M of 21.8M input
+- **Owed:** phone-tabs-and-search, one PR's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-24 — Jon passes calendar, share-extension and capture-pages (`plan/phone-tabs-and-search`)
 
 - **Result:** All three passed on Jon's devices, and their lines are gone. The calendar pass came after Jon turned Booking reminders on; with them off, a rule and a pin had put nothing on the calendar, as designed. refresh-from-chat's two lines become one that keeps both slices' steps. 22 owed lines to 18. What Jon found in the same sitting is the `phone-tabs-and-search` brief.

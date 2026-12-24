@@ -9,4 +9,3 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [phone-tabs-and-search.md](phone-tabs-and-search.md) | ADR-0011 D10, ADR-0008 Amendment 3 | Ready |
