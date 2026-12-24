@@ -22,7 +22,7 @@ enum AppScreen: String, CaseIterable, Identifiable {
   case settings
 
   static var sidebarOrder: [Self] { [.whileHere, .comingUp, .places, .lists, .new, .capture, .stays, .settings] }
-  static var tabOrder: [Self] { [.whileHere, .comingUp, .new, .capture, .stays, .settings, .places, .lists] }
+  static var tabOrder: [Self] { [.whileHere, .places, .lists, .comingUp, .new, .capture, .stays, .settings] }
   var id: Self { self }
   /// `visit` names the trip tab: it is titled by the stay it shows.
   func title(visit: WhatsOnProjection.WhileHere) -> String {
