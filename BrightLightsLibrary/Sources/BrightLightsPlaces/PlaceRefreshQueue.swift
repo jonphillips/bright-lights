@@ -60,7 +60,7 @@ public struct PlaceRefreshQueue: Sendable {
   }
 
   /// Every place due, in queue order, uncapped: `next` pages it, and its count is the chat's total.
-  public static func due(places: [Place], plan: [Plan], now: Date, filter: Filter? = nil) -> [Candidate] {
+  public static func due(places: [Place], plan: [Plan], now: Date, filter: Filter? = nil, waitingRefs: Set<String> = []) -> [Candidate] {
     let placeByID = Dictionary(uniqueKeysWithValues: places.map { ($0.id, $0) })
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "America/New_York")!
@@ -81,6 +81,7 @@ public struct PlaceRefreshQueue: Sendable {
     }
     let eligible = places.filter { place in
       if case .notForUs = place.standing { return false }
+      if place.facts.businessStatus == .closed || waitingRefs.contains(ref(for: place.id)) { return false }
       if stayFilter != nil && !matchingPlans.contains(where: { $0.place.id == place.id }) { return false }
       if pinnedPriority[place.id] != nil || needsTableRefresh(place) { return true }
       return place.facts.refreshedAt.map { now.timeIntervalSince($0) >= refreshInterval } ?? true

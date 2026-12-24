@@ -167,8 +167,8 @@ private struct RefreshCandidateOutput: Encodable, Sendable {
   var declined: [DeclinedOutput]
 }
 private struct DeclinedOutput: Encodable, Sendable { var field: String; var value: String }
-private struct RefreshCandidatesResult: Encodable, Sendable { var places: [RefreshCandidateOutput]; var total: Int }
-private struct StageRefreshResult: Encodable, Sendable { var staged: String; var next: String; var warning: [String]? }
+private struct RefreshCandidatesResult: Encodable, Sendable { var places: [RefreshCandidateOutput]; var total: Int; var waiting: Int }
+private struct StageRefreshResult: Encodable, Sendable { var staged: String; var next: String; var ignored: [String]; var replaced: Int }
 private struct ListOutput: Encodable, Sendable {
   var title: String
   var short_name: String
@@ -189,7 +189,7 @@ public enum BrightLightsMCPServer {
   private static let instructions = """
   Bright Lights follows Jon and Wendy's NYC places and shows, naming places by name and address. Tools: get_vocabulary, find_places, list_lists, stage_places, places_to_refresh, stage_place_updates, get_stay, find_listings.
 
-  Call get_vocabulary first for labels. For a refresh, call places_to_refresh, search its places, then ask before stage_place_updates. Use existing labels; invent no facets. Give each suggested place a reason. Never use generated, stock, or search-result images. Call stage_places instead of printing the set.
+  Call get_vocabulary first for labels. For a refresh, call places_to_refresh, look each place up, call stage_place_updates without asking, then offer the next batch. If staging fails, print BL-REFRESH v1 on a line followed by the same JSON. Use existing labels; invent no facets. Give each suggested place a reason. Never use generated, stock, or search-result images. Call stage_places instead of printing the set.
 
   Call get_stay first for anything about a stay or a day. Use find_places with near for walking times; never guess them, and say when a time is estimated. For a given day, pass open_on; unknown hours are not closed, so say to check whether a place is open. Answers are text. Nothing is pinned from chat; Jon pins in the app. For places on several of our lists, call find_places with several_lists: true, adding not_yet: true for untried ones; they come back most lists first.
 
@@ -197,15 +197,11 @@ public enum BrightLightsMCPServer {
   BL-PLACES v1
   {"title":"Sichuan in Flushing","places":[{"name":"Invented Pepper Bowl","area":"Flushing","address":"12 Example Street, Queens, NY","website":"https://example.test/pepper-bowl","why":"Its hand-pulled noodles and chile oil fit the Sichuan dinner we are looking for.","labels":[{"facet":"Cuisine","label":"Sichuan"}]}]}
 
-  BL-REFRESH v1 example (invented place):
-  BL-REFRESH v1
-  {"places":[{"ref":"a1b2c3d4","name":"Invented Pepper Bowl","booking":{"rule":{"kind":"days_ahead","days":30,"time":"09:00"},"url":"https://booking.example.test/pepper-bowl","source":"https://example.test/reservations","quote":"Reservations open 30 days ahead at 9 AM."}}]}
-
   Use images only from the place's site or a published page you read; include both image_url and image_page. Use an existing label whenever one fits, and send a new label only when none does. Jon reviews staged sets in Bright Lights → Places → From Chat. If a new label means an existing one, stage the corrected set again. find_places includes published opening hours when known. Hours come from the place's website and can be wrong; unknown isn't closed, and say when a day is unknown. Use open_on with today or a weekday name to filter by the day. If a read fails or times out, say so rather than guess. If staging fails or times out, print the complete BL-PLACES text so Jon can paste it into Bright Lights.
 
   To stage a discussion, such as a Reddit thread, as a crowd list, add `source` with `url`: the thread's own URL (…/comments/…, not a share link, even if you read an archived copy), `publisher`: where it was posted, such as r/FoodNYC, and `coverage`: "whole" if you read every comment, else "partial". On each place, `mentions` is how many different commenters you saw recommend it, counting everything you've read, never estimating what you haven't. Add up to 3 `quotes` in commenters' words (200 characters or fewer), each with its permalink only if you have it, and up to 8 `dishes` people say to order there, each with its own `mentions` only if you counted. Leave out jokes and places named only to be dismissed. Don't rank. Give each place its neighborhood as `area`, such as "Williamsburg" or "East Village", when the thread or you know it; the app searches Maps with it. A big thread can go in parts: each set with the same `source` adds to the same list, and staging it again only raises counts. If you can't read the thread, ask Jon to paste its text.
 
-  For BL-REFRESH, check the place's own site and booking page first for hours, status, website and booking rules; use an aggregator only when those say nothing. Never guess hours or infer booking rules. Copy ratings with counts from the page that prints them. Write known_for in your own words, at most two sentences, and list no more than five dishes. Use nothing_found when there is no reliable finding. Write each hours line as days then 24-hour ranges or closed: "Tu-Th 17:30-22:00", "Fr 12:00-15:00, 17:30-23:00", "Mo closed". Every source must be https; quote the page for status, hours, price and booking. Ask before stage_place_updates. If staging fails, print the complete BL-REFRESH text.
+
   """
 
   public static func make(
@@ -344,24 +340,39 @@ public enum BrightLightsMCPServer {
         "stay": .object(["type": .string("string")]), "limit": .object(["type": .string("integer"), "minimum": .integer(1), "maximum": .integer(25)])
       ], required: [])) { input in
         let payload = try Self.decode(RefreshPlacesInput.self, from: input)
-        return try read { db in try Self.placesToRefresh(payload, in: db, now: now()) }
+        let destination = inboxURL ?? (try? ChatAccessHelperFolder.existing(containerIdentifier: "iCloud.com.jonphillips.BrightLights", isDevelopment: isDevelopment, home: home).inboxURL)
+        let waiting = destination.map(Self.waitingRefs(in:)) ?? []
+        return try read { db in try Self.placesToRefresh(payload, in: db, now: now(), waiting: waiting) }
       },
-      MCPTool(name: "stage_place_updates", description: "Validate and stage a complete BL-REFRESH v1 text for review in Bright Lights. Ask Jon before calling.",
-        inputSchema: schema(["text": .object(["type": .string("string")])], required: ["text"]),
+      MCPTool(name: "stage_place_updates", description: "Stage what you found for places from places_to_refresh. Jon reviews it in the app, so call it without asking first. Leave out a field to change nothing; nothing can be cleared.",
+        inputSchema: refreshSchema(),
         annotations: .init(readOnly: false, destructive: false, openWorld: false)) { input in
-          let payload = try Self.decode(StagePlacesInput.self, from: input)
           _ = try read { _ in .json(true) }
-          let contract = try BLRefreshContract.decode(payload.text)
-          _ = try read { db in
-            let household = try Self.household(in: db)
-            let places = try Place.where { $0.householdID.eq(household.id) }.fetchAll(db)
-            for incoming in contract.places {
-              let place = try PlaceRefreshQueue.resolve(incoming.ref, in: places)
-              guard BLRefreshContract.validateName(incoming.name, matches: place.name) else {
-                throw ReadError("place \(incoming.ref): name '\(incoming.name)' does not match '\(place.name)'.")
+          let data = try JSONEncoder().encode(input)
+          let json = String(decoding: data, as: UTF8.self)
+          let inspected = BLRefreshContract.inspectJSON(json)
+          var problems = inspected.problems
+          let rawPlaces = input.objectValue?["places"]
+          if case let .array(rows) = rawPlaces {
+            let result = try read { db in
+              var resolutionProblems: [String] = []
+              let household = try Self.household(in: db)
+              let places = try Place.where { $0.householdID.eq(household.id) }.fetchAll(db)
+              for row in rows {
+                guard let object = row.objectValue, let ref = object["ref"]?.stringValue else { continue }
+                do {
+                  let place = try PlaceRefreshQueue.resolve(ref, in: places)
+                  if let name = object["name"]?.stringValue, !BLRefreshContract.validateName(name, matches: place.name) {
+                    resolutionProblems.append("place \(ref): name '\(name)' does not match '\(place.name)'.")
+                  }
+                } catch { resolutionProblems.append(error.localizedDescription) }
               }
+              return .json(resolutionProblems)
             }
-            return .json(true)
+            problems += try JSONDecoder().decode([String].self, from: Data(result.content[0].text.utf8))
+          }
+          guard problems.isEmpty, let contract = inspected.contract else {
+            throw BLRefreshContract.ContractError(problems.joined(separator: "\n"))
           }
           let destination: URL
           if let inboxURL { destination = inboxURL }
@@ -375,11 +386,12 @@ public enum BrightLightsMCPServer {
           }
           let stagedAt = now()
           let inbox = HandoffInbox(root: destination, fileExtension: "blrefresh")
-          _ = try inbox.stage(payload.text, slug: "Refresh \(Self.dateOnly(stagedAt)) \(contract.places.count)", now: stagedAt)
+          let staged = try inbox.stage("BL-REFRESH v1\n" + json, slug: "Refresh \(Self.dateOnly(stagedAt)) \(contract.places.count)", now: stagedAt)
+          let replaced = try Self.removeRefreshReplacements(for: Set(contract.places.map(\.ref)), except: staged.url, in: inbox, now: stagedAt)
           let emptyCount = contract.places.filter(\.nothing_found).count
           return .json(StageRefreshResult(staged: "\(contract.places.count) places · \(emptyCount) nothing found",
             next: "Jon reviews them in Bright Lights → Places → From Chat. Offer the next batch.",
-            warning: contract.warnings.isEmpty ? nil : contract.warnings))
+            ignored: Self.ignoredRefreshKeys(input), replaced: replaced))
         }
     ])
   }
@@ -422,6 +434,84 @@ public enum BrightLightsMCPServer {
         let previous = try? BLPlacesContract.decode(inbox.read(item)), previous.title == title else { continue }
       try FileManager.default.removeItem(at: item.url)
     }
+  }
+
+  private static func waitingRefs(in root: URL) -> Set<String> {
+    let inbox = HandoffInbox(root: root, fileExtension: "blrefresh")
+    return Set(((try? inbox.list()) ?? []).flatMap { item in
+      ((try? inbox.read(item)).flatMap { try? BLRefreshContract.decode($0) })?.places.map(\.ref) ?? []
+    })
+  }
+
+  private static func removeRefreshReplacements(for refs: Set<String>, except stagedURL: URL, in inbox: HandoffInbox, now: Date) throws -> Int {
+    var count = 0
+    for item in try inbox.list() where item.url.standardizedFileURL != stagedURL.standardizedFileURL {
+      guard (0...replacementWindow).contains(now.timeIntervalSince(item.stagedAt)),
+        let previous = (try? inbox.read(item)).flatMap({ try? BLRefreshContract.decode($0) }),
+        Set(previous.places.map(\.ref)).isSubset(of: refs) else { continue }
+      try FileManager.default.removeItem(at: item.url)
+      count += 1
+    }
+    return count
+  }
+
+  private static func ignoredRefreshKeys(_ input: MCPValue) -> [String] {
+    guard case let .array(rows) = input.objectValue?["places"] else { return [] }
+    let allowed: [String: Set<String>] = [
+      "place": ["ref", "name", "status", "hours", "website", "price", "known_for", "ratings", "menu", "booking", "nothing_found"],
+      "status": ["value", "source", "quote"], "website": ["value", "source", "quote"], "price": ["value", "source", "quote"],
+      "hours": ["lines", "source", "quote"], "known_for": ["value", "dishes", "source"],
+      "ratings": ["site", "value", "scale", "count", "url"], "menu": ["url"],
+      "booking": ["rule", "url", "source", "quote"], "rule": ["kind", "days", "months", "day_of_month", "months_ahead", "time", "at"]
+    ]
+    var ignored: [String] = (input.objectValue?.keys.filter { $0 != "places" }.sorted() ?? []).map { "set: \($0)" }
+    func inspect(_ value: MCPValue, kind: String, ref: String, path: String) {
+      if case let .array(items) = value { for item in items { inspect(item, kind: kind, ref: ref, path: path) }; return }
+      guard let object = value.objectValue, let keys = allowed[kind] else { return }
+      for key in object.keys.sorted() {
+        let childPath = path.isEmpty ? key : "\(path).\(key)"
+        guard keys.contains(key) else { ignored.append("\(ref): \(childPath)"); continue }
+        if allowed[key] != nil, let child = object[key] { inspect(child, kind: key, ref: ref, path: childPath) }
+      }
+    }
+    for row in rows { inspect(row, kind: "place", ref: row.objectValue?["ref"]?.stringValue ?? "?", path: "") }
+    return ignored
+  }
+
+  private static func refreshSchema() -> MCPValue {
+    func field(_ type: String, _ description: String, _ extra: [String: MCPValue] = [:]) -> MCPValue {
+      .object(extra.merging(["type": .string(type), "description": .string(description)]) { _, new in new })
+    }
+    func object(_ description: String, _ properties: [String: MCPValue], _ required: [String]) -> MCPValue {
+      .object(["type": .string("object"), "description": .string(description), "properties": .object(properties),
+        "required": .array(required.map(MCPValue.string))])
+    }
+    let source = field("string", "HTTPS page. Prefer the place's own site or booking page; use an aggregator only if those say nothing.")
+    func quote(_ max: Int) -> MCPValue { field("string", "Required words from the page.", ["minLength": .integer(1), "maxLength": .integer(max)]) }
+    func finding(_ value: MCPValue, _ description: String, quoteRequired: Bool) -> MCPValue {
+      object(description, ["value": value, "source": source, "quote": quote(300)], quoteRequired ? ["value", "source", "quote"] : ["value", "source"])
+    }
+    let rule = object("A flat booking rule; never infer a rule from a calendar.", [
+      "kind": field("string", "Rule kind.", ["enum": .array(["days_ahead", "same_day_months_ahead", "monthly", "fixed", "any_time", "no_reservations"].map(MCPValue.string))]),
+      "days": field("integer", "Required for days_ahead.", ["minimum": .integer(0), "maximum": .integer(365)]),
+      "months": field("integer", "Required for same_day_months_ahead.", ["minimum": .integer(1), "maximum": .integer(12)]),
+      "day_of_month": field("integer", "Required for monthly.", ["minimum": .integer(1), "maximum": .integer(31)]),
+      "months_ahead": field("integer", "Required for monthly.", ["minimum": .integer(0), "maximum": .integer(12)]),
+      "time": field("string", "Optional local release time HH:mm for days_ahead, same_day_months_ahead, or monthly."),
+      "at": field("string", "Required for fixed: local YYYY-MM-DDTHH:mm.")], ["kind"])
+    let rating = object("Rating and count as printed on its page.", ["site": field("string", "Rating site."), "value": field("number", "Rating value, from zero through scale.", ["minimum": .integer(0)]), "scale": field("number", "Positive rating scale.", ["exclusiveMinimum": .integer(0)]), "count": field("integer", "Number of ratings.", ["minimum": .integer(0)]), "url": source], ["site", "value", "scale", "count", "url"])
+    let place = object("A place returned by places_to_refresh.", [
+      "ref": field("string", "Reference returned by places_to_refresh.", ["minLength": .integer(1)]), "name": field("string", "Matching place name.", ["minLength": .integer(1)]),
+      "status": finding(field("string", "Closed means closed for good.", ["enum": .array(["open", "temporarily_closed", "closed"].map(MCPValue.string))]), "Status from a page; don't guess.", quoteRequired: true),
+      "hours": object("Published hours; never guess.", ["lines": field("array", "Days, then 24-hour ranges or closed: Tu-Th 17:30-22:00; Fr 12:00-15:00, 17:30-23:00; Mo closed; Sa 18:00-02:00 past midnight. A day can appear on more than one line. Leave out a day the page doesn't give.", ["items": field("string", "One hours line."), "minItems": .integer(1)]), "source": source, "quote": field("string", "Copy every hours line the page prints, not only the first.", ["minLength": .integer(1), "maxLength": .integer(600)])], ["lines", "source", "quote"]),
+      "website": finding(field("string", "HTTPS website URL."), "Official website.", quoteRequired: false),
+      "price": finding(field("integer", "Price level 1–4.", ["minimum": .integer(1), "maximum": .integer(4)]), "Price level.", quoteRequired: true),
+      "known_for": object("In your own words, at most two sentences.", ["value": field("string", "What the place is known for.", ["maxLength": .integer(300)]), "dishes": field("array", "At most five dishes named by the menu or reviews.", ["items": field("string", "Dish name."), "maxItems": .integer(5)]), "source": source], ["value", "source"]),
+      "ratings": field("array", "Ratings as printed with counts.", ["items": rating, "maxItems": .integer(6)]),
+      "menu": object("Menu link.", ["url": source], ["url"]),
+      "booking": object("Booking rule from an explicit statement.", ["rule": rule, "url": field("string", "Optional HTTPS booking link."), "source": source, "quote": quote(300)], ["rule", "source", "quote"]),
+      "nothing_found": field("boolean", "Use true when no reliable finding; don't combine with findings.")], ["ref", "name"])
+    return object("Places to stage.", ["places": field("array", "1–25 places.", ["items": place, "minItems": .integer(1), "maxItems": .integer(25)])], ["places"])
   }
 
   private static func household(in db: Database) throws -> Household {
@@ -798,7 +888,7 @@ public enum BrightLightsMCPServer {
     return facet
   }
 
-  private static func placesToRefresh(_ input: RefreshPlacesInput, in db: Database, now: Date) throws -> MCPToolResult {
+  private static func placesToRefresh(_ input: RefreshPlacesInput, in db: Database, now: Date, waiting: Set<String>) throws -> MCPToolResult {
     let household = try household(in: db)
     let places = try Place.where { $0.householdID.eq(household.id) }.fetchAll(db)
     let stays = try Stay.where { $0.householdID.eq(household.id) }.fetchAll(db)
@@ -834,7 +924,7 @@ public enum BrightLightsMCPServer {
       } else if let date = Self.parseDate(requested) {
         stayID = stays.first(where: { $0.dayRange(calendar: calendar).contains(calendar.startOfDay(for: date)) })?.id
       } else { throw ReadError("Unknown stay \(requested). Use next or a date within a stay.") }
-      guard stayID != nil else { return .json(RefreshCandidatesResult(places: [], total: 0)) }
+      guard stayID != nil else { return .json(RefreshCandidatesResult(places: [], total: 0, waiting: waiting.count)) }
     } else { stayID = nil }
     if let kind = input.kind, PlaceKind(rawValue: kind) == nil { throw ReadError("Unknown kind \(kind).") }
     let limit = min(max(input.limit ?? PlaceRefreshQueue.defaultLimit, 1), PlaceRefreshQueue.maximumLimit)
@@ -851,7 +941,7 @@ public enum BrightLightsMCPServer {
       return true
     }
     let candidates = PlaceRefreshQueue.due(places: filteredPlaces, plan: plan, now: now,
-      filter: stayID.map(PlaceRefreshQueue.Filter.stay))
+      filter: stayID.map(PlaceRefreshQueue.Filter.stay), waitingRefs: waiting)
     let outputs = candidates.prefix(limit).map { candidate -> RefreshCandidateOutput in
       let place = candidate.place
       let facts = place.facts
@@ -879,7 +969,7 @@ public enum BrightLightsMCPServer {
         },
         stay_day: candidate.planItem?.day.map(dateOnly), known_now: known, declined: declined)
     }
-    return .json(RefreshCandidatesResult(places: outputs, total: candidates.count))
+    return .json(RefreshCandidatesResult(places: outputs, total: candidates.count, waiting: waiting.count))
   }
 
   /// The check sheet's words, grouped: "to try", "to try · someday", "tried · our place", "not for us".

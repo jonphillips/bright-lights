@@ -32,6 +32,9 @@ import Testing
     let result = PlaceRefreshQueue.next(places: [oldest, recent, hoursUnknown, never, walkInPinned, pinned, boundary, notForUs],
       plan: plan, now: now, limit: 25)
     #expect(result.map(\.place.name) == ["Pinned", "Never", "Tried Hours", "Oldest", "Boundary"])
+    let waiting = Set([PlaceRefreshQueue.ref(for: pinned.id)])
+    #expect(!PlaceRefreshQueue.due(places: [pinned], plan: plan, now: now, waitingRefs: waiting).contains { $0.id == pinned.id })
+    #expect(PlaceRefreshQueue.due(places: [pinned], plan: plan, now: now).map(\.id) == [pinned.id])
   }
 
   @Test func appliesStayFilterAndCapsLimit() {

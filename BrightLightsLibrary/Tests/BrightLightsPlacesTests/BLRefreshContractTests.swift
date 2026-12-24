@@ -37,6 +37,18 @@ import Testing
     }
   }
 
+  @Test func collectsProblemsAndAcceptsLongHoursQuotes() throws {
+    let raw = #"{"places":[{"ref":"first","name":"One","price":{"value":5,"source":"https://example.test","quote":"Price"},"hours":{"lines":["bad"],"source":"https://example.test","quote":"Hours"}},{"ref":"second","name":"Two","status":{"value":"wrong","source":"https://example.test","quote":"Status"},"menu":{"url":"http://example.test"}}]}"#
+    do { _ = try BLRefreshContract.decode(raw); Issue.record("Expected four problems") }
+    catch { #expect(error.localizedDescription.components(separatedBy: "\n").count == 4) }
+    for length in [600, 601] {
+      let quote = String(repeating: "x", count: length)
+      let text = #"{"places":[{"ref":"first","name":"One","hours":{"lines":["Tu-Th 17:30-22:00","Fr 12:00-15:00","Fr 17:30-23:00","Sa 18:00-02:00"],"source":"https://example.test","quote":"\#(quote)"}}]}"#
+      if length == 600 { #expect(throws: Never.self) { try BLRefreshContract.decode(text) } }
+      else { #expect(throws: BLRefreshContract.ContractError.self) { try BLRefreshContract.decode(text) } }
+    }
+  }
+
   @Test func nameFoldContainmentAndMismatch() {
     #expect(BLRefreshContract.validateName("Cafe Invented", matches: "Café Invented"))
     #expect(BLRefreshContract.validateName("Invented", matches: "The Invented Café"))
@@ -58,7 +70,7 @@ import Testing
   }
 
   @Test func everyRuleFailsNamingThePlace() throws {
-    let long = String(repeating: "a", count: 301)
+    let long = String(repeating: "a", count: 601)
     let ok = #""source":"https://example.test","quote":"Quoted""#
     let invalid: [(finding: String, message: String)] = [
       (#""status":{"value":"shut",\#(ok)}"#, "status must be"),
