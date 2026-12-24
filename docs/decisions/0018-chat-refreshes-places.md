@@ -14,6 +14,10 @@ app makes no model calls for any of it.*
 *Extended 2026-12-22 by [ADR-0025](0025-try-for-a-table.md): a restaurant marked Try for a table gets openings (D10) and
 an event (D11) for every upcoming stay, without a pin, and a booked table ends them.*
 
+*[Amendment 1](#amendment-1--the-tool-says-its-own-format-and-a-refresh-says-what-it-looked-for-2026-12-23) proposed
+2026-12-23, after the first real refresh: the stage tool takes typed arguments, places waiting for review leave the
+queue, and a refresh records each field it looked for.*
+
 ## Context
 
 Jon, 2026-12-07, on M9's nightly hours read: "I actually have spare tokens currently in the ChatGPT world. And it
@@ -259,3 +263,75 @@ What exists:
 - **ADR-0017 Amendment 1** takes the model out of the Mac's nightly hours read.
 - **Calendar access** on iOS, asked for only when Jon turns Booking reminders on.
 - **No API cost.** The app makes no model calls for a refresh. Jon's chat subscription pays for the searching.
+
+## Amendment 1 — The tool says its own format, and a refresh says what it looked for (2026-12-23)
+
+Written after the first real refresh from ChatGPT. It read ten places and staged six, and Jon accepted them.
+ChatGPT then wrote up what it wanted changed. This amendment takes what the staged file and the code bear out.
+
+### What the first refresh showed
+
+- **The format was found by trial and error.** `stage_place_updates` takes one string, `text`, and its description
+  gives no fields. The format is only in the server instructions, whose one example has a booking rule and no hours.
+  The check stops at the first problem, so each mistake cost a call.
+- **An unknown field vanished.** Every place carried an `address`. The decoder dropped it and said nothing.
+- **Only hours came back.** No place had a status, a price or a booking rule, and nothing said whether ChatGPT had
+  looked. Accepting still set `refreshedAt`, so all six left the queue for 60 days.
+- **Four places came back with nothing at all.** `nothing_found` exists for them and wasn't used, so they're still due.
+- **The quotes fell short of the hours.** Three of the six quoted one line of a longer table. The hours were right when
+  checked against the sites, but Jon couldn't have known that from the review.
+- **"Offer the next batch" returns the same batch.** The queue reads only the database, and nothing changes there until
+  Jon accepts. Found in the code, not in the refresh.
+
+### Decision
+
+1. **`stage_place_updates` takes `places`, typed.** The tool's JSON Schema carries every field, its allowed values, an
+   example for the hours lines, and D4's rules beside the field each one governs. The server instructions keep one
+   sentence. The helper writes the same `BL-REFRESH v1` file as before, so the inbox, the review and Paste don't change,
+   and a chat without the tool prints that contract line followed by the same JSON.
+2. **Every problem comes back at once,** each naming its place and field. A set with a problem still stages nothing: one
+   corrected call is cheap, and part of a set would give Jon more sets to review. Fields we don't know are
+   listed in the result as ignored.
+3. **A place waiting for review isn't due.** `places_to_refresh` leaves out places in a waiting refresh file and says how
+   many there are. Staging again within the hour replaces an earlier waiting set when the new one covers all its places.
+4. **The chat doesn't ask before staging.** ChatGPT already confirms every tool that isn't read-only (D3), and Jon's tap
+   in the app is the only write. "Refresh some places" reads a batch, looks it up, stages it and offers the next.
+5. **Each field has its own looked-up date.** The chat lists in `not_found` the fields it looked for and couldn't
+   establish. Accepting records a date for each field found or not found, in the place's `dossier`. A place is due
+   when its status, hours or booking (food and drink only) hasn't been looked up in 60 days. The read says why each
+   place is due and which fields to look for. A field the chat never mentions stays due. `not_found` replaces
+   `nothing_found` in the tool; files that have it still read.
+6. **A note for Jon.** Each place can carry one `note`, at most 300 characters, for what the fields can't say: two pages
+   disagree, the place seems to have moved, the site wouldn't load, holiday hours. The review shows it. Nothing stores it.
+7. **Nothing found isn't confirmed.** The review counts places whose facts were confirmed apart from places where the
+   chat found nothing.
+8. **Two loops end.** A place closed for good is never due. A place pinned to a stay without a booking rule comes first
+   only until its booking has been looked up in the last 14 days; D2 returned it every time.
+
+### Considered and rejected
+
+- **A date, source, confidence and retry schedule for every field, as records.** One date per field answers "should a chat
+  look again?". Values already keep their source and quote. Confidence scored by the model that did the research
+  tells Jon less than the page and the quote do.
+- **Seven research outcomes.** Found, not found and a note cover them. A confirmed value is a finding equal to ours, which
+  the review already folds away.
+- **Several sources per value.** One page and its quote is what Jon checks. A second page matters when it disagrees, and
+  the note says so.
+- **Staging the good places and returning the bad ones.** See 2.
+- **Snapshot identifiers and stale-set checks.** The review compares a set with today's data when it opens, so an old set
+  can't silently undo a newer edit.
+- **A refresh-status tool, paging and coverage over time.** `places_to_refresh` gives the number due and the number
+  waiting. The next call is the next page.
+- **Date-specific hours.** `WeeklyHours` has no dates, and hours for one holiday are stale by the next stay. The note
+  carries them.
+- **Changing a name or address from a refresh.** Those come from Maps when a place is matched, and `ref` checks depend on
+  the name. A move goes in the note, and Jon fixes the place.
+- **Checking the quote against the hours in code.** Sites print times too many ways ("5 to late", "noon") for a check that
+  wouldn't reject good hours. The field asks for every hours line and allows 600 characters.
+- **The same change for `stage_places`.** It has the same shape and no reported trouble. Do it if this one works.
+
+### Consequences
+
+- No new column and no CloudKit change: the dates live in `dossier`, which stays version 1. A device on an older build
+  drops them when it rewrites that place's facts, and the cost is one extra lookup.
+- An older build can't read a quote longer than 300 characters and shows that set as unreadable until it updates.
