@@ -695,10 +695,11 @@ private actor S4CallLog {
     let candidate = try #require(candidates.first { $0["ref"] as? String == ref })
     #expect(candidate["why"] as? String == "never refreshed")
     #expect((candidate["look_for"] as? [String])?.contains("status") == true)
-    let (_, legacyError) = try await callResult("stage_place_updates", arguments: ["places": [[
+    let (legacy, legacyError) = try await callResult("stage_place_updates", arguments: ["places": [[
       "ref": ref, "name": "Cafe Invented", "nothing_found": true
     ]]], on: server)
     #expect(legacyError)
+    #expect(legacy.contains("include a finding, not_found, or a note."))
     let (staged, isError) = try await callResult("stage_place_updates", arguments: ["places": [["ref": ref, "name": "Cafe Invented", "not_found": ["status"]]]], on: server)
     #expect(!isError)
     #expect(staged.contains("1 places · 1 nothing found"))

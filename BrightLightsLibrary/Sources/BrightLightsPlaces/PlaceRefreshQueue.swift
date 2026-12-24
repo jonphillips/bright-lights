@@ -171,7 +171,10 @@ public struct PlaceRefreshQueue: Sendable {
   }
 
   private static func reason(for place: Place, pinned: Candidate?) -> Reason {
-    if let stay = pinned?.stay { return .pinned(stay.arrivesOn.formatted(date: .abbreviated, time: .omitted)) }
+    if let stay = pinned?.stay {
+      return .pinned(stay.arrivesOn.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted,
+        locale: Locale(identifier: "en_US"), timeZone: TimeZone(identifier: "America/New_York")!)))
+    }
     if needsTableRefresh(place) { return .trying }
     if let date = place.facts.refreshedAt ?? RefreshField.allCases.compactMap({ lastLookedUp($0, in: place) }).max() {
       return .last(date)

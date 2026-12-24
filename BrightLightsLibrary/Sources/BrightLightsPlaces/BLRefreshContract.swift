@@ -218,7 +218,7 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
         // Check cross-field conflicts even when another finding failed to decode.
         do { try validate(place) } catch {
           for message in error.localizedDescription.components(separatedBy: "\n") {
-            let absentAfterRepair = message.contains("include findings or nothing_found") && !place.nothing_found && removedAField
+            let absentAfterRepair = message.hasSuffix(completenessProblem) && removedAField
             if !absentAfterRepair && !problems.contains(message) { problems.append(message) }
           }
         }
@@ -300,6 +300,7 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
   }
 
   private static let identityProblem = "ref and name are required."
+  private static let completenessProblem = "include a finding, not_found, or a note."
 
   private static func validate(_ place: Place, checkCompleteness: Bool = true) throws {
     var problems: [String] = []
@@ -313,11 +314,11 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
     }
     check(!place.ref.isEmpty && !place.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, identityProblem)
     let findings = !place.foundFields.isEmpty
-    if place.not_found == nil && place.note == nil {
+    if place.not_found == nil && place.note == nil && (findings || place.nothing_found) {
       check(place.nothing_found != findings, "include findings or nothing_found: true, not both.")
     } else {
       check(!checkCompleteness || findings || !(place.not_found ?? []).isEmpty
-        || !(place.note ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "include a finding, not_found, or a note.")
+        || !(place.note ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, completenessProblem)
       for field in RefreshField.allCases where place.foundFields.contains(field) && (place.not_found ?? []).contains(field) {
         check(false, "\(field.rawValue) cannot be both found and not_found.")
       }

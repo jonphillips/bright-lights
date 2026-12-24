@@ -19,7 +19,7 @@ import Testing
     if case .pinned = day13.reason { Issue.record("Booking should not be prioritized on day 13") }
     #expect(!PlaceRefreshQueue.lookFor(day13, now: now).contains(.booking))
     let pinned = try #require(PlaceRefreshQueue.due(places: [place], plan: plan, now: now.addingTimeInterval(86_400)).first)
-    if case .pinned = pinned.reason {} else { Issue.record("Booking should be prioritized on day 14") }
+    #expect(pinned.reason == .pinned("Jan 15, 2027"))
     #expect(PlaceRefreshQueue.lookFor(pinned, now: now.addingTimeInterval(86_400)).contains(.booking))
     var complete = place
     complete.facts = try #require(PlaceFacts(dossier: .init(lookedUp: [.status: now, .hours: now, .booking: now]), refreshedAt: now))
