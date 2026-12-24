@@ -77,7 +77,6 @@ final class AppRouter {
     guard self.isRegularWidth != isRegularWidth else { return }
     self.isRegularWidth = isRegularWidth
     if isRegularWidth {
-      if selection == nil { selection = .comingUp }
       if !hasSetInitialInspectorVisibility {
         inspectorPresented = true
         hasSetInitialInspectorVisibility = true

@@ -18,11 +18,18 @@ final class StaysUITests: BrightLightsUITestCase {
     let details = app.buttons["Details for \(name)"]
     XCTAssertTrue(details.waitForExistence(timeout: 10), app.debugDescription)
     details.tap()
-    let title = app.staticTexts["place-detail-title-\(name)"]
+    let title = app.staticTexts["place-detail-metadata"]
     XCTAssertTrue(title.waitForExistence(timeout: 5), app.debugDescription)
     app.navigationBars.buttons["BackButton"].tap()
     let target = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
     XCTAssertTrue(target.waitForExistence(timeout: 10), app.debugDescription)
+    let log = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Log visit"))
+      .allElementsBoundByIndex.first { abs($0.frame.midY - target.frame.midY) < 20 }
+    guard let log else { return XCTFail("Missing visit action for \(name)") }
+    app.coordinate(withNormalizedOffset: CGVector(
+      dx: (log.frame.maxX + 8) / app.frame.width, dy: target.frame.midY / app.frame.height
+    )).tap()
+    XCTAssertTrue(target.isSelected, app.debugDescription)
     target.tap()
     XCTAssertTrue(target.isSelected, app.debugDescription)
     XCTAssertFalse(title.exists, app.debugDescription)

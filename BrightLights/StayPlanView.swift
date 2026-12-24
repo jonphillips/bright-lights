@@ -697,12 +697,13 @@ struct StayPlanView: View {
             .font(.subheadline.weight(.semibold)).foregroundStyle(.green)
         }
         .buttonStyle(.plain)
-        .padding(.trailing, 16)
       } else {
         Button("Log visit") { visitingPlace = planned }
           .buttonStyle(.bordered)
           .accessibilityLabel("Log visit to \(planned.place.name)")
-          .padding(.trailing, 16)
+      }
+      VisitRowEdge {
+        if let select { select() } else { openedPlaceID = planned.place.id }
       }
     }
     .contextMenu {
@@ -875,7 +876,7 @@ private struct ReservationRow: View {
         .accessibilityLabel("Details for \(place.name)")
       }
       Button("Log visit", action: logVisit).buttonStyle(.bordered)
-        .padding(.trailing, 16)
+      VisitRowEdge(action: select ?? openPlace)
     }
     .contextMenu {
       Button("Not this", systemImage: "xmark", action: dismiss)

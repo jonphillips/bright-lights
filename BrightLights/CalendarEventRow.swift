@@ -18,7 +18,7 @@ struct CalendarEventRow: View {
   var dismiss: (() -> Void)? = nil
 
   var body: some View {
-    HStack(spacing: 10) {
+    HStack(spacing: 0) {
       Button(action: openEvent) {
         HStack(alignment: .top, spacing: 8) {
           Image(systemName: "calendar").foregroundStyle(Color(hexRGB: tintHex) ?? .secondary)
@@ -42,9 +42,11 @@ struct CalendarEventRow: View {
       }
       .buttonStyle(.plain)
       if let openInCalendar {
-        Button("Open in Calendar", systemImage: "info.circle", action: openInCalendar)
-          .labelStyle(.iconOnly).buttonStyle(.borderless)
-          .frame(width: 44, height: 44)
+        Button(action: openInCalendar) {
+          Image(systemName: "info.circle").frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Open in Calendar")
       }
       if let offer = row.offer {
         switch offer {
@@ -56,11 +58,24 @@ struct CalendarEventRow: View {
           if let addPlace { Button("Add \(venue)") { addPlace(venue) }.buttonStyle(.bordered) }
         }
       }
+      VisitRowEdge(action: openEvent)
     }
-    .padding(.trailing, 16)
     .contextMenu {
       if row.offer != nil, let dismiss { Button("Not this", systemImage: "xmark", action: dismiss) }
       Button("Open in Calendar", systemImage: "arrow.up.forward.app", action: openInCalendar ?? openEvent)
     }
+  }
+}
+
+/// The trailing inset belongs to the row's primary action.
+struct VisitRowEdge: View {
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      Color.clear.frame(width: 16, height: 44).contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityHidden(true)
   }
 }

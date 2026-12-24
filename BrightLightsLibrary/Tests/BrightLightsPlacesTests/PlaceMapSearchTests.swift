@@ -13,14 +13,16 @@ import Testing
     places[1].kind = .food
     places.append(makePlace("The Café Annex"))
     places.append(makePlace("Café Elsewhere", householdID: UUID()))
+    let foodFilter = PlaceFilter(kind: .food)
+    #expect(!foodFilter.filtered(places).contains { $0.id == places[0].id })
     let result = PlaceCheckSheet.searching(places, householdID: householdID, query: " CAFE ",
-      visits: [], memberships: [:], today: .now)
+      visits: [], filter: foodFilter, today: .now)
     #expect(result.filteredPlaces.count == 8)
     #expect(result.groups.flatMap(\.rows).contains { $0.place.standing == .notForUs })
     #expect(PlaceCheckSheet.searching(places, householdID: householdID, query: "invented",
-      visits: [], memberships: [:], today: .now).filteredPlaces.count == 7)
+      visits: [], filter: foodFilter, today: .now).filteredPlaces.count == 7)
     #expect(PlaceCheckSheet.searching(places, householdID: householdID, query: "   ",
-      visits: [], memberships: [:], today: .now).filteredPlaces.isEmpty)
+      visits: [], filter: foodFilter, today: .now).filteredPlaces.isEmpty)
   }
 
   @Test func matchesPrefixesBeforeContainsIgnoringCaseAndAccentsAcrossAllPlaces() {

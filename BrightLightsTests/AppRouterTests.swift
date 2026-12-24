@@ -17,9 +17,13 @@ struct AppRouterTests {
 
   @Test func phoneSelectionRoutesThroughMore() {
     let router = AppRouter(browserModel: BrowserModel())
-    for screen in AppScreen.allCases {
+    let expected: [(AppScreen, PhoneTab)] = [
+      (.whileHere, .screen(.whileHere)), (.places, .screen(.places)), (.lists, .screen(.lists)),
+      (.comingUp, .screen(.comingUp)), (.new, .more), (.capture, .more), (.stays, .more), (.settings, .more)
+    ]
+    for (screen, tab) in expected {
       router.selection = screen
-      #expect(router.phoneTab == PhoneTab.tab(for: screen))
+      #expect(router.phoneTab == tab)
       if PhoneTab.moreScreens.contains(screen) { #expect(router.morePath == [screen]) }
     }
     router.selection = .places
@@ -34,6 +38,10 @@ struct AppRouterTests {
     router.selectPhoneTab(.more)
     #expect(router.selection == nil)
     #expect(router.morePath.isEmpty)
+    router.setRegularWidth(true)
+    #expect(router.selection == nil)
+    router.setRegularWidth(false)
+    #expect(router.phoneTab == .more)
   }
 
   @Test func openingListSelectsListsAndSetsItsNavigationPath() {

@@ -76,7 +76,7 @@ struct PlacesView: View {
   private var projection: PlaceCheckSheet {
     if isSearchingPlaces, let household {
       return .searching(places, householdID: household.id, query: placeSearch, visits: visits,
-        memberships: listMemberships, today: dateNow)
+        filter: placeFilter, today: dateNow)
     }
     return PlaceCheckSheet(places: householdPlaces, visits: visits, filter: placeFilter, today: dateNow)
   }
@@ -357,7 +357,7 @@ struct PlacesView: View {
         destination = .dossier(id)
       }
     }
-    .sheet(item: searchDestination) { _ in
+    .sheet(item: searchDestination, onDismiss: { mapsQuery = "" }) { _ in
       NavigationStack { AddPlaceView(householdID: household?.id, initialQuery: mapsQuery) { place in destination = .detail(place) } }
     }
     .sheet(item: detailDestination, onDismiss: {
@@ -472,7 +472,7 @@ struct PlacesView: View {
             }
           }
         }
-        if showsLocationLoading {
+        if showsLocationLoading && !isSearchingPlaces {
           ProgressView("Finding where you are…")
         } else if isSearchingPlaces && projection.groups.isEmpty {
           ContentUnavailableView {
@@ -1392,7 +1392,6 @@ struct PlaceDetailView: View {
       Section {
         if case .navigationBar = chrome {
           Text(currentPlace.name).font(.title2.weight(.semibold))
-            .accessibilityIdentifier("place-detail-title-\(currentPlace.name)")
         }
         if let address = currentPlace.address, !address.isEmpty {
           Text(placeMetadata(labels: labels)).font(.subheadline).foregroundStyle(.secondary)
