@@ -7,7 +7,7 @@ Summary: A chat gets a place refresh right on its first call and never gets the 
 Read the amendment, and D2 to D8 above it.
 
 - [ ] **S1** — Right the first time
-- [ ] **S2** — What was looked for
+- [x] **S2** — What was looked for
 
 Each slice is one dispatch and one PR, in this order. S1's PR sets `NEXT_UP.md` to S2. Every fixture is invented.
 

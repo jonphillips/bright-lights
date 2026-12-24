@@ -4,6 +4,24 @@ import Foundation
 import Testing
 
 @Suite struct BLRefreshContractTests {
+  @Test func lookupFieldsAndNotesAreValidated() throws {
+    let prefix = #"{"places":[{"ref":"abc","name":"Cafe Invented","#
+    let searched = try BLRefreshContract.decode(prefix + #""not_found":["status","booking"],"note":"Pages disagree."}]}"#)
+    #expect(searched.places[0].searchedFields == [.status, .booking])
+    let note = try BLRefreshContract.decode(prefix + #""note":"Site unavailable.","nothing_found":true}]}"#)
+    #expect(note.places[0].searchedFields.isEmpty)
+    let legacy = try BLRefreshContract.decode(prefix + #""nothing_found":true}]}"#)
+    #expect(legacy.places[0].searchedFields == Set(RefreshField.allCases))
+    #expect(throws: (any Error).self) {
+      try BLRefreshContract.decode(prefix + #""not_found":["status"],"status":{"value":"open","source":"https://example.test","quote":"Open"}}]}"#)
+    }
+    #expect(throws: (any Error).self) {
+      try BLRefreshContract.decode(prefix + #""not_found":["unknown"]}]}"#)
+    }
+    #expect(throws: (any Error).self) {
+      try BLRefreshContract.decode(prefix + "\"note\":\"" + String(repeating: "x", count: 301) + "\"}]}")
+    }
+  }
   @Test func decodesEveryBookingRuleAndHeaderlessWarning() throws {
     let rules = [
       #"{"kind":"days_ahead","days":30,"time":"09:00"}"#,

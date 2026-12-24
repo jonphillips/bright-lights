@@ -4,6 +4,9 @@ import BrightLightsSchema
 
 public struct PlaceRefreshQueue: Sendable {
   public enum Filter: Equatable, Sendable { case stay(UUID) }
+  public enum Reason: Equatable, Sendable {
+    case pinned(String), trying, never, last(Date)
+  }
 
   public struct Plan: Equatable, Sendable {
     public var item: StayPlanItem
@@ -15,6 +18,7 @@ public struct PlaceRefreshQueue: Sendable {
     public var place: Place
     public var stay: Stay?
     public var planItem: StayPlanItem?
+    public var reason: Reason = .never
     public var id: UUID { place.id }
     public var ref: String { Self.ref(for: place.id) }
 
@@ -32,6 +36,48 @@ public struct PlaceRefreshQueue: Sendable {
   public static let maximumLimit = 25
   /// ADR-0018 D2's 60-day skip, expressed as 60 days × 24 hours × 60 minutes × 60 seconds.
   public static let refreshInterval: TimeInterval = 60 * 24 * 60 * 60
+  /// ADR-0018 Amendment 1's pinned-booking interval.
+  public static let pinnedBookingInterval: TimeInterval = 14 * 24 * 60 * 60
+
+  public static func lastLookedUp(_ field: RefreshField, in place: Place) -> Date? {
+    let facts = place.facts
+    let dossier = facts.dossier
+    let valueDate: Date? = switch field {
+    case .status: dossier.sources.businessStatus?.at
+    case .hours: place.hours?.readAt
+    case .website: dossier.sources.websiteURL?.at
+    case .price: dossier.sources.priceLevel?.at
+    case .knownFor: ([dossier.knownFor?.source.at] + dossier.dishes.map { Optional($0.source.at) }).compactMap { $0 }.max()
+    case .ratings: dossier.ratings.map(\.seenAt).max()
+    case .menu: dossier.menuURL?.source.at
+    case .booking:
+      ([facts.bookingWindow?.foundAt, dossier.sources.bookingURL?.at,
+        dossier.walkInOnly ? facts.refreshedAt : nil]).compactMap { $0 }.max()
+    }
+    return [dossier.lookedUp[field], valueDate].compactMap { $0 }.max()
+  }
+
+  public static func lookFor(_ place: Place, now: Date) -> [RefreshField] {
+    RefreshField.allCases.filter { field in
+      if field == .booking && !countsBooking(place) { return false }
+      return lastLookedUp(field, in: place).map { now.timeIntervalSince($0) >= refreshInterval } ?? true
+    }
+  }
+
+  public static func lookFor(_ candidate: Candidate, now: Date) -> [RefreshField] {
+    var fields = Set(lookFor(candidate.place, now: now))
+    if countsBooking(candidate.place) {
+      if case .pinned = candidate.reason { fields.insert(.booking) }
+      if case .trying = candidate.reason { fields.insert(.booking) }
+    }
+    return RefreshField.allCases.filter(fields.contains)
+  }
+
+  private static func countsBooking(_ place: Place) -> Bool { place.kind == .food || place.kind == .drink }
+
+  private static func bookingIsRecent(_ place: Place, since date: Date) -> Bool {
+    lastLookedUp(.booking, in: place).map { $0 >= date } ?? false
+  }
 
   public static func ref(for id: UUID) -> String {
     let digest = SHA256.hash(data: Data(id.uuidString.lowercased().utf8))
@@ -74,7 +120,9 @@ public struct PlaceRefreshQueue: Sendable {
     }
     let upcomingPlans = matchingPlans.filter { ($0.stay?.dayRange(calendar: calendar).upperBound ?? .distantPast) >= today }
     var pinnedPriority: [UUID: Candidate] = [:]
-    for candidate in upcomingPlans where candidate.place.facts.bookingWindow == nil && !candidate.place.facts.dossier.walkInOnly {
+    for candidate in upcomingPlans where countsBooking(candidate.place)
+      && candidate.place.facts.bookingWindow == nil && !candidate.place.facts.dossier.walkInOnly
+      && (lastLookedUp(.booking, in: candidate.place).map { now.timeIntervalSince($0) >= pinnedBookingInterval } ?? true) {
       if let current = pinnedPriority[candidate.place.id],
         (current.stay?.arrivesOn ?? .distantFuture) <= (candidate.stay?.arrivesOn ?? .distantFuture) { continue }
       pinnedPriority[candidate.place.id] = candidate
@@ -84,7 +132,10 @@ public struct PlaceRefreshQueue: Sendable {
       if place.facts.businessStatus == .closed || waitingRefs.contains(ref(for: place.id)) { return false }
       if stayFilter != nil && !matchingPlans.contains(where: { $0.place.id == place.id }) { return false }
       if pinnedPriority[place.id] != nil || needsTableRefresh(place) { return true }
-      return place.facts.refreshedAt.map { now.timeIntervalSince($0) >= refreshInterval } ?? true
+      return [RefreshField.status, .hours, .booking].contains { field in
+        if field == .booking && !countsBooking(place) { return false }
+        return lastLookedUp(field, in: place).map { now.timeIntervalSince($0) >= refreshInterval } ?? true
+      }
     }
     // The stay a place is shown with: its first-tier stay, else its earliest stay that hasn't ended. Never an ended one.
     var byID = pinnedPriority
@@ -112,13 +163,26 @@ public struct PlaceRefreshQueue: Sendable {
         return (lhs.facts.refreshedAt ?? .distantPast) < (rhs.facts.refreshedAt ?? .distantPast)
       }
       return NameOrder.areInIncreasingOrder(lhs.name, rhs.name)
-    }.map { place in byID[place.id] ?? Candidate(place: place) }
+    }.map { place in
+      var candidate = byID[place.id] ?? Candidate(place: place)
+      candidate.reason = reason(for: place, pinned: pinnedPriority[place.id])
+      return candidate
+    }
+  }
+
+  private static func reason(for place: Place, pinned: Candidate?) -> Reason {
+    if let stay = pinned?.stay { return .pinned(stay.arrivesOn.formatted(date: .abbreviated, time: .omitted)) }
+    if needsTableRefresh(place) { return .trying }
+    if let date = place.facts.refreshedAt ?? RefreshField.allCases.compactMap({ lastLookedUp($0, in: place) }).max() {
+      return .last(date)
+    }
+    return .never
   }
 
   private static func needsTableRefresh(_ place: Place) -> Bool {
-    guard let since = place.triesForTableSince, place.facts.bookingWindow == nil,
+    guard countsBooking(place), let since = place.triesForTableSince, place.facts.bookingWindow == nil,
       place.facts.businessStatus != .closed, !place.facts.dossier.walkInOnly else { return false }
-    return place.facts.refreshedAt.map { $0 < since } ?? true
+    return !bookingIsRecent(place, since: since)
   }
 
   private static func tier(_ place: Place) -> Int {

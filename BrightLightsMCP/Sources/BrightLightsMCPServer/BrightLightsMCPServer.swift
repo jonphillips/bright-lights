@@ -165,10 +165,18 @@ private struct RefreshCandidateOutput: Encodable, Sendable {
   var stay_day: String?
   var known_now: [String]
   var declined: [DeclinedOutput]
+  var why: String
+  var look_for: [RefreshField]
 }
 private struct DeclinedOutput: Encodable, Sendable { var field: String; var value: String }
 private struct RefreshCandidatesResult: Encodable, Sendable { var places: [RefreshCandidateOutput]; var total: Int; var waiting: Int }
-private struct StageRefreshResult: Encodable, Sendable { var staged: String; var next: String; var ignored: [String]; var replaced: Int }
+private struct StageRefreshResult: Encodable, Sendable {
+  var staged: String
+  var next: String
+  var ignored: [String]
+  var replaced: Int
+  var unanswered: [String]
+}
 private struct ListOutput: Encodable, Sendable {
   var title: String
   var short_name: String
@@ -373,6 +381,28 @@ public enum BrightLightsMCPServer {
           guard problems.isEmpty, let contract = inspected.contract else {
             throw BLRefreshContract.ContractError(problems.joined(separator: "\n"))
           }
+          let dueResult = try read { db in
+            let household = try Self.household(in: db)
+            let candidates = try Self.refreshCandidates(household: household, in: db, now: now())
+            let fields = Dictionary(uniqueKeysWithValues: candidates.map {
+              ($0.ref, PlaceRefreshQueue.lookFor($0, now: now()))
+            })
+            return .json(fields)
+          }
+          let dueFields = try JSONDecoder().decode([String: [RefreshField]].self, from: Data(dueResult.content[0].text.utf8))
+          let unanswered = contract.places.compactMap { place -> String? in
+            let missing = (dueFields[place.ref] ?? []).filter { !place.searchedFields.contains($0) }
+            return missing.isEmpty ? nil : "\(place.ref): \(missing.map(\.rawValue).joined(separator: ", "))"
+          }
+          var fileObject = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+          if var rows = fileObject["places"] as? [[String: Any]] {
+            for index in rows.indices where contract.places[index].foundFields.isEmpty {
+              rows[index]["nothing_found"] = true
+            }
+            fileObject["places"] = rows
+          }
+          let fileData = try JSONSerialization.data(withJSONObject: fileObject, options: [.sortedKeys])
+          let fileJSON = String(decoding: fileData, as: UTF8.self)
           let destination: URL
           if let inboxURL { destination = inboxURL }
           else {
@@ -385,12 +415,12 @@ public enum BrightLightsMCPServer {
           }
           let stagedAt = now()
           let inbox = HandoffInbox(root: destination, fileExtension: "blrefresh")
-          let staged = try inbox.stage("BL-REFRESH v1\n" + json, slug: "Refresh \(Self.dateOnly(stagedAt)) \(contract.places.count)", now: stagedAt)
+          let staged = try inbox.stage("BL-REFRESH v1\n" + fileJSON, slug: "Refresh \(Self.dateOnly(stagedAt)) \(contract.places.count)", now: stagedAt)
           let replaced = Self.removeRefreshReplacements(for: Set(contract.places.map(\.ref)), except: staged.url, in: inbox, now: stagedAt)
-          let emptyCount = contract.places.filter(\.nothing_found).count
+          let emptyCount = contract.places.filter { $0.foundFields.isEmpty }.count
           return .json(StageRefreshResult(staged: "\(contract.places.count) places · \(emptyCount) nothing found",
             next: "Jon reviews them in Bright Lights → Places → From Chat. Offer the next batch.",
-            ignored: Self.ignoredRefreshKeys(input), replaced: replaced))
+            ignored: Self.ignoredRefreshKeys(input), replaced: replaced, unanswered: unanswered))
         }
     ])
   }
@@ -511,7 +541,10 @@ public enum BrightLightsMCPServer {
       "ratings": field("array", "Ratings as printed with counts.", ["items": rating, "maxItems": .integer(6)]),
       "menu": object("Menu link.", ["url": source], ["url"]),
       "booking": object("Booking rule from an explicit statement.", ["rule": rule, "url": field("string", "Optional HTTPS booking link."), "source": source, "quote": quote(300)], ["rule", "source", "quote"]),
-      "nothing_found": field("boolean", "Use true when no reliable finding; don't combine with findings.")], ["ref", "name"])
+      "not_found": field("array", "Fields you looked for and could not establish. Omit fields you did not look for.",
+        ["items": field("string", "A field without a reliable finding.",
+          ["enum": .array(RefreshField.allCases.map { .string($0.rawValue) })])]),
+      "note": field("string", "A note for Jon about disagreements or other context.", ["maxLength": .integer(300)])], ["ref", "name"])
     return object("Places to stage.", ["places": field("array", "1–25 places.", ["items": place, "minItems": .integer(1), "maxItems": .integer(25)])], ["places"])
   }
 
@@ -889,6 +922,16 @@ public enum BrightLightsMCPServer {
     return facet
   }
 
+  private static func refreshCandidates(household: Household, in db: Database, now: Date) throws -> [PlaceRefreshQueue.Candidate] {
+    let places = try Place.where { $0.householdID.eq(household.id) }.fetchAll(db)
+    let stays = try Stay.where { $0.householdID.eq(household.id) }.fetchAll(db)
+    let stayByID = Dictionary(uniqueKeysWithValues: stays.map { ($0.id, $0) })
+    let plan = try StayPlanItem.fetchAll(db).compactMap { item in
+      stayByID[item.stayID].map { PlaceRefreshQueue.Plan(item: item, stay: $0) }
+    }
+    return PlaceRefreshQueue.due(places: places, plan: plan, now: now)
+  }
+
   private static func placesToRefresh(_ input: RefreshPlacesInput, in db: Database, now: Date, waiting: Set<String>) throws -> MCPToolResult {
     let household = try household(in: db)
     let places = try Place.where { $0.householdID.eq(household.id) }.fetchAll(db)
@@ -963,12 +1006,19 @@ public enum BrightLightsMCPServer {
       if let window = facts.bookingWindow { known.append("booking rule: \(window.rule.summary) · \(window.sourceURL.map(sourceHost) ?? "hand"), \(dateOnly(window.foundAt))") }
       else if facts.dossier.walkInOnly { known.append("booking: Walk-in only") }
       let declined = facts.dossier.declined.map { DeclinedOutput(field: $0.field, value: $0.valueKey) }
+      let why: String = switch candidate.reason {
+      case let .pinned(stay): "pinned to \(stay), no booking rule"
+      case .trying: "trying for a table"
+      case .never: "never refreshed"
+      case let .last(date): "last looked up \(dateOnly(date))"
+      }
       return RefreshCandidateOutput(ref: PlaceRefreshQueue.ref(for: place.id), name: place.name, address: place.address,
         website: place.websiteURL, kind: place.kind.rawValue, stay: candidate.stay.map { stay in
           let calendar = newYorkCalendar()
           return "\(dateOnly(stay.arrivesOn))–\(dateOnly(StayRules.departureDate(stay.departure, arrival: stay.arrivesOn, calendar: calendar)))"
         },
-        stay_day: candidate.planItem?.day.map(dateOnly), known_now: known, declined: declined)
+        stay_day: candidate.planItem?.day.map(dateOnly), known_now: known, declined: declined,
+        why: why, look_for: PlaceRefreshQueue.lookFor(candidate, now: now))
     }
     return .json(RefreshCandidatesResult(places: outputs, total: candidates.count, waiting: waiting.count))
   }

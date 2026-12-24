@@ -723,6 +723,16 @@ private actor S4CallLog {
     #expect(!nestedIgnoredError)
     #expect(nestedIgnored.contains("booking.rule.future_rule"))
     #expect(nestedIgnored.contains("ratings.future_rating"))
+    let (partial, partialError) = try await callResult("stage_place_updates", arguments: ["places": [[
+      "ref": ref, "name": "Cafe Invented", "not_found": ["status"], "note": "Site unavailable."
+    ]]], on: server)
+    #expect(!partialError)
+    #expect(partial.contains("unanswered"))
+    #expect(partial.contains("hours"))
+    let partialFile = try #require(FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil).first)
+    let partialText = try String(contentsOf: partialFile, encoding: .utf8)
+    #expect(partialText.contains(#""nothing_found":true"#))
+    #expect(try BLRefreshContract.decode(partialText).places.first?.searchedFields == [.status])
     let (due, _) = try await callResult("places_to_refresh", arguments: [:], on: server)
     #expect(due.contains("\"waiting\":1"))
     #expect(!due.contains(ref))
@@ -751,7 +761,7 @@ private actor S4CallLog {
     let fields = try properties(placeSchema)
     let text = #"{"places":[{"ref":"example","name":"Invented","status":{"value":"open","source":"https://example.test","quote":"Open"},"hours":{"lines":["Mo closed"],"source":"https://example.test","quote":"Closed"},"website":{"value":"https://example.test","source":"https://example.test"},"price":{"value":2,"source":"https://example.test","quote":"$$"},"known_for":{"value":"Pasta","source":"https://example.test"},"ratings":[{"site":"Invented","value":4,"scale":5,"count":2,"url":"https://example.test"}],"menu":{"url":"https://example.test"},"booking":{"rule":{"kind":"any_time"},"source":"https://example.test","quote":"Book anytime"}}]}"#
     let place = try #require(BLRefreshContract.decode(text).places.first)
-    #expect(Set(fields.keys) == labels(place))
+    #expect(Set(fields.keys) == labels(place).subtracting(["nothing_found"]))
     for (key, value) in [("status", place.status! as Any), ("hours", place.hours! as Any), ("website", place.website! as Any), ("price", place.price! as Any), ("known_for", place.known_for! as Any), ("menu", place.menu! as Any), ("booking", place.booking! as Any)] {
       #expect(Set(try properties(#require(fields[key])).keys) == labels(value))
     }

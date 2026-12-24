@@ -10,6 +10,19 @@ import Testing
 struct PlaceFactsTests {
   @Dependency(\.defaultDatabase) var database
 
+  @Test func oldDossierKeepsFactsAndDatesAloneRoundTrip() throws {
+    let source = PlaceSource(url: "https://invented.example", at: Date(timeIntervalSince1970: 10))
+    let original = PlaceDossier(knownFor: .init(value: "Pasta", source: source))
+    let data = try #require(original.encoded()?.data(using: .utf8))
+    var object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    object.removeValue(forKey: "lookedUp")
+    let old = try JSONSerialization.data(withJSONObject: object)
+    #expect(PlaceDossier.decode(String(decoding: old, as: UTF8.self)) == original)
+    let dates = PlaceDossier(lookedUp: [.hours: source.at])
+    #expect(!dates.isEmpty)
+    #expect(PlaceDossier.decode(dates.encoded()) == dates)
+  }
+
   @Test func dossierRoundTripsAndUnknownOrMalformedVersionsReadAsEmpty() throws {
     let source = PlaceSource(url: "https://invented.example/about", quote: "House-made pasta", at: Date(timeIntervalSince1970: 10))
     let dossier = PlaceDossier(
