@@ -2,6 +2,7 @@ import BrightLightsExtraction
 import ChatAccessKit
 import Dependencies
 import Foundation
+import LLMHandoffKit
 import Observation
 
 public enum ChatInboxEntry: Identifiable, Equatable, Sendable {
@@ -107,7 +108,8 @@ public final class ChatInboxModel {
     do {
       let kind = Self.itemKinds.first { $0.fileExtension == url.pathExtension } ?? Self.placesKind
       try await files.claim(folder, url, kind)
-      recentRefreshes = await Self.loadRecentRefreshes(from: folder, using: files, refreshFiles: refreshFiles, now: now)
+    } catch HandoffInboxError.alreadyClaimed {
+      // Another device, or an open review, already removed the inbox file.
     } catch {
       claimed.remove(url)
       snapshots = previousSnapshots
@@ -117,6 +119,7 @@ public final class ChatInboxModel {
       }
       throw error
     }
+    recentRefreshes = await Self.loadRecentRefreshes(from: folder, using: files, refreshFiles: refreshFiles, now: now)
   }
 
   public func refreshRecent() async {

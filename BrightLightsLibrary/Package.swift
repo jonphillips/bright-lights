@@ -20,6 +20,7 @@ let package = Package(
     .package(path: "../../jon-platform/packages/PageImagesKit"),
     .package(path: "../../jon-platform/packages/OpeningHoursKit"),
     .package(path: "../../jon-platform/packages/ChatAccessKit"),
+    .package(path: "../../jon-platform/packages/LLMHandoffKit"),
     .package(path: "../../jon-platform/packages/BookingWindowKit"),
     .package(path: "../../jon-platform/packages/CalendarKit"),
     .package(path: "../../jon-platform/packages/CloudSyncKit"),
@@ -69,7 +70,8 @@ let package = Package(
         .product(name: "BookingWindowKit", package: "BookingWindowKit"),
         .product(name: "CalendarKit", package: "CalendarKit"),
         .product(name: "CalendarKitEventKit", package: "CalendarKit"),
-        .product(name: "ChatAccessKit", package: "ChatAccessKit")
+        .product(name: "ChatAccessKit", package: "ChatAccessKit"),
+        .product(name: "LLMHandoffKit", package: "LLMHandoffKit")
       ],
       exclude: ["Resources/README.md"],
       resources: [.copy("Resources/nyc-neighborhoods.json")]

@@ -458,24 +458,25 @@ public enum BrightLightsMCPServer {
 
   private static func ignoredRefreshKeys(_ input: MCPValue) -> [String] {
     guard case let .array(rows) = input.objectValue?["places"] else { return [] }
-    let allowed: [String: Set<String>] = [
-      "place": ["ref", "name", "status", "hours", "website", "price", "known_for", "ratings", "menu", "booking", "nothing_found"],
-      "status": ["value", "source", "quote"], "website": ["value", "source", "quote"], "price": ["value", "source", "quote"],
-      "hours": ["lines", "source", "quote"], "known_for": ["value", "dishes", "source"],
-      "ratings": ["site", "value", "scale", "count", "url"], "menu": ["url"],
-      "booking": ["rule", "url", "source", "quote"], "rule": ["kind", "days", "months", "day_of_month", "months_ahead", "time", "at"]
-    ]
+    let schema = refreshSchema()
     var ignored: [String] = (input.objectValue?.keys.filter { $0 != "places" }.sorted() ?? []).map { "set: \($0)" }
-    func inspect(_ value: MCPValue, kind: String, ref: String, path: String) {
-      if case let .array(items) = value { for item in items { inspect(item, kind: kind, ref: ref, path: path) }; return }
-      guard let object = value.objectValue, let keys = allowed[kind] else { return }
+    func inspect(_ value: MCPValue, schema: MCPValue, ref: String, path: String) {
+      if case let .array(items) = value {
+        guard let itemSchema = schema.objectValue?["items"] else { return }
+        for item in items { inspect(item, schema: itemSchema, ref: ref, path: path) }
+        return
+      }
+      guard let object = value.objectValue,
+        let properties = schema.objectValue?["properties"]?.objectValue else { return }
       for key in object.keys.sorted() {
         let childPath = path.isEmpty ? key : "\(path).\(key)"
-        guard keys.contains(key) else { ignored.append("\(ref): \(childPath)"); continue }
-        if allowed[key] != nil, let child = object[key] { inspect(child, kind: key, ref: ref, path: childPath) }
+        guard let childSchema = properties[key] else { ignored.append("\(ref): \(childPath)"); continue }
+        if let child = object[key] { inspect(child, schema: childSchema, ref: ref, path: childPath) }
       }
     }
-    for row in rows { inspect(row, kind: "place", ref: row.objectValue?["ref"]?.stringValue ?? "?", path: "") }
+    guard let placeArraySchema = schema.objectValue?["properties"]?.objectValue?["places"],
+      let placeSchema = placeArraySchema.objectValue?["items"] else { return ignored }
+    for row in rows { inspect(row, schema: placeSchema, ref: row.objectValue?["ref"]?.stringValue ?? "?", path: "") }
     return ignored
   }
 

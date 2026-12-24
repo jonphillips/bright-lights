@@ -716,6 +716,13 @@ private actor S4CallLog {
     #expect(again.contains("address"))
     #expect(again.contains("replaced"))
     #expect(try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil).count == 1)
+    let (nestedIgnored, nestedIgnoredError) = try await callResult("stage_place_updates", arguments: ["places": [[
+      "ref": ref, "name": "Cafe Invented", "booking": ["rule": ["kind": "any_time", "future_rule": true], "source": "https://example.test", "quote": "Any time."],
+      "ratings": [["site": "Invented", "value": 4, "scale": 5, "count": 10, "url": "https://example.test", "future_rating": "x"]]
+    ]]], on: server)
+    #expect(!nestedIgnoredError)
+    #expect(nestedIgnored.contains("booking.rule.future_rule"))
+    #expect(nestedIgnored.contains("ratings.future_rating"))
     let (due, _) = try await callResult("places_to_refresh", arguments: [:], on: server)
     #expect(due.contains("\"waiting\":1"))
     #expect(!due.contains(ref))
