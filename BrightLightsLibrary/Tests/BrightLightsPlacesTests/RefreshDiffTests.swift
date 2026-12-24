@@ -188,6 +188,6 @@ import Testing
     let text = #"{"places":[{"ref":"\#(PlaceRefreshQueue.ref(for: id))","name":"Cafe Invented","price":{"value":2,"source":"https://cafe-invented.example","quote":"$$"}}]}"#
     let placeDiff = try #require(RefreshDiff.make(BLRefreshContract.decode(text), current: [place], now: now).places.first)
     #expect(placeDiff.lines.isEmpty)
-    #expect(placeDiff.confirmed)
+    #expect(placeDiff.outcome == .confirmed)
   }
 }

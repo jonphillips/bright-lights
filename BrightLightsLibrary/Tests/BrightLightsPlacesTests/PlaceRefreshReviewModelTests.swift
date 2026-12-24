@@ -95,14 +95,16 @@ struct PlaceRefreshReviewModelTests {
     {"places":[
       {"ref":"\(PlaceRefreshQueue.ref(for: flagged.id))","name":"Cafe Flagged","status":{"value":"closed","source":"https://flagged.example","quote":"Closed."},"price":{"value":2,"source":"https://flagged.example","quote":"Two."}},
       {"ref":"\(PlaceRefreshQueue.ref(for: added.id))","name":"Cafe Added","price":{"value":2,"source":"https://added.example","quote":"Two."}},
-      {"ref":"\(PlaceRefreshQueue.ref(for: confirmed.id))","name":"Cafe Confirmed","nothing_found":true}
+      {"ref":"\(PlaceRefreshQueue.ref(for: confirmed.id))","name":"Cafe Confirmed","note":"Site unavailable."}
       ,{"ref":"\(PlaceRefreshQueue.ref(for: declined.id))","name":"Cafe Declined","price":{"value":2,"source":"https://declined.example","quote":"Two."}}
       ,{"ref":"ffffffff","name":"Missing Cafe","nothing_found":true}
     ]}
     """)
     let model = PlaceRefreshReviewModel()
     await model.prepare(contract)
-    #expect(model.summary == .init(places: 4, additions: 2, changes: 0, flags: 1, confirmed: 1))
+    #expect(model.summary == .init(places: 4, additions: 2, changes: 0, flags: 1, confirmed: 0, nothingFound: 1))
+    #expect(model.notes.first?.note == "Site unavailable.")
+    #expect(model.nothingFoundPlaces.first?.place.id == confirmed.id)
     #expect(model.places(in: .flags).map(\.place.id) == [flagged.id])
     #expect(model.places(in: .additions).map(\.place.id) == [added.id])
     #expect(model.places(in: .changes).isEmpty)
@@ -116,7 +118,7 @@ struct PlaceRefreshReviewModelTests {
     #expect(model.actionTitle == "Accept 2")
     let additionLines = model.activeLines.filter { $0.kind == .addition }
     model.setEnabled(false, for: model.activeLines)
-    #expect(model.actionTitle == "Confirm 1")
+    #expect(model.actionTitle == "Mark 4 looked up")
     model.setEnabled(true, for: try #require(additionLines.first))
     #expect(model.actionTitle == "Accept 1")
     model.setEnabled(true, for: try #require(additionLines.last))

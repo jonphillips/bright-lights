@@ -80,6 +80,10 @@ public struct PlaceRefreshOperations {
       }
       try applyFindings(incoming, enabled: enabled, diff: placeDiff, place: place, facts: &facts,
         timeZoneID: timeZoneIDs[place.id] ?? "America/New_York", now: now, in: db)
+      if facts.dossier.walkInOnly && facts.dossier.lookedUp[.booking] == nil && !incoming.searchedFields.contains(.booking) {
+        facts.dossier.lookedUp[.booking] = place.facts.refreshedAt ?? .distantPast
+      }
+      for field in incoming.searchedFields { facts.dossier.lookedUp[field] = now }
       facts.refreshedAt = now
       try PlaceOperations.setFacts(facts, for: place.id, now: now, in: db)
       try Place.find(place.id).update { $0.updatedAt = #bind(now) }.execute(db)
@@ -133,6 +137,13 @@ public struct PlaceRefreshOperations {
       }
       if before.facts.refreshedAt != after.facts.refreshedAt && currentFacts.refreshedAt == after.facts.refreshedAt {
         currentFacts.refreshedAt = before.facts.refreshedAt
+      }
+      for field in RefreshField.allCases {
+        let previous = before.facts.dossier.lookedUp[field]
+        let written = after.facts.dossier.lookedUp[field]
+        if previous != written && currentFacts.dossier.lookedUp[field] == written {
+          currentFacts.dossier.lookedUp[field] = previous
+        }
       }
       currentFacts.dossier.declined.removeAll { entry in before.declinedAdded.contains(entry) }
       try PlaceOperations.setFacts(currentFacts, for: current.id, now: now, in: db)

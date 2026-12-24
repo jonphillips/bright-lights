@@ -19,10 +19,12 @@ public final class PlaceRefreshReviewModel {
     public var changes: Int
     public var flags: Int
     public var confirmed: Int
+    public var nothingFound: Int
 
-    public init(places: Int, additions: Int, changes: Int, flags: Int, confirmed: Int) {
+    public init(places: Int, additions: Int, changes: Int, flags: Int, confirmed: Int, nothingFound: Int = 0) {
       self.places = places; self.additions = additions; self.changes = changes
       self.flags = flags; self.confirmed = confirmed
+      self.nothingFound = nothingFound
     }
   }
 
@@ -75,15 +77,18 @@ public final class PlaceRefreshReviewModel {
       additions: lines.filter { $0.kind == .addition }.count,
       changes: lines.filter { $0.kind == .change }.count,
       flags: lines.filter { if case .flag = $0.kind { true } else { false } }.count,
-      confirmed: diff.places.filter(\.confirmed).count)
+      confirmed: diff.places.filter { $0.outcome == .confirmed }.count,
+      nothingFound: diff.places.filter { $0.outcome == .nothingFound }.count)
   }
 
   public var activeLines: [RefreshDiff.Line] { diff.places.flatMap(\.lines).filter { $0.kind != .declinedBefore } }
   public var declinedPlaces: [RefreshDiff.PlaceDiff] { diff.places.filter { $0.lines.contains { $0.kind == .declinedBefore } } }
-  public var confirmedPlaces: [RefreshDiff.PlaceDiff] { diff.places.filter { $0.confirmed && $0.lines.isEmpty } }
+  public var confirmedPlaces: [RefreshDiff.PlaceDiff] { diff.places.filter { $0.outcome == .confirmed } }
+  public var nothingFoundPlaces: [RefreshDiff.PlaceDiff] { diff.places.filter { $0.outcome == .nothingFound } }
+  public var notes: [RefreshDiff.PlaceDiff] { diff.places.filter { $0.lines.isEmpty && $0.note != nil } }
   public var enabledCount: Int { activeLines.filter { enabled.contains($0.id) }.count }
   public var actionTitle: String {
-    enabledCount == 0 && summary.confirmed > 0 ? "Confirm \(summary.confirmed)" : "Accept \(enabledCount)"
+    enabledCount == 0 ? "Mark \(summary.places) looked up" : "Accept \(enabledCount)"
   }
 
   public func places(in section: Section) -> [RefreshDiff.PlaceDiff] {

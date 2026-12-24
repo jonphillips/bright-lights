@@ -4,6 +4,26 @@ import Foundation
 import Testing
 
 @Suite struct BLRefreshContractTests {
+  @Test func lookupFieldsAndNotesAreValidated() throws {
+    let prefix = #"{"places":[{"ref":"abc","name":"Cafe Invented","#
+    let searched = try BLRefreshContract.decode(prefix + #""not_found":["status","booking"],"note":"Pages disagree."}]}"#)
+    #expect(searched.places[0].searchedFields == [.status, .booking])
+    let emptyList = try BLRefreshContract.decode(prefix + #""not_found":[],"status":{"value":"open","source":"https://example.test","quote":"Open"}}]}"#)
+    #expect(emptyList.places[0].searchedFields == [.status])
+    let note = try BLRefreshContract.decode(prefix + #""note":"Site unavailable.","nothing_found":true}]}"#)
+    #expect(note.places[0].searchedFields.isEmpty)
+    let legacy = try BLRefreshContract.decode(prefix + #""nothing_found":true}]}"#)
+    #expect(legacy.places[0].searchedFields == Set(RefreshField.allCases))
+    #expect(throws: (any Error).self) {
+      try BLRefreshContract.decode(prefix + #""not_found":["status"],"status":{"value":"open","source":"https://example.test","quote":"Open"}}]}"#)
+    }
+    #expect(throws: (any Error).self) {
+      try BLRefreshContract.decode(prefix + #""not_found":["unknown"]}]}"#)
+    }
+    #expect(throws: (any Error).self) {
+      try BLRefreshContract.decode(prefix + "\"note\":\"" + String(repeating: "x", count: 301) + "\"}]}")
+    }
+  }
   @Test func decodesEveryBookingRuleAndHeaderlessWarning() throws {
     let rules = [
       #"{"kind":"days_ahead","days":30,"time":"09:00"}"#,
@@ -70,8 +90,8 @@ import Testing
     let cases: [(place: String, problems: [String])] = [
       (#""ref":"r1",\#(findings)"#, ["place r1: Could not decode BL-REFRESH JSON: places[0].name is required."]),
       (#""ref":"r1","name":"",\#(findings)"#, ["place r1: ref and name are required."]),
-      (#""ref":"r1","name":"One","ratings":[]"#, ["place r1: include findings or nothing_found: true, not both."]),
-      (#""ref":"r1","name":"One","ratings":[],"hours":null"#, ["place r1: include findings or nothing_found: true, not both."]),
+      (#""ref":"r1","name":"One","ratings":[]"#, ["place r1: include a finding, not_found, or a note."]),
+      (#""ref":"r1","name":"One","ratings":[],"hours":null"#, ["place r1: include a finding, not_found, or a note."]),
       (#""ref":"r1","name":"One","hours":{"lines":[5,"bad"],"source":"http://example.test","quote":"Hours"}"#, [
         "place r1: Could not decode BL-REFRESH JSON: places[0].hours.lines[0] must be String.",
         "place r1: hours source must be an https URL.",
@@ -138,7 +158,7 @@ import Testing
       (#""booking":{"rule":{"kind":"any_time"},"source":"https://example.test"}"#, "booking.quote is required"),
       (#""booking":{"rule":{"kind":"any_time"},"source":"https://example.test","quote":""}"#, "booking quote"),
       (#""booking":{"rule":{"kind":"any_time"},"url":"http://example.test",\#(ok)}"#, "booking url"),
-      ("\"name\":\"Cafe Invented\"", "include findings or nothing_found")
+      ("\"name\":\"Cafe Invented\"", "include a finding, not_found, or a note.")
     ]
     for (finding, message) in invalid {
       let text = "BL-REFRESH v1\n{\"places\":[{\"ref\":\"a1b2c3d4\",\"name\":\"Cafe Invented\",\(finding)}]}"

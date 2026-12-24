@@ -3,11 +3,11 @@
 Status: Ready
 Summary: A chat gets a place refresh right on its first call and never gets the same batch twice, then says what it looked for, so a place refreshed for hours alone still comes back for its status and booking. Two slices: the typed tool and the queue's waiting places, then a looked-up date per field, a note for Jon, and "nothing found" shown apart from "confirmed". No schema change.
 
-**Implements:** [ADR-0018 Amendment 1](../decisions/0018-chat-refreshes-places.md#amendment-1--the-tool-says-its-own-format-and-a-refresh-says-what-it-looked-for-2026-12-23).
+**Implements:** [ADR-0018 Amendment 1](../../decisions/0018-chat-refreshes-places.md#amendment-1--the-tool-says-its-own-format-and-a-refresh-says-what-it-looked-for-2026-12-23).
 Read the amendment, and D2 to D8 above it.
 
 - [ ] **S1** — Right the first time
-- [ ] **S2** — What was looked for
+- [x] **S2** — What was looked for
 
 Each slice is one dispatch and one PR, in this order. S1's PR sets `NEXT_UP.md` to S2. Every fixture is invented.
 

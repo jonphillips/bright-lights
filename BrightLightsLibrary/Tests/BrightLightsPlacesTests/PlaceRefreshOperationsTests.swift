@@ -15,6 +15,64 @@ import Testing
 struct PlaceRefreshOperationsTests {
   @Dependency(\.defaultDatabase) private var database
 
+  @Test func partialRefreshDoesNotRenewAnOldWalkInBooking() async throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let old = now.addingTimeInterval(-61 * 86_400)
+    let household = Household(id: UUID())
+    let facts = try #require(PlaceFacts(dossier: .init(walkInOnly: true), refreshedAt: old))
+    let place = Place(id: UUID(), householdID: household.id, name: "Walk In Cafe", latitude: 0, longitude: 0,
+      kind: .food, facts: facts)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try Place.insert { Place.Draft(place) }.execute(db)
+    }
+    let contract = try BLRefreshContract.decode("""
+      {"places":[{"ref":"\(PlaceRefreshQueue.ref(for: place.id))","name":"Walk In Cafe","not_found":["hours"]}]}
+      """)
+    let snapshot = try await database.write { db in try PlaceRefreshOperations.apply(contract, enabled: [], now: now, in: db) }
+    let saved = try await database.read { db in try #require(try Place.find(place.id).fetchOne(db)) }
+    #expect(PlaceRefreshQueue.lastLookedUp(.booking, in: saved) == old)
+    #expect(PlaceRefreshQueue.lookFor(saved, now: now).contains(.booking))
+    _ = try await database.write { db in try PlaceRefreshOperations.undo(snapshot, now: now, in: db) }
+    let restored = try await database.read { db in try #require(try Place.find(place.id).fetchOne(db)) }
+    #expect(restored.facts.dossier.lookedUp.isEmpty)
+  }
+
+  @Test func lookupDatesIncludeDisabledAndUnchangedFindingsAndUndoIndividually() async throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let earlier = now.addingTimeInterval(-86_400)
+    let household = Household(id: UUID())
+    let source = PlaceSource(url: "https://invented.example", at: earlier)
+    let facts = try #require(PlaceFacts(businessStatus: .open,
+      dossier: .init(sources: .init(businessStatus: source), lookedUp: [.status: earlier])))
+    let place = Place(id: UUID(), householdID: household.id, name: "Cafe Invented", latitude: 0, longitude: 0, facts: facts)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try Place.insert { Place.Draft(place) }.execute(db)
+    }
+    let contract = try BLRefreshContract.decode("""
+      {"places":[{"ref":"\(PlaceRefreshQueue.ref(for: place.id))","name":"Cafe Invented",
+      "status":{"value":"open","source":"https://invented.example","quote":"Open"},
+      "price":{"value":2,"source":"https://invented.example","quote":"$$"},"not_found":["booking"]}]}
+      """)
+    let snapshot = try await database.write { db in
+      try PlaceRefreshOperations.apply(contract, enabled: [], now: now, in: db)
+    }
+    let saved = try await database.read { db in try Place.find(place.id).fetchOne(db) }
+    #expect(saved?.facts.dossier.lookedUp == [.status: now, .price: now, .booking: now])
+    #expect(saved?.facts.priceLevel == nil)
+    let later = now.addingTimeInterval(60)
+    try await database.write { db in
+      let current = try #require(try Place.find(place.id).fetchOne(db))
+      var facts = current.facts
+      facts.dossier.lookedUp[.booking] = later
+      try PlaceOperations.setFacts(facts, for: place.id, now: later, in: db)
+    }
+    _ = try await database.write { db in try PlaceRefreshOperations.undo(snapshot, now: later, in: db) }
+    let restored = try await database.read { db in try Place.find(place.id).fetchOne(db) }
+    #expect(restored?.facts.dossier.lookedUp == [.status: earlier, .booking: later])
+  }
+
   @Test func appliesSelectedLinesAndRecordsDisabledLinesAndRefreshDate() async throws {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let household = Household(id: UUID())
@@ -34,6 +92,7 @@ struct PlaceRefreshOperationsTests {
     let saved = try await database.read { db in try Place.find(place.id).fetchOne(db) }
     #expect(saved?.facts.businessStatus == .open)
     #expect(saved?.facts.priceLevel == 2)
+    #expect(saved?.facts.dossier.lookedUp[.price] == now)
     #expect(saved?.facts.refreshedAt == now)
     #expect(saved?.facts.dossier.declined.contains(where: { $0.field == "businessStatus" && $0.valueKey == "closed" }) == true,
       "\(String(describing: saved?.facts.dossier.declined))")
@@ -41,6 +100,9 @@ struct PlaceRefreshOperationsTests {
     #expect(snapshot.before.first?.placeID == place.id)
     #expect(snapshot.before.first?.businessStatus == .open)
     #expect(snapshot.before.first?.priceLevel == nil)
+    _ = try await database.write { db in try PlaceRefreshOperations.undo(snapshot, now: now, in: db) }
+    let restored = try await database.read { db in try Place.find(place.id).fetchOne(db) }
+    #expect(restored?.facts.dossier.lookedUp[.price] == nil)
   }
 
   @Test func identicalLinesStayScopedToTheirPlaceAndNothingFoundStillRefreshes() async throws {

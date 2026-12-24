@@ -50,6 +50,10 @@ public struct PlaceRating: Codable, Equatable, Sendable, Identifiable {
   }
 }
 
+public enum RefreshField: String, Codable, CaseIterable, Sendable {
+  case status, hours, website, price, knownFor = "known_for", ratings, menu, booking
+}
+
 public struct PlaceDossier: Codable, Equatable, Sendable {
   public struct Sources: Codable, Equatable, Sendable {
     public var businessStatus: PlaceSource?
@@ -87,16 +91,17 @@ public struct PlaceDossier: Codable, Equatable, Sendable {
   public var walkInOnly: Bool
   public var sources: Sources
   public var declined: [Declined]
+  public var lookedUp: [RefreshField: Date]
 
   private enum CodingKeys: String, CodingKey {
-    case version = "v", knownFor, dishes, ratings, menuURL, walkInOnly, sources, declined
+    case version = "v", knownFor, dishes, ratings, menuURL, walkInOnly, sources, declined, lookedUp
   }
 
   public static let empty = PlaceDossier()
 
   public init(knownFor: PlaceSourcedText? = nil, dishes: [PlaceSourcedText] = [],
     ratings: [PlaceRating] = [], menuURL: PlaceSourcedText? = nil, walkInOnly: Bool = false,
-    sources: Sources = Sources(), declined: [Declined] = []) {
+    sources: Sources = Sources(), declined: [Declined] = [], lookedUp: [RefreshField: Date] = [:]) {
     version = 1
     self.knownFor = knownFor
     self.dishes = Array(dishes.prefix(5))
@@ -105,11 +110,25 @@ public struct PlaceDossier: Codable, Equatable, Sendable {
     self.walkInOnly = walkInOnly
     self.sources = sources
     self.declined = declined
+    self.lookedUp = lookedUp
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    version = try c.decode(Int.self, forKey: .version)
+    knownFor = try c.decodeIfPresent(PlaceSourcedText.self, forKey: .knownFor)
+    dishes = try c.decode([PlaceSourcedText].self, forKey: .dishes)
+    ratings = try c.decode([PlaceRating].self, forKey: .ratings)
+    menuURL = try c.decodeIfPresent(PlaceSourcedText.self, forKey: .menuURL)
+    walkInOnly = try c.decode(Bool.self, forKey: .walkInOnly)
+    sources = try c.decode(Sources.self, forKey: .sources)
+    declined = try c.decode([Declined].self, forKey: .declined)
+    lookedUp = try c.decodeIfPresent([RefreshField: Date].self, forKey: .lookedUp) ?? [:]
   }
 
   public var isEmpty: Bool {
     knownFor == nil && dishes.isEmpty && ratings.isEmpty && menuURL == nil && !walkInOnly
-      && sources == Sources() && declined.isEmpty
+      && sources == Sources() && declined.isEmpty && lookedUp.isEmpty
   }
 
   public static func decode(_ encoded: String?) -> Self {

@@ -15,10 +15,20 @@ struct RefreshReviewView: View {
   var body: some View {
     List {
       Section {
-        Text("\(model.summary.places) places · \(model.summary.additions) new facts · \(model.summary.changes) changes · \(model.summary.flags) flags · \(model.summary.confirmed) unchanged")
+        Text("\(model.summary.places) places · \(model.summary.additions) new facts · \(model.summary.changes) changes · \(model.summary.flags) flags · \(model.summary.confirmed) confirmed · \(model.summary.nothingFound) nothing found")
           .font(.subheadline).foregroundStyle(.secondary)
       }
       reviewSection(.flags)
+      if !model.notes.isEmpty {
+        Section("Notes") {
+          ForEach(model.notes) { place in
+            VStack(alignment: .leading) {
+              Text(place.place.name).font(.headline)
+              if let note = place.note { Text(note).font(.subheadline) }
+            }
+          }
+        }
+      }
       reviewSection(.changes)
       reviewSection(.additions)
       if !model.declinedPlaces.isEmpty {
@@ -32,6 +42,13 @@ struct RefreshReviewView: View {
         Section {
           DisclosureGroup("\(model.confirmedPlaces.count) places confirmed, nothing new") {
             ForEach(model.confirmedPlaces) { Text($0.place.name).font(.subheadline) }
+          }
+        }
+      }
+      if !model.nothingFoundPlaces.isEmpty {
+        Section {
+          DisclosureGroup("\(model.nothingFoundPlaces.count) places, nothing found") {
+            ForEach(model.nothingFoundPlaces) { Text($0.place.name).font(.subheadline) }
           }
         }
       }
@@ -74,7 +91,10 @@ struct RefreshReviewView: View {
     let lines = placeDiff.lines.filter(showing)
     return VStack(alignment: .leading, spacing: 7) {
       HStack {
-        Text(placeDiff.place.name).font(.headline)
+        VStack(alignment: .leading) {
+          Text(placeDiff.place.name).font(.headline)
+          if let note = placeDiff.note { Text(note).font(.subheadline).foregroundStyle(.secondary) }
+        }
         Spacer()
         Toggle("All lines for \(placeDiff.place.name)", isOn: Binding(
           get: { model.isEnabled(lines) }, set: { model.setEnabled($0, for: lines) }

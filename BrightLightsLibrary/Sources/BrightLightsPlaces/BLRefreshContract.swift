@@ -108,7 +108,27 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
     public var menu: Menu?
     public var booking: Booking?
     public var nothing_found: Bool = false
-    private enum CodingKeys: String, CodingKey { case ref, name, status, hours, website, price, known_for, ratings, menu, booking, nothing_found }
+    public var not_found: [RefreshField]?
+    public var note: String?
+    public var foundFields: Set<RefreshField> {
+      var fields = Set<RefreshField>()
+      if status != nil { fields.insert(.status) }
+      if hours != nil { fields.insert(.hours) }
+      if website != nil { fields.insert(.website) }
+      if price != nil { fields.insert(.price) }
+      if known_for != nil { fields.insert(.knownFor) }
+      if !ratings.isEmpty { fields.insert(.ratings) }
+      if menu != nil { fields.insert(.menu) }
+      if booking != nil { fields.insert(.booking) }
+      return fields
+    }
+    public var searchedFields: Set<RefreshField> {
+      if not_found == nil && note == nil && nothing_found { return Set(RefreshField.allCases) }
+      return foundFields.union(not_found ?? [])
+    }
+    private enum CodingKeys: String, CodingKey {
+      case ref, name, status, hours, website, price, known_for, ratings, menu, booking, nothing_found, not_found, note
+    }
     public init(from decoder: any Decoder) throws {
       let c = try decoder.container(keyedBy: CodingKeys.self)
       ref = try c.decode(String.self, forKey: .ref)
@@ -122,6 +142,8 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
       menu = try c.decodeIfPresent(Menu.self, forKey: .menu)
       booking = try c.decodeIfPresent(Booking.self, forKey: .booking)
       nothing_found = try c.decodeIfPresent(Bool.self, forKey: .nothing_found) ?? false
+      not_found = try c.decodeIfPresent([RefreshField].self, forKey: .not_found)
+      note = try c.decodeIfPresent(String.self, forKey: .note)
     }
   }
 
@@ -158,7 +180,7 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
     var places: [Place] = []
     var problems: [String] = []
     var seen = Set<String>()
-    let fields = ["status", "hours", "website", "price", "known_for", "ratings", "menu", "booking"]
+    let fields = RefreshField.allCases.map(\.rawValue) + ["not_found", "note"]
     for (index, rawRow) in rows.enumerated() {
       guard let row = rawRow as? [String: Any] else {
         problems.append("Could not decode BL-REFRESH JSON: places[\(index)] must be an object.")
@@ -176,7 +198,7 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
           do {
             let place = try decodeRow(single)
             // The whole place is checked below, so its ref and name are reported once rather than once per field.
-            do { try validate(place) } catch {
+            do { try validate(place, checkCompleteness: false) } catch {
               problems += error.localizedDescription.components(separatedBy: "\n").filter { !$0.hasSuffix(identityProblem) }
             }
             break
@@ -196,7 +218,7 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
         // Check cross-field conflicts even when another finding failed to decode.
         do { try validate(place) } catch {
           for message in error.localizedDescription.components(separatedBy: "\n") {
-            let absentAfterRepair = message.contains("include findings or nothing_found") && !place.nothing_found && removedAField
+            let absentAfterRepair = message.hasSuffix(completenessProblem) && removedAField
             if !absentAfterRepair && !problems.contains(message) { problems.append(message) }
           }
         }
@@ -278,8 +300,9 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
   }
 
   private static let identityProblem = "ref and name are required."
+  private static let completenessProblem = "include a finding, not_found, or a note."
 
-  private static func validate(_ place: Place) throws {
+  private static func validate(_ place: Place, checkCompleteness: Bool = true) throws {
     var problems: [String] = []
     func fail(_ message: String) -> ContractError { ContractError("place \(place.ref): \(message)") }
     func check(_ condition: Bool, _ message: String) { if !condition { problems.append(fail(message).localizedDescription) } }
@@ -290,9 +313,17 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
       do { try quote(value, field: field, maximum: maximum, fail: fail) } catch { problems.append(error.localizedDescription) }
     }
     check(!place.ref.isEmpty && !place.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, identityProblem)
-    let findings = [place.status != nil, place.hours != nil, place.website != nil, place.price != nil,
-      place.known_for != nil, !place.ratings.isEmpty, place.menu != nil, place.booking != nil].contains(true)
-    check(place.nothing_found != findings, "include findings or nothing_found: true, not both.")
+    let findings = !place.foundFields.isEmpty
+    if place.not_found == nil && place.note == nil && (findings || place.nothing_found) {
+      check(place.nothing_found != findings, "include findings or nothing_found: true, not both.")
+    } else {
+      check(!checkCompleteness || findings || !(place.not_found ?? []).isEmpty
+        || !(place.note ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, completenessProblem)
+      for field in RefreshField.allCases where place.foundFields.contains(field) && (place.not_found ?? []).contains(field) {
+        check(false, "\(field.rawValue) cannot be both found and not_found.")
+      }
+      if let note = place.note { check(note.count <= 300, "note must be at most 300 characters.") }
+    }
     if let status = place.status {
       check(["open", "temporarily_closed", "closed"].contains(status.value), "status must be open, temporarily_closed, or closed.")
       url(status.source, "status source"); quoted(status.quote, "status")

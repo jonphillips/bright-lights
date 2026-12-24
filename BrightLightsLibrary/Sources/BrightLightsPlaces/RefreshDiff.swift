@@ -43,11 +43,16 @@ public struct RefreshDiff: Equatable, Sendable {
     }
   }
 
+  public enum Outcome: Equatable, Sendable {
+    case changed, confirmed, nothingFound
+  }
+
   public struct PlaceDiff: Identifiable, Equatable, Sendable {
     public var id: String { place.id.uuidString }
     public var place: BrightLightsSchema.Place
     public var lines: [Line]
-    public var confirmed: Bool
+    public var outcome: Outcome
+    public var note: String?
   }
 
   public var places: [PlaceDiff]
@@ -57,7 +62,11 @@ public struct RefreshDiff: Equatable, Sendable {
     return Self(places: contract.places.compactMap { incoming in
       guard let matches = byRef[incoming.ref], matches.count == 1, let place = matches.first else { return nil }
       let lines = lines(for: incoming, place: place, now: now)
-      return PlaceDiff(place: place, lines: lines, confirmed: incoming.nothing_found || lines.isEmpty)
+      let outcome: Outcome
+      if !lines.isEmpty { outcome = .changed }
+      else if !incoming.foundFields.isEmpty { outcome = .confirmed }
+      else { outcome = .nothingFound }
+      return PlaceDiff(place: place, lines: lines, outcome: outcome, note: incoming.note)
     })
   }
 

@@ -18,7 +18,9 @@ extension PlaceOperations {
     kept.websiteURL = filled(kept.websiteURL, copy.websiteURL)
     kept.bookingURL = filled(kept.bookingURL, copy.bookingURL)
     if kept.bookingWindowEncoded?.isEmpty != false { kept.bookingWindowEncoded = copy.bookingWindowEncoded }
-    if kept.dossierEncoded?.isEmpty != false { kept.dossierEncoded = copy.dossierEncoded }
+    var keptDossier = PlaceDossier.decode(kept.dossierEncoded)
+    keptDossier.lookedUp = [:]
+    if keptDossier.isEmpty { kept.dossierEncoded = copy.dossierEncoded }
     kept.priceLevel = kept.priceLevel ?? copy.priceLevel
     kept.businessStatus = kept.businessStatus ?? copy.businessStatus
     if kept.hours == nil { kept.hours = copy.hours; kept.hoursCheckedAt = copy.hoursCheckedAt }

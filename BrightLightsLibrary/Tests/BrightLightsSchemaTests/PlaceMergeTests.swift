@@ -10,6 +10,24 @@ import Testing
 struct PlaceMergeTests {
   @Dependency(\.defaultDatabase) var database
 
+  @Test func mergeUsesCopyDossierWhenKeptHasOnlyLookupDates() async throws {
+    let household = Household(id: UUID())
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let source = PlaceSource(url: "https://invented.example", at: now)
+    let kept = Place(id: UUID(), householdID: household.id, name: "Kept", latitude: 0, longitude: 0,
+      facts: PlaceFacts(dossier: .init(lookedUp: [.hours: now]))!)
+    let copy = Place(id: UUID(), householdID: household.id, name: "Copy", latitude: 0, longitude: 0,
+      facts: PlaceFacts(dossier: .init(knownFor: .init(value: "Pasta", source: source)))!)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try Place.insert { Place.Draft(kept) }.execute(db)
+      try Place.insert { Place.Draft(copy) }.execute(db)
+      try PlaceOperations.merge(copy.id, into: kept.id, now: now, in: db)
+      let result = try #require(try Place.find(kept.id).fetchOne(db))
+      #expect(result.facts.dossier == copy.facts.dossier)
+    }
+  }
+
   @Test func mergeMovesEntriesVisitsAndPins() async throws {
     let household = Household(id: UUID())
     let now = Date(timeIntervalSince1970: 1_800_000_000)
