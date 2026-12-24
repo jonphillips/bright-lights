@@ -677,39 +677,88 @@ private actor S4CallLog {
     let inboxURL = directory.appendingPathComponent("MCP/Inbox", isDirectory: true)
     let queue = try DatabaseQueue(path: databaseURL.path)
     try BrightLightsDatabaseMigrations.makeMigrator().migrate(queue)
-    let householdID = UUID(), placeID = UUID()
+    let householdID = UUID(), placeID = UUID(), secondID = UUID()
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     try await queue.write { db in
       try Household.insert { Household.Draft(Household(id: householdID, name: "Invented Household", createdAt: now)) }.execute(db)
       let place = Place(id: placeID, householdID: householdID, name: "Café Invented", latitude: 0, longitude: 0,
         createdAt: now, updatedAt: now)
       try Place.insert { Place.Draft(place) }.execute(db)
+      let second = Place(id: secondID, householdID: householdID, name: "Second Invented", latitude: 0, longitude: 0, createdAt: now, updatedAt: now)
+      try Place.insert { Place.Draft(second) }.execute(db)
     }
     let ref = PlaceRefreshQueue.ref(for: placeID)
-    let text = """
-    BL-REFRESH v1
-    {"places":[{"ref":"\(ref)","name":"Cafe Invented","nothing_found":true}]}
-    """
     let server = BrightLightsMCPServer.make(databaseURL: databaseURL, inboxURL: inboxURL, now: { now })
-    let (staged, isError) = try await callResult("stage_place_updates", arguments: ["text": text], on: server)
+    let (staged, isError) = try await callResult("stage_place_updates", arguments: ["places": [["ref": ref, "name": "Cafe Invented", "nothing_found": true]]], on: server)
     #expect(!isError)
     #expect(staged.contains("1 places · 1 nothing found"))
     #expect(staged.contains("Offer the next batch."))
     let files = try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil)
     #expect(files.count == 1)
     #expect(files.first?.pathExtension == "blrefresh")
-    #expect(try String(contentsOf: #require(files.first), encoding: .utf8) == text)
+    let stagedText = try String(contentsOf: #require(files.first), encoding: .utf8)
+    #expect(stagedText.hasPrefix("BL-REFRESH v1\n"))
+    let roundTrip = try BLRefreshContract.decode(stagedText)
+    let expected = try BLRefreshContract.decode("{\"places\":[{\"ref\":\"\(ref)\",\"name\":\"Cafe Invented\",\"nothing_found\":true}]}")
+    #expect(roundTrip.places == expected.places)
 
-    let wrongName = "BL-REFRESH v1\n{\"places\":[{\"ref\":\"\(ref)\",\"name\":\"Different Restaurant\",\"nothing_found\":true}]}"
-    let (mismatch, mismatchIsError) = try await callResult("stage_place_updates", arguments: ["text": wrongName], on: server)
+    let (mismatch, mismatchIsError) = try await callResult("stage_place_updates", arguments: ["places": [["ref": ref, "name": "Different Restaurant", "nothing_found": true]]], on: server)
     #expect(mismatchIsError)
     #expect(mismatch.contains("Different Restaurant"))
     #expect(mismatch.contains("Café Invented"))
 
-    let wrongHours = "BL-REFRESH v1\n{\"places\":[{\"ref\":\"\(ref)\",\"name\":\"Cafe Invented\",\"hours\":{\"lines\":[\"nonsense\"],\"source\":\"https://example.test/hours\",\"quote\":\"Hours\"}}]}"
-    let (_, invalidIsError) = try await callResult("stage_place_updates", arguments: ["text": wrongHours], on: server)
+    let (_, invalidIsError) = try await callResult("stage_place_updates", arguments: ["places": [["ref": ref, "name": "Cafe Invented", "hours": ["lines": ["nonsense"], "source": "https://example.test/hours", "quote": "Hours"]]]], on: server)
     #expect(invalidIsError)
     #expect(try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil).count == 1)
+
+    let (again, againError) = try await callResult("stage_place_updates", arguments: ["places": [["ref": ref, "name": "Cafe Invented", "nothing_found": true, "address": "ignored", "hours": NSNull()]]], on: server)
+    #expect(!againError)
+    #expect(again.contains("address"))
+    #expect(again.contains("replaced"))
+    #expect(try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil).count == 1)
+    let (nestedIgnored, nestedIgnoredError) = try await callResult("stage_place_updates", arguments: ["places": [[
+      "ref": ref, "name": "Cafe Invented", "booking": ["rule": ["kind": "any_time", "future_rule": true], "source": "https://example.test", "quote": "Any time."],
+      "ratings": [["site": "Invented", "value": 4, "scale": 5, "count": 10, "url": "https://example.test", "future_rating": "x"]]
+    ]]], on: server)
+    #expect(!nestedIgnoredError)
+    #expect(nestedIgnored.contains("booking.rule.future_rule"))
+    #expect(nestedIgnored.contains("ratings.future_rating"))
+    let (due, _) = try await callResult("places_to_refresh", arguments: [:], on: server)
+    #expect(due.contains("\"waiting\":1"))
+    #expect(!due.contains(ref))
+    let (multiple, multipleError) = try await callResult("stage_place_updates", arguments: ["places": [["ref": "unknown", "name": "Invented", "hours": ["lines": ["nonsense"], "source": "https://example.test", "quote": "Hours"]]]], on: server)
+    #expect(multipleError)
+    #expect(multiple.contains("hours line"))
+    #expect(multiple.contains("Unknown place ref unknown"))
+    #expect(try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil).count == 1)
+    let secondRef = PlaceRefreshQueue.ref(for: secondID)
+    let pair: [[String: Any]] = [["ref": ref, "name": "Cafe Invented", "nothing_found": true], ["ref": secondRef, "name": "Second Invented", "nothing_found": true]]
+    _ = try await callResult("stage_place_updates", arguments: ["places": pair], on: server)
+    _ = try await callResult("stage_place_updates", arguments: ["places": [pair[0]]], on: server)
+    #expect(try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil).count == 2)
+    for file in try FileManager.default.contentsOfDirectory(at: inboxURL, includingPropertiesForKeys: nil) { try FileManager.default.removeItem(at: file) }
+    let (afterRemoval, _) = try await callResult("places_to_refresh", arguments: [:], on: server)
+    #expect(afterRemoval.contains(ref))
+  }
+
+  @Test func refreshSchemaMatchesContractFields() throws {
+    let server = BrightLightsMCPServer.make(databaseURL: URL(fileURLWithPath: "/unused"))
+    let tool = try #require(server.tools.first { $0.name == "stage_place_updates" })
+    func properties(_ value: MCPValue) throws -> [String: MCPValue] { try #require(value.objectValue?["properties"]?.objectValue) }
+    func labels(_ value: Any) -> Set<String> { Set(Mirror(reflecting: value).children.compactMap(\.label)) }
+    let input = try properties(tool.inputSchema)
+    let placeSchema = try #require(input["places"]?.objectValue?["items"])
+    let fields = try properties(placeSchema)
+    let text = #"{"places":[{"ref":"example","name":"Invented","status":{"value":"open","source":"https://example.test","quote":"Open"},"hours":{"lines":["Mo closed"],"source":"https://example.test","quote":"Closed"},"website":{"value":"https://example.test","source":"https://example.test"},"price":{"value":2,"source":"https://example.test","quote":"$$"},"known_for":{"value":"Pasta","source":"https://example.test"},"ratings":[{"site":"Invented","value":4,"scale":5,"count":2,"url":"https://example.test"}],"menu":{"url":"https://example.test"},"booking":{"rule":{"kind":"any_time"},"source":"https://example.test","quote":"Book anytime"}}]}"#
+    let place = try #require(BLRefreshContract.decode(text).places.first)
+    #expect(Set(fields.keys) == labels(place))
+    for (key, value) in [("status", place.status! as Any), ("hours", place.hours! as Any), ("website", place.website! as Any), ("price", place.price! as Any), ("known_for", place.known_for! as Any), ("menu", place.menu! as Any), ("booking", place.booking! as Any)] {
+      #expect(Set(try properties(#require(fields[key])).keys) == labels(value))
+    }
+    let ratingSchema = try #require(fields["ratings"]?.objectValue?["items"])
+    #expect(Set(try properties(ratingSchema).keys) == labels(place.ratings[0]))
+    let booking = try properties(#require(fields["booking"]))
+    #expect(Set(try properties(#require(booking["rule"])).keys) == Set(BLRefreshContract.Booking.Rule.Keys.allCases.map(\.rawValue)))
   }
 
   @Test func schemaMismatchesStopEveryTool() async throws {
@@ -891,10 +940,7 @@ private actor S4CallLog {
     let example = try BLPlacesContract.decode(lines[marker...marker + 1].joined(separator: "\n"))
     #expect(example.warnings.isEmpty)
     #expect(!example.places.isEmpty)
-    let refreshMarker = try #require(lines.firstIndex(of: "BL-REFRESH v1"))
-    let refresh = try BLRefreshContract.decode(lines[refreshMarker...refreshMarker + 1].joined(separator: "\n"))
-    #expect(refresh.warnings.isEmpty)
-    #expect(refresh.places.first?.name == "Invented Pepper Bowl")
+    #expect(server.instructions?.contains("then offer the next batch") == true)
   }
 
   @Test func stagingWithAnUnreadableStoreSkipsTheLabelCheck() async throws {

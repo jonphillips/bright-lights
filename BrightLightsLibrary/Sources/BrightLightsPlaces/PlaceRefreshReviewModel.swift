@@ -46,9 +46,21 @@ public final class PlaceRefreshReviewModel {
   public init() {}
 
   public func prepare(_ contract: BLRefreshContract, fileURL: URL? = nil, sourceText: String? = nil) async {
+    var resolvedSourceText = sourceText
+    if let fileURL, resolvedSourceText == nil {
+      do {
+        resolvedSourceText = try await chatFiles.read(fileURL)
+      } catch {
+        self.contract = nil
+        self.fileURL = fileURL
+        self.sourceText = nil
+        errorMessage = error.localizedDescription
+        return
+      }
+    }
     self.contract = contract
     self.fileURL = fileURL
-    self.sourceText = sourceText
+    self.sourceText = resolvedSourceText
     do {
       let places = try await database.read { db in try Place.fetchAll(db) }
       diff = RefreshDiff.make(contract, current: places, now: dateNow)
@@ -124,8 +136,14 @@ public final class PlaceRefreshReviewModel {
       }
       if let undoSnapshot {
         if let fileURL {
-          try await refreshFiles.saveReceipt(undoSnapshot, fileURL)
-          onClaim?(fileURL)
+          do {
+            try await refreshFiles.saveReceipt(undoSnapshot, fileURL)
+            onClaim?(fileURL)
+          } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            guard let sourceText else { throw error }
+            let folder = try await chatContainer.resolveAndCreateInbox()
+            _ = try await refreshFiles.savePaste(sourceText, undoSnapshot, folder, uuid())
+          }
         } else if let sourceText {
           let folder = try await chatContainer.resolveAndCreateInbox()
           _ = try await refreshFiles.savePaste(sourceText, undoSnapshot, folder, uuid())

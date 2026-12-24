@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-23 — Refresh from chat · S1, right the first time (`effort/refresh-from-chat-s1`)
+
+- **Result:** Staging now reports unknown keys directly from its JSON schema, and an open review retains its source text so accepting a replaced file always creates an undo receipt. Dismissing a file another device already claimed is treated as success.
+- **Verification:** Ran against cd33327 (NOT pushed: origin/effort/refresh-from-chat-s1 is at eafd23b). Passed: scripts/verify; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
+- **Owed:** refresh-from-chat, S1 only, one PR's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-23 — A map opens on its places (`effort/map-opens-on-its-places`)
 
 - **Result:** List and trip maps fit their places to the visible map size and retain user-controlled framing.

@@ -32,6 +32,9 @@ import Testing
     let result = PlaceRefreshQueue.next(places: [oldest, recent, hoursUnknown, never, walkInPinned, pinned, boundary, notForUs],
       plan: plan, now: now, limit: 25)
     #expect(result.map(\.place.name) == ["Pinned", "Never", "Tried Hours", "Oldest", "Boundary"])
+    let waiting = Set([PlaceRefreshQueue.ref(for: pinned.id)])
+    #expect(!PlaceRefreshQueue.due(places: [pinned], plan: plan, now: now, waitingRefs: waiting).contains { $0.id == pinned.id })
+    #expect(PlaceRefreshQueue.due(places: [pinned], plan: plan, now: now).map(\.id) == [pinned.id])
   }
 
   @Test func appliesStayFilterAndCapsLimit() {
@@ -87,7 +90,8 @@ import Testing
     var closed = trying
     closed.facts = try #require(PlaceFacts(businessStatus: .closed,
       dossier: PlaceDossier(sources: .init(businessStatus: source)), refreshedAt: now.addingTimeInterval(-100)))
-    #expect(PlaceRefreshQueue.due(places: [closed], plan: [], now: now).isEmpty)
+    let closedPlan = [PlaceRefreshQueue.Plan(item: StayPlanItem(id: UUID(), stayID: stay.id, placeID: closed.id), stay: stay)]
+    #expect(PlaceRefreshQueue.due(places: [closed], plan: closedPlan, now: now).isEmpty)
     trying.facts = try #require(PlaceFacts(refreshedAt: now))
     #expect(PlaceRefreshQueue.due(places: [ordinary, trying, pinned], plan: plan, now: now).map(\.place.name) == ["Pinned", "Ordinary"])
   }

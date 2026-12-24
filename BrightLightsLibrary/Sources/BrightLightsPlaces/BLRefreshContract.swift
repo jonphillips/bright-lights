@@ -48,7 +48,7 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
       case anyTime
       case noReservations
 
-      private enum Keys: String, CodingKey { case kind, days, months, day_of_month, months_ahead, time, at }
+      public enum Keys: String, CodingKey, CaseIterable { case kind, days, months, day_of_month, months_ahead, time, at }
       private enum Kind: String, Decodable { case days_ahead, same_day_months_ahead, monthly, fixed, any_time, no_reservations }
 
       public init(from decoder: any Decoder) throws {
@@ -140,32 +140,135 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
     }
     let hasMarker = marker == "BL-REFRESH v1"
     let json = hasMarker ? lines.dropFirst().joined(separator: "\n") : text
-    let decoded: Self
-    do { decoded = try JSONDecoder().decode(Self.self, from: Data(json.utf8)) }
-    catch {
-      let placeIndex: Int? = {
-        guard let decodingError = error as? DecodingError else { return nil }
-        let path: [any CodingKey]
-        switch decodingError {
-        case let .typeMismatch(_, context), let .valueNotFound(_, context), let .keyNotFound(_, context),
-          let .dataCorrupted(context): path = context.codingPath
-        @unknown default: return nil
-        }
-        return path.first(where: { $0.intValue != nil })?.intValue
-      }()
-      let object = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
-      let rows = object?["places"] as? [[String: Any]] ?? []
-      let location = placeIndex.flatMap { rows.indices.contains($0) ? rows[$0]["ref"] as? String : nil }
-      let prefix = location.map { "place \($0): " } ?? ""
-      throw ContractError("\(prefix)Could not decode BL-REFRESH JSON: \(describe(error))")
+    let result = inspectJSON(json, hasMarker: hasMarker)
+    if !result.problems.isEmpty { throw ContractError(result.problems.joined(separator: "\n")) }
+    return result.contract!
+  }
+
+  /// Decode each finding separately so an invalid field does not hide other places or fields.
+  public static func inspectJSON(_ json: String, hasMarker: Bool = true) -> (contract: Self?, problems: [String]) {
+    let data = Data(json.utf8)
+    guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+      let rows = object["places"] as? [Any] else {
+      do { _ = try JSONDecoder().decode(Self.self, from: data) }
+      catch { return (nil, ["Could not decode BL-REFRESH JSON: \(describe(error))"]) }
+      return (nil, ["Could not decode BL-REFRESH JSON."])
     }
-    guard (1...25).contains(decoded.places.count) else { throw ContractError("A refresh set must contain 1–25 places.") }
-    for place in decoded.places { try validate(place) }
+    guard (1...25).contains(rows.count) else { return (nil, ["A refresh set must contain 1–25 places."]) }
+    var places: [Place] = []
+    var problems: [String] = []
     var seen = Set<String>()
-    for place in decoded.places where !seen.insert(place.ref).inserted {
-      throw ContractError("place \(place.ref): appears more than once; send one entry per place.")
+    let fields = ["status", "hours", "website", "price", "known_for", "ratings", "menu", "booking"]
+    for (index, rawRow) in rows.enumerated() {
+      guard let row = rawRow as? [String: Any] else {
+        problems.append("Could not decode BL-REFRESH JSON: places[\(index)] must be an object.")
+        continue
+      }
+      let ref = row["ref"] as? String ?? "", name = row["name"] as? String ?? ""
+      let prefix = ref.isEmpty ? "" : "place \(ref): "
+      var cleaned = row
+      var removedAField = false
+      for field in fields where row[field] != nil && !(row[field] is NSNull) {
+        var single: [String: Any] = ["ref": ref, "name": name, field: row[field]!]
+        if field == "ratings", (row[field] as? [Any])?.isEmpty == true { single["nothing_found"] = true }
+        var failedDecode = false
+        for _ in 0..<32 {
+          do {
+            let place = try decodeRow(single)
+            // The whole place is checked below, so its ref and name are reported once rather than once per field.
+            do { try validate(place) } catch {
+              problems += error.localizedDescription.components(separatedBy: "\n").filter { !$0.hasSuffix(identityProblem) }
+            }
+            break
+          } catch {
+            failedDecode = true
+            let message = describe(error).replacingOccurrences(of: "places[0]", with: "places[\(index)]")
+            problems.append("\(prefix)Could not decode BL-REFRESH JSON: \(message)")
+            guard let path = decodingPath(error), path.count >= 3,
+              let repaired = repair(single, path: Array(path.dropFirst(2)), field: field) as? [String: Any] else { break }
+            single = repaired
+          }
+        }
+        if failedDecode { cleaned.removeValue(forKey: field); removedAField = true }
+      }
+      do {
+        let place = try decodeRow(cleaned)
+        // Check cross-field conflicts even when another finding failed to decode.
+        do { try validate(place) } catch {
+          for message in error.localizedDescription.components(separatedBy: "\n") {
+            let absentAfterRepair = message.contains("include findings or nothing_found") && !place.nothing_found && removedAField
+            if !absentAfterRepair && !problems.contains(message) { problems.append(message) }
+          }
+        }
+        if !seen.insert(place.ref).inserted { problems.append("place \(place.ref): appears more than once; send one entry per place.") }
+        places.append(place)
+      } catch {
+        problems.append("\(prefix)Could not decode BL-REFRESH JSON: \(describe(error))")
+      }
     }
-    return Self(places: decoded.places, warnings: hasMarker ? [] : ["Missing BL-REFRESH v1 contract line."])
+    return (Self(places: places, warnings: hasMarker ? [] : ["Missing BL-REFRESH v1 contract line."]), problems)
+  }
+
+  private static func decodeRow(_ row: [String: Any]) throws -> Place {
+    let data = try JSONSerialization.data(withJSONObject: ["places": [row]], options: [.sortedKeys])
+    return try JSONDecoder().decode(Self.self, from: data).places[0]
+  }
+
+  private static func decodingPath(_ error: any Error) -> [any CodingKey]? {
+    guard let error = error as? DecodingError else { return nil }
+    switch error {
+    case let .keyNotFound(key, context): return context.codingPath + [key]
+    case let .typeMismatch(_, context), let .valueNotFound(_, context), let .dataCorrupted(context): return context.codingPath
+    @unknown default: return nil
+    }
+  }
+
+  /// Substitute a valid sentinel only while checking the remaining fields; repaired data is never staged.
+  private static func repair(_ value: Any, path: [any CodingKey], field: String) -> Any? {
+    guard let key = path.first else { return nil }
+    if var array = value as? [Any], let index = key.intValue, array.indices.contains(index) {
+      if path.count > 1 {
+        guard let child = repair(array[index], path: Array(path.dropFirst()), field: field) else { return nil }
+        array[index] = child
+        return array
+      }
+      switch field {
+      case "hours": array[index] = "Mo closed"
+      case "known_for": array[index] = "Dish"
+      case "ratings": array[index] = ["site": "Example", "value": 4, "scale": 5, "count": 1, "url": "https://example.test"] as [String: Any]
+      default: return nil
+      }
+      return array
+    }
+    guard var object = value as? [String: Any] else { return nil }
+    if path.count > 1 {
+      guard let child = object[key.stringValue], let repaired = repair(child, path: Array(path.dropFirst()), field: field) else { return nil }
+      object[key.stringValue] = repaired
+      return object
+    }
+    let replacement: Any
+    switch key.stringValue {
+    case "source", "url": replacement = "https://example.test"
+    case "quote": replacement = "Quoted"
+    case "lines": replacement = ["Mo closed"]
+    case "dishes", "ratings": replacement = [String]()
+    case "kind": replacement = "any_time"
+    case "time": replacement = "00:00"
+    case "at": replacement = "2027-01-01T00:00"
+    case "days", "months_ahead": replacement = 0
+    case "months", "day_of_month", "count": replacement = 1
+    case "scale": replacement = 5
+    case "value":
+      if field == "price" { replacement = 1 }
+      else if field == "ratings" { replacement = 4 }
+      else if field == "status" { replacement = "open" }
+      else { replacement = "https://example.test" }
+    case "site": replacement = "Example"
+    case "rule": replacement = ["kind": "any_time"]
+    default: return nil
+    }
+    object[key.stringValue] = replacement
+    return object
   }
 
   public static func validateName(_ sent: String, matches actual: String) -> Bool {
@@ -174,54 +277,61 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
     return a == b || a.contains(b) || b.contains(a)
   }
 
+  private static let identityProblem = "ref and name are required."
+
   private static func validate(_ place: Place) throws {
+    var problems: [String] = []
     func fail(_ message: String) -> ContractError { ContractError("place \(place.ref): \(message)") }
-    guard !place.ref.isEmpty, !place.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-      throw fail("ref and name are required.")
+    func check(_ condition: Bool, _ message: String) { if !condition { problems.append(fail(message).localizedDescription) } }
+    func url(_ value: String, _ field: String) {
+      do { try https(value, field: field, fail: fail) } catch { problems.append(error.localizedDescription) }
     }
+    func quoted(_ value: String?, _ field: String, maximum: Int = 300) {
+      do { try quote(value, field: field, maximum: maximum, fail: fail) } catch { problems.append(error.localizedDescription) }
+    }
+    check(!place.ref.isEmpty && !place.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, identityProblem)
     let findings = [place.status != nil, place.hours != nil, place.website != nil, place.price != nil,
       place.known_for != nil, !place.ratings.isEmpty, place.menu != nil, place.booking != nil].contains(true)
-    guard place.nothing_found != findings else { throw fail("include findings or nothing_found: true, not both.") }
+    check(place.nothing_found != findings, "include findings or nothing_found: true, not both.")
     if let status = place.status {
-      guard ["open", "temporarily_closed", "closed"].contains(status.value) else { throw fail("status must be open, temporarily_closed, or closed.") }
-      try https(status.source, field: "status source", fail: fail)
-      try quote(status.quote, field: "status", fail: fail)
+      check(["open", "temporarily_closed", "closed"].contains(status.value), "status must be open, temporarily_closed, or closed.")
+      url(status.source, "status source"); quoted(status.quote, "status")
     }
     if let hours = place.hours {
-      try https(hours.source, field: "hours source", fail: fail); try quote(hours.quote, field: "hours", fail: fail)
-      guard !hours.lines.isEmpty else { throw fail("hours must include at least one line.") }
-      for (index, line) in hours.lines.enumerated() where !hoursLineIsValid(line) {
-        throw fail("hours line \(index + 1), '\(line)', doesn't parse; use 'Tu-Th 17:30-22:00'.")
+      url(hours.source, "hours source"); quoted(hours.quote, "hours", maximum: 600)
+      check(!hours.lines.isEmpty, "hours must include at least one line.")
+      for (index, line) in hours.lines.enumerated() {
+        check(hoursLineIsValid(line), "hours line \(index + 1), '\(line)', doesn't parse; use 'Tu-Th 17:30-22:00'.")
       }
     }
-    if let website = place.website { try https(website.source, field: "website source", fail: fail); try https(website.value, field: "website", fail: fail) }
+    if let website = place.website { url(website.source, "website source"); url(website.value, "website") }
     if let price = place.price {
-      guard (1...4).contains(price.value) else { throw fail("price must be 1–4.") }
-      try https(price.source, field: "price source", fail: fail); try quote(price.quote, field: "price", fail: fail)
+      check((1...4).contains(price.value), "price must be 1–4.")
+      url(price.source, "price source"); quoted(price.quote, "price")
     }
     if let known = place.known_for {
-      guard known.value.count <= 300 else { throw fail("known_for must be at most 300 characters.") }
-      guard known.dishes.count <= 5 else { throw fail("known_for may include at most five dishes.") }
-      try https(known.source, field: "known_for source", fail: fail)
+      check(known.value.count <= 300, "known_for must be at most 300 characters.")
+      check(known.dishes.count <= 5, "known_for may include at most five dishes.")
+      url(known.source, "known_for source")
     }
-    guard place.ratings.count <= 6 else { throw fail("there may be at most six ratings.") }
+    check(place.ratings.count <= 6, "there may be at most six ratings.")
     for rating in place.ratings {
-      guard !rating.site.isEmpty, rating.scale > 0, rating.value >= 0, rating.value <= rating.scale, rating.count >= 0 else {
-        throw fail("rating values, scale, or count are out of range.")
-      }
-      try https(rating.url, field: "rating url", fail: fail)
+      check(!rating.site.isEmpty && rating.scale > 0 && rating.value >= 0 && rating.value <= rating.scale && rating.count >= 0,
+        "rating values, scale, or count are out of range.")
+      url(rating.url, "rating url")
     }
-    if let menu = place.menu { try https(menu.url, field: "menu url", fail: fail) }
+    if let menu = place.menu { url(menu.url, "menu url") }
     if let booking = place.booking {
-      try https(booking.source, field: "booking source", fail: fail); try quote(booking.quote, field: "booking", fail: fail)
-      if let url = booking.url { try https(url, field: "booking url", fail: fail) }
+      url(booking.source, "booking source"); quoted(booking.quote, "booking")
+      if let bookingURL = booking.url { url(bookingURL, "booking url") }
       switch booking.rule {
-      case let .daysAhead(days, _): guard (0...365).contains(days) else { throw fail("booking days must be 0–365.") }
-      case let .sameDayMonthsAhead(months, _): guard (1...12).contains(months) else { throw fail("booking months must be 1–12.") }
-      case let .monthly(day, months, _): guard (1...31).contains(day), (0...12).contains(months) else { throw fail("booking day_of_month must be 1–31 and months_ahead 0–12.") }
+      case let .daysAhead(days, _): check((0...365).contains(days), "booking days must be 0–365.")
+      case let .sameDayMonthsAhead(months, _): check((1...12).contains(months), "booking months must be 1–12.")
+      case let .monthly(day, months, _): check((1...31).contains(day) && (0...12).contains(months), "booking day_of_month must be 1–31 and months_ahead 0–12.")
       case .fixedDate, .anyTime, .noReservations: break
       }
     }
+    if !problems.isEmpty { throw ContractError(problems.joined(separator: "\n")) }
   }
 
   /// A line names its days, then `closed` or 24-hour ranges: "Tu-Th 17:30-22:00", "Fr 12:00-15:00, 17:30-23:00",
@@ -259,8 +369,8 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
       throw fail("\(field) must be an https URL.")
     }
   }
-  private static func quote(_ value: String?, field: String, fail: (String) -> ContractError) throws {
-    guard let value, !value.isEmpty, value.count <= 300 else { throw fail("\(field) quote is required and must be at most 300 characters.") }
+  private static func quote(_ value: String?, field: String, maximum: Int = 300, fail: (String) -> ContractError) throws {
+    guard let value, !value.isEmpty, value.count <= maximum else { throw fail("\(field) quote is required and must be at most \(maximum) characters.") }
   }
 
   public enum ContractError: Error, Equatable, LocalizedError, Sendable {

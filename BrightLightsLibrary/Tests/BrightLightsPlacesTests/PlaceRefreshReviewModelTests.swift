@@ -41,6 +41,7 @@ struct PlaceRefreshReviewModelTests {
     let (stream, continuation) = AsyncStream<[ChatInboxSnapshot]>.makeStream()
     let review = PlaceRefreshReviewModel()
     let inbox = ChatInboxModel()
+    var claimed: [URL] = []
     try await withDependencies {
       $0.date.now = now
       $0.brightLightsPlacesChatAccessContainer = ChatAccessContainerClient(
@@ -52,7 +53,10 @@ struct PlaceRefreshReviewModelTests {
     } operation: {
       await review.prepare(contract, fileURL: url)
       review.setEnabled(true, for: review.activeLines)
-      #expect(await review.accept())
+      #expect(await review.accept(onClaim: { claimed.append($0) }))
+      #expect(claimed == [url])
+      #expect(RefreshReceipt.decode(try String(contentsOf: url, encoding: .utf8))?.isUndone == false)
+      #expect(try FileManager.default.contentsOfDirectory(atPath: folder.processedURL.path) == [url.lastPathComponent])
       try await database.write { db in
         var edited = try #require(try Place.find(place.id).fetchOne(db)).facts
         #expect(edited.businessStatus == .closed)
@@ -180,6 +184,77 @@ struct PlaceRefreshReviewModelTests {
       let recent = try #require(inbox.recentRefreshes.first(where: { $0.fileURL.lastPathComponent.hasPrefix("paste-") }))
       #expect(recent.receipt?.snapshot == snapshot)
       #expect(recent.receipt?.isUndone == false)
+    }
+  }
+
+  @Test func acceptingAnOpenFileAfterItsRemovalSavesAnUndoPaste() async throws {
+    let now = Date().addingTimeInterval(60)
+    let household = Household(id: UUID())
+    let source = PlaceSource(url: "https://invented.example/status", at: now)
+    let place = Place(id: UUID(), householdID: household.id, name: "Cafe Open File", latitude: 0, longitude: 0,
+      createdAt: now, updatedAt: now, facts: try #require(PlaceFacts(businessStatus: .open,
+        dossier: .init(sources: .init(businessStatus: source)))))
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try Place.insert { Place.Draft(place) }.execute(db)
+    }
+    let rawText = "BL-REFRESH v1\n{\"places\":[{\"ref\":\"\(PlaceRefreshQueue.ref(for: place.id))\",\"name\":\"Cafe Open File\",\"status\":{\"value\":\"closed\",\"source\":\"https://invented.example/status\",\"quote\":\"Closed for good.\"}}]}"
+    let contract = try BLRefreshContract.decode(rawText)
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    let folder = ChatAccessFolder(containerURL: root, isDevelopment: false)
+    let fileURL = folder.inboxURL.appending(path: "open-review.blrefresh")
+    try FileManager.default.createDirectory(at: folder.inboxURL, withIntermediateDirectories: true)
+    try Data(rawText.utf8).write(to: fileURL)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let (stream, continuation) = AsyncStream<[ChatInboxSnapshot]>.makeStream()
+    let review = PlaceRefreshReviewModel()
+    let inbox = ChatInboxModel()
+    var didClaim = false
+    try await withDependencies {
+      $0.date.now = now
+      $0.uuid = .incrementing
+      $0.brightLightsPlacesChatAccessContainer = ChatAccessContainerClient(
+        resolveFolder: { folder }, resolveAndCreateInbox: { folder })
+      $0.chatInboxFiles = ChatInboxFileClient(read: { try String(contentsOf: $0, encoding: .utf8) },
+        claim: { _, _, _ in }, maintain: { _, _, _ in })
+      $0.chatInboxRefreshFiles = .live
+      $0.chatInboxWatcher = { _ in ChatInboxObservation(snapshots: stream, stop: { continuation.finish() }) }
+    } operation: {
+      await review.prepare(contract, fileURL: fileURL)
+      review.setEnabled(true, for: review.activeLines)
+      try FileManager.default.removeItem(at: fileURL)
+      #expect(await review.accept(onClaim: { _ in didClaim = true }))
+      #expect(!didClaim)
+      let updated = try await database.read { db in try #require(try Place.find(place.id).fetchOne(db)) }
+      #expect(updated.facts.businessStatus == .closed)
+      await inbox.prepare()
+      let recent = try #require(inbox.recentRefreshes.first { $0.fileURL.lastPathComponent.hasPrefix("paste-") })
+      let receipt = try #require(recent.receipt)
+      #expect(!receipt.isUndone)
+      #expect(await review.undo(receipt, at: recent.fileURL))
+      let restored = try await database.read { db in try #require(try Place.find(place.id).fetchOne(db)) }
+      #expect(restored.facts.businessStatus == .open)
+    }
+  }
+
+  @Test func prepareFromMissingFileLeavesReviewUnready() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    let fileURL = root.appending(path: "missing.blrefresh")
+    let folder = ChatAccessFolder(containerURL: root, isDevelopment: false)
+    let contract = try BLRefreshContract.decode("{\"places\":[{\"ref\":\"a1b2c3d4\",\"name\":\"Cafe Missing\",\"nothing_found\":true}]}")
+    let review = PlaceRefreshReviewModel()
+    await withDependencies {
+      $0.brightLightsPlacesChatAccessContainer = ChatAccessContainerClient(
+        resolveFolder: { folder }, resolveAndCreateInbox: { folder })
+      $0.chatInboxFiles = ChatInboxFileClient(read: { _ in throw CocoaError(.fileReadNoSuchFile) },
+        claim: { _, _, _ in }, maintain: { _, _, _ in })
+      $0.chatInboxRefreshFiles = .live
+    } operation: {
+      await review.prepare(contract, fileURL: fileURL)
+      #expect(review.contract == nil)
+      #expect(review.errorMessage != nil)
+      #expect(!(await review.accept()))
+      #expect(!FileManager.default.fileExists(atPath: folder.processedURL.path))
     }
   }
 }

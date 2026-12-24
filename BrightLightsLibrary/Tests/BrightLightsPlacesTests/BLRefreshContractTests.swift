@@ -37,6 +37,58 @@ import Testing
     }
   }
 
+  @Test func collectsProblemsAndAcceptsLongHoursQuotes() throws {
+    let raw = #"{"places":[{"ref":"first","name":"One","price":{"value":5,"source":"https://example.test","quote":"Price"},"hours":{"lines":["bad"],"source":"https://example.test","quote":"Hours"}},{"ref":"second","name":"Two","status":{"value":"wrong","source":"https://example.test","quote":"Status"},"menu":{"url":"http://example.test"}}]}"#
+    do { _ = try BLRefreshContract.decode(raw); Issue.record("Expected four problems") }
+    catch { #expect(error.localizedDescription.components(separatedBy: "\n").count == 4) }
+    for length in [600, 601] {
+      let quote = String(repeating: "x", count: length)
+      let text = #"{"places":[{"ref":"first","name":"One","hours":{"lines":["Tu-Th 17:30-22:00","Fr 12:00-15:00","Fr 17:30-23:00","Sa 18:00-02:00"],"source":"https://example.test","quote":"\#(quote)"}}]}"#
+      if length == 600 { #expect(throws: Never.self) { try BLRefreshContract.decode(text) } }
+      else { #expect(throws: BLRefreshContract.ContractError.self) { try BLRefreshContract.decode(text) } }
+    }
+  }
+
+  @Test func reportsMalformedRowsAndIndependentErrorsTogether() throws {
+    let badRow = #"{"places":[null,{"ref":"second","name":"Two","hours":{"lines":["bad"],"source":"https://example.test","quote":"Hours"}}]}"#
+    do { _ = try BLRefreshContract.decode(badRow); Issue.record("Expected errors") }
+    catch { #expect(error.localizedDescription.contains("places[0]")); #expect(error.localizedDescription.contains("hours line")) }
+    let badHours = #"{"places":[{"ref":"first","name":"One","hours":{"lines":["bad"],"source":"http://example.test"}}]}"#
+    do { _ = try BLRefreshContract.decode(badHours); Issue.record("Expected errors") }
+    catch { #expect(error.localizedDescription.contains("hours.quote")); #expect(error.localizedDescription.contains("hours source")); #expect(error.localizedDescription.contains("hours line")) }
+    let conflict = #"{"places":[{"ref":"first","name":"One","nothing_found":true,"menu":{"url":"https://example.test"},"price":{"value":5,"source":"https://example.test","quote":"Price"}}]}"#
+    do { _ = try BLRefreshContract.decode(conflict); Issue.record("Expected errors") }
+    catch { #expect(error.localizedDescription.contains("price must")); #expect(error.localizedDescription.contains("include findings")) }
+    let badSecond = #"{"places":[{"ref":"first","name":"One","nothing_found":true},{"ref":"second","name":"Two","booking":{"rule":{"kind":"days_ahead","days":30,"time":"wrong"},"source":"https://example.test","quote":"Book"}}]}"#
+    do { _ = try BLRefreshContract.decode(badSecond); Issue.record("Expected error") }
+    catch { #expect(error.localizedDescription.contains("places[1].booking.rule.time")) }
+  }
+
+  @Test func reportsOneProblemOnceAndNeverHidesTheNext() throws {
+    let ok = #""source":"https://example.test","quote":"Quoted""#
+    let findings = #""status":{"value":"open",\#(ok)},"price":{"value":2,\#(ok)},"menu":{"url":"https://example.test"}"#
+    let cases: [(place: String, problems: [String])] = [
+      (#""ref":"r1",\#(findings)"#, ["place r1: Could not decode BL-REFRESH JSON: places[0].name is required."]),
+      (#""ref":"r1","name":"",\#(findings)"#, ["place r1: ref and name are required."]),
+      (#""ref":"r1","name":"One","ratings":[]"#, ["place r1: include findings or nothing_found: true, not both."]),
+      (#""ref":"r1","name":"One","ratings":[],"hours":null"#, ["place r1: include findings or nothing_found: true, not both."]),
+      (#""ref":"r1","name":"One","hours":{"lines":[5,"bad"],"source":"http://example.test","quote":"Hours"}"#, [
+        "place r1: Could not decode BL-REFRESH JSON: places[0].hours.lines[0] must be String.",
+        "place r1: hours source must be an https URL.",
+        "place r1: hours line 2, 'bad', doesn't parse; use 'Tu-Th 17:30-22:00'."
+      ]),
+      (#""ref":"r1","name":"One","known_for":{"value":"Noodles","dishes":[5],"source":"http://example.test"}"#, [
+        "place r1: Could not decode BL-REFRESH JSON: places[0].known_for.dishes[0] must be String.",
+        "place r1: known_for source must be an https URL."
+      ])
+    ]
+    for (place, problems) in cases {
+      #expect(throws: BLRefreshContract.ContractError.message(problems.joined(separator: "\n"))) {
+        try BLRefreshContract.decode("{\"places\":[{\(place)}]}")
+      }
+    }
+  }
+
   @Test func nameFoldContainmentAndMismatch() {
     #expect(BLRefreshContract.validateName("Cafe Invented", matches: "Café Invented"))
     #expect(BLRefreshContract.validateName("Invented", matches: "The Invented Café"))
@@ -58,7 +110,7 @@ import Testing
   }
 
   @Test func everyRuleFailsNamingThePlace() throws {
-    let long = String(repeating: "a", count: 301)
+    let long = String(repeating: "a", count: 601)
     let ok = #""source":"https://example.test","quote":"Quoted""#
     let invalid: [(finding: String, message: String)] = [
       (#""status":{"value":"shut",\#(ok)}"#, "status must be"),
@@ -96,6 +148,7 @@ import Testing
       } catch {
         #expect(error.localizedDescription.contains("place a1b2c3d4"), "\(error.localizedDescription)")
         #expect(error.localizedDescription.contains(message), "\(error.localizedDescription)")
+        #expect(!error.localizedDescription.contains("\n"), "\(error.localizedDescription)")
       }
     }
     let tooMany = (0..<26).map { #"{"ref":"r\#($0)","name":"Invented \#($0)","nothing_found":true}"# }.joined(separator: ",")
