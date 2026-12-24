@@ -3,6 +3,10 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-24 — Jon passes calendar, share-extension and capture-pages (`plan/phone-tabs-and-search`)
+
+- **Result:** All three passed on Jon's devices, and their lines are gone. The calendar pass came after Jon turned Booking reminders on; with them off, a rule and a pin had put nothing on the calendar, as designed. refresh-from-chat's two lines become one that keeps both slices' steps. 22 owed lines to 18. What Jon found in the same sitting is the `phone-tabs-and-search` brief.
+
 ## 2026-12-24 — Refresh from chat · S2, What was looked for (`effort/refresh-from-chat-s2`)
 
 - **Result:** Record lookup dates per field, keep unanswered fields due, and show notes and empty findings separately in review.
