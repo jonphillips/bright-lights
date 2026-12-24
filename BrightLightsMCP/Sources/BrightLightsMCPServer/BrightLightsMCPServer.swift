@@ -348,7 +348,8 @@ public enum BrightLightsMCPServer {
         inputSchema: refreshSchema(),
         annotations: .init(readOnly: false, destructive: false, openWorld: false)) { input in
           _ = try read { _ in .json(true) }
-          let data = try JSONEncoder().encode(input)
+          let fileInput = MCPValue.object(["places": input.objectValue?["places"] ?? .null])
+          let data = try JSONEncoder().encode(fileInput)
           let json = String(decoding: data, as: UTF8.self)
           let inspected = BLRefreshContract.inspectJSON(json)
           var problems = inspected.problems
