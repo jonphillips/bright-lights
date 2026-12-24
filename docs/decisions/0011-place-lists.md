@@ -92,8 +92,8 @@ What exists already:
 9. **An entry keeps what the list said, in the list's words.** The name as printed, the details line and the blurb
    live on the entry and are shown there. They aren't copied into the place's own fields: the place's kind comes
    from Apple Maps as for any capture, and a hand edit to the place never touches the entry.
-10. **Lists get their own screen.** **Lists** is a sidebar row on iPad and Mac, after Places. On iPhone it's an
-    eighth tab, so it sits under More, since a list isn't an on-the-go screen. Places shows which lists a place is
+10. **Lists get their own screen.** **Lists** is a sidebar row on iPad and Mac, after Places. On iPhone it's
+    in the tab bar beside Places (Jon, 2026-12-24; it first sat under More, as the eighth tab). Places shows which lists a place is
     on ("NYT 100 · #14") and gains an **On a list** filter.
 
 ## Considered and rejected
