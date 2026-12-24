@@ -54,4 +54,4 @@ The Places map; how any map keeps its zoom after someone moves it; the 1.3 paddi
 
 ## Dispatch ledger
 
-- [ ] Dispatch 1 — `fitted`, the list and lens map, the trip map, and the tests
+- [x] Dispatch 1 — `fitted`, the list and lens map, the trip map, and the tests

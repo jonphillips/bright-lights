@@ -620,6 +620,8 @@ struct PlaceListMapPane: View {
     return visibleRows + [PlaceDetailRow(id: focusedPlace.id, entry: nil, place: focusedPlace, coverage: nil)]
   }
   @State private var region: MKCoordinateRegion?
+  @State private var mapSize: CGSize = .zero
+  @State private var selectedSinceFraming = false
 
   var body: some View {
     Map(position: $camera) {
@@ -629,19 +631,33 @@ struct PlaceListMapPane: View {
       }
     }
     .onMapCameraChange(frequency: .onEnd) { region = $0.region }
+    .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+      mapSize = size
+      if selectedPlaceID == nil && !camera.positionedByUser && !selectedSinceFraming { framePlaces() }
+    }
     .onChange(of: filterKey, initial: true) { _, _ in
-      if let frame = MKCoordinateRegion.framing(mapRows.map(\.place)) {
-        withAnimation { camera = .region(frame) }
-      }
+      selectedSinceFraming = false
+      withAnimation { framePlaces() }
     }
     .onChange(of: selectedPlaceID) { _, id in
       if let place = mapRows.first(where: { $0.place.id == id })?.place {
+        selectedSinceFraming = true
         PlaceMapFocus.pan(to: place, camera: $camera, region: region)
       }
     }
     .overlay {
       if visibleRows.isEmpty { ContentUnavailableView("No places to map", systemImage: "map").allowsHitTesting(false) }
     }
+  }
+
+  private func framePlaces() {
+    let places = mapRows.map(\.place)
+    guard let region = PlaceMapFraming.region(latitudes: places.map(\.latitude), longitudes: places.map(\.longitude))
+    else { return }
+    let fitted = PlaceMapFraming.fitted(region, width: mapSize.width, height: mapSize.height)
+    camera = .region(MKCoordinateRegion(
+      center: CLLocationCoordinate2D(latitude: fitted.latitude, longitude: fitted.longitude),
+      span: MKCoordinateSpan(latitudeDelta: fitted.latitudeDelta, longitudeDelta: fitted.longitudeDelta)))
   }
 
   private func pinAnnotation(_ row: PlaceDetailRow) -> some MapContent {

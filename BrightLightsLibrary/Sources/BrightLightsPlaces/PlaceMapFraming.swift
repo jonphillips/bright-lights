@@ -8,6 +8,15 @@ public enum PlaceMapFraming {
     public var longitudeDelta: Double
   }
 
+  public static func fitted(_ region: Region, width: Double, height: Double) -> Region {
+    guard width > 0, height > 0 else { return region }
+    let scale = cos(region.latitude * .pi / 180)
+    var fitted = region
+    fitted.latitudeDelta = max(region.latitudeDelta, region.longitudeDelta * scale * height / width)
+    fitted.longitudeDelta = max(region.longitudeDelta, region.latitudeDelta / scale * width / height)
+    return fitted
+  }
+
   public static func region(latitudes: [Double], longitudes: [Double]) -> Region? {
     guard latitudes.count == longitudes.count,
       let south = latitudes.min(), let north = latitudes.max(),
