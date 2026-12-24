@@ -36,11 +36,15 @@ struct CalendarEventRow: View {
           }
           .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(.leading, 16)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       if let openInCalendar {
         Button("Open in Calendar", systemImage: "info.circle", action: openInCalendar)
           .labelStyle(.iconOnly).buttonStyle(.borderless)
+          .frame(width: 44, height: 44)
       }
       if let offer = row.offer {
         switch offer {
@@ -53,6 +57,7 @@ struct CalendarEventRow: View {
         }
       }
     }
+    .padding(.trailing, 16)
     .contextMenu {
       if row.offer != nil, let dismiss { Button("Not this", systemImage: "xmark", action: dismiss) }
       Button("Open in Calendar", systemImage: "arrow.up.forward.app", action: openInCalendar ?? openEvent)

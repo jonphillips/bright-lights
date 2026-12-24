@@ -2,6 +2,31 @@ import XCTest
 
 @MainActor
 final class StaysUITests: BrightLightsUITestCase {
+  func testVisitPlaceRowHasSeparateDetailsAndPinTargets() {
+    checkVisitRowTargets(name: "Invented West Cafe")
+  }
+
+  func testVisitReservationRowHasSeparateDetailsAndPinTargets() {
+    checkVisitRowTargets(name: "Invented Saved Table")
+  }
+
+  private func checkVisitRowTargets(name: String) {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let app = launchCalendarApp(["-BrightLightsTripMapFrameUITest", "-BrightLightsReservationUITest"])
+    selectSidebar("Next visit", in: app)
+    let details = app.buttons["Details for \(name)"]
+    XCTAssertTrue(details.waitForExistence(timeout: 10), app.debugDescription)
+    details.tap()
+    let title = app.staticTexts["place-detail-title-\(name)"]
+    XCTAssertTrue(title.waitForExistence(timeout: 5), app.debugDescription)
+    app.navigationBars.buttons.firstMatch.tap()
+    let target = app.buttons["visit-pin-\(name)"]
+    XCTAssertTrue(target.waitForExistence(timeout: 10), app.debugDescription)
+    target.tap()
+    XCTAssertTrue(target.isSelected, app.debugDescription)
+    XCTAssertFalse(title.exists, app.debugDescription)
+  }
   func testGettingHomeWithAndWithoutApartment() {
     for hasApartment in [true, false] {
       let arguments = ["-BrightLightsNextStayUITest", "-BrightLightsGettingHomeUITest"]

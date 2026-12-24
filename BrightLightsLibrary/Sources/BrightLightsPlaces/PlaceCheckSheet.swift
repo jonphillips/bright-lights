@@ -24,6 +24,15 @@ public struct PlaceCheckSheet: Equatable, Sendable {
   public var placesMissingMeals: [Place]
   public var missingMealsCount: Int
 
+  public static func searching(
+    _ places: [Place], householdID: UUID, query: String, visits: [PlaceVisit],
+    memberships: [UUID: [PlaceListMembership]], today: Date
+  ) -> Self {
+    let matches = PlaceMapSearchResult.matchingPlaces(places, householdID: householdID, query: query, limit: .max)
+    return Self(places: matches, visits: visits,
+      filter: PlaceFilter(includesNotForUs: true, memberships: memberships, today: today), today: today)
+  }
+
   public init(places: [Place], visits: [PlaceVisit], filter: PlaceFilter = PlaceFilter(), today: Date = .now) {
     let filteredPlaces = filter.filtered(places)
     self.filteredPlaces = filteredPlaces

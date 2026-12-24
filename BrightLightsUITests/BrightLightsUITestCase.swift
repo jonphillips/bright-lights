@@ -111,10 +111,17 @@ class BrightLightsUITestCase: XCTestCase {
       item.tap()
       return
     }
-    let more = app.buttons["More"]
+    let tab = app.tabBars.buttons[title]
+    if tab.exists {
+      tab.tap()
+      return
+    }
+    let more = app.tabBars.buttons["More"]
     XCTAssertTrue(more.waitForExistence(timeout: 5), "Missing sidebar or More tab for: \(title)")
     more.tap()
-    let compactItem = app.tables.cells.containing(.staticText, identifier: title).firstMatch
+    let back = app.navigationBars.buttons["More"]
+    if back.exists { back.tap() }
+    let compactItem = app.staticTexts[title].firstMatch
     XCTAssertTrue(compactItem.waitForExistence(timeout: 5), "Missing compact tab: \(title)")
     compactItem.tap()
   }

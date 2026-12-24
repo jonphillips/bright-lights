@@ -47,6 +47,8 @@ struct PlacesView: View {
   @State private var mapSearch = MapPlaceSearchModel(viewport: MapPlaceViewport(region: Self.initialMapRegion))
   @State private var mapSelection: MapSelection<Place.ID>?
   @State private var compactPresentation: PlacePane = .list
+  @State private var placeSearch = ""
+  @State private var mapsQuery = ""
   @State private var mapPressStartedAt: Date?
   @State private var mapPressStartLocation: CGPoint?
   @State private var didOpenResponsivenessPlace = false
@@ -72,7 +74,15 @@ struct PlacesView: View {
     return Household.survivor(in: households) { Household.sharingState(of: $0, metadata: metadata) }
   }
   private var projection: PlaceCheckSheet {
-    PlaceCheckSheet(places: householdPlaces, visits: visits, filter: placeFilter, today: dateNow)
+    if isSearchingPlaces, let household {
+      return .searching(places, householdID: household.id, query: placeSearch, visits: visits,
+        memberships: listMemberships, today: dateNow)
+    }
+    return PlaceCheckSheet(places: householdPlaces, visits: visits, filter: placeFilter, today: dateNow)
+  }
+  private var isSearchingPlaces: Bool {
+    horizontalSizeClass == .compact && compactPresentation == .list
+      && !placeSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
   private var placeImageCovers: [UUID: PlaceImageCover] {
     PlaceImageCoverProjection.make(placeImageRows)
@@ -197,7 +207,7 @@ struct PlacesView: View {
       filteredPlaces: projection.filteredPlaces, cardPlace: openMapCardPlace
     )
     VStack(spacing: 0) {
-      if !chatInbox.entries.isEmpty || !chatInbox.recentRefreshes.isEmpty {
+      if !isSearchingPlaces && (!chatInbox.entries.isEmpty || !chatInbox.recentRefreshes.isEmpty) {
         Button {
           if chatInbox.entries.count == 1 {
             switch chatInbox.entries[0] {
@@ -218,16 +228,18 @@ struct PlacesView: View {
         }
         .buttonStyle(.plain)
       }
-      filterBar
+      if !isSearchingPlaces { filterBar }
       PlaceMapSplitView(place: openMapCardPlace, onClose: { destination = nil }, list: {
         VStack(spacing: 0) {
           if horizontalSizeClass == .compact {
-            Picker("Places view", selection: $compactPresentation) {
-              ForEach(PlacePane.allCases) { pane in Text(pane.title).tag(pane) }
+            if !isSearchingPlaces {
+              Picker("Places view", selection: $compactPresentation) {
+                ForEach(PlacePane.allCases) { pane in Text(pane.title).tag(pane) }
+              }
+              .pickerStyle(.segmented)
+              .padding(.horizontal)
+              .padding(.vertical, 8)
             }
-            .pickerStyle(.segmented)
-            .padding(.horizontal)
-            .padding(.vertical, 8)
             if compactPresentation == .list { placeList(projection: projection) }
             else { instrumentedMapPane(places: visibleMapPlaces) }
           } else { placeList(projection: projection) }
@@ -238,6 +250,8 @@ struct PlacesView: View {
       })
 
     }
+    .modifier(PhonePlacesSearch(enabled: horizontalSizeClass == .compact && compactPresentation == .list,
+      query: $placeSearch))
     .background {
       if !assignmentQueryLabelIDs.isEmpty {
         PlaceLabelAssignmentObserver(labelIDs: assignmentQueryLabelIDs) { assignments in
@@ -327,7 +341,7 @@ struct PlacesView: View {
     }
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
-        Button("Add place", systemImage: "plus") { destination = .search }
+        Button("Add place", systemImage: "plus") { mapsQuery = ""; destination = .search }
           .disabled(household == nil)
       }
       ToolbarItem {
@@ -344,7 +358,7 @@ struct PlacesView: View {
       }
     }
     .sheet(item: searchDestination) { _ in
-      NavigationStack { AddPlaceView(householdID: household?.id) { place in destination = .detail(place) } }
+      NavigationStack { AddPlaceView(householdID: household?.id, initialQuery: mapsQuery) { place in destination = .detail(place) } }
     }
     .sheet(item: detailDestination, onDismiss: {
       if let id = pendingOpenListID { pendingOpenListID = nil; router.openList(id) }
@@ -460,6 +474,12 @@ struct PlacesView: View {
         }
         if showsLocationLoading {
           ProgressView("Finding where you are…")
+        } else if isSearchingPlaces && projection.groups.isEmpty {
+          ContentUnavailableView {
+            Label("No saved place matches “\(placeSearch.trimmingCharacters(in: .whitespacesAndNewlines))”", systemImage: "magnifyingglass")
+          } actions: {
+            Button("Search Apple Maps") { mapsQuery = placeSearch; destination = .search }
+          }
         } else if projection.groups.isEmpty, let radius = activeNearRadius {
           ContentUnavailableView {
             Label("Nothing within \(radius.title).", systemImage: "location")
@@ -1115,6 +1135,24 @@ private enum PlacePane: String, CaseIterable, Identifiable {
   var title: String { rawValue.capitalized }
 }
 
+private struct PhonePlacesSearch: ViewModifier {
+  let enabled: Bool
+  @Binding var query: String
+
+  @ViewBuilder
+  func body(content: Content) -> some View {
+    #if os(iOS)
+    if enabled {
+      content
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a place")
+    } else { content }
+    #else
+    content
+    #endif
+  }
+}
+
 private enum PlaceDestination: Identifiable {
   case search
   case labelFilter
@@ -1352,7 +1390,10 @@ struct PlaceDetailView: View {
     Form {
       PlacePicturesHeader(place: currentPlace)
       Section {
-        if case .navigationBar = chrome { Text(currentPlace.name).font(.title2.weight(.semibold)) }
+        if case .navigationBar = chrome {
+          Text(currentPlace.name).font(.title2.weight(.semibold))
+            .accessibilityIdentifier("place-detail-title-\(currentPlace.name)")
+        }
         if let address = currentPlace.address, !address.isEmpty {
           Text(placeMetadata(labels: labels)).font(.subheadline).foregroundStyle(.secondary)
             .accessibilityIdentifier("place-detail-metadata")

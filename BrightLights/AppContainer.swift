@@ -22,7 +22,6 @@ enum AppScreen: String, CaseIterable, Identifiable {
   case settings
 
   static var sidebarOrder: [Self] { [.whileHere, .comingUp, .places, .lists, .new, .capture, .stays, .settings] }
-  static var tabOrder: [Self] { [.whileHere, .comingUp, .new, .capture, .stays, .settings, .places, .lists] }
   var id: Self { self }
   /// `visit` names the trip tab: it is titled by the stay it shows.
   func title(visit: WhatsOnProjection.WhileHere) -> String {
@@ -113,12 +112,19 @@ struct AppContainer: View {
     let visit = WhatsOnProjection.visit(stays: stays, now: dateNow)
     Group {
       if horizontalSizeClass == .compact {
-        TabView(selection: $router.selection) {
-          ForEach(AppScreen.tabOrder) { screen in
-            navigationStack(for: screen)
-              .tag(screen as AppScreen?)
-              .tabItem { Label(screen.title(visit: visit), systemImage: screen.symbol) }
-              .badge(screen == .capture ? roundsBadgeCount : screen == .new ? newBadgeCount : 0)
+        TabView(selection: Binding(get: { router.phoneTab }, set: { router.selectPhoneTab($0) })) {
+          ForEach(PhoneTab.all, id: \.self) { tab in
+            switch tab {
+            case let .screen(screen):
+              navigationStack(for: screen)
+                .tag(tab)
+                .tabItem { Label(screen.title(visit: visit), systemImage: screen.symbol) }
+            case .more:
+              moreStack(visit: visit, reviewCount: newBadgeCount)
+                .tag(tab)
+                .tabItem { Label("More", systemImage: "ellipsis") }
+                .badge(roundsBadgeCount + newBadgeCount)
+            }
           }
         }
       } else {
@@ -236,6 +242,23 @@ struct AppContainer: View {
       NavigationStack(path: $router.listsPath) { destination(for: screen) }.id(screen)
     } else {
       NavigationStack { destination(for: screen) }.id(screen)
+    }
+  }
+
+  private func moreStack(visit: WhatsOnProjection.WhileHere, reviewCount: Int) -> some View {
+    NavigationStack(path: Binding(get: { router.morePath }, set: { router.setMorePath($0) })) {
+      List(PhoneTab.moreScreens) { screen in
+        NavigationLink(value: screen) {
+          HStack {
+            Label(screen.title(visit: visit), systemImage: screen.symbol)
+            Spacer()
+            let count = screen == .new ? reviewCount : screen == .capture ? roundsBadgeCount : 0
+            if count > 0 { Text(count.formatted()).font(.caption).foregroundStyle(.secondary) }
+          }
+        }
+      }
+      .navigationTitle("More")
+      .navigationDestination(for: AppScreen.self) { destination(for: $0) }
     }
   }
 
