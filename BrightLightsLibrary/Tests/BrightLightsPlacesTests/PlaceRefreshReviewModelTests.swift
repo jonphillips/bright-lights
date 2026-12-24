@@ -41,6 +41,7 @@ struct PlaceRefreshReviewModelTests {
     let (stream, continuation) = AsyncStream<[ChatInboxSnapshot]>.makeStream()
     let review = PlaceRefreshReviewModel()
     let inbox = ChatInboxModel()
+    var claimed: [URL] = []
     try await withDependencies {
       $0.date.now = now
       $0.brightLightsPlacesChatAccessContainer = ChatAccessContainerClient(
@@ -52,7 +53,10 @@ struct PlaceRefreshReviewModelTests {
     } operation: {
       await review.prepare(contract, fileURL: url)
       review.setEnabled(true, for: review.activeLines)
-      #expect(await review.accept())
+      #expect(await review.accept(onClaim: { claimed.append($0) }))
+      #expect(claimed == [url])
+      #expect(RefreshReceipt.decode(try String(contentsOf: url, encoding: .utf8))?.isUndone == false)
+      #expect(try FileManager.default.contentsOfDirectory(atPath: folder.processedURL.path) == [url.lastPathComponent])
       try await database.write { db in
         var edited = try #require(try Place.find(place.id).fetchOne(db)).facts
         #expect(edited.businessStatus == .closed)

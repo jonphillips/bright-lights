@@ -200,8 +200,6 @@ public enum BrightLightsMCPServer {
   Use images only from the place's site or a published page you read; include both image_url and image_page. Use an existing label whenever one fits, and send a new label only when none does. Jon reviews staged sets in Bright Lights → Places → From Chat. If a new label means an existing one, stage the corrected set again. find_places includes published opening hours when known. Hours come from the place's website and can be wrong; unknown isn't closed, and say when a day is unknown. Use open_on with today or a weekday name to filter by the day. If a read fails or times out, say so rather than guess. If staging fails or times out, print the complete BL-PLACES text so Jon can paste it into Bright Lights.
 
   To stage a discussion, such as a Reddit thread, as a crowd list, add `source` with `url`: the thread's own URL (…/comments/…, not a share link, even if you read an archived copy), `publisher`: where it was posted, such as r/FoodNYC, and `coverage`: "whole" if you read every comment, else "partial". On each place, `mentions` is how many different commenters you saw recommend it, counting everything you've read, never estimating what you haven't. Add up to 3 `quotes` in commenters' words (200 characters or fewer), each with its permalink only if you have it, and up to 8 `dishes` people say to order there, each with its own `mentions` only if you counted. Leave out jokes and places named only to be dismissed. Don't rank. Give each place its neighborhood as `area`, such as "Williamsburg" or "East Village", when the thread or you know it; the app searches Maps with it. A big thread can go in parts: each set with the same `source` adds to the same list, and staging it again only raises counts. If you can't read the thread, ask Jon to paste its text.
-
-
   """
 
   public static func make(
@@ -388,7 +386,7 @@ public enum BrightLightsMCPServer {
           let stagedAt = now()
           let inbox = HandoffInbox(root: destination, fileExtension: "blrefresh")
           let staged = try inbox.stage("BL-REFRESH v1\n" + json, slug: "Refresh \(Self.dateOnly(stagedAt)) \(contract.places.count)", now: stagedAt)
-          let replaced = try Self.removeRefreshReplacements(for: Set(contract.places.map(\.ref)), except: staged.url, in: inbox, now: stagedAt)
+          let replaced = Self.removeRefreshReplacements(for: Set(contract.places.map(\.ref)), except: staged.url, in: inbox, now: stagedAt)
           let emptyCount = contract.places.filter(\.nothing_found).count
           return .json(StageRefreshResult(staged: "\(contract.places.count) places · \(emptyCount) nothing found",
             next: "Jon reviews them in Bright Lights → Places → From Chat. Offer the next batch.",
@@ -444,13 +442,14 @@ public enum BrightLightsMCPServer {
     })
   }
 
-  private static func removeRefreshReplacements(for refs: Set<String>, except stagedURL: URL, in inbox: HandoffInbox, now: Date) throws -> Int {
+  /// The new set is already staged, so a file that can't be removed stays for Jon rather than failing the call.
+  private static func removeRefreshReplacements(for refs: Set<String>, except stagedURL: URL, in inbox: HandoffInbox, now: Date) -> Int {
     var count = 0
-    for item in try inbox.list() where item.url.standardizedFileURL != stagedURL.standardizedFileURL {
+    for item in (try? inbox.list()) ?? [] where item.url.standardizedFileURL != stagedURL.standardizedFileURL {
       guard (0...replacementWindow).contains(now.timeIntervalSince(item.stagedAt)),
         let previous = (try? inbox.read(item)).flatMap({ try? BLRefreshContract.decode($0) }),
-        Set(previous.places.map(\.ref)).isSubset(of: refs) else { continue }
-      try FileManager.default.removeItem(at: item.url)
+        Set(previous.places.map(\.ref)).isSubset(of: refs),
+        (try? FileManager.default.removeItem(at: item.url)) != nil else { continue }
       count += 1
     }
     return count

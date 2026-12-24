@@ -64,6 +64,31 @@ import Testing
     catch { #expect(error.localizedDescription.contains("places[1].booking.rule.time")) }
   }
 
+  @Test func reportsOneProblemOnceAndNeverHidesTheNext() throws {
+    let ok = #""source":"https://example.test","quote":"Quoted""#
+    let findings = #""status":{"value":"open",\#(ok)},"price":{"value":2,\#(ok)},"menu":{"url":"https://example.test"}"#
+    let cases: [(place: String, problems: [String])] = [
+      (#""ref":"r1",\#(findings)"#, ["place r1: Could not decode BL-REFRESH JSON: places[0].name is required."]),
+      (#""ref":"r1","name":"",\#(findings)"#, ["place r1: ref and name are required."]),
+      (#""ref":"r1","name":"One","ratings":[]"#, ["place r1: include findings or nothing_found: true, not both."]),
+      (#""ref":"r1","name":"One","ratings":[],"hours":null"#, ["place r1: include findings or nothing_found: true, not both."]),
+      (#""ref":"r1","name":"One","hours":{"lines":[5,"bad"],"source":"http://example.test","quote":"Hours"}"#, [
+        "place r1: Could not decode BL-REFRESH JSON: places[0].hours.lines[0] must be String.",
+        "place r1: hours source must be an https URL.",
+        "place r1: hours line 2, 'bad', doesn't parse; use 'Tu-Th 17:30-22:00'."
+      ]),
+      (#""ref":"r1","name":"One","known_for":{"value":"Noodles","dishes":[5],"source":"http://example.test"}"#, [
+        "place r1: Could not decode BL-REFRESH JSON: places[0].known_for.dishes[0] must be String.",
+        "place r1: known_for source must be an https URL."
+      ])
+    ]
+    for (place, problems) in cases {
+      #expect(throws: BLRefreshContract.ContractError.message(problems.joined(separator: "\n"))) {
+        try BLRefreshContract.decode("{\"places\":[{\(place)}]}")
+      }
+    }
+  }
+
   @Test func nameFoldContainmentAndMismatch() {
     #expect(BLRefreshContract.validateName("Cafe Invented", matches: "Café Invented"))
     #expect(BLRefreshContract.validateName("Invented", matches: "The Invented Café"))
@@ -123,6 +148,7 @@ import Testing
       } catch {
         #expect(error.localizedDescription.contains("place a1b2c3d4"), "\(error.localizedDescription)")
         #expect(error.localizedDescription.contains(message), "\(error.localizedDescription)")
+        #expect(!error.localizedDescription.contains("\n"), "\(error.localizedDescription)")
       }
     }
     let tooMany = (0..<26).map { #"{"ref":"r\#($0)","name":"Invented \#($0)","nothing_found":true}"# }.joined(separator: ",")

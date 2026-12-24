@@ -166,11 +166,8 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
       }
       let ref = row["ref"] as? String ?? "", name = row["name"] as? String ?? ""
       let prefix = ref.isEmpty ? "" : "place \(ref): "
-      func decodeRow(_ row: [String: Any]) throws -> Place {
-        let data = try JSONSerialization.data(withJSONObject: ["places": [row]], options: [.sortedKeys])
-        return try JSONDecoder().decode(Self.self, from: data).places[0]
-      }
       var cleaned = row
+      var removedAField = false
       for field in fields where row[field] != nil && !(row[field] is NSNull) {
         var single: [String: Any] = ["ref": ref, "name": name, field: row[field]!]
         if field == "ratings", (row[field] as? [Any])?.isEmpty == true { single["nothing_found"] = true }
@@ -178,7 +175,10 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
         for _ in 0..<32 {
           do {
             let place = try decodeRow(single)
-            do { try validate(place) } catch { problems.append(error.localizedDescription) }
+            // The whole place is checked below, so its ref and name are reported once rather than once per field.
+            do { try validate(place) } catch {
+              problems += error.localizedDescription.components(separatedBy: "\n").filter { !$0.hasSuffix(identityProblem) }
+            }
             break
           } catch {
             failedDecode = true
@@ -189,16 +189,15 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
             single = repaired
           }
         }
-        if failedDecode { cleaned.removeValue(forKey: field) }
+        if failedDecode { cleaned.removeValue(forKey: field); removedAField = true }
       }
       do {
         let place = try decodeRow(cleaned)
         // Check cross-field conflicts even when another finding failed to decode.
         do { try validate(place) } catch {
           for message in error.localizedDescription.components(separatedBy: "\n") {
-            let absentAfterRepair = message.contains("include findings or nothing_found") && !place.nothing_found
-              && fields.contains { row[$0] != nil && !(row[$0] is NSNull) }
-            if !absentAfterRepair && !problems.flatMap({ $0.components(separatedBy: "\n") }).contains(message) { problems.append(message) }
+            let absentAfterRepair = message.contains("include findings or nothing_found") && !place.nothing_found && removedAField
+            if !absentAfterRepair && !problems.contains(message) { problems.append(message) }
           }
         }
         if !seen.insert(place.ref).inserted { problems.append("place \(place.ref): appears more than once; send one entry per place.") }
@@ -208,6 +207,11 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
       }
     }
     return (Self(places: places, warnings: hasMarker ? [] : ["Missing BL-REFRESH v1 contract line."]), problems)
+  }
+
+  private static func decodeRow(_ row: [String: Any]) throws -> Place {
+    let data = try JSONSerialization.data(withJSONObject: ["places": [row]], options: [.sortedKeys])
+    return try JSONDecoder().decode(Self.self, from: data).places[0]
   }
 
   private static func decodingPath(_ error: any Error) -> [any CodingKey]? {
@@ -223,8 +227,17 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
   private static func repair(_ value: Any, path: [any CodingKey], field: String) -> Any? {
     guard let key = path.first else { return nil }
     if var array = value as? [Any], let index = key.intValue, array.indices.contains(index) {
-      guard path.count > 1, let child = repair(array[index], path: Array(path.dropFirst()), field: field) else { return nil }
-      array[index] = child
+      if path.count > 1 {
+        guard let child = repair(array[index], path: Array(path.dropFirst()), field: field) else { return nil }
+        array[index] = child
+        return array
+      }
+      switch field {
+      case "hours": array[index] = "Mo closed"
+      case "known_for": array[index] = "Dish"
+      case "ratings": array[index] = ["site": "Example", "value": 4, "scale": 5, "count": 1, "url": "https://example.test"] as [String: Any]
+      default: return nil
+      }
       return array
     }
     guard var object = value as? [String: Any] else { return nil }
@@ -264,6 +277,8 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
     return a == b || a.contains(b) || b.contains(a)
   }
 
+  private static let identityProblem = "ref and name are required."
+
   private static func validate(_ place: Place) throws {
     var problems: [String] = []
     func fail(_ message: String) -> ContractError { ContractError("place \(place.ref): \(message)") }
@@ -274,7 +289,7 @@ public struct BLRefreshContract: Decodable, Equatable, Sendable {
     func quoted(_ value: String?, _ field: String, maximum: Int = 300) {
       do { try quote(value, field: field, maximum: maximum, fail: fail) } catch { problems.append(error.localizedDescription) }
     }
-    check(!place.ref.isEmpty && !place.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "ref and name are required.")
+    check(!place.ref.isEmpty && !place.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, identityProblem)
     let findings = [place.status != nil, place.hours != nil, place.website != nil, place.price != nil,
       place.known_for != nil, !place.ratings.isEmpty, place.menu != nil, place.booking != nil].contains(true)
     check(place.nothing_found != findings, "include findings or nothing_found: true, not both.")
