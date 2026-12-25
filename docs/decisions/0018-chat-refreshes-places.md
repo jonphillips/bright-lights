@@ -140,6 +140,10 @@ What exists:
    **One button, "Accept 38",** applies every line that's on, in one transaction. Its count changes as lines are
    toggled. With no flags, scanning and one tap is the whole review. **Dismiss** discards the set.
 
+   **A place that no longer matches is left out, and the review says so** (2026-12-24). A place merged, deleted or
+   renamed since the chat sent the set is listed under **Left out** with the reason, and the rest is accepted. If
+   that changes while the review is open, Accept writes nothing, shows the new review, and asks again.
+
 6. **What makes a flag.** These start off and need their own tap. Anything that would hide a place, remove what we
    believe, contradict a better source, or move a booking reminder is a flag:
    - **closed for good, or temporarily closed;**

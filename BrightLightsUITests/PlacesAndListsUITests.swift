@@ -458,6 +458,18 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     XCTAssertFalse(app.buttons["places-near-apartment"].exists)
   }
 
+  func testRefreshReviewNamesThePlaceItLeavesOut() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsRefreshReviewUITest"])
+    selectSidebar("Places", in: app)
+    let banner = app.buttons["From Chat · Refresh · 2 places"]
+    XCTAssertTrue(banner.waitForExistence(timeout: 10), app.debugDescription)
+    banner.tap()
+    XCTAssertTrue(app.staticTexts["Invented Vanished Room"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.staticTexts["No longer in Places"].exists, app.debugDescription)
+    app.buttons["Accept 1"].tap()
+    XCTAssertTrue(app.navigationBars["Review refresh"].waitForNonExistence(timeout: 10), app.debugDescription)
+  }
+
   func testDetailNoteSavesAndAppearsOnTheListCard() {
     let app = launchResponsivenessApp()
     selectSidebar("Places", in: app)

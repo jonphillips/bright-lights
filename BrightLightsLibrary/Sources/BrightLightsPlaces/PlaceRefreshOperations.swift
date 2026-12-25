@@ -64,16 +64,13 @@ public struct PlaceRefreshOperations {
     let places = try Place.fetchAll(db)
     let diff = RefreshDiff.make(contract, current: places, now: now)
     for incoming in contract.places {
-      let place = try PlaceRefreshQueue.resolve(incoming.ref, in: places)
-      guard BLRefreshContract.validateName(incoming.name, matches: place.name) else {
-        throw BLRefreshContract.ContractError("place \(incoming.ref): sent name ‘\(incoming.name)’ does not match ‘\(place.name)’. Check the ref.")
-      }
+      // A place merged, deleted or renamed since the set was staged is left out; `RefreshDiff.leftOut` names it.
+      guard let place = try? PlaceRefreshQueue.resolve(incoming.ref, in: places),
+        BLRefreshContract.validateName(incoming.name, matches: place.name),
+        let placeDiff = diff.places.first(where: { $0.place.id == place.id }) else { continue }
       var facts = place.facts
       let declinedStart = facts.dossier.declined.count
       before.append(BeforePlace(place: place))
-      guard let placeDiff = diff.places.first(where: { $0.place.id == place.id }) else {
-        throw BLRefreshContract.ContractError("place \(incoming.ref): no unique matching place was found.")
-      }
       for line in placeDiff.lines
       where !enabled.contains(line.id) && !facts.dossier.declined.contains(where: { $0.field == line.field.storageKey && $0.valueKey == line.valueKey }) {
         facts.dossier.declined.append(.init(field: line.field.storageKey, valueKey: line.valueKey, at: now))

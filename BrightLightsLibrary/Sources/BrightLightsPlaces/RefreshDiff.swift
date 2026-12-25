@@ -55,19 +55,43 @@ public struct RefreshDiff: Equatable, Sendable {
     public var note: String?
   }
 
+  /// A place in the set that no longer matches one of ours, so accepting leaves it alone.
+  public struct LeftOut: Identifiable, Equatable, Sendable {
+    public enum Reason: Equatable, Sendable {
+      case gone, sharedRef
+      case renamed(String)
+    }
+
+    /// Its position in the set.
+    public var id: Int
+    public var name: String
+    public var reason: Reason
+  }
+
   public var places: [PlaceDiff]
+  public var leftOut: [LeftOut] = []
 
   public static func make(_ contract: BLRefreshContract, current: [BrightLightsSchema.Place], now: Date) -> Self {
     let byRef = Dictionary(grouping: current, by: { PlaceRefreshQueue.ref(for: $0.id) })
-    return Self(places: contract.places.compactMap { incoming in
-      guard let matches = byRef[incoming.ref], matches.count == 1, let place = matches.first else { return nil }
+    var leftOut: [LeftOut] = []
+    let places: [PlaceDiff] = contract.places.enumerated().compactMap { index, incoming in
+      let matches = byRef[incoming.ref] ?? []
+      guard matches.count == 1, let place = matches.first else {
+        leftOut.append(LeftOut(id: index, name: incoming.name, reason: matches.isEmpty ? .gone : .sharedRef))
+        return nil
+      }
+      guard BLRefreshContract.validateName(incoming.name, matches: place.name) else {
+        leftOut.append(LeftOut(id: index, name: incoming.name, reason: .renamed(place.name)))
+        return nil
+      }
       let lines = lines(for: incoming, place: place, now: now)
       let outcome: Outcome
       if !lines.isEmpty { outcome = .changed }
       else if !incoming.foundFields.isEmpty { outcome = .confirmed }
       else { outcome = .nothingFound }
       return PlaceDiff(place: place, lines: lines, outcome: outcome, note: incoming.note)
-    })
+    }
+    return Self(places: places, leftOut: leftOut)
   }
 
   public static func host(_ rawURL: String) -> String {
@@ -105,10 +129,13 @@ public struct RefreshDiff: Equatable, Sendable {
       : (old.map { WeeklyHoursChange.closesAnOpenDay(old: $0, new: merged) } == true ? .closesDay
         : (recentWebsiteRead ? .recentWebsiteHours : nil))
     let newValue = WeeklyHoursChange.sentences(old: old, new: merged).joined(separator: " · ")
+    // A decline is of these hours, not of the sentence about them, which many different hours share.
+    let proposed = Weekday.allCases.filter { parsed[$0] != .unknown }
+      .map { "\($0.shortLabel) \(parsed[$0].display)" }.joined(separator: "; ")
     return makeLine(.hours, old: nil,
       new: newValue.isEmpty ? "Hours updated" : newValue, url: hours.source, quote: hours.quote, facts: place.facts,
       existingOldValue: old != nil,
-      reason: reason, details: WeeklyHoursChange.daySentences(old: old, new: merged)).map { [$0] } ?? []
+      reason: reason, declinedKey: proposed, details: WeeklyHoursChange.daySentences(old: old, new: merged)).map { [$0] } ?? []
   }
 
   private static func websiteAndPriceLines(_ incoming: BLRefreshContract.Place, place: BrightLightsSchema.Place,

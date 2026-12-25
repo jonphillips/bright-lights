@@ -3,10 +3,15 @@ import MapKit
 
 public extension PlaceKind {
   /// Maps the raw `MKPointOfInterestCategory` value `MapPlace` carries (`MKPOICategoryRestaurant`, not
-  /// `restaurant`), so the cases are matched through the SDK's own constants.
+  /// `restaurant`), so the cases are matched through the SDK's own constants. A place we already have, shown as a
+  /// map result, carries our own raw value there instead, which keeps its kind.
   init(pointOfInterestCategory rawValue: String?) {
     guard let rawValue else {
       self = .other
+      return
+    }
+    if let kind = PlaceKind(rawValue: rawValue) {
+      self = kind
       return
     }
     switch MKPointOfInterestCategory(rawValue: rawValue) {

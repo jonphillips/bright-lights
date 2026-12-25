@@ -42,6 +42,13 @@ import Testing
     }
   }
 
+  /// A saved place shown as a map result carries our own raw value, not Apple's.
+  @Test func ourOwnKindRawValueKeepsItsKind() {
+    for kind in PlaceKind.allCases {
+      #expect(PlaceKind(pointOfInterestCategory: kind.rawValue) == kind)
+    }
+  }
+
   @Test func unknownAndMissingCategoriesMapToOther() {
     #expect(PlaceKind(pointOfInterestCategory: nil) == .other)
     #expect(PlaceKind(pointOfInterestCategory: MKPointOfInterestCategory.hotel.rawValue) == .other)

@@ -259,4 +259,156 @@ struct PlaceRefreshReviewModelTests {
       #expect(!FileManager.default.fileExists(atPath: folder.processedURL.path))
     }
   }
+
+  @Test func refreshStillAcceptsAfterOneOfItsPlacesWasMerged() async throws {
+    let household = Household(id: UUID())
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let kept = Place(id: UUID(), householdID: household.id, name: "Lantern Room", latitude: 40.7, longitude: -73.9)
+    let copy = Place(id: UUID(), householdID: household.id, name: "The Lantern Room", latitude: 40.7, longitude: -73.9)
+    let other = Place(id: UUID(), householdID: household.id, name: "Other Cafe", latitude: 40.8, longitude: -73.9)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      for place in [kept, copy, other] { try Place.insert { Place.Draft(place) }.execute(db) }
+    }
+    let contract = try BLRefreshContract.decode("""
+      BL-REFRESH v1
+      {"places":[
+      {"ref":"\(PlaceRefreshQueue.ref(for: copy.id))","name":"The Lantern Room","price":{"value":2,"source":"https://lantern.example","quote":"$$"}},
+      {"ref":"\(PlaceRefreshQueue.ref(for: other.id))","name":"Other Cafe","price":{"value":1,"source":"https://other.example","quote":"$"}}]}
+      """)
+    try await database.write { db in try PlaceOperations.merge(copy.id, into: kept.id, now: now, in: db) }
+    let review = PlaceRefreshReviewModel()
+    await review.prepare(contract)
+    #expect(review.errorMessage == nil)
+    #expect(review.actionTitle == "Accept 1")
+    #expect(review.diff.leftOut.map(\.name) == ["The Lantern Room"])
+    #expect(review.diff.leftOut.map(\.reason) == [.gone])
+    let accepted = await review.accept()
+    #expect(accepted, "\(review.errorMessage ?? "")")
+    let saved = try await database.read { db in try Place.find(other.id).fetchOne(db) }
+    #expect(saved?.facts.priceLevel == 1)
+  }
+
+  @Test func refreshStillAcceptsAfterOneOfItsPlacesWasRenamed() async throws {
+    let household = Household(id: UUID())
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let renamed = Place(id: UUID(), householdID: household.id, name: "Lantern Room", latitude: 40.7, longitude: -73.9)
+    let other = Place(id: UUID(), householdID: household.id, name: "Other Cafe", latitude: 40.8, longitude: -73.9)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      for place in [renamed, other] { try Place.insert { Place.Draft(place) }.execute(db) }
+    }
+    let contract = try BLRefreshContract.decode("""
+      {"places":[
+      {"ref":"\(PlaceRefreshQueue.ref(for: renamed.id))","name":"Lantern Room","price":{"value":2,"source":"https://lantern.example","quote":"$$"}},
+      {"ref":"\(PlaceRefreshQueue.ref(for: other.id))","name":"Other Cafe","price":{"value":1,"source":"https://other.example","quote":"$"}}]}
+      """)
+    try await database.write { db in
+      try PlaceOperations.updateDetails(name: "Glow Bar", kind: renamed.kind, meals: renamed.meals, address: nil,
+        websiteURL: nil, note: nil, when: .always, basedOn: renamed, updatedAt: now, for: renamed.id, in: db)
+    }
+    let review = PlaceRefreshReviewModel()
+    await review.prepare(contract)
+    #expect(review.actionTitle == "Accept 1")
+    #expect(review.diff.leftOut.map(\.reason) == [.renamed("Glow Bar")])
+    let accepted = await review.accept()
+    #expect(accepted, "\(review.errorMessage ?? "")")
+    let saved = try await database.read { db in
+      (try Place.find(renamed.id).fetchOne(db), try Place.find(other.id).fetchOne(db))
+    }
+    #expect(saved.0?.facts.priceLevel == nil)
+    #expect(saved.1?.facts.priceLevel == 1)
+  }
+
+  @Test func decliningHoursDoesNotDeclineDifferentHours() async throws {
+    let household = Household(id: UUID())
+    let place = Place(id: UUID(), householdID: household.id, name: "Cafe Invented", latitude: 40.7, longitude: -73.9)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try Place.insert { Place.Draft(place) }.execute(db)
+    }
+    func contract(_ line: String) throws -> BLRefreshContract {
+      try BLRefreshContract.decode("""
+        {"places":[{"ref":"\(PlaceRefreshQueue.ref(for: place.id))","name":"Cafe Invented",
+        "hours":{"lines":["\(line)"],"source":"https://cafe.example/hours","quote":"Hours"}}]}
+        """)
+    }
+    let wrong = PlaceRefreshReviewModel()
+    await wrong.prepare(try contract("Mo-Su 06:00-11:00"))
+    wrong.setEnabled(false, for: wrong.activeLines)
+    #expect(await wrong.accept())
+
+    let again = PlaceRefreshReviewModel()
+    await again.prepare(try contract("Mo-Su 06:00-11:00"))
+    #expect(again.diff.places.first?.lines.first?.kind == .declinedBefore)
+
+    let right = PlaceRefreshReviewModel()
+    await right.prepare(try contract("Mo-Su 17:00-23:00"))
+    let line = try #require(right.diff.places.first?.lines.first)
+    #expect(line.kind == .addition)
+    #expect(right.actionTitle == "Accept 1")
+  }
+
+  @Test func acceptCountsADeclinedLineTurnedBackOn() async throws {
+    let household = Household(id: UUID())
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let place = Place(id: UUID(), householdID: household.id, name: "Cafe Invented", latitude: 40.7, longitude: -73.9,
+      facts: try #require(PlaceFacts(dossier: .init(declined: [.init(field: "priceLevel", valueKey: "2", at: now)]))))
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try Place.insert { Place.Draft(place) }.execute(db)
+    }
+    let review = PlaceRefreshReviewModel()
+    await review.prepare(try BLRefreshContract.decode("""
+      {"places":[{"ref":"\(PlaceRefreshQueue.ref(for: place.id))","name":"Cafe Invented",
+      "price":{"value":2,"source":"https://cafe.example","quote":"$$"}}]}
+      """))
+    review.setEnabled(true, for: try #require(review.declinedPlaces.first?.lines.first))
+    #expect(review.actionTitle == "Accept 1")
+    #expect(await review.accept())
+    let saved = try await database.read { db in try Place.find(place.id).fetchOne(db) }
+    #expect(saved?.facts.priceLevel == 2)
+  }
+
+  @Test func aPlaceThatStopsMatchingWhileTheReviewIsOpenIsNamedBeforeAccepting() async throws {
+    let household = Household(id: UUID())
+    let gone = Place(id: UUID(), householdID: household.id, name: "Lantern Room", latitude: 40.7, longitude: -73.9)
+    let other = Place(id: UUID(), householdID: household.id, name: "Other Cafe", latitude: 40.8, longitude: -73.9)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      for place in [gone, other] { try Place.insert { Place.Draft(place) }.execute(db) }
+    }
+    let review = PlaceRefreshReviewModel()
+    await review.prepare(try BLRefreshContract.decode("""
+      {"places":[
+      {"ref":"\(PlaceRefreshQueue.ref(for: gone.id))","name":"Lantern Room","price":{"value":2,"source":"https://lantern.example","quote":"$$"}},
+      {"ref":"\(PlaceRefreshQueue.ref(for: other.id))","name":"Other Cafe","price":{"value":1,"source":"https://other.example","quote":"$"}}]}
+      """))
+    try await database.write { db in try PlaceOperations.deletePlace(gone.id, in: db) }
+    #expect(!(await review.accept()))
+    #expect(review.diff.leftOut.map(\.name) == ["Lantern Room"])
+    #expect(try await database.read { db in try Place.find(other.id).fetchOne(db) }?.facts.priceLevel == nil)
+    #expect(await review.accept())
+    #expect(try await database.read { db in try Place.find(other.id).fetchOne(db) }?.facts.priceLevel == 1)
+  }
+
+  @Test func aPlaceThatStartsMatchingWhileTheReviewIsOpenStartsOn() async throws {
+    let household = Household(id: UUID())
+    let late = Place(id: UUID(), householdID: household.id, name: "Lantern Room", latitude: 40.7, longitude: -73.9)
+    try await database.write { db in try Household.insert { Household.Draft(household) }.execute(db) }
+    let review = PlaceRefreshReviewModel()
+    await review.prepare(try BLRefreshContract.decode("""
+      {"places":[{"ref":"\(PlaceRefreshQueue.ref(for: late.id))","name":"Lantern Room",
+      "price":{"value":2,"source":"https://lantern.example","quote":"$$"}}]}
+      """))
+    #expect(review.diff.leftOut.map(\.reason) == [.gone])
+    try await database.write { db in try Place.insert { Place.Draft(late) }.execute(db) }
+    #expect(!(await review.accept()))
+    #expect(review.diff.leftOut.isEmpty)
+    #expect(review.actionTitle == "Accept 1")
+    #expect(await review.accept())
+    let saved = try await database.read { db in try Place.find(late.id).fetchOne(db) }
+    #expect(saved?.facts.priceLevel == 2)
+    #expect(saved?.facts.dossier.declined.isEmpty == true)
+  }
 }

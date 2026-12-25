@@ -72,6 +72,9 @@ What exists:
    - existing labels start accepted;
    - new labels start off, and need a tap, as ADR-0013 D6 requires.
 
+   Been turned on for a place we already have to try marks it tried (2026-12-24). Otherwise a place we have keeps
+   its standing.
+
    **Import** writes the places (to try, someday, as ADR-0011 D2 has it), their accepted labels and their pictures
    (ADR-0012) in one transaction, and moves the file to `Processed/`. **Dismiss** moves it without importing.
 7. **Paste is the fallback.** The same `BL-PLACES` text pasted into **From Chat → Paste** goes through the same

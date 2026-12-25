@@ -57,6 +57,9 @@ struct BrightLightsApp: App {
               $0.calendarReader = reader
               $0.calendarWriter = CalendarWriter.testValue
             }
+            if ProcessInfo.processInfo.arguments.contains("-BrightLightsRefreshReviewUITest") {
+              try useRefreshReviewUITestInbox(&$0)
+            }
             if ProcessInfo.processInfo.arguments.contains("-BrightLightsGettingHomeUITest") {
               $0.travelTimeClient = TravelTimeClient { _, _, mode, _ in mode == .walking ? 14 : 22 }
             }
@@ -552,6 +555,30 @@ private func uiTestStayTime(day: Int, hour: Int) -> Date {
     .flatMap(Double.init).map(Date.init(timeIntervalSince1970:)) ?? .now
   let date = calendar.date(byAdding: .day, value: 10 + day, to: calendar.startOfDay(for: seedDate))!
   return calendar.date(bySettingHour: hour, minute: 0, second: 0, of: date)!
+}
+
+// UI-test fixture only: an inbox holding one invented refresh set, one of whose places we don't have.
+private func useRefreshReviewUITestInbox(_ values: inout DependencyValues) throws {
+  let root = FileManager.default.temporaryDirectory
+    .appending(path: "BrightLightsUITestInbox-\(UUID().uuidString)", directoryHint: .isDirectory)
+  let folder = ChatAccessFolder(containerURL: root, isDevelopment: false)
+  try FileManager.default.createDirectory(at: folder.inboxURL, withIntermediateDirectories: true)
+  let file = folder.inboxURL.appending(path: "invented.blrefresh")
+  let ref = PlaceRefreshQueue.ref(for: UUID(uuidString: "00000000-0000-4000-8000-000000000097")!)
+  try """
+    {"places":[
+    {"ref":"\(ref)","name":"Fictional Map Test Place","price":{"value":2,"source":"https://example.com","quote":"$$"}},
+    {"ref":"00000000","name":"Invented Vanished Room","nothing_found":true}]}
+    """.write(to: file, atomically: true, encoding: .utf8)
+  values.brightLightsPlacesChatAccessContainer = ChatAccessContainerClient(
+    resolveFolder: { folder }, resolveAndCreateInbox: { folder })
+  values.chatInboxFiles = .live
+  values.chatInboxRefreshFiles = .live
+  values.chatInboxWatcher = { _ in
+    ChatInboxObservation(snapshots: AsyncStream {
+      $0.yield([ChatInboxSnapshot(url: file, name: file.lastPathComponent, isCurrent: true)])
+    }, stop: {})
+  }
 }
 
 // UI-test fixture only: invented events on the invented calendar.

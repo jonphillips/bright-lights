@@ -18,6 +18,16 @@ struct RefreshReviewView: View {
         Text("\(model.summary.places) places · \(model.summary.additions) new facts · \(model.summary.changes) changes · \(model.summary.flags) flags · \(model.summary.confirmed) confirmed · \(model.summary.nothingFound) nothing found")
           .font(.subheadline).foregroundStyle(.secondary)
       }
+      if !model.diff.leftOut.isEmpty {
+        Section("Left out") {
+          ForEach(model.diff.leftOut) { place in
+            VStack(alignment: .leading) {
+              Text(place.name).font(.headline)
+              Text(place.reason.label).font(.subheadline).foregroundStyle(.secondary)
+            }
+          }
+        }
+      }
       reviewSection(.flags)
       if !model.notes.isEmpty {
         Section("Notes") {
@@ -57,7 +67,8 @@ struct RefreshReviewView: View {
     .toolbar {
       ToolbarItem(placement: .cancellationAction) { Button("Dismiss", role: .cancel) { claimAndClose() } }
       ToolbarItem(placement: .primaryAction) {
-        Button(model.actionTitle) { accept() }.disabled(model.isApplying || model.contract == nil)
+        Button(model.actionTitle) { accept() }
+          .disabled(model.isApplying || model.contract == nil || model.diff.places.isEmpty)
       }
     }
     .task { await model.prepare(contract, fileURL: fileURL, sourceText: sourceText) }
@@ -149,6 +160,16 @@ private extension RefreshDiff.Field {
     case .booking: "Booking"
     case .bookingURL: "Booking link"
     case .walkInOnly: "Booking"
+    }
+  }
+}
+
+private extension RefreshDiff.LeftOut.Reason {
+  var label: String {
+    switch self {
+    case .gone: "No longer in Places"
+    case .sharedRef: "Matches more than one place"
+    case let .renamed(name): "Now called \(name)"
     }
   }
 }
