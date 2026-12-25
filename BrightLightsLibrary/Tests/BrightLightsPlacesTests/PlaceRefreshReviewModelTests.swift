@@ -391,4 +391,24 @@ struct PlaceRefreshReviewModelTests {
     #expect(await review.accept())
     #expect(try await database.read { db in try Place.find(other.id).fetchOne(db) }?.facts.priceLevel == 1)
   }
+
+  @Test func aPlaceThatStartsMatchingWhileTheReviewIsOpenStartsOn() async throws {
+    let household = Household(id: UUID())
+    let late = Place(id: UUID(), householdID: household.id, name: "Lantern Room", latitude: 40.7, longitude: -73.9)
+    try await database.write { db in try Household.insert { Household.Draft(household) }.execute(db) }
+    let review = PlaceRefreshReviewModel()
+    await review.prepare(try BLRefreshContract.decode("""
+      {"places":[{"ref":"\(PlaceRefreshQueue.ref(for: late.id))","name":"Lantern Room",
+      "price":{"value":2,"source":"https://lantern.example","quote":"$$"}}]}
+      """))
+    #expect(review.diff.leftOut.map(\.reason) == [.gone])
+    try await database.write { db in try Place.insert { Place.Draft(late) }.execute(db) }
+    #expect(!(await review.accept()))
+    #expect(review.diff.leftOut.isEmpty)
+    #expect(review.actionTitle == "Accept 1")
+    #expect(await review.accept())
+    let saved = try await database.read { db in try Place.find(late.id).fetchOne(db) }
+    #expect(saved?.facts.priceLevel == 2)
+    #expect(saved?.facts.dossier.declined.isEmpty == true)
+  }
 }

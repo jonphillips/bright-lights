@@ -128,8 +128,11 @@ public final class PlaceRefreshReviewModel {
         let current = RefreshDiff.make(contract, current: places, now: now)
         // Nothing is left out without the review having said so.
         if current.leftOut != diff.leftOut {
+          let shown = Set(diff.places.flatMap(\.lines).map(\.id))
           diff = current
-          errorMessage = "Places changed while this was open. Check what's left out, then accept again."
+          // A place that matches again brings lines nobody has seen; they start on or off as in `prepare`.
+          enabled.formUnion(activeLines.filter { $0.startsOn && !shown.contains($0.id) }.map(\.id))
+          errorMessage = "Places changed while this was open. Check the review, then accept again."
           return false
         }
       }
