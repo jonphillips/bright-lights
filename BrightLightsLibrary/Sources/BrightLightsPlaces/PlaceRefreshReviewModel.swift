@@ -86,7 +86,8 @@ public final class PlaceRefreshReviewModel {
   public var confirmedPlaces: [RefreshDiff.PlaceDiff] { diff.places.filter { $0.outcome == .confirmed } }
   public var nothingFoundPlaces: [RefreshDiff.PlaceDiff] { diff.places.filter { $0.outcome == .nothingFound } }
   public var notes: [RefreshDiff.PlaceDiff] { diff.places.filter { $0.lines.isEmpty && $0.note != nil } }
-  public var enabledCount: Int { activeLines.filter { enabled.contains($0.id) }.count }
+  /// Includes a Declined before line that's been turned back on, which accepting writes.
+  public var enabledCount: Int { diff.places.flatMap(\.lines).filter { enabled.contains($0.id) }.count }
   public var actionTitle: String {
     enabledCount == 0 ? "Mark \(summary.places) looked up" : "Accept \(enabledCount)"
   }
@@ -123,6 +124,15 @@ public final class PlaceRefreshReviewModel {
     let now = dateNow
     do {
       let places = try await database.read { db in try Place.fetchAll(db) }
+      if undoSnapshot == nil {
+        let current = RefreshDiff.make(contract, current: places, now: now)
+        // Nothing is left out without the review having said so.
+        if current.leftOut != diff.leftOut {
+          diff = current
+          errorMessage = "Places changed while this was open. Check what's left out, then accept again."
+          return false
+        }
+      }
       var timeZones: [UUID: String] = [:]
       for incoming in contract.places where incoming.booking?.rule.windowRule != nil {
         guard let place = try? PlaceRefreshQueue.resolve(incoming.ref, in: places),

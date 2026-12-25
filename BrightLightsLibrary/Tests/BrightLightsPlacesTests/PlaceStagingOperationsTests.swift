@@ -1,4 +1,4 @@
-import BrightLightsPlaces
+@testable import BrightLightsPlaces
 import BrightLightsSchema
 import Clocks
 import Dependencies
@@ -9,6 +9,7 @@ import MapPlacesKit
 import SQLiteData
 import Testing
 import ImagingKit
+import MapKit
 
 @Suite(.serialized, .dependencies {
   try $0.bootstrapBrightLightsDatabase()
@@ -170,5 +171,58 @@ struct PlaceStagingOperationsTests {
     let after = try await database.read { db in try Place.where { $0.householdID.eq(freshHousehold.id) }.fetchAll(db) }
     #expect(before.isEmpty)
     #expect(after.isEmpty)
+  }
+
+  @Test func chatImportKeepsTheAppleMapsKind() async throws {
+    let household = Household(id: UUID())
+    try await database.write { db in try Household.insert { Household.Draft(household) }.execute(db) }
+    let contract = try BLPlacesContract.decode(#"{"title":"Noodles","places":[{"name":"Invented Noodle Room","why":"Invented"}]}"#)
+    let found = MapPlace(id: UUID(), name: "Invented Noodle Room", latitude: 40.72, longitude: -73.95,
+      pointOfInterestCategory: MKPointOfInterestCategory.restaurant.rawValue, address: "1 Example St",
+      mapItemIdentifier: "noodle")
+    try await withDependencies {
+      $0.mapPlaceSearch.searchPointsOfInterest = { _, _ in [found] }
+      $0.continuousClock = ImmediateClock()
+    } operation: {
+      let model = ListImportModel(chatContract: contract, fileURL: nil)
+      await model.prepareChatReview(facets: [], labels: [], assignments: [], places: [], householdID: household.id)
+      await model.waitForBackgroundMatching()
+      model.applyBackgroundMatches()
+      #expect(model.incoming.canImport)
+      _ = try await model.importChatButtonTapped(householdID: household.id)
+    }
+    let saved = try await database.read { db in try Place.fetchAll(db) }
+    #expect(saved.map(\.name) == ["Invented Noodle Room"])
+    #expect(saved.first?.kind == .food)
+  }
+
+  @Test func chatImportHonorsBeenOnAPlaceWeAlreadyHave() async throws {
+    let household = Household(id: UUID())
+    let ours = Place(id: UUID(), householdID: household.id, name: "Invented Cafe", latitude: 40.72, longitude: -73.95,
+      mapItemIdentifier: "cafe", kind: .coffee, standing: .toTry(.normal))
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try Place.insert { Place.Draft(ours) }.execute(db)
+    }
+    let contract = try BLPlacesContract.decode(#"{"title":"Cafes","places":[{"name":"Invented Cafe","why":"Invented"}]}"#)
+    let found = MapPlace(id: UUID(), name: "Invented Cafe", latitude: 40.72, longitude: -73.95, mapItemIdentifier: "cafe")
+    try await withDependencies {
+      $0.mapPlaceSearch.searchPointsOfInterest = { _, _ in [found] }
+      $0.continuousClock = ImmediateClock()
+    } operation: {
+      let model = ListImportModel(chatContract: contract, fileURL: nil)
+      await model.prepareChatReview(facets: [], labels: [], assignments: [], places: [ours], householdID: household.id)
+      await model.waitForBackgroundMatching()
+      model.applyBackgroundMatches()
+      let row = try #require(model.incoming.rows.first)
+      #expect(row.savedPlaceID == ours.id)
+      #expect(row.standing == .toTry(.normal)) // the state in which ListImportReviewView shows the Been toggle
+      model.setBeen(rowID: row.id, true)
+      _ = try await model.importChatButtonTapped(householdID: household.id)
+    }
+    let saved = try await database.read { db in try Place.fetchAll(db) }
+    #expect(saved.count == 1)
+    #expect(saved.first?.standing == .tried(nil))
+    #expect(saved.first?.kind == .coffee)
   }
 }

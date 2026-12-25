@@ -33,8 +33,11 @@ public enum PlaceStagingOperations {
       let place: Place
       if let existing {
         place = existing
+        if been.contains(index), case .toTry = existing.standing {
+          try PlaceOperations.setStanding(.tried(nil), authorID: authorID, now: now, for: existing.id, in: db)
+        }
       } else {
-        let kind = mapPlace.pointOfInterestCategory.flatMap(PlaceKind.init(rawValue:)) ?? .other
+        let kind = PlaceKind(pointOfInterestCategory: mapPlace.pointOfInterestCategory)
         let standing: PlaceStanding = been.contains(index) ? .tried(nil) : .toTry(.someday)
         let created = Place(id: ids(), householdID: householdID, name: mapPlace.name,
           latitude: mapPlace.latitude, longitude: mapPlace.longitude, address: mapPlace.address,
