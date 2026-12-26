@@ -17,7 +17,7 @@ public final class PlaceKindRepairModel {
   public private(set) var rows: [Row] = []
   public private(set) var completed = 0
   public private(set) var total = 0
-  public private(set) var otherCount = 0
+  private var otherIDs: Set<UUID> = []
   public private(set) var failures: [Place] = []
   public private(set) var isLookingUp = false
   public private(set) var isApplying = false
@@ -30,6 +30,7 @@ public final class PlaceKindRepairModel {
 
   public init() {}
 
+  public var otherCount: Int { otherIDs.count }
   public var selectedCount: Int { rows.filter(\.selected).count }
 
   public func select(_ selected: Bool, id: UUID) {
@@ -37,12 +38,15 @@ public final class PlaceKindRepairModel {
     rows[index].selected = selected
   }
 
+  /// Looks up the places that have no answer yet: all of them at first, only the failures on Try again, and the rest
+  /// when the screen comes back after a tab switch stopped it.
   public func load() async {
     guard !isLookingUp, changedCount == nil else { return }
+    let answered = otherIDs.union(rows.map(\.id))
     do {
       let places = try await database.read { db in
         try Place.where { $0.kind.eq(PlaceKind.other) }.fetchAll(db)
-          .filter { $0.mapItemIdentifier != nil }
+          .filter { $0.mapItemIdentifier != nil && !answered.contains($0.id) }
           .sorted { NameOrder.areInIncreasingOrder($0.name, $1.name) }
       }
       await lookup(places)
@@ -50,11 +54,6 @@ public final class PlaceKindRepairModel {
     } catch {
       errorMessage = error.localizedDescription
     }
-  }
-
-  public func retry() async {
-    guard !isLookingUp else { return }
-    await lookup(failures)
   }
 
   private func lookup(_ places: [Place]) async {
@@ -80,13 +79,14 @@ public final class PlaceKindRepairModel {
           try Task.checkCancellation()
           let kind = PlaceKind(pointOfInterestCategory: category)
           if kind == .other {
-            otherCount += 1
+            otherIDs.insert(place.id)
           } else {
             rows.append(Row(place: place, kind: kind, selected: place.createdAt == place.updatedAt))
           }
         } catch is CancellationError {
           throw CancellationError()
         } catch {
+          try Task.checkCancellation()
           failures.append(place)
         }
         completed = index + 1

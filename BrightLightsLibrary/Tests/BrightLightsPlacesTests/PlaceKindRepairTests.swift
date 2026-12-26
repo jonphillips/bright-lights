@@ -60,7 +60,7 @@ struct PlaceKindRepairTests {
       #expect(model.selectedCount == 1)
       #expect(model.otherCount == 1)
       #expect(model.failures.count == 1)
-      await model.retry()
+      await model.load()
       #expect(model.rows.count == 3)
       #expect(model.failures.isEmpty)
       #expect(await calls.identifiers.filter { $0 == "food" }.count == 2)
@@ -73,6 +73,31 @@ struct PlaceKindRepairTests {
     #expect(saved.first { $0.id == places[0].id }?.kind == .other)
     #expect(saved.first { $0.id == places[1].id }?.kind == .other)
     #expect(saved.first { $0.id == places[3].id }?.kind == .food)
+  }
+
+  @Test func returningToTheScreenDoesNotDuplicateRows() async throws {
+    let household = Household(id: UUID())
+    let now = Date(timeIntervalSince1970: 100)
+    let place = Place(id: UUID(), householdID: household.id, name: "A", latitude: 0, longitude: 0,
+      mapItemIdentifier: "food", createdAt: now, updatedAt: now)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try Place.insert { Place.Draft(place) }.execute(db)
+    }
+    await withDependencies {
+      $0.continuousClock = ImmediateClock()
+      $0.placeCategoryClient = PlaceCategoryClient { _ in MKPointOfInterestCategory.restaurant.rawValue }
+    } operation: {
+      let model = PlaceKindRepairModel()
+      await model.load()
+      model.select(false, id: place.id)
+      await model.load()
+      #expect(model.rows.count == 1)
+      #expect(model.selectedCount == 0)
+      await model.apply()
+    }
+    let saved = try await database.read { db in try Place.find(place.id).fetchOne(db) }
+    #expect(saved?.kind == .other)
   }
 
   @Test func throttlingWaitsThirtySecondsAndRetriesOnlyOnce() async throws {

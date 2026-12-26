@@ -292,7 +292,7 @@ extension PlaceFacts {
 
     init(from decoder: any Decoder) throws {
       let c = try decoder.container(keyedBy: CodingKeys.self)
-      values = try c.decodeIfPresent(Values.self, forKey: .values)
+      values = try? c.decodeIfPresent(Values.self, forKey: .values)
       dossier = try PlaceDossier(from: decoder)
     }
 

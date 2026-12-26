@@ -183,6 +183,12 @@ extension PlaceFactsTests {
     #expect(decoded.businessStatus == nil)
     #expect(decoded.priceLevel == 2)
     #expect(decoded.dossier.knownFor == facts.dossier.knownFor)
+    object["values"] = ["priceLevel": "$$"]
+    let unreadable = try JSONSerialization.data(withJSONObject: object)
+    let fallback = PlaceFacts.read(businessStatus: .closed, priceLevel: 4, bookingWindow: nil,
+      bookingURL: nil, dossierEncoded: String(decoding: unreadable, as: UTF8.self), refreshedAt: nil)
+    #expect(fallback.priceLevel == 4)
+    #expect(fallback.dossier.knownFor == facts.dossier.knownFor)
   }
 
   @Test func walkInOnlySuppressesBookingWindow() {
