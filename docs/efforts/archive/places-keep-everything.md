@@ -5,10 +5,10 @@ Summary: Seven bugs where combining or saving places loses something or makes a 
 
 Takes `docs/bugs.md` **merge-drops-facts**, **two-neighborhoods**, **list-merge-undone**, **list-page-duplicate**,
 **chat-pick-duplicate**, **booking-editor-stale** and **household-merge-lenses**. The failing tests are in the
-[2026-12-24 bug hunt](../reviews/2026-12-24-bug-hunt.md): `HuntMergeTests`, `HuntPlacesTests`, `BookingEditorStaleHuntTests`
+[2026-12-24 bug hunt](../../reviews/2026-12-24-bug-hunt.md): `HuntMergeTests`, `HuntPlacesTests`, `BookingEditorStaleHuntTests`
 and `mergingTwoPrivateHouseholdsKeepsLenses`. Move each into the suite for its type and see it fail first.
 
-**Implements:** [ADR-0007 Amendment 1](../decisions/0007-places-and-the-check-sheet.md) D3, D5 and D6. One dispatch, one PR.
+**Implements:** [ADR-0007 Amendment 1](../../decisions/0007-places-and-the-check-sheet.md) D3, D5 and D6. One dispatch, one PR.
 Every fixture is invented.
 
 - [ ] Dispatch 1 — D1 to D6

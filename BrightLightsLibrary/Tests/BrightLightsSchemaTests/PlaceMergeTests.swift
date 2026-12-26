@@ -10,7 +10,7 @@ import Testing
 struct PlaceMergeTests {
   @Dependency(\.defaultDatabase) var database
 
-  @Test func mergeUsesCopyDossierWhenKeptHasOnlyLookupDates() async throws {
+  @Test func mergeKeepsLookupDatesWhenFillingTheDossier() async throws {
     let household = Household(id: UUID())
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let source = PlaceSource(url: "https://invented.example", at: now)
@@ -24,7 +24,8 @@ struct PlaceMergeTests {
       try Place.insert { Place.Draft(copy) }.execute(db)
       try PlaceOperations.merge(copy.id, into: kept.id, now: now, in: db)
       let result = try #require(try Place.find(kept.id).fetchOne(db))
-      #expect(result.facts.dossier == copy.facts.dossier)
+      #expect(result.facts.dossier.knownFor == copy.facts.dossier.knownFor)
+      #expect(result.facts.dossier.lookedUp == [.hours: now])
     }
   }
 

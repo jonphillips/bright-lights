@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-25 — Merges and saves keep everything (`effort/places-keep-everything`)
+
+- **Result:** Merged facts with their sources, preserved list and saved-place identity, saved booking edits against current facts, and moved household lenses.
+- **Verification:** Ran against fb06909 (pushed to origin/effort/places-keep-everything). Passed: scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. Full scripts/verify passed. Schema tests include one existing known issue. Pre-review findings addressed.
+- **Waits:** 7 polls (0 short), 0.6M of 4.0M input
+
 ## 2026-12-25 — The trip tells the truth (`effort/trip-tells-the-truth`)
 
 - **Result:** Fixed eight trip regressions in booking badges, moved-stay alerts, recaps, Went shows, calendar matching, runs, stay cards and moving unvisited places.

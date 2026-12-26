@@ -77,8 +77,7 @@ public struct Household: Identifiable, Equatable, Sendable {
         // Children of a shared root stay in its CloudKit zone. Re-parenting would
         // move local data across a share boundary and leak it to the other person.
       } else {
-        try repoint(loser, to: survivor, in: db)
-        try repointLabels(from: loser, to: survivor, now: now, in: db)
+        try repoint(loser, to: survivor, now: now, in: db)
       }
       try Household.find(loser.id).delete().execute(db)
     }
@@ -134,18 +133,52 @@ public struct Household: Identifiable, Equatable, Sendable {
     return item.isShared ? .sharedByMe : .private
   }
 
-  private static func repoint(_ loser: Household, to survivor: Household, in db: Database) throws {
-    try Source.where { $0.householdID.eq(loser.id) }
-      .update { $0.householdID = #bind(survivor.id) }.execute(db)
-    try Stay.where { $0.householdID.eq(loser.id) }
-      .update { $0.householdID = #bind(survivor.id) }.execute(db)
-    try TasteNote.where { $0.householdID.eq(loser.id) }
-      .update { $0.householdID = #bind(survivor.id) }.execute(db)
-    try Place.where { $0.householdID.eq(loser.id) }
-      .update { $0.householdID = #bind(survivor.id) }.execute(db)
-    try PlaceList.where { $0.householdID.eq(loser.id) }
-      .update { $0.householdID = #bind(survivor.id) }.execute(db)
+  @discardableResult
+  static func repoint(_ loser: Household, to survivor: Household, now: Date, in db: Database) throws -> Set<String> {
+    var handled: Set<String> = []
+    func move(_ table: String, _ operation: () throws -> Void) rethrows {
+      try operation()
+      handled.insert(table)
+    }
+    try move("placeLenses") {
+      try PlaceLens.where { $0.householdID.eq(loser.id) }
+        .update { $0.householdID = #bind(survivor.id) }.execute(db)
+    }
 
+    try move("sources") {
+      try Source.where { $0.householdID.eq(loser.id) }
+        .update { $0.householdID = #bind(survivor.id) }.execute(db)
+    }
+
+    try move("stays") {
+      try Stay.where { $0.householdID.eq(loser.id) }
+        .update { $0.householdID = #bind(survivor.id) }.execute(db)
+    }
+
+    try move("tasteNotes") {
+      try TasteNote.where { $0.householdID.eq(loser.id) }
+        .update { $0.householdID = #bind(survivor.id) }.execute(db)
+    }
+
+    try move("places") {
+      try Place.where { $0.householdID.eq(loser.id) }
+        .update { $0.householdID = #bind(survivor.id) }.execute(db)
+    }
+
+    try move("placeLists") {
+      try PlaceList.where { $0.householdID.eq(loser.id) }
+        .update { $0.householdID = #bind(survivor.id) }.execute(db)
+    }
+    try move("tasteRecords") { try repointTasteRecords(loser, to: survivor, in: db) }
+
+
+    try move("people") { try repointPeople(loser, to: survivor, in: db) }
+
+    handled.formUnion(try repointLabels(from: loser, to: survivor, now: now, in: db))
+    return handled
+  }
+
+  private static func repointTasteRecords(_ loser: Household, to survivor: Household, in db: Database) throws {
     for record in try TasteRecord.where({ $0.householdID.eq(loser.id) }).fetchAll(db) {
       let id = TasteRecord.id(
         householdID: survivor.id, sourceRegistryID: record.sourceRegistryID, stableKey: record.stableKey
@@ -161,7 +194,9 @@ public struct Household: Identifiable, Equatable, Sendable {
         try TasteRecord.upsert { TasteRecord.Draft(replacement) }.execute(db)
       }
     }
+  }
 
+  private static func repointPeople(_ loser: Household, to survivor: Household, in db: Database) throws {
     for person in try Person.where({ $0.householdID.eq(loser.id) }).fetchAll(db) {
       let newID = Person.id(householdID: survivor.id, recordName: person.iCloudUserRecordName)
       if let existing = try Person.find(newID).fetchOne(db) {
@@ -193,11 +228,12 @@ public struct Household: Identifiable, Equatable, Sendable {
     }
   }
 
-  private static func repointLabels(from loser: Household, to survivor: Household, now: Date, in db: Database) throws {
+  private static func repointLabels(from loser: Household, to survivor: Household, now: Date, in db: Database) throws -> Set<String> {
     try PlaceFacet.where { $0.householdID.eq(loser.id) }
       .update { $0.householdID = #bind(survivor.id); $0.updatedAt = #bind(now) }.execute(db)
     try PlaceLabel.where { $0.householdID.eq(loser.id) }
       .update { $0.householdID = #bind(survivor.id); $0.updatedAt = #bind(now) }.execute(db)
+    return ["placeFacets", "placeLabels"]
   }
 
   private static func seedFacets(for household: Household, sharing: HouseholdSharing, now: Date, in db: Database) throws {

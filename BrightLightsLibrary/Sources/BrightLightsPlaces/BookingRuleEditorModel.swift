@@ -74,12 +74,10 @@ public final class BookingRuleEditorModel {
     defer { isSaving = false }
     let now = dateNow
     do {
-      var facts = place.facts
-      facts.bookingURL = bookingURL.isEmpty ? nil : bookingURL
-      facts.dossier.sources.bookingURL = bookingURL.isEmpty ? nil : PlaceSource(url: bookingURL, at: now)
-      facts.dossier.walkInOnly = kind == .walkInOnly
-      if kind == .walkInOnly {
-        facts.bookingWindow = nil
+      let savingKind = kind
+      let window: PlaceBookingWindow?
+      if savingKind == .walkInOnly {
+        window = nil
       } else {
         let rule = makeRule()
         let previousWindow = place.facts.bookingWindow
@@ -87,10 +85,28 @@ public final class BookingRuleEditorModel {
         if previousWindow?.rule != rule {
           timeZoneID = await timeZoneClient.timeZoneID(place.latitude, place.longitude) ?? "America/New_York"
         }
-        facts.bookingWindow = PlaceBookingWindow(rule: rule, timeZoneID: timeZoneID, source: .hand, foundAt: now)
+        window = PlaceBookingWindow(rule: rule, timeZoneID: timeZoneID, source: .hand, foundAt: now)
       }
-      let updatedFacts = facts
-      try await database.write { db in try PlaceOperations.setFacts(updatedFacts, for: place.id, now: now, in: db) }
+      let walkInOnly = savingKind == .walkInOnly
+      let editedURL = bookingURL != (place.facts.bookingURL ?? "")
+      let url = bookingURL.isEmpty ? nil : bookingURL
+      let placeID = place.id
+      let saved = try await database.write { db in
+        guard let current = try Place.find(placeID).fetchOne(db) else { return false }
+        var facts = current.facts
+        facts.bookingWindow = window
+        facts.dossier.walkInOnly = walkInOnly
+        if editedURL {
+          facts.bookingURL = url
+          facts.dossier.sources.bookingURL = url.map { PlaceSource(url: $0, at: now) }
+        }
+        try PlaceOperations.setFacts(facts, for: placeID, now: now, in: db)
+        return true
+      }
+      guard saved else {
+        errorMessage = "This place no longer exists."
+        return false
+      }
       errorMessage = nil
       return true
     } catch {

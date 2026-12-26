@@ -15,14 +15,11 @@ extension PlaceOperations {
     }
     kept.address = filled(kept.address, copy.address)
     kept.mapItemIdentifier = filled(kept.mapItemIdentifier, copy.mapItemIdentifier)
-    kept.websiteURL = filled(kept.websiteURL, copy.websiteURL)
-    kept.bookingURL = filled(kept.bookingURL, copy.bookingURL)
-    if kept.bookingWindowEncoded?.isEmpty != false { kept.bookingWindowEncoded = copy.bookingWindowEncoded }
-    var keptDossier = PlaceDossier.decode(kept.dossierEncoded)
-    keptDossier.lookedUp = [:]
-    if keptDossier.isEmpty { kept.dossierEncoded = copy.dossierEncoded }
-    kept.priceLevel = kept.priceLevel ?? copy.priceLevel
-    kept.businessStatus = kept.businessStatus ?? copy.businessStatus
+    let takesWebsite = filled(kept.websiteURL, nil) == nil && filled(copy.websiteURL, nil) != nil
+    if takesWebsite { kept.websiteURL = copy.websiteURL }
+    var facts = kept.facts.fillingMissing(from: copy.facts)
+    if takesWebsite { facts.dossier.sources.websiteURL = copy.facts.dossier.sources.websiteURL }
+    kept.facts = facts
     if kept.hours == nil { kept.hours = copy.hours; kept.hoursCheckedAt = copy.hoursCheckedAt }
     kept.meals = Meals(kept.meals.values.union(copy.meals.values))
     let keptNote = kept.note?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -62,16 +59,28 @@ extension PlaceOperations {
     }
   }
 
+  /// The copy's labels that come along. Its Neighborhood stays behind when the kept place has one.
+  private static func labelsToMove(_ copyID: UUID, to keptID: UUID, in db: Database) throws -> [PlaceLabelAssignment] {
+    let neighborhoodFacets = Set(try PlaceFacet.where { $0.seedKey.eq(PlaceFacetSeed.neighborhood) }.fetchAll(db).map(\.id))
+    let neighborhoods = Set(try PlaceLabel.fetchAll(db).filter { label in
+      label.facetID.map(neighborhoodFacets.contains) ?? false
+    }.map(\.id))
+    let kept = try PlaceLabelAssignment.where { $0.placeID.eq(keptID) }.fetchAll(db)
+    let copied = try PlaceLabelAssignment.where { $0.placeID.eq(copyID) }.fetchAll(db)
+    guard kept.contains(where: { neighborhoods.contains($0.labelID) }) else { return copied }
+    return copied.filter { !neighborhoods.contains($0.labelID) }
+  }
+
   private static func moveLabels(_ copyID: UUID, to keptID: UUID, in db: Database) throws {
-    for assignment in try PlaceLabelAssignment.where({ $0.placeID.eq(copyID) }).fetchAll(db) {
+    for assignment in try labelsToMove(copyID, to: keptID, in: db) {
       let id = PlaceLabelAssignment.id(placeID: keptID, labelID: assignment.labelID)
       if try PlaceLabelAssignment.find(id).fetchOne(db) == nil {
         let moved = PlaceLabelAssignment(id: id, placeID: keptID, labelID: assignment.labelID,
           authorID: assignment.authorID, createdAt: assignment.createdAt)
         try PlaceLabelAssignment.insert { PlaceLabelAssignment.Draft(moved) }.execute(db)
       }
-      try PlaceLabelAssignment.find(assignment.id).delete().execute(db)
     }
+    try PlaceLabelAssignment.where { $0.placeID.eq(copyID) }.delete().execute(db)
   }
 
   private static func moveEntriesAndPins(_ copyID: UUID, to keptID: UUID, now: Date, in db: Database) throws {
@@ -140,7 +149,7 @@ extension PlaceOperations {
     return MergePreview(lists: entries.compactMap { entry in
       lists.first { $0.id == entry.listID }.map { PlaceListShortName.value(for: $0) }
     }.sorted(), visits: try PlaceVisit.where { $0.placeID.eq(copyID) }.fetchAll(db).count,
-      labels: try PlaceLabelAssignment.where { $0.placeID.eq(copyID) }.fetchAll(db).count,
+      labels: try labelsToMove(copyID, to: keptID, in: db).count,
       pictures: try PlaceImage.where { $0.placeID.eq(copyID) }.fetchAll(db).count,
       stays: try StayPlanItem.where { $0.placeID.eq(copyID) }.fetchAll(db).count)
   }

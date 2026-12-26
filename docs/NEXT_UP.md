@@ -1,6 +1,6 @@
-# Next Up — Merges and saves keep everything
+# Next Up — Sources read right
 
-**Slices:** effort `places-keep-everything`
-**Briefs:** [docs/efforts/places-keep-everything.md](efforts/places-keep-everything.md)
+**Slices:** effort `sources-read-right`
+**Briefs:** [docs/efforts/sources-read-right.md](efforts/sources-read-right.md)
 **Done when:** per the brief
 **Owed:** see [device-passes.md](device-passes.md)

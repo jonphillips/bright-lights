@@ -205,6 +205,46 @@ public struct PlaceFacts: Equatable, Sendable {
   public static let empty = PlaceFacts()!
 }
 
+extension PlaceFacts {
+  /// Combines facts for the same place, keeping each existing value and its source together.
+  public func fillingMissing(from other: Self) -> Self {
+    var result = self
+    if businessStatus == nil {
+      result.businessStatus = other.businessStatus
+      result.dossier.sources.businessStatus = other.dossier.sources.businessStatus
+    }
+    if priceLevel == nil {
+      result.priceLevel = other.priceLevel
+      result.dossier.sources.priceLevel = other.dossier.sources.priceLevel
+    }
+    if bookingURL == nil {
+      result.bookingURL = other.bookingURL
+      result.dossier.sources.bookingURL = other.dossier.sources.bookingURL
+    }
+    if bookingWindow == nil && !dossier.walkInOnly {
+      result.bookingWindow = other.bookingWindow
+      result.dossier.walkInOnly = other.dossier.walkInOnly
+    }
+    result.dossier.knownFor = dossier.knownFor ?? other.dossier.knownFor
+    if dossier.dishes.isEmpty { result.dossier.dishes = other.dossier.dishes }
+    result.dossier.menuURL = dossier.menuURL ?? other.dossier.menuURL
+    for rating in other.dossier.ratings where !result.dossier.ratings.contains(where: {
+      $0.site.localizedCaseInsensitiveCompare(rating.site) == .orderedSame
+    }) {
+      result.dossier.ratings.append(rating)
+    }
+    var declined = Set(dossier.declined.map { "\($0.field)|\($0.valueKey)" })
+    for item in other.dossier.declined where declined.insert("\(item.field)|\(item.valueKey)").inserted {
+      result.dossier.declined.append(item)
+    }
+    for (field, date) in other.dossier.lookedUp {
+      result.dossier.lookedUp[field] = max(result.dossier.lookedUp[field] ?? date, date)
+    }
+    result.refreshedAt = [refreshedAt, other.refreshedAt].compactMap { $0 }.max()
+    return result
+  }
+}
+
 public enum PlaceFact: Equatable, Sendable {
   case businessStatus
   case priceLevel

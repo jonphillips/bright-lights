@@ -49,7 +49,7 @@ struct ListCleanupTests {
     #expect(filled.detailsAsListed == "Other details")
     #expect(filled.addressAsListed == "Other address")
     #expect(filled.blurb == "Other blurb")
-    #expect(filled.pageURL == "other")
+    #expect(filled.pageURL == nil) // The current entry belongs to the main page.
     #expect(filled.leftOn == nil)
     let zero = entry("Zero", date: early, mentions: 0)
     let noMentions = PlaceListEntry.coalesced(keeping: empty, with: zero, id: empty.id,
@@ -116,7 +116,7 @@ struct ListCleanupTests {
       let joined = try #require(entries.first)
       #expect(entries.count == 1)
       #expect(joined.id == keptEntry.id)
-      #expect(joined.nameAsListed == "Lantern Room")
+      #expect(joined.nameAsListed == "The Lantern Room")
       #expect(joined.ratingAsListed == "★★")
       #expect(joined.leftOn == nil)
       let labels = try PlaceLabelAssignment.where { $0.placeID.eq(kept.id) }.fetchAll(db)
