@@ -70,7 +70,8 @@ extension PlaceOperations {
       facts.dossier.declined.append(.init(field: fact.field, valueKey: valueKey, at: now))
     }
     place.facts = facts
-    if facts.dossier.walkInOnly && fact != .bookingWindow { place.bookingWindowEncoded = preservedWindow }
+    if fact == .bookingWindow { place.bookingWindowEncoded = nil }
+    else if facts.dossier.walkInOnly { place.bookingWindowEncoded = preservedWindow }
     try Place.update { row in
       row.businessStatus = #bind(place.businessStatus)
       row.priceLevel = #bind(place.priceLevel)
