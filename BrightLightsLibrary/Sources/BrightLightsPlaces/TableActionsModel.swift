@@ -20,7 +20,7 @@ public struct GotItDraft: Identifiable, Equatable, Sendable {
   /// else the first night the place is open.
   public init(place: Place, stay: Stay, pin: StayPlanItem?, now: Date) {
     let calendar = BookingOpening.newYorkCalendar
-    let pinnedDay = pin?.day.map(calendar.startOfDay(for:))
+    let pinnedDay = stay.pinDay(pin?.day, calendar: calendar)
     var nights = TableTry.stayNights(stay)
     if let pinnedDay, !nights.contains(pinnedDay) { nights = (nights + [pinnedDay]).sorted() }
     let today = calendar.startOfDay(for: now)

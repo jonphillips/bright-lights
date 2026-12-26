@@ -614,10 +614,10 @@ private func seedDeviceGateUITestData(householdID: UUID, in db: Database) throws
   func id(_ value: Int) -> UUID { UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", value))! }
   func listing(
     _ value: Int, _ title: String, startsAt: Date, closesAt: Date? = nil, onSaleAt: Date? = nil,
-    performers: String = "[]", reaction: ReactionKind? = .kept
+    performers: String = "[]", reaction: ReactionKind? = .kept, status: ListingStatus = .listed
   ) throws {
     let listing = Listing(id: id(value), sourceID: id(94), stableKey: "invented-\(value)", title: title,
-      performers: performers, onSaleAt: onSaleAt, startsAt: startsAt, closesAt: closesAt,
+      performers: performers, onSaleAt: onSaleAt, startsAt: startsAt, closesAt: closesAt, status: status,
       rung: .adapter, capturedBy: .browser, firstSeenAt: now, updatedAt: now)
     try Listing.upsert { Listing.Draft(listing) }.execute(db)
     if let reaction {
@@ -642,6 +642,9 @@ private func seedDeviceGateUITestData(householdID: UUID, in db: Database) throws
   if arguments.contains("-BrightLightsReservationUITest") {
     try place(710, "Invented Reservation Room", latitude: 40.745, pinnedOn: 1, meal: .dinner)
     try place(711, "Invented Saved Table", latitude: 40.75)
+  }
+  if arguments.contains("-BrightLightsCancelledBookingUITest") {
+    try listing(742, "Invented Cancelled Show", startsAt: uiTestStayTime(day: 1, hour: 20), reaction: .booked, status: .cancelled)
   }
   if arguments.contains("-BrightLightsTripPlanUITest") {
     try listing(720, "Invented Booked Show", startsAt: uiTestStayTime(day: 1, hour: 20), reaction: .booked)

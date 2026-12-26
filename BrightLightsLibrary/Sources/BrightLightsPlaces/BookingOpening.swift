@@ -45,11 +45,12 @@ public struct BookingOpening: Equatable, Identifiable, Sendable {
       var stayCalendar = calendar
       stayCalendar.timeZone = TimeZone(identifier: "America/New_York") ?? calendar.timeZone
       guard stay.dayRange(calendar: stayCalendar).upperBound >= stayCalendar.startOfDay(for: now) else { return nil }
-      let targetDay = item.day.map(stayCalendar.startOfDay(for:)) ?? stayCalendar.startOfDay(for: stay.arrivesOn)
+      let pinDay = stay.pinDay(item.day, calendar: stayCalendar)
+      let targetDay = pinDay ?? stayCalendar.startOfDay(for: stay.arrivesOn)
       guard window.rule != .anyTime,
         let opensAt = moment(window: window, day: targetDay, meal: item.meal, now: now)
       else { return nil }
-      let scope: Scope = item.day.map { .day(stayCalendar.startOfDay(for: $0)) }
+      let scope: Scope = pinDay.map { .day(stayCalendar.startOfDay(for: $0)) }
         ?? .onward(stayCalendar.startOfDay(for: stay.arrivesOn))
       return Self(place: place, stay: stay, planItem: item, opensAt: opensAt, scope: scope, hasPassed: opensAt < now)
     }.sorted {

@@ -44,7 +44,9 @@ struct StayPlanView: View {
   @FetchAll private var listEntries: [PlaceListEntry]
   @FetchAll(Listing.canonical) private var listings: [Listing]
   @FetchAll(Source.active.order(by: \.name)) private var sources: [Source]
+  @FetchAll(Source.canonical) private var recapSources: [Source]
   @FetchAll private var reactions: [Reaction]
+  @FetchAll private var tasteRecords: [TasteRecord]
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.date.now) private var dateNow
   @Dependency(\.calendarReader) private var calendarReader
@@ -102,7 +104,7 @@ struct StayPlanView: View {
     let today = Calendar.newYork.startOfDay(for: dateNow)
     let through = projectionEnd < today ? projectionEnd : calendarDayBefore(today)
     return StayRecap.make(
-      stay: stay, listings: listings, reactions: reactions, visits: visits, places: places,
+      stay: stay, listings: listings, reactions: reactions, tasteRecords: tasteRecords, sources: recapSources, visits: visits, places: places,
       facets: facets, labels: labels, assignments: labelAssignments, lists: placeLists, entries: listEntries,
       through: isEnded ? nil : through, calendar: .newYork
     )
@@ -187,6 +189,7 @@ struct StayPlanView: View {
                           Text("\(ListingDisplay.newYorkDateTime(item.listing.startsAt)) · \(item.sourceName)")
                             .font(.subheadline).foregroundStyle(.secondary)
                             .modifier(ListingGettingHome(listing: item.listing, style: .row))
+                          if let badge = item.badge { Text(badge).font(.subheadline).foregroundStyle(.orange) }
                         }
                       }
                     }
@@ -360,7 +363,7 @@ struct StayPlanView: View {
     .tableActionsPresentation(tableModel)
     .sheet(item: $editingPin) { planned in
       NavigationStack {
-        AddPlaceToStayView(place: planned.place, editing: stay, day: planned.item.day, meal: planned.item.meal)
+        AddPlaceToStayView(place: planned.place, editing: stay, day: planned.day, meal: planned.item.meal)
       }
     }
     .sheet(item: $visitingPlace) { planned in
@@ -408,8 +411,12 @@ struct StayPlanView: View {
     Section(title) {
       Text(recap.headline).font(.headline)
       ForEach(recap.shows) { show in
-        NavigationLink { ListingDetailView(item: recapListingItem(show.listing)) } label: {
-          Label(show.listing.title, systemImage: "music.note")
+        if let listing = show.listing {
+          NavigationLink { ListingDetailView(item: recapListingItem(listing)) } label: {
+            Label(show.title, systemImage: "music.note")
+          }
+        } else {
+          Label(show.title, systemImage: "music.note")
         }
       }
       ForEach(recap.places) { summary in
@@ -429,8 +436,12 @@ struct StayPlanView: View {
         Text("\(progress.list.shortName ?? progress.list.title): \(progress.before) → \(progress.after)")
       }
       ForEach(recap.gotAway) { item in
-        NavigationLink { ListingDetailView(item: recapListingItem(item.listing)) } label: {
-          Label("Got away: \(item.listing.title)", systemImage: "bookmark")
+        if let listing = item.listing {
+          NavigationLink { ListingDetailView(item: recapListingItem(listing)) } label: {
+            Label("Got away: \(item.title)", systemImage: "bookmark")
+          }
+        } else {
+          Label("Got away: \(item.title)", systemImage: "bookmark")
         }
       }
     }

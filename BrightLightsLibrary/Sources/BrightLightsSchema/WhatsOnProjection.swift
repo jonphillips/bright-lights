@@ -23,6 +23,15 @@ public struct WhatsOnItem: Identifiable, Sendable {
   public let badge: String?
   public var id: Listing.ID { listing.id }
 
+  public static func badge(for listing: Listing, reaction: Reaction?) -> String? {
+    switch listing.status {
+    case .listed: nil
+    case .soldOut: "Sold out"
+    case .cancelled: reaction == nil ? nil : "Cancelled"
+    case .missing: reaction == nil ? nil : "No longer listed"
+    }
+  }
+
   public init(listing: Listing, sourceName: String, reaction: Reaction?, badge: String?) {
     self.listing = listing
     self.sourceName = sourceName
@@ -154,14 +163,8 @@ public struct WhatsOnProjection: Sendable {
     let sourceNames = Dictionary(sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
     return listings.map { listing in
       let reaction = latestReaction[listing.id]
-      let badge: String?
-      switch listing.status {
-      case .listed: badge = nil
-      case .soldOut: badge = "Sold out"
-      case .cancelled: badge = reaction == nil ? nil : "Cancelled"
-      case .missing: badge = reaction == nil ? nil : "No longer listed"
-      }
-      return WhatsOnItem(listing: listing, sourceName: sourceNames[listing.sourceID] ?? "Unknown venue", reaction: reaction, badge: badge)
+      return WhatsOnItem(listing: listing, sourceName: sourceNames[listing.sourceID] ?? "Unknown venue",
+        reaction: reaction, badge: WhatsOnItem.badge(for: listing, reaction: reaction))
     }
   }
 

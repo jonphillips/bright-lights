@@ -81,8 +81,9 @@ public struct StayCalendarProjection: Sendable {
     }
     let listed = listings.filter { listing in
       guard let kind = latestReaction[listing.id]?.kind else { return false }
-      return kind == .kept || kind == .interested || kind == .booked
+      return kind == .kept || kind == .interested || kind == .booked || kind == .went
     }
+    let bookedIDs = Set(latestReaction.values.filter { $0.kind == .booked || $0.kind == .went }.map(\.listingID))
     let rows = events.filter { event in !(event.notes.map(BookingCalendarPlan.markerIsPresent) ?? false) }
       .flatMap { event -> [(Date, Row)] in
         Self.days(for: event.temporal, calendar: newYork).compactMap { day in
@@ -90,7 +91,7 @@ public struct StayCalendarProjection: Sendable {
           let dismissedKey = Self.dismissalKey(for: event)
           let candidates = Self.matches(
             event: event, day: day, places: places, listings: listed, sourceNames: sourceNames,
-            plan: plan, calendar: newYork
+            bookedIDs: bookedIDs, calendar: newYork
           )
           let isDismissed = dismissed.contains(dismissedKey)
           let offer: Offer? = isDismissed ? nil : candidates.offer
@@ -180,7 +181,7 @@ public struct StayCalendarProjection: Sendable {
 
   private static func matches(
     event: CalendarObservedEvent, day: Date, places: [Place], listings: [Listing], sourceNames: [UUID: String],
-    plan: StayPlanProjection, calendar: Calendar
+    bookedIDs: Set<UUID>, calendar: Calendar
   ) -> (listingID: UUID?, placeID: UUID?, offer: Offer?) {
     let candidates = matchingCandidates(
       event: event, day: day, places: places, listings: listings, sourceNames: sourceNames, calendar: calendar
@@ -189,7 +190,7 @@ public struct StayCalendarProjection: Sendable {
     let placeCandidates = candidates.places
     guard listingCandidates.count <= 1 else { return (nil, nil, nil) }
     if let listing = listingCandidates.first {
-      if latestReactionIsBooked(listing.id, in: plan) { return (listing.id, nil, nil) }
+      if bookedIDs.contains(listing.id) { return (listing.id, nil, nil) }
       return (listing.id, nil, .markBooked(listing.id))
     }
     guard placeCandidates.count <= 1 else { return (nil, nil, nil) }
@@ -211,7 +212,7 @@ public struct StayCalendarProjection: Sendable {
       else { return false }
       let names = [sourceNames[listing.sourceID], listing.room, listing.title, firstPerformer(listing.performers)]
         .compactMap { $0 }.map(normalized).filter { !$0.isEmpty }
-      return names.contains { name in texts.contains(where: { $0.contains(name) }) }
+      return names.contains { name in texts.contains(where: { containsWords(name, in: $0) }) }
     }
     let venue = reservationVenue(for: event)
     let exact = places.filter { place in venue.map { normalized($0) == normalized(place.name) } ?? false }
@@ -248,10 +249,6 @@ public struct StayCalendarProjection: Sendable {
     } : []
     let placeCandidates = [exact, longestNames + reverse, addressed, nearby].first { !$0.isEmpty } ?? []
     return (listingCandidates, placeCandidates)
-  }
-
-  private static func latestReactionIsBooked(_ id: UUID, in plan: StayPlanProjection) -> Bool {
-    plan.days.contains { $0.bookings.contains { $0.listing.id == id } }
   }
 
   public static func meal(for temporal: CalendarEventTime, calendar: Calendar) -> Meal? {
