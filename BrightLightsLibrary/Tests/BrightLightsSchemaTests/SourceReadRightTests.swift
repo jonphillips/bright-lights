@@ -41,8 +41,9 @@ struct SourceReadRightTests {
     try await database.write { db in
       try Source.syncFromRegistry(data: data, in: db, sharing: { _ in .private })
       let source = try #require(try Source.fetchOne(db))
-      let start = Date(timeIntervalSince1970: 1_799_549_400)
-      let row = Listing(id: UUID(), sourceID: source.id, stableKey: item.stableKey, title: item.title,
+      let start = try #require(ISO8601DateFormatter().date(from: "2027-01-10T03:30:00Z"))
+      let row = Listing(id: UUID(), sourceID: source.id,
+        stableKey: "sample:2ae39e506f8eb5350401cb65bbfa2d993955f74c2fcb08a6eee48db627dacee5", title: item.title,
         startsAt: start, closesAt: start.addingTimeInterval(7200), rung: .jsonLD, capturedBy: .mac)
       let reaction = Reaction(id: UUID(), listingID: row.id, kind: .booked)
       try Listing.insert { Listing.Draft(row) }.execute(db)

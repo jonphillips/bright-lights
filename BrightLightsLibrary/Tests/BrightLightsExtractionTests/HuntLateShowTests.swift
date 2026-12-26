@@ -14,6 +14,19 @@ import Testing
     try #require(ISO8601DateFormatter().date(from: value))
   }
 
+  @Test func linkedEventsAndDateOnlyEnds() async throws {
+    let late = try await extract(#"{"@type":"Event","name":"Invented Late Set","startDate":"2027-01-09T22:30:00-05:00","endDate":"2027-01-10T00:30:00-05:00","url":"https://example.com/late"}"#)
+    #expect(late.time == .performance(try date("2027-01-10T03:30:00Z")))
+    #expect(late.stableKey == "sample:https://example.com/late")
+    let encoded = try await extract(#"{"@type":"Event","name":"Invented &amp; Friends","startDate":"2027-01-09T20:00:00-05:00","url":"https://example.com/amp"}"#)
+    #expect(encoded.title == "Invented & Friends")
+    let dateOnly = try await extract(#"{"@type":"Event","name":"Invented Day","startDate":"2027-01-09","endDate":"2027-01-09"}"#)
+    let midnight = try date("2027-01-09T05:00:00Z")
+    #expect(dateOnly.time == .run(opens: midnight, closes: midnight))
+    let shortHour = try await extract(#"{"@type":"Event","name":"Invented Set","startDate":"2027-01-09T22:30","endDate":"2027-01-10T0:30"}"#)
+    #expect(shortHour.time == .performance(try date("2027-01-10T03:30:00Z")))
+  }
+
   @Test func lateShowsAndRunsKeepTheirOriginalKeys() async throws {
     let late = try await extract(#"{"@type":"Event","name":"Invented Late Set","startDate":"2027-01-09T22:30:00-05:00","endDate":"2027-01-10T00:30:00-05:00"}"#)
     #expect(late.time == .performance(try date("2027-01-10T03:30:00Z")))

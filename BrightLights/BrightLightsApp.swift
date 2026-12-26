@@ -31,6 +31,9 @@ struct BrightLightsApp: App {
 #endif
 
   init() {
+    if ProcessInfo.processInfo.arguments.contains("-BrightLightsCloudKitSyncEnabled") {
+      UserDefaults.standard.set(true, forKey: "BrightLightsCloudKitSyncEnabled")
+    }
     @Dependency(\.brightLightsChatAccessContainer) var chatAccessContainer
     @Shared(.checkerDeviceID) var checkerDeviceID
     if UUID(uuidString: checkerDeviceID) == nil {
@@ -169,9 +172,6 @@ struct BrightLightsApp: App {
     }
     @Dependency(\.travelTimeClient) var travelTimeClient
     _travelTimes = State(initialValue: TravelTimes(client: travelTimeClient))
-    if ProcessInfo.processInfo.arguments.contains("-BrightLightsCloudKitSyncEnabled") {
-      UserDefaults.standard.set(true, forKey: "BrightLightsCloudKitSyncEnabled")
-    }
     Task { await startSyncIfEnabled() }
 #if os(macOS)
     @Dependency(\.context) var context

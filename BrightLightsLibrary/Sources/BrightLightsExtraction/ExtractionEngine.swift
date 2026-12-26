@@ -172,18 +172,25 @@ public struct ExtractionEngine: Sendable {
     else { return nil }
     let room = string((object["location"] as? [String: Any])?["name"])
     let endDate = string(object["endDate"]).flatMap(parseDate)
-    let eventTime: ExtractedListing.Time
     let legacyTime: ExtractedListing.Time
     if let endDate, !sameNYCDay(startDate, endDate) {
       legacyTime = .run(opens: startDate, closes: endDate)
-      let end = string(object["endDate"]) ?? ""
-      let printsTime = [start, end].allSatisfy {
-        $0.range(of: #"[T ]\d{2}:\d{2}"#, options: .regularExpression) != nil
-      }
-      eventTime = printsTime && endDate > startDate && endDate.timeIntervalSince(startDate) < 12 * 3600
-        ? .performance(startDate) : legacyTime
     } else {
       legacyTime = .performance(startDate)
+    }
+    func printsTime(_ value: String) -> Bool {
+      value.range(of: #"[T ]\d{1,2}:\d{2}"#, options: .regularExpression) != nil
+    }
+    let eventTime: ExtractedListing.Time
+    if let endDate, let end = string(object["endDate"]) {
+      if !printsTime(end) {
+        eventTime = .run(opens: startDate, closes: endDate)
+      } else if printsTime(start), endDate > startDate, endDate.timeIntervalSince(startDate) < 12 * 3600 {
+        eventTime = .performance(startDate)
+      } else {
+        eventTime = legacyTime
+      }
+    } else {
       eventTime = legacyTime
     }
     let performers = names(object["performer"])
