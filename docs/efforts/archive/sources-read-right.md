@@ -4,12 +4,12 @@ Status: Ready
 Summary: Three source bugs: a show that ends after midnight reads as a two-day run, event titles keep HTML codes such as `&amp;`, and a device on an older build can undo a newer build's source list at launch. No schema change, and no listing loses its reaction.
 
 Takes `docs/bugs.md` **late-show-run**, **event-entities** and **old-build-registry**. The failing tests are in the
-[2026-12-24 bug hunt](../reviews/2026-12-24-bug-hunt.md): `HuntLateShowTests`, and
+[2026-12-24 bug hunt](../../reviews/2026-12-24-bug-hunt.md): `HuntLateShowTests`, and
 `anOlderBuildThatLaunchesBeforeFetchingDoesNotRetireANewerBuildsSource`. Move each into the suite for its type and see it
 fail first.
 
-**Implements:** [ADR-0004 Amendment 1](../decisions/0004-one-extraction-engine.md) item 5 and
-[ADR-0009](../decisions/0009-production-and-wendy.md) point 5, both amended 2026-12-25. One dispatch, one PR. Every fixture is
+**Implements:** [ADR-0004 Amendment 1](../../decisions/0004-one-extraction-engine.md) item 5 and
+[ADR-0009](../../decisions/0009-production-and-wendy.md) point 5, both amended 2026-12-25. One dispatch, one PR. Every fixture is
 invented.
 
 - [ ] Dispatch 1 — D1 to D4

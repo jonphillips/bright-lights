@@ -1,6 +1,5 @@
-# Next Up — Sources read right
+# Next Up — nothing dispatched
 
-**Slices:** effort `sources-read-right`
-**Briefs:** [docs/efforts/sources-read-right.md](efforts/sources-read-right.md)
-**Done when:** per the brief
+Nothing dispatched.
+
 **Owed:** see [device-passes.md](device-passes.md)

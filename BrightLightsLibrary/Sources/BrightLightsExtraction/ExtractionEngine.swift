@@ -172,11 +172,22 @@ public struct ExtractionEngine: Sendable {
     else { return nil }
     let room = string((object["location"] as? [String: Any])?["name"])
     let endDate = string(object["endDate"]).flatMap(parseDate)
-    let eventTime: ExtractedListing.Time
+    let legacyTime: ExtractedListing.Time
     if let endDate, !sameNYCDay(startDate, endDate) {
-      eventTime = .run(opens: startDate, closes: endDate)
+      legacyTime = .run(opens: startDate, closes: endDate)
     } else {
+      legacyTime = .performance(startDate)
+    }
+    func printsTime(_ value: String) -> Bool {
+      value.range(of: #"[T ]\d{1,2}:\d{2}"#, options: .regularExpression) != nil
+    }
+    // One night running past midnight is a performance. A date-only end on a later day stays a run (ADR-0004 A1 item 5).
+    let eventTime: ExtractedListing.Time
+    if case .run = legacyTime, let endDate, let end = string(object["endDate"]), printsTime(start), printsTime(end),
+      endDate > startDate, endDate.timeIntervalSince(startDate) < 12 * 3600 {
       eventTime = .performance(startDate)
+    } else {
+      eventTime = legacyTime
     }
     let performers = names(object["performer"])
     let offer = offerWithURL(object["offers"])
@@ -187,12 +198,18 @@ public struct ExtractionEngine: Sendable {
     let id = string(object["@id"])
     let identity = url ?? id
     let pageURL = eventPageURL(url: url, id: id)
-    return ExtractedListingFactory.make(
+    // Lossless identity projection: preserve the original text and time used by existing keys.
+    var listing = ExtractedListingFactory.make(
       source: source, sourceURL: sourceURL, identity: identity, eventURL: pageURL,
       title: title, performers: performers, room: room,
-      time: eventTime, ticketURL: string(offer?["url"]) ?? identity,
+      time: legacyTime, ticketURL: string(offer?["url"]) ?? identity,
       onSaleDate: string(offer?["validFrom"]).flatMap(parseDate), status: status, rung: rung
     )
+    listing.title = decodeEntities(listing.title)
+    listing.performers = performers.map(decodeEntities)
+    listing.room = room.map(decodeEntities)
+    listing.time = eventTime
+    return listing
   }
 
   static func adapterListings(

@@ -164,6 +164,19 @@ public extension Source {
     }, uniquingKeysWith: { first, _ in first })
   }()
 
+  /// A syncing device waits for the first fetch before writing an existing household's registry.
+  static func syncAtLaunch(
+    data: Data? = nil, willSync: Bool, in db: Database, sharing: (Household) -> HouseholdSharing
+  ) throws {
+    let household = try Household.ensureDefault(in: db, sharing: sharing)
+    guard !willSync || household.registryVersion == nil else { return }
+    if let data {
+      try syncFromRegistry(data: data, in: db, sharing: sharing)
+    } else {
+      try syncFromRegistry(in: db, sharing: sharing)
+    }
+  }
+
   /// Reconcile registry-owned configuration without changing check history.
   /// Offline duplicate seeds converge on their oldest `(createdAt, id)` row.
   static func syncFromRegistry(in db: Database, sharing: (Household) -> HouseholdSharing) throws {
