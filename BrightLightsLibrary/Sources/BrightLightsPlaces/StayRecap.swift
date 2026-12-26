@@ -4,8 +4,21 @@ import Foundation
 /// A query-only summary of the activity recorded during one stay.
 public struct StayRecap: Equatable, Sendable {
   public struct Show: Equatable, Sendable, Identifiable {
-    public var listing: Listing
-    public var id: UUID { listing.id }
+    public var id: UUID
+    public var title: String
+    public var listing: Listing?
+
+    public init(listing: Listing) {
+      id = listing.id
+      title = listing.title
+      self.listing = listing
+    }
+
+    public init(record: TasteRecord) {
+      id = record.id
+      title = record.title
+      listing = nil
+    }
   }
 
   public struct PlaceVisitSummary: Equatable, Sendable, Identifiable {
@@ -30,8 +43,21 @@ public struct StayRecap: Equatable, Sendable {
   }
 
   public struct GotAway: Equatable, Sendable, Identifiable {
-    public var listing: Listing
-    public var id: UUID { listing.id }
+    public var id: UUID
+    public var title: String
+    public var listing: Listing?
+
+    public init(listing: Listing) {
+      id = listing.id
+      title = listing.title
+      self.listing = listing
+    }
+
+    public init(record: TasteRecord) {
+      id = record.id
+      title = record.title
+      listing = nil
+    }
   }
 
   public var shows: [Show]
@@ -62,7 +88,7 @@ public struct StayRecap: Equatable, Sendable {
 
   /// `through` bounds an in-progress recap to days already completed.
   public static func make(
-    stay: Stay, listings: [Listing], reactions: [Reaction], visits: [PlaceVisit], places: [Place],
+    stay: Stay, listings: [Listing], reactions: [Reaction], tasteRecords: [TasteRecord], sources: [Source], visits: [PlaceVisit], places: [Place],
     facets: [PlaceFacet], labels: [PlaceLabel], assignments: [PlaceLabelAssignment],
     lists: [PlaceList], entries: [PlaceListEntry], through: Date? = nil, calendar: Calendar
   ) -> Self {
@@ -78,11 +104,16 @@ public struct StayRecap: Equatable, Sendable {
     let placesByID = Dictionary(places.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     let reactionByListing = Dictionary(grouping: reactions, by: \.listingID)
       .compactMapValues { WhatsOnProjection.latestReaction(in: $0)?.kind }
-    let shows = listings.filter { listing in
+    let archived = archivedRecords(tasteRecords, listings: listings, sources: sources,
+      householdID: stay.householdID, days: start...end, calendar: calendar)
+    let liveShows = listings.filter { listing in
       let day = calendar.startOfDay(for: listing.startsAt)
       return start <= day && day <= end && reactionByListing[listing.id] == .went
-    }.sorted { $0.startsAt == $1.startsAt ? $0.id.uuidString < $1.id.uuidString : $0.startsAt < $1.startsAt }
-      .map(Show.init(listing:))
+    }.map { (date: $0.startsAt, row: Show(listing: $0)) }
+    let archivedShows = archived.filter { $0.kind == .went }.map { (date: $0.startsAt, row: Show(record: $0)) }
+    let shows = (liveShows + archivedShows).sorted {
+      $0.date == $1.date ? $0.row.id.uuidString < $1.row.id.uuidString : $0.date < $1.date
+    }.map(\.row)
     let visitedIDs = Set(during.map(\.placeID))
     let beforeCounts = Dictionary(grouping: before, by: \.placeID).mapValues(\.count)
     let duringByPlace = Dictionary(grouping: during, by: \.placeID)
@@ -105,14 +136,36 @@ public struct StayRecap: Equatable, Sendable {
     let listProgress = listProgress(lists: lists, entries: entries, places: places,
       visitedIDs: visitedIDs, priorCounts: beforeCounts,
       firstVisitedLater: Set(visits.map(\.placeID)).subtracting(visitedByEnd))
-    let gotAway = listings.filter { listing in
+    let liveGotAway = listings.filter { listing in
       let day = calendar.startOfDay(for: listing.startsAt)
       return start <= day && day <= end && reactionByListing[listing.id] == .interested
-    }.sorted { $0.startsAt == $1.startsAt ? $0.id.uuidString < $1.id.uuidString : $0.startsAt < $1.startsAt }
-      .map(GotAway.init(listing:))
+    }.map { (date: $0.startsAt, row: GotAway(listing: $0)) }
+    let archivedGotAway = archived.filter { $0.kind == .interested }.map { (date: $0.startsAt, row: GotAway(record: $0)) }
+    let gotAway = (liveGotAway + archivedGotAway).sorted {
+      $0.date == $1.date ? $0.row.id.uuidString < $1.row.id.uuidString : $0.date < $1.date
+    }.map(\.row)
     return Self(shows: shows, places: placeSummaries,
       newNeighborhoods: neighborhoods, newCuisines: cuisines,
       listProgress: listProgress, gotAway: gotAway)
+  }
+
+  private static func archivedRecords(
+    _ tasteRecords: [TasteRecord], listings: [Listing], sources: [Source],
+    householdID: UUID, days: ClosedRange<Date>, calendar: Calendar
+  ) -> [TasteRecord] {
+    let sourceByID = Dictionary(sources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    struct Key: Hashable {
+      let registryID: String
+      let stableKey: String
+    }
+    let listingKeys = Set(listings.compactMap { listing in
+      sourceByID[listing.sourceID].map { Key(registryID: $0.registryID, stableKey: listing.stableKey) }
+    })
+    return tasteRecords.filter { record in
+      let day = calendar.startOfDay(for: record.startsAt)
+      return record.householdID == householdID && days.contains(day)
+        && !listingKeys.contains(Key(registryID: record.sourceRegistryID, stableKey: record.stableKey))
+    }
   }
 
   private static func newLabels(

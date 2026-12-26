@@ -5,7 +5,7 @@ Summary: Eight bugs where a stay's plan, its card, its booking alerts or its rec
 
 Takes `docs/bugs.md` **cancelled-booking**, **moved-stay-alerts**, **recap-loses-shows**, **went-vanishes**,
 **dinner-swallowed**, **booked-run-midnight**, **stays-card-past-days** and **didnt-get-to**. The failing tests are in the
-[2026-12-24 bug hunt](../reviews/2026-12-24-bug-hunt.md), `HuntTimeAndTripTests`. Move each into the suite for its type and
+[2026-12-24 bug hunt](../../reviews/2026-12-24-bug-hunt.md), `HuntTimeAndTripTests`. Move each into the suite for its type and
 see it fail first. Leave out `awayTripKeepsItsLastDay` and `homeCommitmentBlocksItsLastDay`: they were jon-platform's.
 
 One dispatch, one PR. Every fixture is invented.

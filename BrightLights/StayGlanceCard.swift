@@ -132,7 +132,8 @@ private struct GlanceFormat {
   func line(_ item: StayGlance.Item) -> String {
     switch item {
     case let .event(title, time): time.map { "\(shortTime($0)) \(title)" } ?? title
-    case let .booking(title, time): "\(shortTime(time)) \(title)"
+    case let .booking(title, time, badge):
+      "\(shortTime(time)) \([badge, title].compactMap { $0 }.joined(separator: " · "))"
     case let .place(name, _): name
     }
   }
@@ -157,7 +158,8 @@ private struct GlanceFormat {
     let items = day.items.map { item in
       switch item {
       case let .event(title, time): time.map { "\($0.formatted(style.hour().minute())) \(title)" } ?? title
-      case let .booking(title, time): "\(time.formatted(style.hour().minute())) \(title)"
+      case let .booking(title, time, badge):
+        "\(time.formatted(style.hour().minute())) \([badge, title].compactMap { $0 }.joined(separator: " · "))"
       case let .place(name, _): name
       }
     }

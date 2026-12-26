@@ -91,9 +91,8 @@ public enum StayPlanOperations {
     let end = calendar.startOfDay(for: StayRules.departureDate(stay.departure, arrival: start, calendar: calendar))
     let today = calendar.startOfDay(for: now)
     guard end < today,
-      let next = try Stay.where({ $0.householdID.eq(stay.householdID) }).fetchAll(db)
-        .filter({ calendar.startOfDay(for: $0.arrivesOn) > end })
-        .sorted(by: { $0.arrivesOn < $1.arrivesOn }).first else { return 0 }
+      let next = Stay.next(after: stay, in: try Stay.where({ $0.householdID.eq(stay.householdID) }).fetchAll(db),
+        now: now, calendar: calendar) else { return 0 }
     let rows = try StayPlanItem.where { $0.stayID.eq(stayID) }.fetchAll(db)
     var moved = 0
     for row in rows {
@@ -118,6 +117,22 @@ public extension Stay {
     let start = calendar.startOfDay(for: arrivesOn)
     let end = calendar.startOfDay(for: StayRules.departureDate(departure, arrival: start, calendar: calendar))
     return start...Swift.max(start, end)
+  }
+
+  func pinDay(_ date: Date?, calendar: Calendar) -> Date? {
+    date.map(calendar.startOfDay(for:)).flatMap { dayRange(calendar: calendar).contains($0) ? $0 : nil }
+  }
+
+  static func next(after stay: Stay, in stays: [Stay], now: Date, calendar: Calendar) -> Stay? {
+    let end = stay.dayRange(calendar: calendar).upperBound
+    let today = calendar.startOfDay(for: now)
+    return stays.filter {
+      let range = $0.dayRange(calendar: calendar)
+      return $0.householdID == stay.householdID && range.lowerBound > end && range.upperBound >= today
+    }.sorted {
+      if $0.arrivesOn != $1.arrivesOn { return $0.arrivesOn < $1.arrivesOn }
+      return $0.id.uuidString < $1.id.uuidString
+    }.first
   }
 
   /// The day of `date` when it falls within the stay, otherwise the nearest day of the stay.
@@ -168,8 +183,7 @@ public struct StayPlanProjection: Sendable {
     let start = calendar.startOfDay(for: stay.arrivesOn)
     let end = calendar.startOfDay(for: StayRules.departureDate(stay.departure, arrival: start, calendar: calendar))
     let today = calendar.startOfDay(for: now)
-    let sortedStays = stays.sorted { $0.arrivesOn < $1.arrivesOn }
-    nextStay = sortedStays.first { calendar.startOfDay(for: $0.arrivesOn) > end }
+    nextStay = Stay.next(after: stay, in: stays, now: now, calendar: calendar)
     isEnded = end < today
 
     let bookings = Self.bookings(listings: listings, sources: sources, reactions: reactions, start: start, end: end, calendar: calendar)
@@ -179,8 +193,7 @@ public struct StayPlanProjection: Sendable {
     let placeByID = Dictionary(places.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     let rows = planItems.filter { $0.stayID == stay.id }.compactMap { item -> StayPlanPlace? in
       guard let place = placeByID[item.placeID] else { return nil }
-      let day = item.day.map(calendar.startOfDay(for:))
-      let validDay = day.flatMap { $0 >= start && $0 <= end ? $0 : nil }
+      let validDay = stay.pinDay(item.day, calendar: calendar)
       return StayPlanPlace(item: item, place: place, day: validDay, visit: latestVisitByPlace[place.id] ?? nil)
     }
     let visitedIDs = Set(inStayVisits.map(\.placeID))
@@ -232,10 +245,11 @@ public struct StayPlanProjection: Sendable {
     }
     let sourceNames = Dictionary(sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
     return listings.compactMap { listing -> WhatsOnItem? in
-      guard let reaction = reactionsByListing[listing.id], reaction.kind == .booked,
-        listing.startsAt >= start, listing.startsAt < calendar.date(byAdding: .day, value: 1, to: end)!
+      guard let reaction = reactionsByListing[listing.id], reaction.kind == .booked || reaction.kind == .went,
+        listing.closesAt == nil, listing.startsAt >= start, listing.startsAt < calendar.date(byAdding: .day, value: 1, to: end)!
       else { return nil }
-      return WhatsOnItem(listing: listing, sourceName: sourceNames[listing.sourceID] ?? "Unknown venue", reaction: reaction, badge: nil)
+      return WhatsOnItem(listing: listing, sourceName: sourceNames[listing.sourceID] ?? "Unknown venue", reaction: reaction,
+        badge: reaction.kind == .booked && listing.status != .soldOut ? WhatsOnItem.badge(for: listing, reaction: reaction) : nil)
     }
 
   }

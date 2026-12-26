@@ -16,6 +16,8 @@ struct StaysView: View {
   @FetchAll private var visits: [PlaceVisit]
   @FetchAll(Listing.canonical) private var listings: [Listing]
   @FetchAll(Source.canonical) private var sources: [Source]
+  /// Every source, duplicates and retired ones too: a recap tells a listing from its taste record by its source.
+  @FetchAll private var recapSources: [Source]
   @FetchAll private var reactions: [Reaction]
   @FetchAll private var tasteRecords: [TasteRecord]
   @FetchAll private var facets: [PlaceFacet]
@@ -50,15 +52,18 @@ struct StaysView: View {
   private var past: [Stay] { stays.filter { StayWindows.lastDay(of: $0, calendar: .newYork) < today } }
 
   private var calendarRequest: CalendarRequest {
-    let lastDay = stays.map { StayWindows.lastDay(of: $0, calendar: .newYork) }.max() ?? today
-    let days = Calendar.newYork.dateComponents([.day], from: today, to: lastDay).day ?? 0
-    return CalendarRequest(id: readCalendarID, start: today, dayCount: max(183, days + 1))
+    let span = StayCardCalendarSpan(stays: stays, now: dateNow, calendar: .newYork)
+    return CalendarRequest(id: readCalendarID, start: span.start, dayCount: span.dayCount)
+  }
+
+  private var upcomingCalendarRead: CalendarRead {
+    StayCardCalendarSpan(stays: stays, now: dateNow, calendar: .newYork).upcoming(calendarRead, calendar: .newYork)
   }
 
   private var timeline: [StaysEntry] {
     var entries = future.map(StaysEntry.stay)
     #if os(iOS)
-      entries += AwayTrips.trips(from: calendarRead, stays: stays, today: today, calendar: .newYork).map(StaysEntry.trip)
+      entries += AwayTrips.trips(from: upcomingCalendarRead, stays: stays, today: today, calendar: .newYork).map(StaysEntry.trip)
     #endif
     return entries.sorted {
       if $0.firstDay != $1.firstDay { return $0.firstDay < $1.firstDay }
@@ -79,7 +84,7 @@ struct StaysView: View {
       }
       #endif
       NextStaySection(
-        projection: nextWindows, sources: sources, reactions: reactions, calendarRead: calendarRead,
+        projection: nextWindows, sources: sources, reactions: reactions, calendarRead: upcomingCalendarRead,
         onAdd: { candidate in
           editingSuggestion = StaySuggestionDraft(
             stay: nil, arrival: candidate.start, departureKind: .tentative, departure: candidate.end
@@ -137,7 +142,7 @@ struct StaysView: View {
 
   private var suggestions: [StayCalendarSuggestions.Suggestion] {
     StayCalendarSuggestions.suggestions(
-      from: calendarRead, stays: stays, dismissed: Set(readDismissals().keys), calendar: .newYork
+      from: upcomingCalendarRead, stays: stays, dismissed: Set(readDismissals().keys), calendar: .newYork
     )
   }
 
@@ -145,7 +150,7 @@ struct StaysView: View {
     NextStayWindows.make(
       listings: listings, sources: sources, reactions: reactions, tasteRecords: tasteRecords,
       places: places, stays: stays, blockedDays: HomeCommitments.blockedDays(
-        from: calendarRead, listings: listings, places: places, sources: sources, calendar: .newYork
+        from: upcomingCalendarRead, listings: listings, places: places, sources: sources, calendar: .newYork
       ), today: dateNow, calendar: .newYork
     )
   }
@@ -274,7 +279,7 @@ struct StaysView: View {
   private func stayRow(_ stay: Stay) -> some View {
     let ended = stay.dayRange(calendar: .newYork).upperBound < Calendar.newYork.startOfDay(for: dateNow)
     let recap = ended ? StayRecap.make(
-      stay: stay, listings: listings, reactions: reactions, visits: visits, places: places,
+      stay: stay, listings: listings, reactions: reactions, tasteRecords: tasteRecords, sources: recapSources, visits: visits, places: places,
       facets: facets, labels: labels, assignments: labelAssignments, lists: placeLists, entries: listEntries,
       calendar: .newYork
     ) : nil

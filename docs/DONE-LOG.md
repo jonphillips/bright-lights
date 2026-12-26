@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-25 — The trip tells the truth (`effort/trip-tells-the-truth`)
+
+- **Result:** Fixed eight trip regressions in booking badges, moved-stay alerts, recaps, Went shows, calendar matching, runs, stay cards and moving unvisited places.
+- **Verification:** Ran against 449a2fc (pushed to origin/effort/trip-tells-the-truth). Passed: scripts/app-tests StaysUITests; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled YES -parallel-testing-worker-count 3 -only-testing:BrightLightsTests -only-testing:Bright; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. Package tests and seeded iPad simulator UI checks passed.
+- **Waits:** 10 polls (0 short), 1.1M of 6.9M input
+
 ## 2026-12-24 — Chat imports and refreshes land right (`effort/chat-imports-land-right`)
 
 - **Result:** Five bugs from docs/bugs.md: a chat import keeps the Apple Maps kind and honors Been on a place we already have; a refresh set skips places that no longer match and names them; declining hours declines those hours only; Accept counts a declined line turned back on.

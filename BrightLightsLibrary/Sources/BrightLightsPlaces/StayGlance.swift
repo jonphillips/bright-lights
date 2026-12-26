@@ -1,11 +1,13 @@
 import BrightLightsSchema
+import CalendarKit
+import CalendarKitEventKit
 import Foundation
 
 /// The day boxes use the same ordering and matches as the stay plan.
 public enum StayGlance {
   public enum Item: Equatable, Sendable {
     case event(title: String, time: Date?)
-    case booking(title: String, time: Date)
+    case booking(title: String, time: Date, badge: String? = nil)
     case place(name: String, meal: Meal?)
   }
 
@@ -35,7 +37,7 @@ public enum StayGlance {
 
   public static func summary(plan: StayPlanProjection) -> Summary {
     Summary(
-      booked: plan.days.reduce(0) { $0 + $1.bookings.count },
+      booked: plan.days.reduce(0) { $0 + $1.bookings.filter { $0.reaction?.kind == .booked }.count },
       options: plan.days.reduce(0) { $0 + $1.options.count } + (plan.extraDay?.items.count ?? 0),
       places: plan.days.reduce(plan.thisStay.count) { $0 + $1.places.count }
     )
@@ -54,7 +56,7 @@ public enum StayGlance {
       var items: [Item] = timeline.map { row in
         switch row {
         case let .calendar(event): .event(title: event.event.title, time: event.start)
-        case let .booking(item, _): .booking(title: item.listing.title, time: item.listing.startsAt)
+        case let .booking(item, _): .booking(title: item.listing.title, time: item.listing.startsAt, badge: item.badge)
         case let .place(item, event):
           event.map { .event(title: item.place.name, time: $0.start) } ?? .place(name: item.place.name, meal: item.item.meal)
         case let .reservation(event, place): .event(title: place.name, time: event.start)
@@ -78,5 +80,41 @@ private extension StayGlance.Item {
     case .event: 2
     case .place: 3
     }
+  }
+}
+
+/// Calendar days needed by the stay cards, including days already spent on the current stay.
+public struct StayCardCalendarSpan: Equatable, Sendable {
+  public let start: Date
+  public let today: Date
+  public let dayCount: Int
+
+  public init(stays: [Stay], now: Date, calendar: Calendar) {
+    var calendar = calendar
+    calendar.timeZone = TimeZone(identifier: "America/New_York")!
+    let today = calendar.startOfDay(for: now)
+    self.today = today
+    if case let .inStay(stay) = StayWindows.placement(of: today, in: stays, calendar: calendar) {
+      start = calendar.startOfDay(for: stay.arrivesOn)
+    } else {
+      start = today
+    }
+    let last = max(today, stays.map { StayWindows.lastDay(of: $0, calendar: calendar) }.max() ?? today)
+    let end = calendar.date(byAdding: .day, value: 182, to: today) ?? today
+    dayCount = max(183, (calendar.dateComponents([.day], from: start, to: max(last, end)).day ?? 0) + 1)
+  }
+
+  /// The expanded read is used by cards. Other consumers see only events still in progress or ahead.
+  public func upcoming(_ read: CalendarRead, calendar: Calendar) -> CalendarRead {
+    guard case let .events(events) = read else { return read }
+    let civilToday = CalendarCivilDate(today, calendar: calendar)
+    let localToday = CalendarCivilDateTime(today, calendar: calendar)
+    return .events(events.filter { event in
+      switch event.temporal {
+      case let .allDay(_, end): return end > civilToday
+      case let .floating(_, end): return end > localToday
+      case let .absolute(_, end, _): return end > today
+      }
+    })
   }
 }

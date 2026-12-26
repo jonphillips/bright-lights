@@ -177,12 +177,17 @@ public struct StayOpenings: Equatable, Sendable {
   ) {
     let settled = Set(outcomes.map { Pair(stayID: $0.stayID, placeID: $0.placeID) })
     let tried = Set(places.filter(\.isTriedForTable).map(\.id))
+    let calendar = BookingOpening.newYorkCalendar
+    let staysByID = Dictionary(stays.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    func hasDay(_ item: StayPlanItem) -> Bool {
+      staysByID[item.stayID]?.pinDay(item.day, calendar: calendar) != nil
+    }
     let pins = planItems.filter { item in
       !settled.contains(Pair(stayID: item.stayID, placeID: item.placeID))
-        && (item.day != nil || !tried.contains(item.placeID))
+        && (hasDay(item) || !tried.contains(item.placeID))
     }
     pinned = BookingOpening.all(places: places, stays: stays, planItems: pins, now: now)
-    let narrowed = Set(pins.filter { $0.day != nil }.map { Pair(stayID: $0.stayID, placeID: $0.placeID) })
+    let narrowed = Set(pins.filter { hasDay($0) }.map { Pair(stayID: $0.stayID, placeID: $0.placeID) })
     tries = places.filter(\.isTriedForTable).flatMap { place in
       stays.compactMap { stay -> TableTry? in
         let pair = Pair(stayID: stay.id, placeID: place.id)

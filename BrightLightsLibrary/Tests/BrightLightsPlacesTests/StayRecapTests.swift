@@ -52,7 +52,7 @@ import Testing
     let result = StayRecap.make(
       stay: stay, listings: [outside, interested, show],
       reactions: [Reaction(id: UUID(), listingID: show.id, kind: .went), Reaction(id: UUID(), listingID: interested.id, kind: .interested)],
-      visits: [earlierLilia, PlaceVisit(id: UUID(), placeID: lilia.id, day: date(2), meal: .dinner),
+      tasteRecords: [], sources: [], visits: [earlierLilia, PlaceVisit(id: UUID(), placeID: lilia.id, day: date(2), meal: .dinner),
         PlaceVisit(id: UUID(), placeID: lilia.id, day: date(3)), PlaceVisit(id: UUID(), placeID: lilia.id, day: date(4)),
         PlaceVisit(id: UUID(), placeID: other.id, day: date(4)),
         PlaceVisit(id: UUID(), placeID: newMembers[0].id, day: date(3)), PlaceVisit(id: UUID(), placeID: newMembers[1].id, day: date(4))],
@@ -61,7 +61,7 @@ import Testing
       entries: [entry] + baselineEntries + newEntries + [PlaceListEntry(id: UUID(), listID: list.id, placeID: other.id, rank: 34, nameAsListed: other.name, firstSeenOn: date(2), createdAt: date(2), updatedAt: date(2))], calendar: calendar
     )
 
-    #expect(result.shows.map(\.listing.id) == [show.id])
+    #expect(result.shows.map(\.listing?.id) == [show.id])
     #expect(result.places.map(\.place.id).count == 4)
     #expect(result.places.first?.isNew == false)
     #expect(result.places.last?.isNew == true)
@@ -71,7 +71,7 @@ import Testing
     #expect(result.newCuisines.map(\.name) == ["Italian"])
     #expect(result.listProgress.first?.before == 31)
     #expect(result.listProgress.first?.after == 34)
-    #expect(result.gotAway.map(\.listing.id) == [interested.id])
+    #expect(result.gotAway.map(\.listing?.id) == [interested.id])
     #expect(result.headline == "1 show · 4 places, 3 new · 1 new neighborhood")
   }
 
@@ -82,10 +82,10 @@ import Testing
     let yesterday = PlaceVisit(id: UUID(), placeID: place.id, day: date(2))
     let inputs = (listings: [Listing](), reactions: [Reaction](), places: [place], facets: [PlaceFacet](), labels: [PlaceLabel](), assignments: [PlaceLabelAssignment](), lists: [PlaceList](), entries: [PlaceListEntry]())
     let soFar = StayRecap.make(stay: stay, listings: inputs.listings, reactions: inputs.reactions,
-      visits: [today, yesterday], places: inputs.places, facets: inputs.facets, labels: inputs.labels,
+      tasteRecords: [], sources: [], visits: [today, yesterday], places: inputs.places, facets: inputs.facets, labels: inputs.labels,
       assignments: inputs.assignments, lists: inputs.lists, entries: inputs.entries, through: date(2), calendar: calendar)
     let emptyStay = Stay(id: UUID(), householdID: stay.householdID, arrivesOn: date(10), departure: .open)
-    let empty = StayRecap.make(stay: emptyStay, listings: [], reactions: [], visits: [], places: [], facets: [], labels: [],
+    let empty = StayRecap.make(stay: emptyStay, listings: [], reactions: [], tasteRecords: [], sources: [], visits: [], places: [], facets: [], labels: [],
       assignments: [], lists: [], entries: [], calendar: calendar)
 
     #expect(soFar.placeCount == 1)
@@ -106,7 +106,7 @@ import Testing
     }
     let result = StayRecap.make(
       stay: stay, listings: [], reactions: [],
-      visits: [PlaceVisit(id: UUID(), placeID: before.id, day: date(1)), PlaceVisit(id: UUID(), placeID: during.id, day: date(3)),
+      tasteRecords: [], sources: [], visits: [PlaceVisit(id: UUID(), placeID: before.id, day: date(1)), PlaceVisit(id: UUID(), placeID: during.id, day: date(3)),
         PlaceVisit(id: UUID(), placeID: disliked.id, day: date(3)), PlaceVisit(id: UUID(), placeID: later.id, day: date(20))],
       places: [before, during, disliked, later], facets: [], labels: [], assignments: [], lists: [list], entries: entries,
       calendar: calendar
@@ -125,17 +125,17 @@ import Testing
       reactions: [Reaction(id: UUID(), listingID: show.id, kind: .went, updatedAt: date(9)),
         Reaction(id: UUID(), listingID: show.id, kind: .interested, updatedAt: date(1)),
         Reaction(id: UUID(), listingID: afterOpenDeparture.id, kind: .went, updatedAt: date(10))],
-      visits: [], places: [], facets: [], labels: [], assignments: [], lists: [], entries: [], calendar: calendar
+      tasteRecords: [], sources: [], visits: [], places: [], facets: [], labels: [], assignments: [], lists: [], entries: [], calendar: calendar
     )
 
-    #expect(result.shows.map(\.listing.id) == [show.id])
+    #expect(result.shows.map(\.listing?.id) == [show.id])
     #expect(result.gotAway.isEmpty)
 
     let onlyGotAway = StayRecap.make(
       stay: stay, listings: [show], reactions: [Reaction(id: UUID(), listingID: show.id, kind: .interested)],
-      visits: [], places: [], facets: [], labels: [], assignments: [], lists: [], entries: [], calendar: calendar
+      tasteRecords: [], sources: [], visits: [], places: [], facets: [], labels: [], assignments: [], lists: [], entries: [], calendar: calendar
     )
-    #expect(onlyGotAway.gotAway.map(\.listing.id) == [show.id])
+    #expect(onlyGotAway.gotAway.map(\.listing?.id) == [show.id])
     #expect(onlyGotAway.isEmpty)
   }
 }

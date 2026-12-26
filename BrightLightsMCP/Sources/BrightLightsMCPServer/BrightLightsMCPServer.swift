@@ -35,6 +35,12 @@ private struct StayPlaceOutput: Encodable, Sendable {
 }
 private struct StayBookingOutput: Encodable, Sendable {
   var title: String; var venue: String; var area: String; var room: String?; var time: String
+  /// "Cancelled" or "No longer listed", as the trip shows it.
+  var warning: String?
+}
+private struct StayRunOutput: Encodable, Sendable {
+  var title: String; var venue: String; var area: String; var room: String?; var opens: String; var runs_through: String?
+  var warning: String?
 }
 private struct StayDayOutput: Encodable, Sendable {
   var date: String; var weekday: String; var booked: [StayBookingOutput]; var places: [StayPlaceOutput]
@@ -49,7 +55,8 @@ private struct StayOutput: Encodable, Sendable {
   }
 }
 private struct StayDetailsOutput: Encodable, Sendable {
-  var arrives: String; var departs: String?; var departure: String; var days: [StayDayOutput]; var undated: [StayPlaceOutput]
+  var arrives: String; var departs: String?; var departure: String; var days: [StayDayOutput]
+  var booked_runs: [StayRunOutput]; var undated: [StayPlaceOutput]
 }
 private struct ListingOutput: Encodable, Sendable {
   var title: String; var venue: String; var area: String; var room: String?; var date: String; var time: String
@@ -288,7 +295,7 @@ public enum BrightLightsMCPServer {
           ? "Showing the first 40 of \(selection.places.count) matches. Narrow the filter to see more." : nil
         return .json(PlacesResult(places: outputs, total: selection.places.count, note: note))
       },
-      tool("get_stay", "Get the current or next stay, its booked shows and pinned places. Call first for stay or day questions. Pass a booked listing's venue to find_places's near.",
+      tool("get_stay", "Get the current or next stay, its booked shows and runs, and pinned places. A warning means a booked show was cancelled or is no longer listed. Call first for stay or day questions. Pass a booked listing's venue to find_places's near.",
         schema: schema(["stay": .object(["type": .string("string"),
           "description": .string("current, next, or a date (yyyy-MM-dd) within a stay. Default: the current stay, else the next.")])], required: [])) { input in
         let payload = try Self.decode(StayInput.self, from: input)
@@ -753,7 +760,12 @@ public enum BrightLightsMCPServer {
     }
     func bookingOutput(_ item: WhatsOnItem) -> StayBookingOutput {
       StayBookingOutput(title: item.listing.title, venue: item.sourceName, area: sourceByID[item.listing.sourceID]?.area ?? "", room: item.listing.room,
-        time: timeOnly(item.listing.startsAt))
+        time: timeOnly(item.listing.startsAt), warning: item.badge)
+    }
+    let bookedRuns = projection.running.filter { $0.reaction?.kind == .booked }.map { item in
+      StayRunOutput(title: item.listing.title, venue: item.sourceName, area: sourceByID[item.listing.sourceID]?.area ?? "",
+        room: item.listing.room, opens: dateOnly(item.listing.startsAt), runs_through: item.listing.closesAt.map(dateOnly),
+        warning: item.listing.status == .soldOut ? nil : item.badge)
     }
     let days = projection.days.map { day in StayDayOutput(date: dateOnly(day.date), weekday: weekday(day.date, calendar: calendar),
       booked: day.bookings.map(bookingOutput), places: day.places.map(placeOutput)) }
@@ -763,7 +775,7 @@ public enum BrightLightsMCPServer {
     else { departureDate = nil }
     return .json(StayOutput(today: todayText, stay: StayDetailsOutput(arrives: dateOnly(selected.arrivesOn),
       departs: departureDate.map(dateOnly), departure: selected.departureKind.rawValue, days: days,
-      undated: projection.thisStay.map(placeOutput))))
+      booked_runs: bookedRuns, undated: projection.thisStay.map(placeOutput))))
   }
 
   private static func findListings(_ input: ListingsInput, in db: Database, now: Date) throws -> MCPToolResult {
