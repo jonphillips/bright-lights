@@ -1,6 +1,6 @@
 import Dependencies
 import Foundation
-import MapKit
+@preconcurrency import MapKit
 
 public struct PlaceCategoryClient: Sendable {
   public var category: @Sendable (String) async throws -> String?
@@ -11,9 +11,24 @@ public struct PlaceCategoryClient: Sendable {
 
   public static let live = Self { identifier in
     guard let id = MKMapItem.Identifier(rawValue: identifier) else { throw URLError(.badURL) }
-    let request = MKMapItemRequest(mapItemIdentifier: id)
-    return try await request.mapItem.pointOfInterestCategory?.rawValue
+    let request = CategoryRequest(MKMapItemRequest(mapItemIdentifier: id))
+    return try await withTaskCancellationHandler {
+      try Task.checkCancellation()
+      return try await request.item().pointOfInterestCategory?.rawValue
+    } onCancel: {
+      request.cancel()
+    }
   }
+}
+
+// MapKit's request supports cancellation from the task's cancellation handler.
+private final class CategoryRequest: @unchecked Sendable {
+  private let request: MKMapItemRequest
+
+  init(_ request: MKMapItemRequest) { self.request = request }
+
+  func item() async throws -> MKMapItem { try await request.mapItem }
+  func cancel() { request.cancel() }
 }
 
 private enum PlaceCategoryClientKey: DependencyKey {

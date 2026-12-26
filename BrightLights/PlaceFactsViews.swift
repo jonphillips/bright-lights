@@ -320,6 +320,7 @@ struct PlaceKindRepairView: View {
       if !model.failures.isEmpty {
         Text("\(model.failures.count) lookups failed.")
         Button("Try again") { retryCount += 1 }
+          .disabled(model.isLookingUp)
       }
       ForEach(PlaceKind.allCases.filter { kind in model.rows.contains { $0.kind == kind } }, id: \.self) { kind in
         Section(kind.rawValue.capitalized) {
@@ -340,7 +341,7 @@ struct PlaceKindRepairView: View {
         Text("\(count) places changed.")
       } else {
         Button("Change \(model.selectedCount) places") { Task { await model.apply() } }
-          .disabled(model.isLookingUp || model.selectedCount == 0)
+          .disabled(model.isLookingUp || model.isApplying || model.selectedCount == 0)
       }
     }
     .navigationTitle("Places saved as Other")

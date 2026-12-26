@@ -144,6 +144,13 @@ public struct PlaceRefreshOperations {
       }
       currentFacts.dossier.declined.removeAll { entry in before.declinedAdded.contains(entry) }
       try PlaceOperations.setFacts(currentFacts, for: current.id, now: now, in: db)
+      let previousWindow = PlaceBookingWindow.decode(before.bookingWindowEncoded)
+      let writtenWindow = PlaceBookingWindow.decode(after.bookingWindowEncoded)
+      if previousWindow != writtenWindow && PlaceBookingWindow.decode(current.bookingWindowEncoded) == writtenWindow {
+        try Place.find(current.id).update {
+          $0.bookingWindowEncoded = #bind(before.bookingWindowEncoded)
+        }.execute(db)
+      }
     }
     return UndoResult(restored: restored, skipped: skipped)
   }

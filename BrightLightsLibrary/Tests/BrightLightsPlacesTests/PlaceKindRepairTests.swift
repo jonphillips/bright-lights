@@ -75,6 +75,39 @@ struct PlaceKindRepairTests {
     #expect(saved.first { $0.id == places[3].id }?.kind == .food)
   }
 
+  @Test func throttlingWaitsThirtySecondsAndRetriesOnlyOnce() async throws {
+    let household = Household(id: UUID())
+    let other = Place(id: UUID(), householdID: household.id, name: "A", latitude: 0, longitude: 0,
+      mapItemIdentifier: "throttled")
+    let known = Place(id: UUID(), householdID: household.id, name: "B", latitude: 0, longitude: 0,
+      mapItemIdentifier: "known", kind: .food)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try Place.insert { [other, known].map(Place.Draft.init) }.execute(db)
+    }
+    let clock = TestClock<Duration>()
+    let calls = Calls()
+    await withDependencies {
+      $0.continuousClock = clock
+      $0.placeCategoryClient = PlaceCategoryClient { id in
+        _ = await calls.record(id)
+        throw NSError(domain: MKErrorDomain, code: Int(MKError.loadingThrottled.rawValue))
+      }
+    } operation: {
+      let model = PlaceKindRepairModel()
+      let task = Task { await model.load() }
+      while await calls.identifiers.isEmpty { await Task.yield() }
+      await clock.advance(by: .zero)
+      await clock.advance(by: .seconds(29))
+      #expect(await calls.identifiers == ["throttled"])
+      #expect(model.isLookingUp)
+      await clock.advance(by: .seconds(1))
+      await task.value
+      #expect(await calls.identifiers == ["throttled", "throttled"])
+      #expect(model.failures.map(\.id) == [other.id])
+    }
+  }
+
   @Test func keepsKindChangedWhileReviewWasOpen() async throws {
     let household = Household(id: UUID())
     let place = Place(id: UUID(), householdID: household.id, name: "Example", latitude: 0, longitude: 0,

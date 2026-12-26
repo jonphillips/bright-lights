@@ -20,6 +20,7 @@ public final class PlaceKindRepairModel {
   public private(set) var otherCount = 0
   public private(set) var failures: [Place] = []
   public private(set) var isLookingUp = false
+  public private(set) var isApplying = false
   public private(set) var changedCount: Int?
   public var errorMessage: String?
   @ObservationIgnored @Dependency(\.defaultDatabase) private var database
@@ -96,7 +97,9 @@ public final class PlaceKindRepairModel {
   }
 
   public func apply() async {
-    guard !isLookingUp, changedCount == nil else { return }
+    guard !isLookingUp, !isApplying, changedCount == nil else { return }
+    isApplying = true
+    defer { isApplying = false }
     let selected = rows.filter(\.selected)
     let now = now
     do {

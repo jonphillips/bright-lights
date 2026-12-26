@@ -193,4 +193,21 @@ extension PlaceFactsTests {
     #expect(facts.bookingWindow == nil)
     #expect(facts.dossier.walkInOnly)
   }
+  @Test func mergingKeepsTheHiddenBookingRule() async throws {
+    let household = Household(id: UUID())
+    let now = Date(timeIntervalSince1970: 100)
+    let window = PlaceBookingWindow(rule: .anyTime, timeZoneID: "America/New_York", source: .hand, foundAt: now)
+    let facts = try #require(PlaceFacts(bookingWindow: window, dossier: .init(walkInOnly: true)))
+    let kept = Place(id: UUID(), householdID: household.id, name: "Kept", latitude: 0, longitude: 0, facts: facts)
+    let copy = Place(id: UUID(), householdID: household.id, name: "Copy", latitude: 0, longitude: 0)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try Place.insert { [kept, copy].map(Place.Draft.init) }.execute(db)
+      try PlaceOperations.merge(copy.id, into: kept.id, now: now, in: db)
+    }
+    let saved = try await database.read { db in try #require(try Place.find(kept.id).fetchOne(db)) }
+    #expect(saved.facts.bookingWindow == nil)
+    #expect(PlaceBookingWindow.decode(saved.bookingWindowEncoded) == window)
+  }
+
 }
