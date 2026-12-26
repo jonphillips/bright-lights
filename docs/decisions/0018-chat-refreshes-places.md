@@ -352,8 +352,9 @@ place can end up with one device's price and the other's quote for it.
    value from there. The latest dossier wins whole, so a value and its source always come from the same edit.
 2. **The three columns are still written,** for older builds. They can be out of date after a mixed sync, so a later SQL
    filter can't rely on them alone. D12 kept them for filters, but every filter today reads `Place.facts`.
-3. **Walk-in only wins over a booking rule** when a row holds both. The rule keeps its own column, since its JSON already
-   carries its source.
+3. **Walk-in only wins over a booking rule** when a row holds both. The rule stays out of the stored values, since its
+   own column's JSON already carries its source. Saving Walk-in only still clears that column, so a row holds both only
+   after a mixed sync, and the next save clears it.
 
 **The cost.** The earlier edit's ratings, dishes and looked-up dates are still lost. Without those dates the place comes due
 again, so a later refresh finds the facts. A Walk-in only set by hand can be lost the same way, and has to be set again.

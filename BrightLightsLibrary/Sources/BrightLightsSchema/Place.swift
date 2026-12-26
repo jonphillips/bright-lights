@@ -231,21 +231,18 @@ public struct Place: Identifiable, Equatable, Sendable {
   /// so one bad column never hides the rest.
   public var facts: PlaceFacts {
     get {
-      let dossier = PlaceDossier.decode(dossierEncoded)
-      return PlaceFacts(
-        businessStatus: dossier.sources.businessStatus == nil ? nil : businessStatus,
-        priceLevel: dossier.sources.priceLevel == nil ? nil : priceLevel.flatMap { (1...4).contains($0) ? $0 : nil },
-        bookingWindow: PlaceBookingWindow.decode(bookingWindowEncoded),
-        bookingURL: dossier.sources.bookingURL == nil ? nil : bookingURL,
-        dossier: dossier, refreshedAt: refreshedAt
-      ) ?? .empty
+      PlaceFacts.read(businessStatus: businessStatus, priceLevel: priceLevel,
+        bookingWindow: PlaceBookingWindow.decode(bookingWindowEncoded), bookingURL: bookingURL,
+        dossierEncoded: dossierEncoded, refreshedAt: refreshedAt)
     }
     set {
       businessStatus = newValue.businessStatus
       priceLevel = newValue.priceLevel
-      bookingWindowEncoded = newValue.bookingWindow?.encoded()
+      if !newValue.dossier.walkInOnly || newValue.bookingWindow != nil {
+        bookingWindowEncoded = newValue.bookingWindow?.encoded()
+      }
       bookingURL = newValue.bookingURL
-      dossierEncoded = newValue.dossier.encoded()
+      dossierEncoded = newValue.encodedDossier()
       refreshedAt = newValue.refreshedAt
     }
   }

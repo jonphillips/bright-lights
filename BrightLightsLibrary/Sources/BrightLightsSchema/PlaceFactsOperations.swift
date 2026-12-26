@@ -6,9 +6,11 @@ extension PlaceOperations {
     try Place.update { row in
       row.businessStatus = #bind(facts.businessStatus)
       row.priceLevel = #bind(facts.priceLevel)
-      row.bookingWindowEncoded = #bind(facts.bookingWindow?.encoded())
+      if !facts.dossier.walkInOnly || facts.bookingWindow != nil {
+        row.bookingWindowEncoded = #bind(facts.bookingWindow?.encoded())
+      }
       row.bookingURL = #bind(facts.bookingURL)
-      row.dossierEncoded = #bind(facts.dossier.encoded())
+      row.dossierEncoded = #bind(facts.encodedDossier())
       row.refreshedAt = #bind(facts.refreshedAt)
       row.updatedAt = #bind(now)
     }.where { $0.id.eq(placeID) }.execute(db)
@@ -49,7 +51,7 @@ extension PlaceOperations {
       valueKey = facts.dossier.ratings.first(where: { $0.site == site }).map { "\($0.value)/\($0.scale)" }
       facts.dossier.ratings.removeAll { $0.site == site }
     case .bookingWindow:
-      valueKey = facts.bookingWindow?.rule.summary
+      valueKey = PlaceBookingWindow.decode(place.bookingWindowEncoded)?.rule.summary
       facts.bookingWindow = nil
     case .bookingURL:
       valueKey = facts.bookingURL
@@ -61,11 +63,15 @@ extension PlaceOperations {
     case .walkInOnly:
       valueKey = facts.dossier.walkInOnly ? "true" : nil
       facts.dossier.walkInOnly = false
+      facts.bookingWindow = PlaceBookingWindow.decode(place.bookingWindowEncoded)
     }
+    let preservedWindow = place.bookingWindowEncoded
     if let valueKey {
       facts.dossier.declined.append(.init(field: fact.field, valueKey: valueKey, at: now))
     }
     place.facts = facts
+    if fact == .bookingWindow { place.bookingWindowEncoded = nil }
+    else if facts.dossier.walkInOnly { place.bookingWindowEncoded = preservedWindow }
     try Place.update { row in
       row.businessStatus = #bind(place.businessStatus)
       row.priceLevel = #bind(place.priceLevel)
