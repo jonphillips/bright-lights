@@ -170,8 +170,9 @@ ambiguous. (If Arthur isn't a saved place, D4 below covers it.)
    4. **Coordinates within 50 m**, only when the event names no venue. A reservation at a place we haven't saved
       must not land on its neighbor.
 
-   Listing matching (D5's first bullet) is unchanged. Still deterministic, no model, a pure function with a fixture
-   table of invented names.
+   Listing matching (D5's first bullet) is unchanged, except that its names match on whole words too *(amended
+   2026-12-25: a performer called Ona matched "Coronado Tavern", and the dinner vanished from the trip)*. Still
+   deterministic, no model, a pure function with a fixture table of invented names.
 4. **A reservation for a place we haven't saved offers to add it.** When tier 1's recognizer finds a venue and no
    place matches, the event offers **Add *venue***. It opens the Maps place picker searching the venue's name, and
    choosing a result adds the place as Places' Add does. The event then matches it, and D2 applies. Dismissing

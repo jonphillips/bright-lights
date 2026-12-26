@@ -44,6 +44,9 @@ each other's registry fields (S3 review, PR #8), and the oldest household wins a
    same as or newer than the stored one, compared as dotted numbers (`1.10` is newer than `1.9`). It then stores its own version. An older build still reads and checks, but
    it never writes registry fields back. The column lands before Production's first schema deploy, so Production
    never has a schema without it.
+   *Amended 2026-12-25:* the stored version can't be trusted until the device has fetched, so a device that syncs writes
+   the registry only after its first fetch. A new household, with no version stored, is still seeded at launch. Before
+   this, an older build launching offline stamped its version over a newer one and retired the sources it had added.
 6. **A shared household always survives.** M1 keeps the lowest `(createdAt, id)` household. Once a household is
    shared, the shared one survives whatever its order. A participant's own local household, and the sources it
    seeded, are deleted locally. They're never re-parented into the shared zone, and never shared. Until a device has

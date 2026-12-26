@@ -150,9 +150,14 @@ Deleting the copy deletes its entry (ADR-0011 Consequences), so the stars are lo
 5. **Two rows for one thing become one.** If both places are on the same list, or both are pinned to the same stay,
    the rows join. The kept place's values win, and the copy's fill its gaps. An entry that's current on either place
    stays current. This is the rule list convergence already uses for a list's entries, and it's written once.
+   *Amended 2026-12-25:* when only one of two joined entries is still on the list, what the list prints now (name, rank,
+   rating, details, address, blurb, page) comes from that one.
 6. **A merge sticks across re-imports.** A re-import finds an existing entry by the name the list printed
    (`IncomingPlaces.existingEntries`) and keeps that entry's place. So the next Michelin update finds the merged
    place.
+   *Amended 2026-12-25:* that needs the joined entry to hold the name the list prints now, which D5 as amended gives it.
+   A list that prints one restaurant twice, under two names, is the exception: an entry holds one name, so the next
+   update brings the second place back.
 
 **Rejected:**
 
