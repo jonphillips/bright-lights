@@ -59,28 +59,28 @@ extension PlaceOperations {
     }
   }
 
-  private static func moveLabels(_ copyID: UUID, to keptID: UUID, in db: Database) throws {
-    let assignments = try PlaceLabelAssignment.where { $0.placeID.eq(keptID) }.fetchAll(db)
+  /// The copy's labels that come along. Its Neighborhood stays behind when the kept place has one.
+  private static func labelsToMove(_ copyID: UUID, to keptID: UUID, in db: Database) throws -> [PlaceLabelAssignment] {
     let neighborhoodFacets = Set(try PlaceFacet.where { $0.seedKey.eq(PlaceFacetSeed.neighborhood) }.fetchAll(db).map(\.id))
-    let labels = try PlaceLabel.fetchAll(db)
-    func isNeighborhood(_ labelID: UUID) -> Bool {
-      guard let facetID = labels.first(where: { $0.id == labelID })?.facetID else { return false }
-      return neighborhoodFacets.contains(facetID)
-    }
-    let keptHasNeighborhood = assignments.contains { isNeighborhood($0.labelID) }
-    for assignment in try PlaceLabelAssignment.where({ $0.placeID.eq(copyID) }).fetchAll(db) {
-      if keptHasNeighborhood && isNeighborhood(assignment.labelID) {
-        try PlaceLabelAssignment.find(assignment.id).delete().execute(db)
-        continue
-      }
+    let neighborhoods = Set(try PlaceLabel.fetchAll(db).filter { label in
+      label.facetID.map(neighborhoodFacets.contains) ?? false
+    }.map(\.id))
+    let kept = try PlaceLabelAssignment.where { $0.placeID.eq(keptID) }.fetchAll(db)
+    let copied = try PlaceLabelAssignment.where { $0.placeID.eq(copyID) }.fetchAll(db)
+    guard kept.contains(where: { neighborhoods.contains($0.labelID) }) else { return copied }
+    return copied.filter { !neighborhoods.contains($0.labelID) }
+  }
+
+  private static func moveLabels(_ copyID: UUID, to keptID: UUID, in db: Database) throws {
+    for assignment in try labelsToMove(copyID, to: keptID, in: db) {
       let id = PlaceLabelAssignment.id(placeID: keptID, labelID: assignment.labelID)
       if try PlaceLabelAssignment.find(id).fetchOne(db) == nil {
         let moved = PlaceLabelAssignment(id: id, placeID: keptID, labelID: assignment.labelID,
           authorID: assignment.authorID, createdAt: assignment.createdAt)
         try PlaceLabelAssignment.insert { PlaceLabelAssignment.Draft(moved) }.execute(db)
       }
-      try PlaceLabelAssignment.find(assignment.id).delete().execute(db)
     }
+    try PlaceLabelAssignment.where { $0.placeID.eq(copyID) }.delete().execute(db)
   }
 
   private static func moveEntriesAndPins(_ copyID: UUID, to keptID: UUID, now: Date, in db: Database) throws {
@@ -149,7 +149,7 @@ extension PlaceOperations {
     return MergePreview(lists: entries.compactMap { entry in
       lists.first { $0.id == entry.listID }.map { PlaceListShortName.value(for: $0) }
     }.sorted(), visits: try PlaceVisit.where { $0.placeID.eq(copyID) }.fetchAll(db).count,
-      labels: try PlaceLabelAssignment.where { $0.placeID.eq(copyID) }.fetchAll(db).count,
+      labels: try labelsToMove(copyID, to: keptID, in: db).count,
       pictures: try PlaceImage.where { $0.placeID.eq(copyID) }.fetchAll(db).count,
       stays: try StayPlanItem.where { $0.placeID.eq(copyID) }.fetchAll(db).count)
   }

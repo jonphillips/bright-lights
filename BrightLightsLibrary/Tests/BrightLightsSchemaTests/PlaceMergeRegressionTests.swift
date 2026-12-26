@@ -50,6 +50,7 @@ struct PlaceMergeRegressionTests {
         now: now, id: UUID.init, in: db)
       try PlaceLabelOperations.assign(labelID: ours.id, to: kept.id, replacingFacet: facet.id, authorID: nil, now: now, in: db)
       try PlaceLabelOperations.assign(labelID: map.id, to: copy.id, replacingFacet: facet.id, authorID: nil, now: now, in: db)
+      #expect(try PlaceOperations.mergePreview(copy.id, into: kept.id, in: db).labels == 0)
       try PlaceOperations.merge(copy.id, into: kept.id, now: now, in: db)
       let labels = try PlaceLabelAssignment.where { $0.placeID.eq(kept.id) }.fetchAll(db).map(\.labelID)
       #expect(labels == [ours.id])
@@ -121,6 +122,7 @@ struct PlaceMergeRegressionTests {
       let label = try PlaceLabelOperations.createLabel(name: "Example", facetID: facet.id, householdID: household.id,
         now: now, id: UUID.init, in: db)
       try PlaceLabelOperations.assign(labelID: label.id, to: copy.id, replacingFacet: facet.id, authorID: nil, now: now, in: db)
+      #expect(try PlaceOperations.mergePreview(copy.id, into: kept.id, in: db).labels == 1)
       try PlaceOperations.merge(copy.id, into: kept.id, now: now, in: db)
       #expect(try PlaceLabelAssignment.where { $0.placeID.eq(kept.id) }.fetchAll(db).map(\.labelID) == [label.id])
     }
