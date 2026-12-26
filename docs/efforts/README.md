@@ -9,4 +9,3 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [kinds-facts-and-sources](kinds-facts-and-sources.md) | ADR-0018 Amendment 2, bug hunt | Ready |

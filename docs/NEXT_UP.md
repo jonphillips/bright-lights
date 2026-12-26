@@ -1,6 +1,5 @@
-# Next Up — Kinds, facts and sources put right
+# Next Up — nothing dispatched
 
-**Slices:** effort `kinds-facts-and-sources`
-**Briefs:** [docs/efforts/kinds-facts-and-sources.md](efforts/kinds-facts-and-sources.md)
-**Done when:** per the brief
+Nothing dispatched.
+
 **Owed:** see [device-passes.md](device-passes.md)
