@@ -181,15 +181,11 @@ public struct ExtractionEngine: Sendable {
     func printsTime(_ value: String) -> Bool {
       value.range(of: #"[T ]\d{1,2}:\d{2}"#, options: .regularExpression) != nil
     }
+    // One night running past midnight is a performance. A date-only end on a later day stays a run (ADR-0004 A1 item 5).
     let eventTime: ExtractedListing.Time
-    if let endDate, let end = string(object["endDate"]) {
-      if !printsTime(end) {
-        eventTime = .run(opens: startDate, closes: endDate)
-      } else if printsTime(start), endDate > startDate, endDate.timeIntervalSince(startDate) < 12 * 3600 {
-        eventTime = .performance(startDate)
-      } else {
-        eventTime = legacyTime
-      }
+    if case .run = legacyTime, let endDate, let end = string(object["endDate"]), printsTime(start), printsTime(end),
+      endDate > startDate, endDate.timeIntervalSince(startDate) < 12 * 3600 {
+      eventTime = .performance(startDate)
     } else {
       eventTime = legacyTime
     }

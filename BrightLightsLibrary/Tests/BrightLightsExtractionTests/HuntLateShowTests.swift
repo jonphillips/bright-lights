@@ -22,7 +22,9 @@ import Testing
     #expect(encoded.title == "Invented & Friends")
     let dateOnly = try await extract(#"{"@type":"Event","name":"Invented Day","startDate":"2027-01-09","endDate":"2027-01-09"}"#)
     let midnight = try date("2027-01-09T05:00:00Z")
-    #expect(dateOnly.time == .run(opens: midnight, closes: midnight))
+    #expect(dateOnly.time == .performance(midnight))
+    let sameDayEnd = try await extract(#"{"@type":"Event","name":"Invented Evening","startDate":"2027-01-09T20:00:00-05:00","endDate":"2027-01-09"}"#)
+    #expect(sameDayEnd.time == .performance(try date("2027-01-10T01:00:00Z")))
     let shortHour = try await extract(#"{"@type":"Event","name":"Invented Set","startDate":"2027-01-09T22:30","endDate":"2027-01-10T0:30"}"#)
     #expect(shortHour.time == .performance(try date("2027-01-10T03:30:00Z")))
   }
