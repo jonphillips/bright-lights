@@ -9,3 +9,6 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
+| [trip-tells-the-truth](trip-tells-the-truth.md) | ADR-0008, ADR-0019 Amendment 2, bug hunt | Ready |
+| [places-keep-everything](places-keep-everything.md) | ADR-0007 Amendment 1, bug hunt | Ready |
+| [sources-read-right](sources-read-right.md) | ADR-0004 Amendment 1, ADR-0009, bug hunt | Ready |

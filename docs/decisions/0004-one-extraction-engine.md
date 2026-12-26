@@ -62,6 +62,9 @@ engine as merged follows this amendment.
 4. **A shared adapter takes its filter from the source** (`adapterVenue`, registry `adapter_venue`), instead of
    hardcoding a venue.
 5. **A JSON-LD `endDate` on the same NYC calendar day is still a single performance.** Only a later day makes a run.
+   *Amended 2026-12-25:* and only when the event isn't one night running past midnight. An end on a later day is still
+   one performance when both ends print a clock time and it's less than 12 hours after the start. A date-only end always
+   makes a run.
 6. **Model output without a full date-time is rejected and counted.** A clock-only start is dropped, never treated
    as midnight or today.
 
