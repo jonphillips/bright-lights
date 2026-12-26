@@ -30,9 +30,9 @@ public struct PlaceRefreshOperations {
     }
 
     public var facts: PlaceFacts {
-      PlaceFacts(businessStatus: businessStatus, priceLevel: priceLevel,
+      PlaceFacts.read(businessStatus: businessStatus, priceLevel: priceLevel,
         bookingWindow: PlaceBookingWindow.decode(bookingWindowEncoded), bookingURL: bookingURL,
-        dossier: PlaceDossier.decode(dossierEncoded), refreshedAt: refreshedAt) ?? .empty
+        dossierEncoded: dossierEncoded, refreshedAt: refreshedAt)
     }
 
     public var hours: PlaceHours? {

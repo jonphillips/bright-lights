@@ -73,7 +73,7 @@ public struct PlaceLabelAssignment: Identifiable, Equatable, Sendable {
   }
 }
 
-private func derivedID(_ input: String) -> UUID {
+func derivedID(_ input: String) -> UUID {
   var bytes = Array(SHA256.hash(data: Data(input.utf8)).prefix(16))
   bytes[6] = (bytes[6] & 0x0f) | 0x80
   bytes[8] = (bytes[8] & 0x3f) | 0x80

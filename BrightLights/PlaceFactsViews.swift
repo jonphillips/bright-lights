@@ -304,3 +304,53 @@ private struct PlaceSourceLine: View {
     }
   }
 }
+
+struct PlaceKindRepairView: View {
+  @State private var model = PlaceKindRepairModel()
+  @State private var retryCount = 0
+
+  var body: some View {
+    List {
+      if model.isLookingUp {
+        Text("Looking up \(model.completed) of \(model.total)")
+      }
+      if model.otherCount > 0 {
+        Text("\(model.otherCount) places are also Other in Apple Maps.")
+      }
+      if !model.failures.isEmpty {
+        Text("\(model.failures.count) lookups failed.")
+        Button("Try again") { retryCount += 1 }
+      }
+      ForEach(PlaceKind.allCases.filter { kind in model.rows.contains { $0.kind == kind } }, id: \.self) { kind in
+        Section(kind.rawValue.capitalized) {
+          ForEach(model.rows.filter { $0.kind == kind }) { row in
+            Toggle(isOn: Binding(get: {
+              model.rows.first { $0.id == row.id }?.selected ?? false
+            }, set: { model.select($0, id: row.id) })) {
+              VStack(alignment: .leading) {
+                Text(row.place.name)
+                if let address = row.place.address { Text(address).font(.caption).foregroundStyle(.secondary) }
+                if row.wasEdited { Text("Edited since it was added").font(.caption).foregroundStyle(.secondary) }
+              }
+            }
+          }
+        }
+      }
+      if let count = model.changedCount {
+        Text("\(count) places changed.")
+      } else {
+        Button("Change \(model.selectedCount) places") { Task { await model.apply() } }
+          .disabled(model.isLookingUp || model.selectedCount == 0)
+      }
+    }
+    .navigationTitle("Places saved as Other")
+    .task(id: retryCount) {
+      if retryCount == 0 { await model.load() } else { await model.retry() }
+    }
+    .alert("Couldn't update places", isPresented: Binding(
+      get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } }
+    )) {
+      Button("OK", role: .cancel) { model.errorMessage = nil }
+    } message: { Text(model.errorMessage ?? "") }
+  }
+}

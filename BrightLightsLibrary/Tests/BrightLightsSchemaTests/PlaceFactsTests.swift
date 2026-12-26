@@ -156,3 +156,41 @@ struct PlaceFactsTests {
     }
   }
 }
+
+extension PlaceFactsTests {
+  @Test func syncedDossierKeepsValuesWithTheirSources() throws {
+    let source = PlaceSource(url: "https://invented.example/about", quote: "Current details", at: .now)
+    let facts = try #require(PlaceFacts(businessStatus: .open, priceLevel: 2,
+      bookingURL: "https://invented.example/book",
+      dossier: .init(knownFor: .init(value: "Noodles", source: source),
+        sources: .init(businessStatus: source, priceLevel: source, bookingURL: source))))
+    let read = PlaceFacts.read(businessStatus: .closed, priceLevel: 4, bookingWindow: nil,
+      bookingURL: "https://other.example/book", dossierEncoded: facts.encodedDossier(), refreshedAt: nil)
+    #expect(read == facts)
+    let legacy = PlaceFacts.read(businessStatus: .closed, priceLevel: 4, bookingWindow: nil,
+      bookingURL: "https://other.example/book", dossierEncoded: facts.dossier.encoded(), refreshedAt: nil)
+    #expect(legacy.businessStatus == .closed)
+    #expect(legacy.priceLevel == 4)
+    #expect(legacy.bookingURL == "https://other.example/book")
+    let data = try #require(facts.encodedDossier()?.data(using: .utf8))
+    var object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    var values = try #require(object["values"] as? [String: Any])
+    values["businessStatus"] = "futureStatus"
+    object["values"] = values
+    let future = try JSONSerialization.data(withJSONObject: object)
+    let decoded = PlaceFacts.read(businessStatus: .closed, priceLevel: 4, bookingWindow: nil,
+      bookingURL: nil, dossierEncoded: String(decoding: future, as: UTF8.self), refreshedAt: nil)
+    #expect(decoded.businessStatus == nil)
+    #expect(decoded.priceLevel == 2)
+    #expect(decoded.dossier.knownFor == facts.dossier.knownFor)
+  }
+
+  @Test func walkInOnlySuppressesBookingWindow() {
+    let window = PlaceBookingWindow(rule: .anyTime, timeZoneID: "America/New_York", source: .hand, foundAt: .now)
+    let dossier = PlaceDossier(walkInOnly: true)
+    let facts = PlaceFacts.read(businessStatus: nil, priceLevel: nil, bookingWindow: window, bookingURL: nil,
+      dossierEncoded: dossier.encoded(), refreshedAt: nil)
+    #expect(facts.bookingWindow == nil)
+    #expect(facts.dossier.walkInOnly)
+  }
+}

@@ -56,8 +56,8 @@ public struct ListMatchingResult: Sendable, Equatable {
 
 /// Matches printed list names against Apple Maps, preserving ambiguous candidates for review.
 public struct ListMatching: Sendable {
-  private static let searchInterval = Duration.seconds(1.5)
-  private static let throttleDelay = Duration.seconds(30)
+  static let searchInterval = Duration.seconds(1.5)
+  static let throttleDelay = Duration.seconds(30)
   @Dependency(\.mapPlaceSearch) private var searchClient
   @Dependency(\.continuousClock) private var clock
 
@@ -218,7 +218,7 @@ public struct ListMatching: Sendable {
     return !found.isEmpty && !expected.isEmpty && (found == expected || found.contains(expected) || expected.contains(found))
   }
 
-  private static func isThrottled(_ error: any Error) -> Bool {
+  static func isThrottled(_ error: any Error) -> Bool {
     let error = error as NSError
     return error.domain == MKErrorDomain && error.code == MKError.loadingThrottled.rawValue
   }
