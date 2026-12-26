@@ -339,3 +339,30 @@ ChatGPT then wrote up what it wanted changed. This amendment takes what the stag
 - No new column and no CloudKit change: the dates live in `dossier`, which stays version 1. A device on an older build
   drops them when it rewrites that place's facts, and the cost is one extra lookup.
 - An older build can't read a quote longer than 300 characters and shows that set as unreadable until it updates.
+
+## Amendment 2 — A value travels with its source (2026-12-26)
+
+**Why.** D12 gave status, price and the booking link their own columns and put every source in `dossier`. Sync merges a row
+column by column, and the latest edit to each column wins. When two devices change one place's facts before syncing, the
+place can end up with one device's price and the other's quote for it.
+
+**Decision**
+
+1. **`dossier` also stores the value each source describes,** for status, price and the booking link, and the app reads the
+   value from there. The latest dossier wins whole, so a value and its source always come from the same edit.
+2. **The three columns are still written,** for older builds. They can be out of date after a mixed sync, so a later SQL
+   filter can't rely on them alone. D12 kept them for filters, but every filter today reads `Place.facts`.
+3. **Walk-in only wins over a booking rule** when a row holds both. The rule keeps its own column, since its JSON already
+   carries its source.
+
+**The cost.** The earlier edit's ratings, dishes and looked-up dates are still lost. Without those dates the place comes due
+again, so a later refresh finds the facts. A Walk-in only set by hand can be lost the same way, and has to be set again.
+
+**Considered and rejected**
+
+- **A column for each fact, with its source inside.** It keeps both edits, but adds about nine permanent columns and a
+  Production schema deploy for two people who rarely edit one place in the same few minutes.
+- **A synced row per fact.** D12's rejection stands.
+
+**Consequences:** no new column and no CloudKit change. `dossier` stays version 1. An older build that rewrites a dossier
+drops the stored values, and that row reads from its columns again.
