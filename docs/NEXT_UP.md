@@ -1,6 +1,6 @@
-# Next Up — The trip tells the truth
+# Next Up — Merges and saves keep everything
 
-**Slices:** effort `trip-tells-the-truth`
-**Briefs:** [docs/efforts/trip-tells-the-truth.md](efforts/trip-tells-the-truth.md)
+**Slices:** effort `places-keep-everything`
+**Briefs:** [docs/efforts/places-keep-everything.md](efforts/places-keep-everything.md)
 **Done when:** per the brief
 **Owed:** see [device-passes.md](device-passes.md)
