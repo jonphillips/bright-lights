@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-26 — Sources read right (`effort/sources-read-right`)
+
+- **Result:** Late shows and event text now read correctly while preserving listing keys. Syncing launches defer registry writes until after the first fetch.
+- **Verification:** Ran against 7c91909 (pushed to origin/effort/sources-read-right). Passed: scripts/app-tests; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled YES -parallel-testing-worker-count 3 -only-testing:BrightLightsTests; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. scripts/verify passed, including app unit tests and platform builds. Regression tests cover the source and launch cases.
+- **Waits:** 9 polls (0 short), 0.6M of 3.2M input
+
 ## 2026-12-25 — Merges and saves keep everything (`effort/places-keep-everything`)
 
 - **Result:** Merged facts with their sources, preserved list and saved-place identity, saved booking edits against current facts, and moved household lenses.
