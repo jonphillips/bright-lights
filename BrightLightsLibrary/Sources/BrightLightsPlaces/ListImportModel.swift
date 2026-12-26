@@ -309,9 +309,8 @@ public final class ListImportModel {
       incoming.setSavedPlaceID(rowID: incoming.rows[index].id, place.id)
     }
     for row in incoming.rows where row.existingListEntry == nil {
-      guard let matched = row.matchedPlace,
-        let place = places.first(where: { $0.mapItemIdentifier != nil && $0.mapItemIdentifier == matched.mapItemIdentifier })
-      else { continue }
+      guard let matched = row.matchedPlace, let place = Self.savedPlace(for: matched, among: places) else { continue }
+      incoming.setMatch(rowID: row.id, .matched(Self.mapPlace(place), foundBy: nil))
       incoming.setStanding(rowID: row.id, place.standing)
       incoming.setSavedPlaceID(rowID: row.id, place.id)
     }
@@ -323,15 +322,11 @@ public final class ListImportModel {
 
   public func resolve(rowID: UUID, to place: MapPlace) {
     incoming.resolve(rowID: rowID, to: place)
-    let saved = preparedPlaces.first { candidate in
-      if place.id == candidate.id { return true }
-      if let mapID = place.mapItemIdentifier, mapID == candidate.mapItemIdentifier { return true }
-      return PlaceNameNormalization.normalized(place.name) == PlaceNameNormalization.normalized(candidate.name)
-        && abs(place.latitude - candidate.latitude) < 0.0001 && abs(place.longitude - candidate.longitude) < 0.0001
-    }
+    let saved = Self.savedPlace(for: place, among: preparedPlaces)
+    if let saved { incoming.setMatch(rowID: rowID, .matched(Self.mapPlace(saved), foundBy: nil)) }
     incoming.setSavedPlaceID(rowID: rowID, saved?.id)
     if let saved { incoming.setStanding(rowID: rowID, saved.standing) }
-    cacheNeighborhood(rowID: rowID, place: place)
+    cacheNeighborhood(rowID: rowID, place: saved.map(Self.mapPlace) ?? place)
     destination = nil
   }
   public func search(rowID: UUID) { destination = .search(rowID) }

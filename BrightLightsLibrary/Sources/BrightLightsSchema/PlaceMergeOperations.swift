@@ -15,14 +15,11 @@ extension PlaceOperations {
     }
     kept.address = filled(kept.address, copy.address)
     kept.mapItemIdentifier = filled(kept.mapItemIdentifier, copy.mapItemIdentifier)
-    kept.websiteURL = filled(kept.websiteURL, copy.websiteURL)
-    kept.bookingURL = filled(kept.bookingURL, copy.bookingURL)
-    if kept.bookingWindowEncoded?.isEmpty != false { kept.bookingWindowEncoded = copy.bookingWindowEncoded }
-    var keptDossier = PlaceDossier.decode(kept.dossierEncoded)
-    keptDossier.lookedUp = [:]
-    if keptDossier.isEmpty { kept.dossierEncoded = copy.dossierEncoded }
-    kept.priceLevel = kept.priceLevel ?? copy.priceLevel
-    kept.businessStatus = kept.businessStatus ?? copy.businessStatus
+    let takesWebsite = filled(kept.websiteURL, nil) == nil && filled(copy.websiteURL, nil) != nil
+    if takesWebsite { kept.websiteURL = copy.websiteURL }
+    var facts = kept.facts.fillingMissing(from: copy.facts)
+    if takesWebsite { facts.dossier.sources.websiteURL = copy.facts.dossier.sources.websiteURL }
+    kept.facts = facts
     if kept.hours == nil { kept.hours = copy.hours; kept.hoursCheckedAt = copy.hoursCheckedAt }
     kept.meals = Meals(kept.meals.values.union(copy.meals.values))
     let keptNote = kept.note?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -63,7 +60,19 @@ extension PlaceOperations {
   }
 
   private static func moveLabels(_ copyID: UUID, to keptID: UUID, in db: Database) throws {
+    let assignments = try PlaceLabelAssignment.where { $0.placeID.eq(keptID) }.fetchAll(db)
+    let neighborhoodFacets = Set(try PlaceFacet.where { $0.seedKey.eq(PlaceFacetSeed.neighborhood) }.fetchAll(db).map(\.id))
+    let labels = try PlaceLabel.fetchAll(db)
+    func isNeighborhood(_ labelID: UUID) -> Bool {
+      guard let facetID = labels.first(where: { $0.id == labelID })?.facetID else { return false }
+      return neighborhoodFacets.contains(facetID)
+    }
+    let keptHasNeighborhood = assignments.contains { isNeighborhood($0.labelID) }
     for assignment in try PlaceLabelAssignment.where({ $0.placeID.eq(copyID) }).fetchAll(db) {
+      if keptHasNeighborhood && isNeighborhood(assignment.labelID) {
+        try PlaceLabelAssignment.find(assignment.id).delete().execute(db)
+        continue
+      }
       let id = PlaceLabelAssignment.id(placeID: keptID, labelID: assignment.labelID)
       if try PlaceLabelAssignment.find(id).fetchOne(db) == nil {
         let moved = PlaceLabelAssignment(id: id, placeID: keptID, labelID: assignment.labelID,

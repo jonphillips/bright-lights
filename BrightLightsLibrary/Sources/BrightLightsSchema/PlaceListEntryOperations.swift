@@ -4,14 +4,17 @@ import SQLiteData
 extension PlaceListEntry {
   public static func coalesced(keeping current: Self, with other: Self, id: UUID, listID: UUID,
     placeID: UUID, updatedAt: Date) -> Self {
-    Self(id: id, listID: listID, placeID: placeID, rank: current.rank ?? other.rank,
-      nameAsListed: current.nameAsListed, ratingAsListed: current.ratingAsListed ?? other.ratingAsListed,
-      detailsAsListed: current.detailsAsListed ?? other.detailsAsListed,
-      addressAsListed: current.addressAsListed ?? other.addressAsListed, blurb: current.blurb ?? other.blurb,
+    let preferred = current.leftOn != nil && other.leftOn == nil ? other : current
+    let fallback = current.leftOn != nil && other.leftOn == nil ? current : other
+    return Self(id: id, listID: listID, placeID: placeID, rank: preferred.rank ?? fallback.rank,
+      nameAsListed: preferred.nameAsListed, ratingAsListed: preferred.ratingAsListed ?? fallback.ratingAsListed,
+      detailsAsListed: preferred.detailsAsListed ?? fallback.detailsAsListed,
+      addressAsListed: preferred.addressAsListed ?? fallback.addressAsListed, blurb: preferred.blurb ?? fallback.blurb,
       firstSeenOn: Swift.min(current.firstSeenOn, other.firstSeenOn),
       leftOn: current.leftOn.flatMap { left in other.leftOn.map { Swift.min(left, $0) } },
       createdAt: current.createdAt, updatedAt: updatedAt,
-      mentions: { let value = Swift.max(current.mentions ?? 0, other.mentions ?? 0); return value == 0 ? nil : value }(), pageURL: current.pageURL ?? other.pageURL)
+      mentions: { let value = Swift.max(current.mentions ?? 0, other.mentions ?? 0); return value == 0 ? nil : value }(),
+      pageURL: (current.leftOn == nil) != (other.leftOn == nil) ? preferred.pageURL : preferred.pageURL ?? fallback.pageURL)
   }
 }
 
