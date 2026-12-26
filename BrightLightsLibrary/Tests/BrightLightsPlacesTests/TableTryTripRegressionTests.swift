@@ -34,7 +34,7 @@ extension TableTryTests {
     let (places, stays, items, outcomes) = try await fixture.database.read { db in
       (try Place.fetchAll(db), try Stay.fetchAll(db), try StayPlanItem.fetchAll(db), try TableOutcome.fetchAll(db))
     }
-    // The fixture.plan already treats the pin as having no day (ADR-0008 D4).
+    // The plan already treats the pin as having no day (ADR-0008 D4).
     #expect(fixture.plan(stay, places: places, items: items, now: now).thisStay.map(\.place.id) == [place.id])
 
     let openings = StayOpenings(places: places, stays: stays, planItems: items, outcomes: outcomes, now: now)

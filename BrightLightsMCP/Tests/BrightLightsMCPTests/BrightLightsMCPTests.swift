@@ -509,6 +509,10 @@ private actor S4CallLog {
       startsAt: date(12, 23), status: .missing, rung: .model, capturedBy: .mac)
     let run = Listing(id: UUID(), sourceID: sourceID, stableKey: "invented-run", title: "Invented Run",
       onSaleAt: date(9), startsAt: date(9), closesAt: date(11, 23), rung: .model, capturedBy: .mac)
+    let cancelled = Listing(id: UUID(), sourceID: sourceID, stableKey: "cancelled-show", title: "Invented Lost Show",
+      startsAt: date(12, 18), status: .cancelled, rung: .model, capturedBy: .mac)
+    let bookedRun = Listing(id: UUID(), sourceID: sourceID, stableKey: "booked-run", title: "Invented Booked Play",
+      startsAt: date(11), closesAt: date(13), rung: .model, capturedBy: .mac)
     try await queue.write { db in
       try Household.insert { Household.Draft(Household(id: householdID, name: "Invented Household", createdAt: now)) }.execute(db)
       try Household.setApartment(.init(address: "12 Imaginary Lane", latitude: 40.72, longitude: -73.96),
@@ -519,8 +523,9 @@ private actor S4CallLog {
       try StayPlanItem.insert { StayPlanItem.Draft(StayPlanItem(id: UUID(), stayID: currentStayID, placeID: pinned.id,
         day: date(11), meal: .dinner, createdAt: now, updatedAt: now))
         StayPlanItem.Draft(StayPlanItem(id: UUID(), stayID: currentStayID, placeID: undated.id, createdAt: now, updatedAt: now)) }.execute(db)
-      for listing in [booked, kept, untouched, passed, missing, run] { try Listing.insert { Listing.Draft(listing) }.execute(db) }
-      for (listing, kind) in [(booked, ReactionKind.booked), (kept, .kept), (passed, .pass), (missing, .booked)] {
+      for listing in [booked, kept, untouched, passed, missing, run, cancelled, bookedRun] { try Listing.insert { Listing.Draft(listing) }.execute(db) }
+      for (listing, kind) in [(booked, ReactionKind.booked), (kept, .kept), (passed, .pass), (missing, .booked),
+        (cancelled, .booked), (bookedRun, .booked)] {
         try Reaction.insert { Reaction.Draft(Reaction(id: UUID(), listingID: listing.id, kind: kind, updatedAt: now)) }.execute(db)
       }
       try Reaction.insert { Reaction.Draft(Reaction(id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
@@ -560,6 +565,17 @@ private actor S4CallLog {
     #expect((bookedDay["booked"] as? [[String: Any]])?.first?["title"] as? String == "Invented Booked Show")
     #expect((bookedDay["places"] as? [[String: Any]])?.first?["name"] as? String == "Invented Dinner")
     #expect((stayObject["undated"] as? [[String: Any]])?.first?["name"] as? String == "Invented Coffee")
+
+    // A booked run belongs to the stay, not to a midnight on its opening day, and a lost show says so.
+    #expect((bookedDay["booked"] as? [[String: Any]])?.count == 1)
+    let runs = try #require(stayObject["booked_runs"] as? [[String: Any]])
+    #expect(runs.map { $0["title"] as? String } == ["Invented Booked Play"])
+    #expect(runs.first?["opens"] as? String == "2027-03-11")
+    #expect(runs.first?["runs_through"] as? String == "2027-03-13")
+    let lastDay = try #require(days.first { $0["date"] as? String == "2027-03-12" }?["booked"] as? [[String: Any]])
+    #expect(lastDay.first { $0["title"] as? String == "Invented Lost Show" }?["warning"] as? String == "Cancelled")
+    #expect(lastDay.first { $0["title"] as? String == "Invented Missing Show" }?["warning"] as? String == "No longer listed")
+    #expect((bookedDay["booked"] as? [[String: Any]])?.first?["warning"] == nil)
 
     let betweenStays = BrightLightsMCPServer.make(databaseURL: snapshotURL, now: { date(15) })
     let nextByDefault = try await call("get_stay", arguments: [:], on: betweenStays)

@@ -16,6 +16,8 @@ struct StaysView: View {
   @FetchAll private var visits: [PlaceVisit]
   @FetchAll(Listing.canonical) private var listings: [Listing]
   @FetchAll(Source.canonical) private var sources: [Source]
+  /// Every source, duplicates and retired ones too: a recap tells a listing from its taste record by its source.
+  @FetchAll private var recapSources: [Source]
   @FetchAll private var reactions: [Reaction]
   @FetchAll private var tasteRecords: [TasteRecord]
   @FetchAll private var facets: [PlaceFacet]
@@ -277,7 +279,7 @@ struct StaysView: View {
   private func stayRow(_ stay: Stay) -> some View {
     let ended = stay.dayRange(calendar: .newYork).upperBound < Calendar.newYork.startOfDay(for: dateNow)
     let recap = ended ? StayRecap.make(
-      stay: stay, listings: listings, reactions: reactions, tasteRecords: tasteRecords, sources: sources, visits: visits, places: places,
+      stay: stay, listings: listings, reactions: reactions, tasteRecords: tasteRecords, sources: recapSources, visits: visits, places: places,
       facets: facets, labels: labels, assignments: labelAssignments, lists: placeLists, entries: listEntries,
       calendar: .newYork
     ) : nil

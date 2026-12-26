@@ -24,7 +24,7 @@ extension StayCalendarProjectionTests {
     // Show everything says so.
     let whatsOn = WhatsOnProjection(listings: [show], sources: [hall], stays: [stay], reactions: [reaction], now: now, calendar: fixture.ny)
     #expect(whatsOn.showEverythingByWeek.flatMap(\.days).flatMap(\.items).map(\.badge) == [badge])
-    // The trip doesn't.
+    // So does the trip.
     let booking = fixture.plan(stay, listings: [show], sources: [hall], reactions: [reaction], now: now).days[1].bookings
     #expect(booking.map(\.badge) == [badge])
   }

@@ -44,7 +44,8 @@ struct StayPlanView: View {
   @FetchAll private var listEntries: [PlaceListEntry]
   @FetchAll(Listing.canonical) private var listings: [Listing]
   @FetchAll(Source.active.order(by: \.name)) private var sources: [Source]
-  @FetchAll(Source.canonical) private var recapSources: [Source]
+  /// Every source, duplicates and retired ones too: a recap tells a listing from its taste record by its source.
+  @FetchAll private var recapSources: [Source]
   @FetchAll private var reactions: [Reaction]
   @FetchAll private var tasteRecords: [TasteRecord]
   @Dependency(\.defaultDatabase) private var database
@@ -189,7 +190,7 @@ struct StayPlanView: View {
                           Text("\(ListingDisplay.newYorkDateTime(item.listing.startsAt)) · \(item.sourceName)")
                             .font(.subheadline).foregroundStyle(.secondary)
                             .modifier(ListingGettingHome(listing: item.listing, style: .row))
-                          if let badge = item.badge { Text(badge).font(.subheadline).foregroundStyle(.orange) }
+                          if let badge = item.badge { Text(badge).font(.caption).foregroundStyle(.orange) }
                         }
                       }
                     }

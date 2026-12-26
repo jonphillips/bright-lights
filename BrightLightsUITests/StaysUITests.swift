@@ -107,11 +107,14 @@ final class StaysUITests: BrightLightsUITestCase {
     XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10), app.debugDescription)
   }
 
-  func testStayCardAnnouncesCancelledBooking() {
+  func testCancelledBookingIsNamedOnTheTripAndTheStayCard() {
     let seedDate = Date()
     let app = launchSeededApp(
       extraArguments: ["-BrightLightsNextStayUITest", "-BrightLightsCancelledBookingUITest"], staySeedDate: seedDate
     )
+    selectSidebar("Next visit", in: app)
+    XCTAssertTrue(app.staticTexts["Invented Cancelled Show"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.staticTexts["Cancelled"].exists, app.debugDescription)
     selectSidebar("Stays", in: app)
     var ny = Calendar(identifier: .gregorian)
     ny.timeZone = TimeZone(identifier: "America/New_York")!

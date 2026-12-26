@@ -45,7 +45,7 @@ extension StayRecapTests {
     let stay = Stay(id: UUID(), householdID: f.householdID, arrivesOn: f.date(2027, 1, 8), departure: .booked(f.date(2027, 1, 12)))
     let source = f.source("Orchard Hall")
     let listing = Listing(id: UUID(), sourceID: source.id, stableKey: "live", title: "Live show",
-      startsAt: f.date(2027, 1, 10, 20), rung: .model, capturedBy: .mac)
+      startsAt: f.date(2027, 1, 10, 21), rung: .model, capturedBy: .mac)
     let records = ["live", "went", "interested", "kept", "pass"].enumerated().map { index, key in
       TasteRecord(id: UUID(), householdID: f.householdID, sourceRegistryID: source.registryID, sourceName: source.name,
         stableKey: key, title: key, performers: "[]", startsAt: f.date(2027, 1, 10, 20),
