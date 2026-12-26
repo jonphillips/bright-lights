@@ -78,6 +78,17 @@ final class SettingsUITests: BrightLightsUITestCase {
     }
   }
 
+  func testPlaceKindRepairIsReachableFromSettings() {
+    let app = launchSeededApp()
+    selectSidebar("Settings", in: app)
+    openSettingsPane("About and debug", in: app)
+    let link = app.buttons["Places saved as Other"]
+    for _ in 0..<8 where !link.isHittable { app.swipeUp() }
+    XCTAssertTrue(link.waitForExistence(timeout: 10), app.debugDescription)
+    link.tap()
+    XCTAssertTrue(app.navigationBars["Places saved as Other"].waitForExistence(timeout: 10), app.debugDescription)
+  }
+
   func testSettingsContainsSources() {
     let app = launchSeededApp()
     selectSidebar("Settings", in: app)
