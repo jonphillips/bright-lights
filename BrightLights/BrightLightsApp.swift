@@ -89,12 +89,15 @@ struct BrightLightsApp: App {
         #else
           try $0.bootstrapBrightLightsDatabase()
         #endif
+        let willSync = BrightLightsSyncPolicy.isEnabled(
+          debugOptIn: UserDefaults.standard.bool(forKey: "BrightLightsCloudKitSyncEnabled")
+        ) && $0.syncEngineAvailable
         try $0.defaultDatabase.write { db in
           let sharing = try Household.sharingLookup(in: db)
           let household = try Household.ensureDefault(in: db, sharing: sharing)
           try PlaceLabelOperations.converge(householdID: household.id, now: .now, in: db)
           try PlaceListOperations.converge(householdID: household.id, now: .now, in: db)
-          try Source.syncFromRegistry(in: db, sharing: sharing)
+          try Source.syncAtLaunch(willSync: willSync, in: db, sharing: sharing)
           _ = try TasteRecord.backfill(in: db)
           #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-BrightLightsApartmentUITest") {

@@ -173,10 +173,18 @@ public struct ExtractionEngine: Sendable {
     let room = string((object["location"] as? [String: Any])?["name"])
     let endDate = string(object["endDate"]).flatMap(parseDate)
     let eventTime: ExtractedListing.Time
+    let legacyTime: ExtractedListing.Time
     if let endDate, !sameNYCDay(startDate, endDate) {
-      eventTime = .run(opens: startDate, closes: endDate)
+      legacyTime = .run(opens: startDate, closes: endDate)
+      let end = string(object["endDate"]) ?? ""
+      let printsTime = [start, end].allSatisfy {
+        $0.range(of: #"[T ]\d{2}:\d{2}"#, options: .regularExpression) != nil
+      }
+      eventTime = printsTime && endDate > startDate && endDate.timeIntervalSince(startDate) < 12 * 3600
+        ? .performance(startDate) : legacyTime
     } else {
-      eventTime = .performance(startDate)
+      legacyTime = .performance(startDate)
+      eventTime = legacyTime
     }
     let performers = names(object["performer"])
     let offer = offerWithURL(object["offers"])
@@ -187,12 +195,18 @@ public struct ExtractionEngine: Sendable {
     let id = string(object["@id"])
     let identity = url ?? id
     let pageURL = eventPageURL(url: url, id: id)
-    return ExtractedListingFactory.make(
+    // Lossless identity projection: preserve the original text and time used by existing keys.
+    var listing = ExtractedListingFactory.make(
       source: source, sourceURL: sourceURL, identity: identity, eventURL: pageURL,
       title: title, performers: performers, room: room,
-      time: eventTime, ticketURL: string(offer?["url"]) ?? identity,
+      time: legacyTime, ticketURL: string(offer?["url"]) ?? identity,
       onSaleDate: string(offer?["validFrom"]).flatMap(parseDate), status: status, rung: rung
     )
+    listing.title = decodeEntities(listing.title)
+    listing.performers = performers.map(decodeEntities)
+    listing.room = room.map(decodeEntities)
+    listing.time = eventTime
+    return listing
   }
 
   static func adapterListings(

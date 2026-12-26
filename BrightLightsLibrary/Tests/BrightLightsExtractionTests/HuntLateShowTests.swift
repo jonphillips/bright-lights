@@ -1,0 +1,42 @@
+import BrightLightsExtraction
+import Foundation
+import Testing
+
+@Suite struct HuntLateShowTests {
+  private let url = URL(string: "https://example.com")!
+
+  private func extract(_ event: String) async throws -> ExtractedListing {
+    let result = try await ExtractionEngine().extract(.json("[\(event)]"), sourceURL: url, source: .init(id: "sample"))
+    return try #require(result.listings.first)
+  }
+
+  private func date(_ value: String) throws -> Date {
+    try #require(ISO8601DateFormatter().date(from: value))
+  }
+
+  @Test func lateShowsAndRunsKeepTheirOriginalKeys() async throws {
+    let late = try await extract(#"{"@type":"Event","name":"Invented Late Set","startDate":"2027-01-09T22:30:00-05:00","endDate":"2027-01-10T00:30:00-05:00"}"#)
+    #expect(late.time == .performance(try date("2027-01-10T03:30:00Z")))
+    #expect(late.stableKey == "sample:2ae39e506f8eb5350401cb65bbfa2d993955f74c2fcb08a6eee48db627dacee5")
+    let start = try date("2027-01-10T01:00:00Z")
+    for (end, expected) in [
+      ("2027-01-10T22:00:00-05:00", "2027-01-11T03:00:00Z"),
+      ("2027-01-10", "2027-01-10T05:00:00Z"),
+      ("2027-01-10T08:00:00-05:00", "2027-01-10T13:00:00Z")
+    ] {
+      let event = try await extract("""
+        {"@type":"Event","name":"Invented Run","startDate":"2027-01-09T20:00:00-05:00","endDate":"\(end)"}
+        """)
+      #expect(event.time == .run(opens: start, closes: try date(expected)))
+    }
+  }
+
+  @Test func entitiesDecodeWithoutChangingTheKeyOrURLs() async throws {
+    let event = try await extract(#"{"@type":"Event","name":"Invented &amp; Friends","startDate":"2027-01-09T20:00:00-05:00","location":{"name":"Room &amp; Hall"},"performer":{"name":"A &amp; B"},"offers":{"url":"https://example.com/?a=1&amp;b=2"}}"#)
+    #expect(event.title == "Invented & Friends")
+    #expect(event.room == "Room & Hall")
+    #expect(event.performers == ["A & B"])
+    #expect(event.stableKey == "sample:46455ae05812bc4e2b4dcd7417bbe61a7851d8ebeddb81e5be83f192812bfcc6")
+    #expect(event.ticketURL?.absoluteString == "https://example.com/?a=1&amp;b=2")
+  }
+}
