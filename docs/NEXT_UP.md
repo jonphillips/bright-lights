@@ -1,5 +1,6 @@
-# Next Up — nothing dispatched
+# Next Up — Merges keep everything on your other devices
 
-Nothing dispatched.
-
+**Slices:** effort `merges-reach-other-devices`
+**Briefs:** [docs/efforts/merges-reach-other-devices.md](efforts/merges-reach-other-devices.md)
+**Done when:** per the brief
 **Owed:** see [device-passes.md](device-passes.md)
