@@ -267,7 +267,7 @@ struct PlaceRefreshOperationsTests {
     #expect(restored.facts.dossier.sources == facts.dossier.sources)
   }
 
-  @Test func undoRestoresTheHiddenBookingColumn() async throws {
+  @Test func undoRestoresWalkInOnlyWithoutAWindow() async throws {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let household = Household(id: UUID())
     let facts = try #require(PlaceFacts(dossier: .init(walkInOnly: true)))
@@ -285,6 +285,31 @@ struct PlaceRefreshOperationsTests {
     let restored = try await database.read { db in try #require(try Place.find(place.id).fetchOne(db)) }
     #expect(restored.facts.dossier.walkInOnly)
     #expect(restored.bookingWindowEncoded == nil)
+  }
+
+  @Test func undoRestoresTheRuleReplacedByWalkInOnly() async throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let household = Household(id: UUID())
+    let window = PlaceBookingWindow(rule: .daysAhead(30, releaseTime: nil), timeZoneID: "America/New_York",
+      source: .hand, foundAt: now)
+    let facts = try #require(PlaceFacts(bookingWindow: window))
+    let place = Place(id: UUID(), householdID: household.id, name: "Cafe Invented", latitude: 0, longitude: 0, facts: facts)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try Place.insert { Place.Draft(place) }.execute(db)
+    }
+    let contract = try contractFor(place, finding: #""booking":{"rule":{"kind":"no_reservations"},"source":"https://invented.example","quote":"Walk in"}"#)
+    let diff = RefreshDiff.make(contract, current: [place], now: now)
+    let snapshot = try await database.write { db in
+      try PlaceRefreshOperations.apply(contract, enabled: Set(diff.places.flatMap(\.lines).map(\.id)), now: now, in: db)
+    }
+    let saved = try await database.read { db in try #require(try Place.find(place.id).fetchOne(db)) }
+    #expect(saved.facts.dossier.walkInOnly)
+    #expect(saved.bookingWindowEncoded == nil)
+    _ = try await database.write { db in try PlaceRefreshOperations.undo(snapshot, now: now, in: db) }
+    let restored = try await database.read { db in try #require(try Place.find(place.id).fetchOne(db)) }
+    #expect(!restored.facts.dossier.walkInOnly)
+    #expect(restored.facts.bookingWindow == window)
   }
 
   private func contractFor(_ place: Place, finding: String) throws -> BLRefreshContract {

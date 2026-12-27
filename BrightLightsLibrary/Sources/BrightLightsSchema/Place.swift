@@ -238,9 +238,7 @@ public struct Place: Identifiable, Equatable, Sendable {
     set {
       businessStatus = newValue.businessStatus
       priceLevel = newValue.priceLevel
-      if !newValue.dossier.walkInOnly || newValue.bookingWindow != nil {
-        bookingWindowEncoded = newValue.bookingWindow?.encoded()
-      }
+      bookingWindowEncoded = newValue.bookingWindow?.encoded()
       bookingURL = newValue.bookingURL
       dossierEncoded = newValue.encodedDossier()
       refreshedAt = newValue.refreshedAt

@@ -99,7 +99,6 @@ struct PlaceFactsTests {
         .init(site: "Tripadvisor", value: 4.5, scale: 5, count: 1203, url: "https://invented.example/tripadvisor", seenAt: now),
         .init(site: "Yelp", value: 4, scale: 5, count: 100, url: "https://invented.example/yelp", seenAt: now),
       ], menuURL: .init(value: "https://invented.example/menu", source: source),
-      walkInOnly: true,
       sources: .init(businessStatus: source, priceLevel: source, bookingURL: source))
     let facts = try #require(PlaceFacts(businessStatus: .closed, priceLevel: 3,
       bookingWindow: PlaceBookingWindow(rule: .anyTime, timeZoneID: "America/New_York", source: .hand, foundAt: now),
@@ -107,7 +106,7 @@ struct PlaceFactsTests {
     let place = Place(id: UUID(), householdID: household.id, name: "Invented Restaurant", latitude: 40.7,
       longitude: -73.9, facts: facts)
     let removals: [PlaceFact] = [.businessStatus, .priceLevel, .knownFor, .dishes, .rating(site: "Yelp"),
-      .bookingWindow, .bookingURL, .menuURL, .walkInOnly]
+      .bookingWindow, .bookingURL, .menuURL]
 
     try await database.write { db in
       try Household.insert { Household.Draft(household) }.execute(db)
@@ -198,22 +197,6 @@ extension PlaceFactsTests {
       dossierEncoded: dossier.encoded(), refreshedAt: nil)
     #expect(facts.bookingWindow == nil)
     #expect(facts.dossier.walkInOnly)
-  }
-  @Test func mergingKeepsTheHiddenBookingRule() async throws {
-    let household = Household(id: UUID())
-    let now = Date(timeIntervalSince1970: 100)
-    let window = PlaceBookingWindow(rule: .anyTime, timeZoneID: "America/New_York", source: .hand, foundAt: now)
-    let facts = try #require(PlaceFacts(bookingWindow: window, dossier: .init(walkInOnly: true)))
-    let kept = Place(id: UUID(), householdID: household.id, name: "Kept", latitude: 0, longitude: 0, facts: facts)
-    let copy = Place(id: UUID(), householdID: household.id, name: "Copy", latitude: 0, longitude: 0)
-    try await database.write { db in
-      try Household.insert { Household.Draft(household) }.execute(db)
-      try Place.insert { [kept, copy].map(Place.Draft.init) }.execute(db)
-      try PlaceOperations.merge(copy.id, into: kept.id, now: now, in: db)
-    }
-    let saved = try await database.read { db in try #require(try Place.find(kept.id).fetchOne(db)) }
-    #expect(saved.facts.bookingWindow == nil)
-    #expect(PlaceBookingWindow.decode(saved.bookingWindowEncoded) == window)
   }
 
 }
