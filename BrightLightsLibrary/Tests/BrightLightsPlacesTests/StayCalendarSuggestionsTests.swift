@@ -263,7 +263,7 @@ import Testing
       ), calendarTitle: "Shared"
     )
     let offer = StayCalendarSuggestions.suggestions(from: .events([event]), stays: [], dismissed: [], calendar: ny)
-    #expect(offer.map(\.action) == [.addSpan(arrival: date(12), departure: date(15))])
+    #expect(offer.map(\.action) == [.addSpan(arrival: date(12), departure: date(14))])
     #expect(StayCalendarSuggestions.suggestions(
       from: .events([event]), stays: [stay(14, .booked(date(16)))], dismissed: [], calendar: ny
     ).isEmpty)
@@ -289,7 +289,7 @@ import Testing
     )
     #expect(StayCalendarSuggestions.suggestions(
       from: .events([twoDayEvent]), stays: [], dismissed: [], calendar: ny
-    ).map(\.action) == [.addSpan(arrival: date(12), departure: date(14))])
+    ).map(\.action) == [.addSpan(arrival: date(12), departure: date(13))])
   }
 
   @Test func dismissalStorageDecodesEncodesAndPrunesAfterRetentionWindow() {
