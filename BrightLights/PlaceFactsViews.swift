@@ -304,3 +304,54 @@ private struct PlaceSourceLine: View {
     }
   }
 }
+
+struct PlaceKindRepairView: View {
+  @State private var model = PlaceKindRepairModel()
+  @State private var retryCount = 0
+
+  var body: some View {
+    List {
+      if model.isLookingUp {
+        Text("Looking up \(model.completed) of \(model.total)")
+      }
+      if model.otherCount > 0 {
+        Text(model.otherCount == 1 ? "1 place is also Other in Apple Maps." : "\(model.otherCount) places are also Other in Apple Maps.")
+      }
+      if !model.failures.isEmpty {
+        Text(model.failures.count == 1 ? "1 lookup failed." : "\(model.failures.count) lookups failed.")
+        if model.changedCount == nil {
+          Button("Try again") { retryCount += 1 }
+            .disabled(model.isLookingUp)
+        }
+      }
+      ForEach(PlaceKind.allCases.filter { kind in model.rows.contains { $0.kind == kind } }, id: \.self) { kind in
+        Section(kind.rawValue.capitalized) {
+          ForEach(model.rows.filter { $0.kind == kind }) { row in
+            Toggle(isOn: Binding(get: {
+              model.rows.first { $0.id == row.id }?.selected ?? false
+            }, set: { model.select($0, id: row.id) })) {
+              VStack(alignment: .leading) {
+                Text(row.place.name)
+                if let address = row.place.address { Text(address).font(.caption).foregroundStyle(.secondary) }
+                if row.wasEdited { Text("Edited since it was added").font(.caption).foregroundStyle(.secondary) }
+              }
+            }
+          }
+        }
+      }
+      if let count = model.changedCount {
+        Text(count == 1 ? "1 place changed." : "\(count) places changed.")
+      } else {
+        Button(model.selectedCount == 1 ? "Change 1 place" : "Change \(model.selectedCount) places") { Task { await model.apply() } }
+          .disabled(model.isLookingUp || model.isApplying || model.selectedCount == 0)
+      }
+    }
+    .navigationTitle("Places saved as Other")
+    .task(id: retryCount) { await model.load() }
+    .alert("Couldn't update places", isPresented: Binding(
+      get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } }
+    )) {
+      Button("OK", role: .cancel) { model.errorMessage = nil }
+    } message: { Text(model.errorMessage ?? "") }
+  }
+}

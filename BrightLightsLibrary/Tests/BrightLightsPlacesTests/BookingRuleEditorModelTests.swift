@@ -61,8 +61,17 @@ struct BookingRuleEditorModelTests {
     let result = try await database.read { db in try Place.find(place.id).fetchOne(db) }
     let saved = try #require(result)
     #expect(saved.facts.bookingWindow == nil)
+    #expect(saved.bookingWindowEncoded == nil)
     #expect(saved.facts.dossier.walkInOnly)
     #expect(saved.facts.bookingURL == "https://booking.example/place")
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    try await database.write { db in
+      try PlaceOperations.removeFact(.walkInOnly, for: place.id, now: now, in: db)
+    }
+    let removed = try await database.read { db in try #require(try Place.find(place.id).fetchOne(db)) }
+    #expect(removed.facts.bookingWindow == nil)
+    #expect(!removed.facts.dossier.walkInOnly)
+    #expect(removed.facts.dossier.declined.contains { $0.field == "walkInOnly" && $0.valueKey == "true" })
   }
 
   @Test func loadsWalkInOnlyFromTheDossier() async throws {

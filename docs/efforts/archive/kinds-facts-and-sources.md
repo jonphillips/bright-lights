@@ -7,7 +7,7 @@ Takes `docs/bugs.md` **chat-kind-repair**, **facts-sync-mixed** and the start-pa
 **source-merge-loses-reactions**. jon-platform's `sync-updates-first` fixes the other half, and its Bright Lights PR
 deletes that line.
 
-**Implements:** [ADR-0018 Amendment 2](../decisions/0018-chat-refreshes-places.md) (D2) and jon-platform
+**Implements:** [ADR-0018 Amendment 2](../../decisions/0018-chat-refreshes-places.md) (D2) and jon-platform
 `docs/ios/persistence-and-sync.md` law 3 (D3). One dispatch, one PR. Every fixture is invented.
 
 - [ ] Dispatch 1 — D1 to D3
@@ -75,7 +75,7 @@ deletes that line.
   of the three; a dossier without `values` reads as today; an unknown status leaves the ratings readable; a row with both
   Walk-in only and a rule has no rule; Undo after a refresh still restores all three.
 - **Sources:** `convergingADuplicateSourceKeepsJonsSourceFixes` from the
-  [2026-12-24 bug hunt](../reviews/2026-12-24-bug-hunt.md), seen failing first; the survivor's own start page wins; pages
+  [2026-12-24 bug hunt](../../reviews/2026-12-24-bug-hunt.md), seen failing first; the survivor's own start page wins; pages
   join without repeats; the flag moves with its note; two databases with the same household give a new source the same ID.
   Leave the hunt's `…OnTheOtherDevices` tests to jon-platform's PR.
 

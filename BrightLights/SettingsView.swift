@@ -233,6 +233,7 @@ struct SettingsView: View {
       }
       Section("Debug") {
         NavigationLink("Place facts") { PlaceFactsDebugView() }
+        NavigationLink("Places saved as Other") { PlaceKindRepairView() }
       }
     }
   }

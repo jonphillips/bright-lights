@@ -8,7 +8,7 @@ extension PlaceOperations {
       row.priceLevel = #bind(facts.priceLevel)
       row.bookingWindowEncoded = #bind(facts.bookingWindow?.encoded())
       row.bookingURL = #bind(facts.bookingURL)
-      row.dossierEncoded = #bind(facts.dossier.encoded())
+      row.dossierEncoded = #bind(facts.encodedDossier())
       row.refreshedAt = #bind(facts.refreshedAt)
       row.updatedAt = #bind(now)
     }.where { $0.id.eq(placeID) }.execute(db)

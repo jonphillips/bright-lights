@@ -270,3 +270,58 @@ public enum PlaceFact: Equatable, Sendable {
     }
   }
 }
+
+// The values travel with their sources in the synced dossier. The columns remain
+// available to older builds and queries.
+extension PlaceFacts {
+  private struct StoredDossier: Codable {
+    struct Values: Codable {
+      var businessStatus: String?
+      var priceLevel: Int?
+      var bookingURL: String?
+    }
+    var values: Values?
+    var dossier: PlaceDossier
+
+    private enum CodingKeys: String, CodingKey { case values }
+
+    init(dossier: PlaceDossier, values: Values) {
+      self.dossier = dossier
+      self.values = values
+    }
+
+    init(from decoder: any Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      values = try? c.decodeIfPresent(Values.self, forKey: .values)
+      dossier = try PlaceDossier(from: decoder)
+    }
+
+    func encode(to encoder: any Encoder) throws {
+      try dossier.encode(to: encoder)
+      var c = encoder.container(keyedBy: CodingKeys.self)
+      try c.encodeIfPresent(values, forKey: .values)
+    }
+  }
+
+  public func encodedDossier() -> String? {
+    guard !dossier.isEmpty else { return nil }
+    let values = StoredDossier.Values(businessStatus: businessStatus?.rawValue,
+      priceLevel: priceLevel, bookingURL: bookingURL)
+    guard let data = try? JSONEncoder().encode(StoredDossier(dossier: dossier, values: values)) else { return nil }
+    return String(decoding: data, as: UTF8.self)
+  }
+
+  public static func read(businessStatus: PlaceBusinessStatus?, priceLevel: Int?,
+    bookingWindow: PlaceBookingWindow?, bookingURL: String?, dossierEncoded: String?, refreshedAt: Date?) -> Self {
+    let stored = dossierEncoded.flatMap { try? JSONDecoder().decode(StoredDossier.self, from: Data($0.utf8)) }
+    let dossier = stored.flatMap { $0.dossier.version == 1 ? $0.dossier : nil } ?? .empty
+    let values = stored?.dossier.version == 1 ? stored?.values : nil
+    let status = values?.businessStatus.map { PlaceBusinessStatus(rawValue: $0) } ?? businessStatus
+    let price = values?.priceLevel ?? priceLevel
+    return Self(businessStatus: dossier.sources.businessStatus == nil ? nil : status,
+      priceLevel: dossier.sources.priceLevel == nil ? nil : price.flatMap { (1...4).contains($0) ? $0 : nil },
+      bookingWindow: dossier.walkInOnly ? nil : bookingWindow,
+      bookingURL: dossier.sources.bookingURL == nil ? nil : values?.bookingURL ?? bookingURL,
+      dossier: dossier, refreshedAt: refreshedAt) ?? .empty
+  }
+}

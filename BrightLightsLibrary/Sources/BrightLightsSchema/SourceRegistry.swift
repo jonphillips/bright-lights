@@ -229,8 +229,8 @@ public extension Source {
       }
       let matches = grouped[item.id, default: []]
       if let survivor = matches.first {
-        try converge(matches, onto: survivor, in: db)
-        try update(survivor, from: item, mode: sourceMode, householdID: household.id, in: db)
+        let saved = try converge(matches, onto: survivor, in: db)
+        try update(saved, from: item, mode: sourceMode, householdID: household.id, in: db)
       } else {
         try insert(item, mode: sourceMode, householdID: household.id, in: db)
       }
@@ -240,12 +240,33 @@ public extension Source {
     }
   }
 
-  private static func converge(_ sources: [Source], onto survivor: Source, in db: Database) throws {
+  @discardableResult
+  private static func converge(_ sources: [Source], onto survivor: Source, in db: Database) throws -> Source {
+    var saved = survivor
     for duplicate in sources.dropFirst() {
+      saved.startPageURL = saved.startPageURL ?? duplicate.startPageURL
+      var pages = saved.capturePageList
+      for page in duplicate.capturePageList { pages = CapturePage.adding(page, to: pages) }
+      saved.capturePages = CapturePage.encode(pages)
+      if saved.flaggedAt == nil, let flaggedAt = duplicate.flaggedAt {
+        saved.flaggedAt = flaggedAt
+        saved.flagNote = duplicate.flagNote
+      }
+      try Source.find(saved.id).update {
+        $0.startPageURL = #bind(saved.startPageURL)
+        $0.capturePages = #bind(saved.capturePages)
+        $0.flaggedAt = #bind(saved.flaggedAt)
+        $0.flagNote = #bind(saved.flagNote)
+      }.execute(db)
       try Listing.where { $0.sourceID.eq(duplicate.id) }
-        .update { $0.sourceID = #bind(survivor.id) }.execute(db)
+        .update { $0.sourceID = #bind(saved.id) }.execute(db)
       try Source.find(duplicate.id).delete().execute(db)
     }
+    return saved
+  }
+
+  static func seededID(householdID: UUID, registryID: String) -> UUID {
+    derivedID("source|\(householdID.uuidString.lowercased())|\(registryID)")
   }
 
   private static func update(
@@ -288,7 +309,7 @@ public extension Source {
     _ item: RegistrySource, mode: SourceMode, householdID: UUID, in db: Database
   ) throws {
     let source = Source(
-      id: UUID(), householdID: householdID, registryID: item.id, name: item.name,
+      id: seededID(householdID: householdID, registryID: item.id), householdID: householdID, registryID: item.id, name: item.name,
       type: item.sourceType, priority: item.priority, area: item.area ?? "",
       mode: mode, method: item.method, adapter: item.adapter,
       adapterVenue: item.adapterVenue, listingURL: item.listingURL, feedURL: item.feedURL,
