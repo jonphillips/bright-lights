@@ -6,7 +6,7 @@ Summary: Tests prove that merging duplicate sources or households no longer cost
 Takes `docs/bugs.md` **source-merge-loses-reactions** (what's left of it) and **stay-span-day-late**, which jon-platform's
 [sync-updates-first](https://github.com/jonphillips/jon-platform/blob/main/docs/efforts/archive/sync-updates-first.md)
 took (its D6) and never finished here.
-Related: [2026-12-24 bug hunt](../reviews/2026-12-24-bug-hunt.md) (the tests), jon-platform
+Related: [2026-12-24 bug hunt](../../reviews/2026-12-24-bug-hunt.md) (the tests), jon-platform
 `docs/ios/persistence-and-sync.md` law 3. One dispatch, one PR.
 
 - [ ] Dispatch 1 — D1 and D2

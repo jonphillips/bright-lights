@@ -120,7 +120,7 @@ public enum StayCalendarSuggestions {
       let dayOffset = endExclusive.dayNumber(since: start), dayOffset >= 3,
       mentionsNewYork(event.title),
       let arrival = start.date(in: calendar.timeZone),
-      let departure = endExclusive.date(in: calendar.timeZone)
+      let departure = endExclusive.adding(days: -1)?.date(in: calendar.timeZone)
     else { return nil }
     return (calendar.startOfDay(for: arrival), calendar.startOfDay(for: departure))
   }

@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-27 — Merges keep everything on your other devices (`effort/merges-reach-other-devices`)
+
+- **Result:** Added replay tests for source and household merges, checking surviving parents and references on the receiving database. Corrected suggested stays to depart on the last day of all-day events.
+- **Verification:** Ran against cbc46a9 (pushed to origin/effort/merges-reach-other-devices). Passed: scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
+- **Waits:** 5 polls (0 short), 0.2M of 1.2M input
+
 ## 2026-12-26 — Kinds, facts and sources put right (`effort/kinds-facts-and-sources`)
 
 - **Result:** Added a Settings review for places saved as Other. Synced facts retain their sourced values, and duplicate sources preserve start pages, capture pages and flags.
