@@ -131,7 +131,12 @@ struct MergeOnOtherDevicesTests {
 
     let changes = try await sent(since: before)
     #expect(try await database.read { try Reaction.fetchCount($0) } == 1)
+    let survivorID = try await database.read { db in
+      try #require(try Source.fetchOne(db)).id
+    }
     try await receive(changes, on: phone)
+    #expect(try await phone.read { try Source.fetchAll($0).map(\.id) } == [survivorID])
+    #expect(try await phone.read { try Listing.fetchAll($0).map(\.sourceID) } == [survivorID])
     #expect(try await phone.read { try Listing.fetchCount($0) } == 1)
     #expect(try await phone.read { try Reaction.fetchAll($0).map(\.id) } == [reactionID])
   }
@@ -152,6 +157,8 @@ struct MergeOnOtherDevicesTests {
     let changes = try await sent(since: before)
     #expect(try await database.read { try PlaceVisit.fetchCount($0) } == 1)
     try await receive(changes, on: phone)
+    #expect(try await phone.read { try Household.fetchAll($0).map(\.id) } == [old.id])
+    #expect(try await phone.read { try Place.fetchAll($0).map(\.householdID) } == [old.id])
     #expect(try await phone.read { try Place.fetchCount($0) } == 1)
     #expect(try await phone.read { try PlaceVisit.fetchCount($0) } == 1)
   }
