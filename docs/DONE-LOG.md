@@ -3,6 +3,13 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-28 — Coming up says each restaurant once (`effort/coming-up-and-my-calendar`)
+
+- **Result:** Coming up shows one waiting opening per restaurant, visible table answers and calendar editing with matching marks. Release times advance the rows.
+- **Verification:** Ran against 9d9a185 (pushed to origin/effort/coming-up-and-my-calendar). Passed: scripts/app-tests StaysUITests; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled YES -parallel-testing-worker-count 3 -only-testing:BrightLightsTests -only-testing:Bright; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
+- **Waits:** 11 polls (0 short), 0.9M of 5.2M input
+- **Owed:** coming-up-and-my-calendar's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-28 — Rounds don't wait, and deleting a page doesn't crash (`effort/rounds-dont-wait`)
 
 - **Result:** Capture page edits read and write the current list synchronously. Browser reads continue across navigation, coalesce requests, and reuse results for 30 minutes.

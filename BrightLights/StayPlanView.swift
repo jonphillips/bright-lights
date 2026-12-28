@@ -911,6 +911,43 @@ struct CalendarEventDetail: UIViewControllerRepresentable {
 
   func updateUIViewController(_ controller: UINavigationController, context: Context) {}
 }
+
+/// The system editor adds an event to the calendar the user chooses. It needs no calendar access.
+struct BookingEventEditor: UIViewControllerRepresentable {
+  let event: AppEvent
+  let onFinish: @MainActor () -> Void
+
+  func makeCoordinator() -> Coordinator { Coordinator(onFinish: onFinish) }
+
+  func makeUIViewController(context: Context) -> EKEventEditViewController {
+    let store = EKEventStore()
+    let native = EKEvent(eventStore: store)
+    native.title = event.title
+    native.startDate = event.start
+    native.endDate = event.end
+    native.url = event.url
+    native.notes = event.notes
+    native.alarms = event.alarmOffsets.map { EKAlarm(relativeOffset: $0) }
+    let controller = EKEventEditViewController()
+    controller.eventStore = store
+    controller.event = native
+    controller.editViewDelegate = context.coordinator
+    return controller
+  }
+
+  func updateUIViewController(_ controller: EKEventEditViewController, context: Context) {}
+
+  final class Coordinator: NSObject, EKEventEditViewDelegate {
+    private let onFinish: @MainActor () -> Void
+
+    init(onFinish: @escaping @MainActor () -> Void) { self.onFinish = onFinish }
+
+    func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) {
+      let onFinish = onFinish
+      MainActor.assumeIsolated { onFinish() }
+    }
+  }
+}
 #endif
 
 struct RemindersListPicker: View {

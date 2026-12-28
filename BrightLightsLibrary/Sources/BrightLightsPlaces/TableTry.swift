@@ -131,7 +131,7 @@ public struct TableTry: Equatable, Identifiable, Sendable {
   }
 
   /// "Sat Mar 14–Sun Mar 15, Tue Mar 17": nights in a row are one range.
-  static func dayRanges(_ days: [Date]) -> String {
+  public static func dayRanges(_ days: [Date]) -> String {
     let calendar = BookingOpening.newYorkCalendar
     var runs: [(first: Date, last: Date)] = []
     for day in days {
