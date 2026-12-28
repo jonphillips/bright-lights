@@ -9,6 +9,9 @@
   through the next stay's days, capturing each, within the 5-step limit and stopping on a challenge (the site uses
   reCAPTCHA). Decide after a few rounds: lineups go up the Tuesday before a weekend, so far-off days hold only
   placeholders.
+- **A stay that's only one of us** (Jon, 2026-12-28: "I'm going to be in NYC more than Wendy"). A stay is the household's,
+  so a solo trip shows for Wendy as "our" stay, counts for table openings, and shapes When to come next. The candidate is
+  an optional "who" on a stay (a schema change). Decide after a solo trip or two, from what felt wrong on either device.
 - **Interested in a listing we'll be away for** (Jon, 2026-12-09). For now: keep it in Events to Review if we'd go were we in
   town. It's a real taste signal, and it feeds "When should we come next?". Coming up shows only what falls inside a
   stay once the next stay is entered, so it drops out without a reaction. Pass is wrong for it, since pass records

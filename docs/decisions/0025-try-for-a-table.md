@@ -6,6 +6,9 @@ stay counts, with nothing pinned: Coming up shows when each night's booking open
 skips the stay. The switch stays on for the next one. It isn't a standing: a place never tried and an old favorite can
 both have it. Adds one column on `places` and one small synced table, so it owes a Production schema deploy.*
 
+*[Amendment 1](#amendment-1--coming-up-says-each-restaurant-once-proposed-2026-12-28) proposed 2026-12-28: Coming up
+shows a restaurant's next opening only, its two answers are buttons, and an opening can be added to the calendar.*
+
 ## Context
 
 Jon, 2026-12-22: "There are restaurants I would like to get a reservation 'at' and am happy to try for each stay to see
@@ -76,3 +79,43 @@ What exists:
 - The mini's chat helper is reinstalled after the migration, as for any new one.
 - `BookingWindowKit` is unchanged. The step from meal to opening is still each app's own (jon-platform `SEAM-LEDGER.md`,
   "From a planned meal to its booking opening").
+
+## Amendment 1 — Coming up says each restaurant once (proposed 2026-12-28)
+
+### Context
+
+Jon, 2026-12-28, with a screenshot of Coming up: "I should be able to dismiss a Trying for a Table if I don't want it
+for that visit. And any restaurant for which the booking window has not opened should only show once in the deadlines.
+And maybe on this screen, have a button to add the booking date to the calendar?"
+
+- I Cavallini has three Deadlines rows, one for each of the next three stays (D3). Only the first can be acted on.
+- **Not this time** does what Jon asked for, but it's only in the row's swipe and long-press menu, and he didn't find it.
+- **Booking reminders** (Settings → Errands and calendar) already puts openings on a calendar, for the one device it's
+  turned on for. Nothing in Coming up says whether an opening is there.
+
+### Decision
+
+1. **One waiting row per restaurant.** Among a restaurant's openings that are still ahead, pinned or tried for, Deadlines
+   shows the earliest. When two open at the same moment, the earlier stay's shows. The next one takes its place when that
+   one opens or is settled. A row for nights that can already be booked always shows, so nothing bookable is hidden.
+   This changes only Coming up: each stay's plan and the calendar events are as before (D3, D4).
+2. **The two answers are buttons.** A **Trying for a table** row shows **Got it** and **Not this time** under its text.
+   These rows are few, and each one is a question. Deadlines rows keep both in the swipe and the long-press menu.
+3. **Add to Calendar on a waiting row.** It opens the system's event editor, filled in as Booking reminders would fill
+   it: title, time, alerts, booking link and notes. Jon picks the calendar and taps Add. It needs no setting turned on.
+4. **A row whose opening is on a calendar says so,** with a calendar mark in place of the button. The app looks for its
+   own event ("Added by Bright Lights") for that restaurant at that moment, on any calendar the device can read. So the
+   mark also shows on the iPad for an event the iPhone made. Without calendar access, the button always shows.
+
+### Considered and rejected
+
+- **A visible … on each row.** jon-platform's row rule keeps actions out of a trailing glyph. Labelled buttons, only
+  where the row is a question or has one obvious next step, are the narrow exception Jon asked for.
+- **A "+2 later stays" line.** Jon asked for the restaurant once. The later openings are in each stay's plan.
+- **The button turning on Booking reminders.** It would add every opening when Jon asked for one.
+
+### Consequences
+
+- No schema change.
+- An event added with the button is Jon's: if the rule or the stay changes, the app doesn't move it. Turning on
+  Booking reminders later can add a second event for the same opening.

@@ -5,6 +5,9 @@
 browser, which captures the listings on every page Jon views on that source's site through the same extraction
 engine. Looking is capturing.*
 
+*Amended 2026-12-28 (Amendment 8, below, proposed): reading never holds up a round. A read keeps going when Jon
+leaves its page, coming back to a page doesn't read it again, and Next and Round done always work.*
+
 *Amended 2026-12-20 (Amendment 7, below, proposed): looking counts. Leaving a manual source with Next marks it
 checked, Capture always reads the page on screen, MultiCapture is its own step, and a capture that finds nothing
 says why.*
@@ -384,3 +387,46 @@ What the architect found:
 - Comedy Cellar's stay days are captured one at a time: pick the day, Capture. A capture helper that steps its day
   picker is in `open-questions.md`, to decide after a few rounds.
 
+## Amendment 8 — reading never holds up a round (proposed 2026-12-28)
+
+### Context
+
+Jon, 2026-12-28, on Upright Citizens Brigade in a round: "if I click on a link to see detail about a show and go back
+to the main screen, it has to 'Read' again which kinda locks things up for me … sometimes I can scan the page faster
+than Reading takes, so it would be nice if the Done button was not disabled."
+
+What the architect found in the code:
+
+- **Leaving a page throws its read away.** Passive capture runs inside a task that every navigation cancels. Opening a
+  show before the calendar has been read cancels that read, and Back starts it from nothing. When the page needs the
+  model, that's a second paid call for the same page.
+- **A finished read can repeat too.** `BrowserCapture`'s cache is keyed by the page's text, so a page whose text
+  differs at all between loads is read again.
+- **One flag covers every read.** `BrowserModel.isReading` disables Capture, MultiCapture and Next. The show's own page
+  is read as well, so the bar stays disabled through both.
+
+### Decision
+
+1. **A read belongs to its page, not to the screen.** Once the page's text is in hand, the read runs to the end and
+   saves its listings, wherever Jon has gone since. Two requests for the same page text share one read.
+2. **Coming back doesn't read again.** A page read in the last 30 minutes, or still being read, isn't passively read
+   on return. The status line shows that read's result, or "Reading…". **Capture** still reads the page on screen
+   whenever it's tapped (Amendment 7, decision 3), since a page can change without its URL changing.
+3. **Next and Round done work while a page is being read.** This replaces "disabled only while something is reading"
+   in Amendment 7, decision 2. **Capture** is disabled only while the page on screen is being read. A MultiCapture walk
+   still disables all three, because it's driving the browser, and it has its own Stop.
+4. **What's still being read is said, and so is a failure.** After Round done, the status line reads "Round done ·
+   still reading 2 pages" until they finish. A read that fails after Jon has left its page puts its source's name and
+   reason on the status line, so leaving early never hides a failure.
+
+### Considered and rejected
+
+- **Not reading show pages.** They often carry a time or a price the calendar lacks. Once a read holds nothing up,
+  the only cost is the call.
+- **Cancelling the read on Next.** The listings on a page Jon looked at are the point of the round.
+
+### Consequences
+
+- No schema change. Reads and their results are in memory and end with the app.
+- Next marks the source checked as before (Amendment 7, decision 1). A read that finishes later writes its own note over
+  that one.

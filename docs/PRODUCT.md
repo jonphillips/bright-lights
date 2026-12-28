@@ -70,7 +70,8 @@ Sources seeded from the survey; automated checks on the Mac; the extraction engi
 - **Getting home:** the trip's evening shows say the walk or transit time home from the apartment, from venue
   locations in the source registry ([ADR-0024](decisions/0024-getting-home.md)).
 - **Chat access** through jon-platform's `MCPServerKit` / `ChatAccessKit`: chat staging is M7 (ADR-0014).
-- **The calendar and stays (M11):** a stay's days show what's on one chosen calendar, read live. Matches offer to
+- **The calendar and stays (M11):** a stay's days show what's on one chosen calendar, and on a second one for a
+  person's own New York events, both read live. Matches offer to
   mark a listing booked or put a place on a day, and flights offer stays. Only a tap changes anything
   ([ADR-0019](decisions/0019-the-calendar-and-stays.md)).
 - **A stay recap:** shows seen, places tried and what was new, list progress and regulars, at the end of each stay.
