@@ -3,8 +3,8 @@
 Status: Ready
 Summary: Coming up shows a restaurant's next booking opening once, not once per stay; Trying for a table rows get Got it and Not this time as buttons; and a waiting row can be added to the calendar. Then a second calendar, for one person's New York events, is read beside the shared one. No schema change.
 
-**Implements:** [ADR-0025 Amendment 1](../../decisions/0025-try-for-a-table.md) (S1) and
-[ADR-0019 Amendment 3](../../decisions/0019-the-calendar-and-stays.md) (S2). Read the amendment for the slice you're building.
+**Implements:** [ADR-0025 Amendment 1](../decisions/0025-try-for-a-table.md) (S1) and
+[ADR-0019 Amendment 3](../decisions/0019-the-calendar-and-stays.md) (S2). Read the amendment for the slice you're building.
 Each slice is one dispatch and one PR, in this order. S1's PR sets `NEXT_UP.md` to S2.
 
 - [x] **S1** — Coming up

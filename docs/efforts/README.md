@@ -9,3 +9,4 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
+| [coming-up-and-my-calendar](coming-up-and-my-calendar.md) | ADR-0025 Amendment 1, ADR-0019 Amendment 3 | Ready |
