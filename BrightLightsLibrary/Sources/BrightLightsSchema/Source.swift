@@ -164,6 +164,14 @@ public struct CapturePage: Codable, Equatable, Identifiable, Sendable {
     return result
   }
 
+  public static func moving(_ pages: [CapturePage], ids: [String], before anchor: String?) -> [CapturePage] {
+    let moving = ids.compactMap { id in pages.first { $0.id == id } }
+    var remaining = pages.filter { !ids.contains($0.id) }
+    let insertion = anchor.flatMap { id in remaining.firstIndex { $0.id == id } } ?? remaining.endIndex
+    remaining.insert(contentsOf: moving, at: insertion)
+    return remaining
+  }
+
   public static func moving(_ pages: [CapturePage], from source: IndexSet, to destination: Int) -> [CapturePage] {
     var result = pages
     let moving = source.sorted().compactMap { result.indices.contains($0) ? result[$0] : nil }

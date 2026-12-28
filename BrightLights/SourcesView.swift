@@ -168,10 +168,10 @@ struct SourceDetailView: View {
             }
           }
           .onMove { offsets, destination in
-            let reordered = CapturePage.moving(pages, from: offsets, to: destination).map(\.id)
+            let movingIDs = offsets.sorted().filter { pages.indices.contains($0) }.map { pages[$0].id }
+            let anchor = pages.indices.first { $0 >= destination && !offsets.contains($0) }.map { pages[$0].id }
             sourceFixes.updateCapturePages(for: source) { current in
-              reordered.compactMap { id in current.first { $0.id == id } }
-                + current.filter { !reordered.contains($0.id) }
+              CapturePage.moving(current, ids: movingIDs, before: anchor)
             }
           }
         }

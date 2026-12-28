@@ -46,21 +46,24 @@ public actor BrowserCapture {
   @Dependency(\.apiKeyStore) private var apiKeyStore
   private var cache: [String: BrowserCaptureReport] = [:]
   private var inFlight: [String: Task<BrowserCaptureReport, Error>] = [:]
+  private(set) var coalescedRequests = 0
 
   public init() {}
 
   public func capture(
-    source: Source, pageURL: URL, html: String, in database: any DatabaseWriter, now: Date = .now
+    source: Source, pageURL: URL, html: String, in database: any DatabaseWriter, now: Date = .now,
+    refreshCompleted: Bool = false
   ) async throws -> BrowserCaptureReport {
     let document: PageDocument = Self.isFeedURL(pageURL, source: source) ? .json(html) : .html(html)
     let hash = ExtractionEngine.pageHash(for: document)
     let cacheKey = "\(source.id.uuidString)|\(pageURL.absoluteString)|\(hash)"
-    if var cached = cache[cacheKey] {
+    if !refreshCompleted, var cached = cache[cacheKey] {
       cached.rowsWritten = 0
       cached.newListings = 0
       return cached
     }
     if let task = inFlight[cacheKey] {
+      coalescedRequests += 1
       var report = try await task.value
       report.rowsWritten = 0
       report.newListings = 0

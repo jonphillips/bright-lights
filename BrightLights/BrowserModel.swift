@@ -69,17 +69,18 @@ final class BrowserModel {
   var currentRoundsSource: Source?
   private(set) var roundOpened: Set<Source.ID> = []
   var roundFinished = false
+  var canAdvanceRound: Bool { !roundFinished && !isWalkingCapture }
   var pendingPage: (URL, String)?
   var pendingSources: [Source] = []
   private(set) var reads: [BrowserReadKey: BrowserReadState] = [:]
   private(set) var visibleURL: URL?
+  private var visibleSourceID: Source.ID?
   private(set) var offscreenFailure: String?
   var errorMessage: String?
 
   private var visibleRead: BrowserReadState? {
-    guard let url = Self.documentURL(visibleURL) else { return nil }
-    let matching = reads.filter { $0.key.url == url }
-    return matching.first { $0.key.sourceID == currentRoundsSource?.id }?.value ?? matching.first?.value
+    guard let url = Self.documentURL(visibleURL), let sourceID = visibleSourceID else { return nil }
+    return reads[BrowserReadKey(sourceID: sourceID, url: url)]
   }
 
   var isReading: Bool {
@@ -166,10 +167,12 @@ final class BrowserModel {
 
   func capture(page webPage: WebPage, sources: [Source], assignedSource: Source? = nil) async {
     guard !isReading && !isWalkingCapture else { return }
-    guard let url = webPage.url, let html = await webPage.currentDOM(), !html.isEmpty else { return }
+    guard let url = webPage.url else { return }
     let source = assignedSource ?? SourcePageMatcher.source(
       for: url, among: sources, currentSource: currentRoundsSource
     )
+    guard let html = await webPage.currentDOM(), !html.isEmpty,
+      Self.documentURL(webPage.url) == Self.documentURL(url) else { return }
     guard let source else {
       pendingPage = (url, html)
       pendingSources = sources.filter { $0.retiredAt == nil }.sorted {
@@ -209,13 +212,15 @@ final class BrowserModel {
     Task { await runCapture(source: source, url: url, html: html) }
   }
 
-  func navigationStarted(to url: URL?) {
+  func navigationStarted(to url: URL?, sources: [Source] = []) {
     if isWalkingCapture {
       guard Self.documentURL(url) == Self.documentURL(expectedWalkURL) else { cancelCaptureWalk(); return }
     } else {
       cancelCaptureWalk()
     }
     visibleURL = Self.documentURL(url)
+    visibleSourceID = url.flatMap { SourcePageMatcher.source(for: $0, among: sources, currentSource: currentRoundsSource)?.id }
+      ?? currentRoundsSource?.id
     offscreenFailure = nil
     switch listReadState {
     case let .reading(id, documentURL, _, task) where Self.documentURL(url) != documentURL:
@@ -236,6 +241,7 @@ final class BrowserModel {
     capturePageProgress = source.capturePageList.map { CapturePageProgress(page: $0, outcome: .pending) }
     capturePageWalkFinished = false
     captureWalkStopRequested = false
+    isWalkingCapture = true
     captureWalkTask = Task { @MainActor [weak self] in
       guard let self else { return }
       await self.runCaptureWalk(source: source)
@@ -262,11 +268,13 @@ final class BrowserModel {
   }
 
   private func runCaptureWalk(source: Source) async {
-    isWalkingCapture = true
+    guard !Task.isCancelled else { return }
     defer {
-      isWalkingCapture = false
-      captureWalkTask = nil
-      if !Task.isCancelled && !capturePageProgress.isEmpty { capturePageWalkFinished = true }
+      if !Task.isCancelled {
+        isWalkingCapture = false
+        captureWalkTask = nil
+        if !capturePageProgress.isEmpty { capturePageWalkFinished = true }
+      }
     }
     for (index, item) in capturePageProgress.enumerated() {
       guard !Task.isCancelled, !captureWalkStopRequested else { return }
@@ -281,6 +289,7 @@ final class BrowserModel {
         try checkWalkContinues()
         guard let html = await page.currentDOM(), !html.isEmpty else { throw WalkError.emptyPage }
         let report = try await captureEngine.capture(source: source, pageURL: url, html: html, in: database)
+        try Task.checkCancellation()
         if report.readByMac {
           capturePageProgress[index].outcome = .readByMac
         } else if report.listings.isEmpty && report.skippedCovered == 0 {
@@ -292,9 +301,11 @@ final class BrowserModel {
       } catch is CancellationError {
         return
       } catch WalkError.stopped {
+        guard !Task.isCancelled else { return }
         capturePageProgress[index].outcome = .pending
         return
       } catch {
+        guard !Task.isCancelled else { return }
         capturePageProgress[index].outcome = .failed(error.localizedDescription)
       }
       if index < capturePageProgress.count - 1 {
@@ -547,7 +558,8 @@ final class BrowserModel {
 
   private func runCapture(source: Source, url: URL, html: String, passive: Bool = false) async {
     await readPage(source: source, url: url, passive: passive) {
-      try await self.captureEngine.capture(source: source, pageURL: url, html: html, in: self.database)
+      try await self.captureEngine.capture(source: source, pageURL: url, html: html, in: self.database,
+        refreshCompleted: true)
     }
   }
 
@@ -560,6 +572,7 @@ final class BrowserModel {
     case let .finished(_, date) where passive && self.date.now.timeIntervalSince(date) < 30 * 60: return
     default: break
     }
+    if visibleURL == key.url && visibleSourceID == nil { visibleSourceID = source.id }
     reads[key] = .reading
     do {
       let report = try await operation()
@@ -568,7 +581,7 @@ final class BrowserModel {
     } catch {
       let message = error.localizedDescription
       reads[key] = .failed(message)
-      offscreenFailure = Self.documentURL(visibleURL) == key.url ? nil : "\(source.name) · \(message)"
+      offscreenFailure = visibleURL == key.url && visibleSourceID == key.sourceID ? nil : "\(source.name) · \(message)"
     }
   }
 

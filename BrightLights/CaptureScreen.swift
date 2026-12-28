@@ -4,6 +4,7 @@ import BrightLightsPlaces
 import BrightLightsSchema
 import SQLiteData
 import SwiftUI
+import Dependencies
 import WebExtractorKit
 import WebKit
 
@@ -29,6 +30,7 @@ struct CaptureScreen: View {
   @State private var showingFlagPrompt = false
   @State private var flagNote = ""
   @State private var flaggingSource: Source?
+  @Dependency(\.continuousClock) private var passiveClock
   @State private var passiveCaptureTask: Task<Void, Never>?
   @State private var screenRoute: CaptureScreenRoute?
   @State private var settingsSource: Source?
@@ -184,7 +186,7 @@ struct CaptureScreen: View {
     }
     .onChange(of: model.page.url) { oldURL, newURL in
       router.pageDidNavigate(from: oldURL, to: newURL)
-      model.navigationStarted(to: newURL)
+      model.navigationStarted(to: newURL, sources: sources)
       sourceFixes.clearConfirmation()
       passiveCaptureTask?.cancel()
     }
@@ -193,11 +195,11 @@ struct CaptureScreen: View {
       showingListImport = true
     }
     .onChange(of: model.page.isLoading) { wasLoading, isLoading in
-      if isLoading { model.navigationStarted(to: model.page.url); passiveCaptureTask?.cancel(); return }
+      if isLoading { model.navigationStarted(to: model.page.url, sources: sources); passiveCaptureTask?.cancel(); return }
       guard wasLoading, let url = model.page.url else { return }
       passiveCaptureTask?.cancel()
       passiveCaptureTask = Task {
-        try? await Task.sleep(for: .seconds(1))
+        try? await passiveClock.sleep(for: .seconds(1))
         guard !Task.isCancelled, model.page.url == url, !model.page.isLoading else { return }
         model.beginArmedListPhotoRead(at: url)
         guard let html = await model.page.currentDOM(), !html.isEmpty else { return }
@@ -337,9 +339,9 @@ struct CaptureScreen: View {
         }
         .font(.subheadline).foregroundStyle(.secondary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
       } else {
-        Text(current == nil
+        Text(model.offscreenFailure ?? (current == nil
           ? captureRoundStatus(needsYou: projection.badgeCount, review: newProjection.total)
-          : captureStatus(currentNewCount: currentNewCount, isSourceChecked: current.map(isSourceChecked) ?? false))
+          : captureStatus(currentNewCount: currentNewCount, isSourceChecked: current.map(isSourceChecked) ?? false)))
           .font(.subheadline).foregroundStyle(.secondary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
       }
       if let current {
@@ -468,7 +470,7 @@ struct CaptureScreen: View {
       .accessibilityLabel(model.roundFinished ? "Round done" : (next.map { "Next: \($0.name)" } ?? "Round done"))
       .accessibilityIdentifier("capture-next")
       .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
-      .disabled(model.roundFinished || model.isWalkingCapture)
+      .disabled(!model.canAdvanceRound)
       Menu {
         if current.mode == .manual && !isSourceChecked(current) {
           Button("Mark checked") { model.markChecked(current) }

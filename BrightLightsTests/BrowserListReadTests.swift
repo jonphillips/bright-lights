@@ -46,6 +46,15 @@ struct BrowserListReadTests {
     #expect(model.errorMessage == nil)
   }
 
+  @Test("moving a page preserves other changes to the stored order")
+  func staleMovePreservesOtherChanges() throws {
+    let pages = (1...4).map { CapturePage(title: "Page \($0)", url: "https://example.com/\($0)") }
+    let stored = [pages[1], pages[0], pages[2], pages[3]]
+    let moved = CapturePage.moving(stored, ids: [pages[3].id], before: pages[2].id)
+    #expect(moved == [pages[1], pages[0], pages[3], pages[2]])
+    #expect(CapturePage.moving(Array(stored.dropLast()), ids: [pages[3].id], before: pages[2].id) == Array(stored.dropLast()))
+  }
+
   @Test("reads continue across navigation and finish independently")
   func pageReadsAreIndependent() async {
     let source = Source(id: UUID(), householdID: UUID(), registryID: "test", name: "Test",
@@ -57,7 +66,7 @@ struct BrowserListReadTests {
     let gate = PhotoRunGate()
     let report = BrowserCaptureReport(sourceID: source.id, sourceName: source.name, listings: [],
       rowsWritten: 0, newListings: 0, warnings: [], rung: nil, modelCalls: 0)
-    model.navigationStarted(to: first)
+    model.navigationStarted(to: first, sources: [source])
     let task = Task {
       await model.readPage(source: source, url: first, passive: true) {
         await gate.hold()
@@ -66,7 +75,7 @@ struct BrowserListReadTests {
     }
     await gate.waitUntilStarted()
     #expect(model.isReading)
-    model.navigationStarted(to: second)
+    model.navigationStarted(to: second, sources: [source])
     #expect(!model.isReading)
     #expect(model.runningReadCount == 1)
     await model.readPage(source: source, url: second, passive: true) { report }
@@ -75,13 +84,72 @@ struct BrowserListReadTests {
     model.roundFinished = true
     await gate.release()
     await task.value
-    model.navigationStarted(to: first)
+    model.navigationStarted(to: first, sources: [source])
     #expect(model.report == report)
     await model.readPage(source: source, url: first, passive: true) {
       Issue.record("A recent page should not be read again")
       return report
     }
     #expect(model.runningReadCount == 0)
+  }
+
+  @Test("Next remains available during a page read and is unavailable during a walk")
+  func nextAvailability() async {
+    let source = Source(id: UUID(), householdID: UUID(), registryID: "test", name: "Test",
+      type: "venue", priority: "core", area: "NYC", mode: .manual, method: "fixture",
+      listingURL: "https://example.com", registeredHosts: "[]", cadence: "weekly",
+      capturePages: CapturePage.encode([CapturePage(title: "Page", url: "https://example.com/first")]))
+    let url = URL(string: "https://example.com/first")!
+    let model = BrowserModel()
+    let gate = PhotoRunGate()
+    let report = BrowserCaptureReport(sourceID: source.id, sourceName: source.name, listings: [],
+      rowsWritten: 0, newListings: 0, warnings: [], rung: nil, modelCalls: 0)
+    model.navigationStarted(to: url, sources: [source])
+    let task = Task {
+      await model.readPage(source: source, url: url, passive: true) {
+        await gate.hold()
+        return report
+      }
+    }
+    await gate.waitUntilStarted()
+    #expect(model.isReading)
+    #expect(model.canAdvanceRound)
+    model.captureAll(source: source)
+    #expect(!model.canAdvanceRound)
+    model.navigationStarted(to: URL(string: "https://other.example"))
+    #expect(model.canAdvanceRound)
+    await gate.release()
+    await task.value
+  }
+
+  @Test("sources sharing a URL do not share visible read state")
+  func sharedURLKeepsSourceIdentity() async {
+    func source(_ name: String) -> Source {
+      Source(id: UUID(), householdID: UUID(), registryID: name, name: name,
+        type: "venue", priority: "core", area: "NYC", mode: .manual, method: "fixture",
+        listingURL: "https://example.com", registeredHosts: "[\"example.com\"]", cadence: "weekly")
+    }
+    let first = source("First")
+    let second = source("Second")
+    let url = URL(string: "https://example.com")!
+    let model = BrowserModel()
+    let gate = PhotoRunGate()
+    model.currentRoundsSource = first
+    model.navigationStarted(to: url, sources: [first, second])
+    let task = Task {
+      await model.readPage(source: first, url: url, passive: true) {
+        await gate.hold()
+        throw CancellationError()
+      }
+    }
+    await gate.waitUntilStarted()
+    model.currentRoundsSource = second
+    model.navigationStarted(to: url, sources: [first, second])
+    #expect(!model.isReading)
+    await gate.release()
+    await task.value
+    #expect(model.offscreenFailure?.hasPrefix("First · ") == true)
+    #expect(model.captureError == nil)
   }
 
   @Test("passive reads run again after thirty minutes")
@@ -119,7 +187,7 @@ struct BrowserListReadTests {
     let report = BrowserCaptureReport(sourceID: source.id, sourceName: source.name, listings: [],
       rowsWritten: 0, newListings: 0, warnings: [], rung: nil, modelCalls: 0)
     await model.readPage(source: source, url: url, passive: true) { report }
-    model.navigationStarted(to: url)
+    model.navigationStarted(to: url, sources: [source])
     #expect(model.report == report)
     #expect(model.offscreenFailure == nil)
   }

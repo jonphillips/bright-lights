@@ -273,14 +273,17 @@ struct RoundsAndBrowserCaptureTests {
     } operation: {
       let first = try await engine.capture(source: source, pageURL: pageURL, html: "<main>New show</main>", in: database)
       let repeated = try await engine.capture(source: source, pageURL: pageURL, html: "<main>New show</main>", in: database)
+      let refreshed = try await engine.capture(source: source, pageURL: pageURL, html: "<main>New show</main>",
+        in: database, refreshCompleted: true)
       let changed = try await engine.capture(source: source, pageURL: pageURL, html: "<main>Changed show</main>", in: database)
-      return (first, repeated, changed)
+      return (first, repeated, changed, refreshed)
     }
     #expect(reports.0.modelCalls == 1)
     #expect(reports.1.modelCalls == 1)
     #expect(reports.1.rowsWritten == 0)
     #expect(reports.2.modelCalls == 1)
-    #expect(await calls.count() == 2)
+    #expect(reports.3.modelCalls == 1)
+    #expect(await calls.count() == 3)
   }
 
   @Test func concurrentBrowserCapturesSurviveCallerCancellation() async throws {
@@ -305,6 +308,11 @@ struct RoundsAndBrowserCaptureTests {
       let first = Task { try await engine.capture(source: source, pageURL: url, html: "<main>Show</main>", in: database) }
       await gate.waitUntilStarted()
       let second = Task { try await engine.capture(source: source, pageURL: url, html: "<main>Show</main>", in: database) }
+      for _ in 0..<10_000 {
+        if await engine.coalescedRequests > 0 { break }
+        await Task.yield()
+      }
+      #expect(await engine.coalescedRequests == 1)
       first.cancel()
       await gate.release()
       let reports = try await (first.value, second.value)
