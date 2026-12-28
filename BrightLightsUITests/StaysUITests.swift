@@ -459,6 +459,9 @@ final class StaysUITests: BrightLightsUITestCase {
     XCTAssertTrue(skip.waitForExistence(timeout: 10), app.debugDescription)
     skip.tap()
     XCTAssertTrue(skip.waitForNonExistence(timeout: 10), app.debugDescription)
+    let row = app.descendants(matching: .any).matching(NSPredicate(
+      format: "label CONTAINS %@", "Invented Table House")).firstMatch
+    XCTAssertTrue(row.waitForNonExistence(timeout: 10), app.debugDescription)
     selectSidebar("Next visit", in: app)
     let retry = app.buttons["Try after all"].firstMatch
     XCTAssertTrue(app.descendants(matching: .any)["stay-trip-map"].firstMatch.waitForExistence(timeout: 10))

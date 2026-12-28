@@ -34,13 +34,6 @@ public struct ComingUpBookings: Equatable, Sendable {
       case let .table(table, _): table.place.id
       }
     }
-
-    public var event: AppEvent? {
-      switch self {
-      case let .pin(pin): BookingCalendarPlan.event(for: pin)
-      case let .table(table, date): BookingCalendarPlan.event(for: table, opensAt: date)
-      }
-    }
   }
 
   public let waiting: [Waiting]
@@ -72,7 +65,9 @@ public struct ComingUpBookings: Equatable, Sendable {
   public static func isOnCalendar(_ event: AppEvent, among observed: [CalendarObservedEvent]) -> Bool {
     observed.contains {
       $0.title == event.title && $0.startDate == event.start
-        && ($0.notes.map(BookingCalendarPlan.markerIsPresent) ?? false)
+        && ($0.notes?.components(separatedBy: .newlines).contains {
+          $0.trimmingCharacters(in: .whitespaces) == BookingCalendarPlan.marker
+        } ?? false)
     }
   }
 }

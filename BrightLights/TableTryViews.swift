@@ -7,6 +7,7 @@ import SwiftUI
 struct TableTryRow: View {
   let tableTry: TableTry
   let now: Date
+  var showOnlyOpenDays = false
 
   var body: some View {
     if let url = tableTry.place.facts.bookingURL.flatMap(URL.init(string:)) {
@@ -18,8 +19,13 @@ struct TableTryRow: View {
 
   private var label: some View {
     VStack(alignment: .leading, spacing: 3) {
-      Text(tableTry.comingUpLabel(now: now))
-      if let detail = tableTry.comingUpDetail(now: now) {
+      if showOnlyOpenDays {
+        Text("\(tableTry.place.name) · \(TableTry.dayRanges(tableTry.openDays(now: now)))")
+        Text("Open now").font(.caption).foregroundStyle(.secondary)
+      } else {
+        Text(tableTry.comingUpLabel(now: now))
+      }
+      if !showOnlyOpenDays, let detail = tableTry.comingUpDetail(now: now) {
         Text(detail).font(.caption).foregroundStyle(.secondary)
       }
     }

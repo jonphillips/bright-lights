@@ -378,6 +378,7 @@ private struct WhatsOnScreen: View {
   @Environment(\.scenePhase) private var scenePhase
   @Dependency(\.calendarReader) private var calendarReader
   @State private var calendarEvents: [CalendarObservedEvent] = []
+  @State private var bookingClock = Date.now
   #if os(iOS)
   @State private var selectedBookingEvent: AppEvent?
   #endif
@@ -423,14 +424,31 @@ private struct WhatsOnScreen: View {
         NavigationStack { PassedListingsView(items: passedItems) }
       }
       .tableActionsPresentation(tableModel)
-      .onAppear { readBookingEvents(ComingUpBookings(stayOpenings, now: dateNow).waiting) }
-      .onChange(of: ComingUpBookings(stayOpenings, now: dateNow).waiting) { _, rows in readBookingEvents(rows) }
+      .task(id: stayOpenings) {
+        bookingClock = dateNow
+        while !Task.isCancelled {
+          let now = dateNow
+          let times = stayOpenings.pinned.map(\.opensAt)
+            + stayOpenings.tries.flatMap { table -> [Date] in
+              guard case let .opens(nights) = table.booking else { return [] }
+              return nights.map(\.opensAt)
+            }
+          guard let next = times.filter({ $0 > now }).min() else { return }
+          do { try await Task.sleep(for: .seconds(next.timeIntervalSince(now))) } catch { return }
+          bookingClock = dateNow
+        }
+      }
+      .onAppear { readBookingEvents(ComingUpBookings(stayOpenings, now: bookingClock).waiting) }
+      .onChange(of: ComingUpBookings(stayOpenings, now: bookingClock).waiting) { _, rows in readBookingEvents(rows) }
       .onChange(of: scenePhase) { _, phase in
-        if phase == .active { readBookingEvents(ComingUpBookings(stayOpenings, now: dateNow).waiting) }
+        if phase == .active {
+          bookingClock = dateNow
+          readBookingEvents(ComingUpBookings(stayOpenings, now: bookingClock).waiting)
+        }
       }
       #if os(iOS)
       .sheet(item: $selectedBookingEvent, onDismiss: {
-        readBookingEvents(ComingUpBookings(stayOpenings, now: dateNow).waiting)
+        readBookingEvents(ComingUpBookings(stayOpenings, now: bookingClock).waiting)
       }) { BookingEventEditor(event: $0) }
       #endif
   }
@@ -492,9 +510,9 @@ private struct WhatsOnScreen: View {
   private func tableTryRow(_ tableTry: TableTry, opensAt: Date? = nil) -> some View {
     let pin = stayPlanItems.first { $0.stayID == tableTry.stay.id && $0.placeID == tableTry.place.id }
     return VStack(alignment: .leading, spacing: 6) {
-      TableTryRow(tableTry: tableTry, now: dateNow)
+      TableTryRow(tableTry: tableTry, now: bookingClock, showOnlyOpenDays: opensAt == nil && tableTry.nextOpening(now: bookingClock) != nil)
       ComingUpTableActions(table: tableTry, pin: pin, model: tableModel)
-      if let opensAt { bookingCalendarControl(BookingCalendarPlan.event(for: tableTry, opensAt: opensAt)) }
+      if let opensAt { bookingCalendarControl(BookingCalendarPlan.event(for: tableTry, opensAt: opensAt, now: bookingClock)) }
     }
     .tableActions(place: tableTry.place, stay: tableTry.stay, pin: pin, model: tableModel)
   }
@@ -505,7 +523,7 @@ private struct WhatsOnScreen: View {
 
   private var comingUpContent: some View {
     let openings = stayOpenings
-    let bookings = ComingUpBookings(openings, now: dateNow)
+    let bookings = ComingUpBookings(openings, now: bookingClock)
     let deadlines = mixedDeadlines(bookings)
     let openTries = bookings.openTables
     let hasDeadlines = !deadlines.isEmpty || !projection.deadlines.closing.isEmpty || !projection.deadlines.ending.isEmpty
