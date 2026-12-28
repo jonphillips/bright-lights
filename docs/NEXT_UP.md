@@ -1,6 +1,6 @@
-# Next Up — Rounds don't wait, and deleting a page doesn't crash
+# Next Up — Coming up says it once, and my own New York calendar
 
-**Slices:** effort `rounds-dont-wait`
-**Briefs:** [docs/efforts/rounds-dont-wait.md](efforts/rounds-dont-wait.md)
+**Slices:** effort `coming-up-and-my-calendar`
+**Briefs:** [docs/efforts/coming-up-and-my-calendar.md](efforts/coming-up-and-my-calendar.md)
 **Done when:** per the brief
 **Owed:** see [device-passes.md](device-passes.md)

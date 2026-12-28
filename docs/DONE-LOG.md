@@ -3,6 +3,13 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-28 — Rounds don't wait, and deleting a page doesn't crash (`effort/rounds-dont-wait`)
+
+- **Result:** Capture page edits read and write the current list synchronously. Browser reads continue across navigation, coalesce requests, and reuse results for 30 minutes.
+- **Verification:** Ran against 66eb999 (pushed to origin/effort/rounds-dont-wait). Passed: scripts/app-tests CaptureAndResponsivenessUITests; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled YES -parallel-testing-worker-count 3 -only-testing:BrightLightsTests -only-testing:Bright; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
+- **Waits:** 16 polls (0 short), 1.6M of 8.5M input
+- **Owed:** rounds-dont-wait's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-27 — Merges keep everything on your other devices (`effort/merges-reach-other-devices`)
 
 - **Result:** Added replay tests for source and household merges, checking surviving parents and references on the receiving database. Corrected suggested stays to depart on the last day of all-day events.
