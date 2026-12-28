@@ -153,33 +153,12 @@ public struct CapturePage: Codable, Equatable, Identifiable, Sendable {
     return CapturePage(title: title(from: "", url: url), url: url.absoluteString)
   }
 
-  public static func removing(at offsets: IndexSet, from pages: [CapturePage]) -> [CapturePage] {
-    pages.enumerated().filter { !offsets.contains($0.offset) }.map(\.element)
-  }
-
-  public static func renaming(at index: Int, to title: String, in pages: [CapturePage]) -> [CapturePage] {
-    guard pages.indices.contains(index) else { return pages }
-    var result = pages
-    result[index].title = title
-    return result
-  }
-
   public static func moving(_ pages: [CapturePage], ids: [String], before anchor: String?) -> [CapturePage] {
     let moving = ids.compactMap { id in pages.first { $0.id == id } }
     var remaining = pages.filter { !ids.contains($0.id) }
     let insertion = anchor.flatMap { id in remaining.firstIndex { $0.id == id } } ?? remaining.endIndex
     remaining.insert(contentsOf: moving, at: insertion)
     return remaining
-  }
-
-  public static func moving(_ pages: [CapturePage], from source: IndexSet, to destination: Int) -> [CapturePage] {
-    var result = pages
-    let moving = source.sorted().compactMap { result.indices.contains($0) ? result[$0] : nil }
-    for index in source.sorted(by: >) where result.indices.contains(index) { result.remove(at: index) }
-    let removedBeforeDestination = source.filter { $0 < destination }.count
-    let insertion = min(max(0, destination - removedBeforeDestination), result.count)
-    result.insert(contentsOf: moving, at: insertion)
-    return result
   }
 
   public static func title(from pageTitle: String, url: URL) -> String {

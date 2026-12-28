@@ -6,6 +6,7 @@ import Clocks
 import Dependencies
 import DependenciesTestSupport
 import Foundation
+import LLMClientKit
 import SQLiteData
 import Testing
 @testable import BrightLights
@@ -40,7 +41,7 @@ struct BrowserListReadTests {
         return page
       }
     }
-    model.updateCapturePages(for: source) { CapturePage.moving($0, from: IndexSet(integer: 0), to: 1) }
+    model.updateCapturePages(for: source) { CapturePage.moving($0, ids: [pages[0].id], before: pages[2].id) }
     let saved = try database.read { try Source.find(source.id).fetchOne($0) }
     #expect(saved?.capturePageList == [CapturePage(title: "Renamed", url: pages[2].url)])
     #expect(model.errorMessage == nil)
@@ -120,6 +121,54 @@ struct BrowserListReadTests {
     #expect(model.canAdvanceRound)
     await gate.release()
     await task.value
+  }
+
+  @Test("leaving a walk's page puts the new page on screen")
+  func leavingWalkTracksNewPage() async {
+    let source = Source(id: UUID(), householdID: UUID(), registryID: "test", name: "Test",
+      type: "venue", priority: "core", area: "NYC", mode: .manual, method: "fixture",
+      listingURL: "https://example.com", registeredHosts: "[\"example.com\"]", cadence: "weekly",
+      capturePages: CapturePage.encode([CapturePage(title: "Page", url: "https://example.com/first")]))
+    let next = URL(string: "https://example.com/next")!
+    let model = BrowserModel()
+    let report = BrowserCaptureReport(sourceID: source.id, sourceName: source.name, listings: [],
+      rowsWritten: 0, newListings: 0, warnings: [], rung: nil, modelCalls: 0)
+    model.navigationStarted(to: URL(string: "https://example.com/first"), sources: [source])
+    model.captureAll(source: source)
+    model.navigationStarted(to: next, sources: [source])
+    #expect(!model.isWalkingCapture)
+    await model.readPage(source: source, url: next, passive: true) { report }
+    #expect(model.report == report)
+  }
+
+  @Test("a page given to another source from the picker shows its read, and again on return")
+  func pickedSourceOwnsVisibleRead() async {
+    func source(_ name: String) -> Source {
+      Source(id: UUID(), householdID: UUID(), registryID: name, name: name,
+        type: "venue", priority: "core", area: "NYC", mode: .manual, method: "fixture",
+        listingURL: "https://example.com", registeredHosts: "[\"example.com\"]", cadence: "weekly")
+    }
+    let open = source("Open")
+    let picked = source("Picked")
+    let url = URL(string: "https://unclaimed.example/show")!
+    await withDependencies {
+      $0.apiKeyStore = APIKeyStore(read: { _ in nil }, write: { _, _ in })
+    } operation: {
+      let model = BrowserModel()
+      model.currentRoundsSource = open
+      model.navigationStarted(to: url, sources: [open, picked])
+      model.pendingPage = (url, "<main>Show</main>")
+      model.choose(picked)
+      for _ in 0..<10_000 where model.captureError == nil && model.offscreenFailure == nil {
+        try? await Task.sleep(for: .milliseconds(1))
+      }
+      #expect(model.captureError == BrowserCaptureError.noModelKey.localizedDescription)
+      #expect(model.offscreenFailure == nil)
+      model.navigationStarted(to: URL(string: "https://example.com"), sources: [open, picked])
+      #expect(model.captureError == nil)
+      model.navigationStarted(to: url, sources: [open, picked])
+      #expect(model.captureError != nil)
+    }
   }
 
   @Test("sources sharing a URL do not share visible read state")

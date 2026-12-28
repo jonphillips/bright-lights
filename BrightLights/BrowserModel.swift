@@ -75,6 +75,7 @@ final class BrowserModel {
   private(set) var reads: [BrowserReadKey: BrowserReadState] = [:]
   private(set) var visibleURL: URL?
   private var visibleSourceID: Source.ID?
+  private var chosenSourceIDs: [URL: Source.ID] = [:]
   private(set) var offscreenFailure: String?
   var errorMessage: String?
 
@@ -209,18 +210,18 @@ final class BrowserModel {
   func choose(_ source: Source) {
     guard let (url, html) = pendingPage else { return }
     pendingPage = nil
+    if let documentURL = Self.documentURL(url) {
+      chosenSourceIDs[documentURL] = source.id
+      if visibleURL == documentURL { visibleSourceID = source.id }
+    }
     Task { await runCapture(source: source, url: url, html: html) }
   }
 
   func navigationStarted(to url: URL?, sources: [Source] = []) {
-    if isWalkingCapture {
-      guard Self.documentURL(url) == Self.documentURL(expectedWalkURL) else { cancelCaptureWalk(); return }
-    } else {
-      cancelCaptureWalk()
-    }
+    if !isWalkingCapture || Self.documentURL(url) != Self.documentURL(expectedWalkURL) { cancelCaptureWalk() }
     visibleURL = Self.documentURL(url)
     visibleSourceID = url.flatMap { SourcePageMatcher.source(for: $0, among: sources, currentSource: currentRoundsSource)?.id }
-      ?? currentRoundsSource?.id
+      ?? visibleURL.flatMap { chosenSourceIDs[$0] } ?? currentRoundsSource?.id
     offscreenFailure = nil
     switch listReadState {
     case let .reading(id, documentURL, _, task) where Self.documentURL(url) != documentURL:
@@ -288,7 +289,10 @@ final class BrowserModel {
         try await scrollUntilSettled()
         try checkWalkContinues()
         guard let html = await page.currentDOM(), !html.isEmpty else { throw WalkError.emptyPage }
+        // The engine finishes a read whoever cancels, so text taken during a navigation must stop here.
+        try Task.checkCancellation()
         let report = try await captureEngine.capture(source: source, pageURL: url, html: html, in: database)
+        reads[BrowserReadKey(sourceID: source.id, url: Self.documentURL(url) ?? url)] = .finished(report, date.now)
         try Task.checkCancellation()
         if report.readByMac {
           capturePageProgress[index].outcome = .readByMac

@@ -202,7 +202,8 @@ struct CaptureScreen: View {
         try? await passiveClock.sleep(for: .seconds(1))
         guard !Task.isCancelled, model.page.url == url, !model.page.isLoading else { return }
         model.beginArmedListPhotoRead(at: url)
-        guard let html = await model.page.currentDOM(), !html.isEmpty else { return }
+        guard let html = await model.page.currentDOM(), !html.isEmpty,
+          !Task.isCancelled, model.page.url == url else { return }
         await model.captureAutomatically(at: url, html: html, sources: sources)
       }
     }
