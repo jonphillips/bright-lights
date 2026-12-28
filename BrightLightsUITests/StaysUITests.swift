@@ -451,6 +451,21 @@ final class StaysUITests: BrightLightsUITestCase {
     XCTAssertTrue(booked.waitForExistence(timeout: 10), app.debugDescription)
   }
 
+  func testNotThisTimeInComingUpOffersTryAfterAll() {
+    let app = launchSeededApp(
+      extraArguments: ["-BrightLightsNextStayUITest", "-BrightLightsTableTryUITest"], staySeedDate: Date())
+    selectSidebar("Coming up", in: app)
+    let skip = app.buttons["Not this time"].firstMatch
+    XCTAssertTrue(skip.waitForExistence(timeout: 10), app.debugDescription)
+    skip.tap()
+    XCTAssertTrue(skip.waitForNonExistence(timeout: 10), app.debugDescription)
+    selectSidebar("Next visit", in: app)
+    let retry = app.buttons["Try after all"].firstMatch
+    XCTAssertTrue(app.descendants(matching: .any)["stay-trip-map"].firstMatch.waitForExistence(timeout: 10))
+    for _ in 0..<8 where !(retry.exists && retry.isHittable) { scrollTripList(in: app) }
+    XCTAssertTrue(retry.exists && retry.isHittable, app.debugDescription)
+  }
+
   func testComingUpListsDeadlinesBeforeStays() {
     let app = launchCalendarApp(["-BrightLightsTripPlanUITest"])
     selectSidebar("Coming up", in: app)

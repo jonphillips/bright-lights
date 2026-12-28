@@ -194,6 +194,62 @@ import Testing
     #expect(BookingCalendarPlan.desired(openings: [], tries: [passed], now: after).isEmpty)
   }
 
+  @Test func comingUpChoosesTheFirstWaitingStayAndRevealsTheNext() throws {
+    let now = date("2027-01-01T12:00:00-05:00")
+    let place = place()
+    let stays = [
+      stay(),
+      stay(arrivesOn: date("2027-03-20T00:00:00-04:00"), departure: .booked(date("2027-03-22T00:00:00-04:00"))),
+      stay(arrivesOn: date("2027-03-25T00:00:00-04:00"), departure: .booked(date("2027-03-27T00:00:00-04:00"))),
+    ]
+    func rows(_ stays: [Stay], at date: Date) -> ComingUpBookings {
+      ComingUpBookings(StayOpenings(places: [place], stays: stays, planItems: [], outcomes: [], now: date), now: date)
+    }
+    #expect(rows(Array(stays.reversed()), at: now).waiting.map(\.arrival) == [stays[0].arrivesOn])
+    #expect(rows(Array(stays.dropFirst()), at: now).waiting.map(\.arrival) == [stays[1].arrivesOn])
+    let partial = rows(stays, at: date("2027-02-12T12:00:00-05:00"))
+    #expect(partial.waiting.count == 1)
+    #expect(partial.openTables.contains { $0.stay.id == stays[0].id } == false)
+  }
+
+  @Test func comingUpKeepsOpenPinsAndChoosesEarlierStayForMonthlyTies() throws {
+    let now = date("2027-01-01T12:00:00-05:00")
+    let plain = place(trying: false)
+    let first = stay()
+    let second = stay(arrivesOn: date("2027-03-20T00:00:00-04:00"), departure: .open)
+    let pins = [first, second].map { StayPlanItem(id: UUID(), stayID: $0.id, placeID: plain.id, day: nil) }
+    let afterFirst = date("2027-02-12T12:00:00-05:00")
+    let rows = ComingUpBookings(StayOpenings(places: [plain], stays: [first, second], planItems: pins,
+      outcomes: [], now: afterFirst), now: afterFirst)
+    #expect(rows.openPins.map(\.stay.id) == [first.id])
+    #expect(rows.waiting.map(\.arrival) == [second.arrivesOn])
+
+    let monthly = place(rule: .monthly(dayOfMonth: 1, monthsAhead: 1, releaseTime: nil))
+    let tied = ComingUpBookings(StayOpenings(places: [monthly], stays: [second, first], planItems: [],
+      outcomes: [], now: now), now: now)
+    #expect(tied.waiting.map(\.arrival) == [first.arrivesOn])
+  }
+
+  @Test func calendarMarksRequireTheMarkerTitleAndTime() throws {
+    let now = date("2027-01-01T12:00:00-05:00")
+    let table = try #require(TableTry(place: place(), stay: stay(), now: now))
+    let event = try #require(BookingCalendarPlan.desired(openings: [], tries: [table], now: now).first)
+    #expect(BookingCalendarPlan.event(for: table, opensAt: event.start) == event)
+    func observed(title: String, start: Date, notes: String?) -> CalendarObservedEvent {
+      CalendarObservedEvent(id: "test", title: title, notes: notes, startDate: start, endDate: event.end, isAllDay: false,
+        calendarTitle: "Test")
+    }
+    let valid = observed(title: event.title, start: event.start, notes: event.notes)
+    #expect(ComingUpBookings.isOnCalendar(event, among: [valid]))
+    for invalid in [
+      observed(title: "Other", start: event.start, notes: event.notes),
+      observed(title: event.title, start: event.start.addingTimeInterval(1), notes: event.notes),
+      observed(title: event.title, start: event.start, notes: nil),
+    ] {
+      #expect(!ComingUpBookings.isOnCalendar(event, among: [invalid]))
+    }
+  }
+
   private func place(
     rule: BookingWindowRule? = .daysAhead(30, releaseTime: LocalTime(hour: 9, minute: 0)),
     trying: Bool = true, standing: PlaceStanding = .toTry(.normal), meals: Meals = Meals([.dinner]),

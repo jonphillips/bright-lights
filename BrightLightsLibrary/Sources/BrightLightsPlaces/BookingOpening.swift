@@ -167,6 +167,22 @@ public enum BookingCalendarPlan {
     return pinned + trying
   }
 
+  public static func markerIsPresent(_ notes: String) -> Bool {
+    notes.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(marker)
+  }
+
+  public static func event(for opening: BookingOpening) -> AppEvent? {
+    event(key: opening.id, place: opening.place, target: opening.targetDescription, opensAt: opening.opensAt, note: nil)
+  }
+
+  public static func event(for table: TableTry, opensAt: Date) -> AppEvent? {
+    guard case let .opens(nights) = table.booking,
+      let first = nights.first(where: { $0.opensAt == opensAt })
+    else { return nil }
+    return event(key: table.id, place: table.place, target: "for \(BookingOpening.targetDate(first.day))",
+      opensAt: opensAt, note: nights.contains { $0.opensAt > opensAt } ? laterNightsNote : nil)
+  }
+
   static let laterNightsNote = "Other nights open after this. See Coming up."
 
   private static func event(key: String, place: Place, target: String, opensAt: Date, note: String?) -> AppEvent? {

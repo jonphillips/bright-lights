@@ -7,7 +7,7 @@ Summary: Coming up shows a restaurant's next booking opening once, not once per 
 [ADR-0019 Amendment 3](../decisions/0019-the-calendar-and-stays.md) (S2). Read the amendment for the slice you're building.
 Each slice is one dispatch and one PR, in this order. S1's PR sets `NEXT_UP.md` to S2.
 
-- [ ] **S1** — Coming up
+- [x] **S1** — Coming up
 - [ ] **S2** — My New York calendar
 
 ## S1 — Coming up

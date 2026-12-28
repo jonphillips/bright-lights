@@ -400,9 +400,3 @@ public struct StayCalendarProjection: Sendable {
     return 6_371_000 * 2 * atan2(sqrt(value), sqrt(1 - value))
   }
 }
-
-private extension BookingCalendarPlan {
-  static func markerIsPresent(_ notes: String) -> Bool {
-    notes.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(marker)
-  }
-}
