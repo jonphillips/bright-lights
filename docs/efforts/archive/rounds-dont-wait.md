@@ -3,7 +3,7 @@
 Status: Ready
 Summary: Deleting MultiCapture pages no longer crashes or brings a deleted page back. In a round, Next and Round done work while a page is being read, a read keeps going after you leave its page, and coming back doesn't read it again. No schema change.
 
-**Implements:** [ADR-0005 Amendment 8](../decisions/0005-rounds-and-browser-capture.md), and a crash Jon hit on 2026-12-28
+**Implements:** [ADR-0005 Amendment 8](../../decisions/0005-rounds-and-browser-capture.md), and a crash Jon hit on 2026-12-28
 (build 250, iPad). One dispatch, one PR. Do D1 first.
 
 - [ ] Dispatch 1 — D1 and D2

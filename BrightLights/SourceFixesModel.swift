@@ -35,18 +35,20 @@ final class SourceFixesModel {
     }
   }
 
-  func updateCapturePages(_ pages: [CapturePage], for source: Source, confirmAddition: Bool = false) {
-    let encoded = CapturePage.encode(pages)
-    Task {
-      do {
-        try await database.write { db in
-          try Source.find(source.id).update { $0.capturePages = #bind(encoded) }.execute(db)
-        }
-        if confirmAddition {
-          confirmationMessage = "Added to \(source.name) · \(pages.count) \(pages.count == 1 ? "page" : "pages")"
-        }
-      } catch { errorMessage = error.localizedDescription }
-    }
+  func updateCapturePages(for source: Source, confirmAddition: Bool = false,
+    _ change: ([CapturePage]) -> [CapturePage]
+  ) {
+    do {
+      let pages = try database.write { db in
+        guard let stored = try Source.find(source.id).fetchOne(db) else { return [CapturePage]() }
+        let pages = change(stored.capturePageList)
+        try Source.find(source.id).update { $0.capturePages = #bind(CapturePage.encode(pages)) }.execute(db)
+        return pages
+      }
+      if confirmAddition {
+        confirmationMessage = "Added to \(source.name) · \(pages.count) \(pages.count == 1 ? "page" : "pages")"
+      }
+    } catch { errorMessage = error.localizedDescription }
   }
 
   func clearConfirmation() {

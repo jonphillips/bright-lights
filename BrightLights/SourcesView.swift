@@ -76,7 +76,7 @@ struct SourceDetailView: View {
   @FetchAll private var reactions: [Reaction]
   @State private var showingFlagPrompt = false
   @State private var flagNote = ""
-  @State private var renamingCapturePage: Int?
+  @State private var renamingCapturePage: String?
   @State private var capturePageTitle = ""
   @State private var showingAddCapturePageURL = false
   @State private var showingCapturePageURLIssue = false
@@ -152,10 +152,9 @@ struct SourceDetailView: View {
         } else {
           let pages = source.capturePageList
           ForEach(pages) { page in
-            let index = pages.firstIndex(of: page) ?? 0
             Button {
               capturePageTitle = page.title
-              renamingCapturePage = index
+              renamingCapturePage = page.id
             } label: {
               VStack(alignment: .leading) {
                 Text(page.title).foregroundStyle(.primary)
@@ -164,18 +163,22 @@ struct SourceDetailView: View {
             }
             .swipeActions {
               Button("Delete", systemImage: "trash", role: .destructive) {
-                sourceFixes.updateCapturePages(CapturePage.removing(at: IndexSet(integer: index), from: source.capturePageList), for: source)
+                sourceFixes.updateCapturePages(for: source) { $0.filter { $0.id != page.id } }
               }
             }
           }
           .onMove { offsets, destination in
-            sourceFixes.updateCapturePages(CapturePage.moving(source.capturePageList, from: offsets, to: destination), for: source)
+            let movingIDs = offsets.sorted().filter { pages.indices.contains($0) }.map { pages[$0].id }
+            let anchor = pages.indices.first { $0 >= destination && !offsets.contains($0) }.map { pages[$0].id }
+            sourceFixes.updateCapturePages(for: source) { current in
+              CapturePage.moving(current, ids: movingIDs, before: anchor)
+            }
           }
         }
         if let currentPage,
           !source.capturePageList.contains(where: { canonicalPageURL($0.url) == canonicalPageURL(currentPage.url) }) {
           Button {
-            sourceFixes.updateCapturePages(CapturePage.adding(currentPage, to: source.capturePageList), for: source)
+            sourceFixes.updateCapturePages(for: source) { CapturePage.adding(currentPage, to: $0) }
           } label: {
             VStack(alignment: .leading) {
               Text("Add the page you're on")
@@ -225,8 +228,14 @@ struct SourceDetailView: View {
     )) {
       TextField("Title", text: $capturePageTitle)
       Button("Save") {
-        if let index = renamingCapturePage {
-          sourceFixes.updateCapturePages(CapturePage.renaming(at: index, to: capturePageTitle.trimmingCharacters(in: .whitespacesAndNewlines), in: source.capturePageList), for: source)
+        if let id = renamingCapturePage {
+          sourceFixes.updateCapturePages(for: source) { pages in
+            pages.map { page in
+              var page = page
+              if page.id == id { page.title = capturePageTitle.trimmingCharacters(in: .whitespacesAndNewlines) }
+              return page
+            }
+          }
         }
         renamingCapturePage = nil
       }
@@ -271,7 +280,7 @@ struct SourceDetailView: View {
       showingCapturePageURLIssue = true
       return
     }
-    sourceFixes.updateCapturePages(CapturePage.adding(page, to: source.capturePageList), for: source)
+    sourceFixes.updateCapturePages(for: source) { CapturePage.adding(page, to: $0) }
   }
 
   private func canonicalPageURL(_ value: String) -> String? {

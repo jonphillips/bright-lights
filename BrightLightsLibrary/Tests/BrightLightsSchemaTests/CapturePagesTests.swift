@@ -15,9 +15,7 @@ struct CapturePagesTests {
     let first = CapturePage(title: "Recommended", url: "https://example.com/recommended#one")
     let second = CapturePage(title: "Popular", url: "https://example.com/popular")
     #expect(CapturePage.adding(CapturePage(title: "Duplicate", url: "https://example.com/recommended#two"), to: [first]) == [first])
-    #expect(CapturePage.removing(at: IndexSet(integer: 0), from: [first, second]) == [second])
-    #expect(CapturePage.renaming(at: 1, to: "New name", in: [first, second])[1].title == "New name")
-    #expect(CapturePage.moving([first, second], from: IndexSet(integer: 0), to: 2) == [second, first])
+    #expect(CapturePage.moving([first, second], ids: [first.id], before: nil) == [second, first])
   }
 
   @Test func trimsSiteNameAndFallsBackToURLPath() {

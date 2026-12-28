@@ -519,7 +519,7 @@ struct PlacesView: View {
                 .swipeActions(edge: .trailing) {
                   Button("Not for us", systemImage: "xmark.circle") { markNotForUs(row.place) }
                     .tint(.orange)
-                  Button("Delete", systemImage: "trash", role: .destructive) { deletingPlace = row.place }
+                  Button("Delete", systemImage: "trash") { deletingPlace = row.place }.tint(.red)
                 }
                 .listRowBackground(selectedPlaceID == row.place.id ? Color.accentColor.opacity(0.08) : nil)
               }
@@ -1981,8 +1981,8 @@ struct PlaceDetailView: View {
       catch { errorMessage = error.localizedDescription } }
   }
   private func deleteVisit(_ visit: PlaceVisit) {
-    Task { do { try await database.write { db in try PlaceOperations.deleteVisit(visit.id, in: db) } }
-      catch { errorMessage = error.localizedDescription } }
+    do { try database.write { db in try PlaceOperations.deleteVisit(visit.id, in: db) } }
+    catch { errorMessage = error.localizedDescription }
   }
   private func readHoursFromWebsiteAgain() {
     let now = dateNow

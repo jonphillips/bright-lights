@@ -122,6 +122,35 @@ final class CaptureAndResponsivenessUITests: BrightLightsUITestCase {
     XCTAssertTrue(app.buttons["Done"].exists, app.debugDescription)
   }
 
+  func testDeletingTwoCapturePagesKeepsOnlyTheThird() {
+    let app = launchSeededApp()
+    selectSidebar("Capture", in: app)
+    let source = app.buttons["capture-source-fictional-settings-ui-test"].firstMatch
+    revealInDetailPane(source, in: app)
+    source.tap()
+    let actions = app.buttons["Fictional Settings Test Source actions"]
+    XCTAssertTrue(actions.waitForExistence(timeout: 5))
+    actions.tap()
+    app.buttons["Source settings…"].tap()
+    XCTAssertTrue(app.navigationBars["Fictional Settings Test Source"].waitForExistence(timeout: 10))
+    func row(_ title: String) -> XCUIElement {
+      app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+    }
+    let first = row("Fictional Recommended Page")
+    let second = row("Fictional Popular Page")
+    let third = row("Fictional Upcoming Page")
+    for _ in 0..<12 where !first.exists { app.swipeUp() }
+    XCTAssertTrue(first.waitForExistence(timeout: 10))
+    first.swipeLeft()
+    app.buttons["Delete"].firstMatch.tap()
+    second.swipeLeft()
+    app.buttons["Delete"].firstMatch.tap()
+    XCTAssertTrue(third.waitForExistence(timeout: 10))
+    XCTAssertFalse(first.exists)
+    XCTAssertFalse(second.exists)
+    XCTAssertTrue(app.buttons["Done"].exists)
+  }
+
   func testAddingThisPageToMultiCaptureReportsThePageCount() {
     let app = launchSeededApp()
     selectSidebar("Capture", in: app)
@@ -135,7 +164,7 @@ final class CaptureAndResponsivenessUITests: BrightLightsUITestCase {
     XCTAssertTrue(add.waitForExistence(timeout: 10), app.debugDescription)
     add.tap()
     let report = app.descendants(matching: .any).matching(NSPredicate(
-      format: "label CONTAINS %@", "Added to Fictional Settings Test Source · 3 pages"
+      format: "label CONTAINS %@", "Added to Fictional Settings Test Source · 4 pages"
     )).firstMatch
     XCTAssertTrue(report.waitForExistence(timeout: 10), app.debugDescription)
   }

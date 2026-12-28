@@ -273,13 +273,76 @@ struct RoundsAndBrowserCaptureTests {
     } operation: {
       let first = try await engine.capture(source: source, pageURL: pageURL, html: "<main>New show</main>", in: database)
       let repeated = try await engine.capture(source: source, pageURL: pageURL, html: "<main>New show</main>", in: database)
+      let refreshed = try await engine.capture(source: source, pageURL: pageURL, html: "<main>New show</main>",
+        in: database, refreshCompleted: true)
       let changed = try await engine.capture(source: source, pageURL: pageURL, html: "<main>Changed show</main>", in: database)
-      return (first, repeated, changed)
+      return (first, repeated, changed, refreshed)
     }
     #expect(reports.0.modelCalls == 1)
     #expect(reports.1.modelCalls == 1)
     #expect(reports.1.rowsWritten == 0)
     #expect(reports.2.modelCalls == 1)
+    #expect(reports.3.modelCalls == 1)
+    #expect(await calls.count() == 3)
+  }
+
+  @Test func concurrentBrowserCapturesSurviveCallerCancellation() async throws {
+    let householdID = try await database.write { try Household.ensureDefault(in: $0, sharing: { _ in .private }).id }
+    let source = Source(id: UUID(), householdID: householdID, registryID: "concurrent", name: "Test",
+      type: "venue", priority: "core", area: "NYC", mode: .manual, method: "structured_html",
+      listingURL: "https://example.com/events", registeredHosts: "[\"example.com\"]", cadence: "weekly")
+    try await database.write { db in try Source.insert { Source.Draft(source) }.execute(db) }
+    let gate = CaptureModelGate()
+    let calls = CaptureModelCallCounter()
+    let engine = BrowserCapture()
+    let output = #"{"listings":[{"title":"Invented Show","performers":[],"room":"Hall","startsAt":"2030-03-12T20:00:00","opensAt":"","closesAt":"","eventURL":"https://example.com/show","ticketURL":"","onSaleDate":"","status":"listed"}]}"#
+    try await withDependencies {
+      $0.apiKeyStore = APIKeyStore(read: { _ in "test-key" }, write: { _, _ in })
+      $0.modelClient = StubModelClient { _ in
+        await calls.increment()
+        await gate.hold()
+        return ModelResponse(text: output)
+      }
+    } operation: {
+      let url = URL(string: source.listingURL)!
+      let first = Task { try await engine.capture(source: source, pageURL: url, html: "<main>Show</main>", in: database) }
+      await gate.waitUntilStarted()
+      let second = Task { try await engine.capture(source: source, pageURL: url, html: "<main>Show</main>", in: database) }
+      for _ in 0..<10_000 {
+        if await engine.coalescedRequests > 0 { break }
+        await Task.yield()
+      }
+      #expect(await engine.coalescedRequests == 1)
+      first.cancel()
+      await gate.release()
+      let reports = try await (first.value, second.value)
+      #expect(reports.0.listings.map(\.title) == ["Invented Show"])
+      #expect(reports.1.listings.map(\.title) == ["Invented Show"])
+    }
+    #expect(await calls.count() == 1)
+    let titles = try await database.read { db in try Listing.where { $0.sourceID.eq(source.id) }.fetchAll(db).map(\.title) }
+    #expect(titles == ["Invented Show"])
+  }
+
+  @Test func failedBrowserCaptureIsNotCached() async throws {
+    let source = self.source("Retry", mode: .manual)
+    let calls = CaptureModelCallCounter()
+    let engine = BrowserCapture()
+    try await withDependencies {
+      $0.apiKeyStore = APIKeyStore(read: { _ in "test-key" }, write: { _, _ in })
+      $0.modelClient = StubModelClient { _ in
+        await calls.increment()
+        if await calls.count() == 1 { throw CaptureTestError.failed }
+        return ModelResponse(text: #"{"listings":[]}"#)
+      }
+    } operation: {
+      let url = URL(string: source.listingURL)!
+      do {
+        _ = try await engine.capture(source: source, pageURL: url, html: "<main>Shows</main>", in: database)
+        Issue.record("Expected the first read to fail")
+      } catch CaptureTestError.failed {}
+      _ = try await engine.capture(source: source, pageURL: url, html: "<main>Shows</main>", in: database)
+    }
     #expect(await calls.count() == 2)
   }
 
@@ -380,4 +443,26 @@ private actor CaptureModelCallCounter {
   private var value = 0
   func increment() { value += 1 }
   func count() -> Int { value }
+}
+
+private enum CaptureTestError: Error { case failed }
+
+private actor CaptureModelGate {
+  private var started = false
+  private var continuation: CheckedContinuation<Void, Never>?
+  private var waiters: [CheckedContinuation<Void, Never>] = []
+
+  func hold() async {
+    started = true
+    waiters.forEach { $0.resume() }
+    waiters.removeAll()
+    await withCheckedContinuation { continuation = $0 }
+  }
+
+  func waitUntilStarted() async {
+    guard !started else { return }
+    await withCheckedContinuation { waiters.append($0) }
+  }
+
+  func release() { continuation?.resume(); continuation = nil }
 }

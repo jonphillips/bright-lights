@@ -139,9 +139,9 @@ public final class LensModel {
     try await database.write { db in try PlaceLensOperations.renameShelf(id, title: title, now: now, in: db) }
   }
 
-  public func removeShelf(id: UUID) async throws {
+  public func removeShelf(id: UUID) throws {
     let now = dateNow
-    try await database.write { db in try PlaceLensOperations.removeShelf(id, now: now, in: db) }
+    try database.write { db in try PlaceLensOperations.removeShelf(id, now: now, in: db) }
   }
 
   public func moveShelf(id: UUID, to offset: Int) async throws {
