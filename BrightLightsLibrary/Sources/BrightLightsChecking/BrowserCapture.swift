@@ -45,6 +45,7 @@ public enum BrowserCaptureError: Error, LocalizedError, Sendable {
 public actor BrowserCapture {
   @Dependency(\.apiKeyStore) private var apiKeyStore
   private var cache: [String: BrowserCaptureReport] = [:]
+  private var inFlight: [String: Task<BrowserCaptureReport, Error>] = [:]
 
   public init() {}
 
@@ -59,6 +60,26 @@ public actor BrowserCapture {
       cached.newListings = 0
       return cached
     }
+    if let task = inFlight[cacheKey] {
+      var report = try await task.value
+      report.rowsWritten = 0
+      report.newListings = 0
+      return report
+    }
+    let task = Task {
+      try await self.performCapture(source: source, pageURL: pageURL, document: document,
+        in: database, now: now)
+    }
+    inFlight[cacheKey] = task
+    defer { inFlight[cacheKey] = nil }
+    let report = try await task.value
+    cache[cacheKey] = report
+    return report
+  }
+
+  private func performCapture(source: Source, pageURL: URL, document: PageDocument,
+    in database: any DatabaseWriter, now: Date
+  ) async throws -> BrowserCaptureReport {
     let engine = ExtractionEngine()
     let descriptor = source.extractionDescriptor
     let needsModel = !engine.hasDeterministicRung(document, sourceURL: pageURL, source: descriptor)
@@ -68,7 +89,6 @@ public actor BrowserCapture {
     let result = try await engine.extract(document, sourceURL: pageURL, source: descriptor, now: now)
     try Task.checkCancellation()
     if let report = Self.macReadReport(source: source, result: result) {
-      cache[cacheKey] = report
       return report
     }
     let extracted = Dictionary(result.listings.map { ($0.stableKey, $0) }, uniquingKeysWith: { first, _ in first })
@@ -109,7 +129,6 @@ public actor BrowserCapture {
       rowsWritten: writes, newListings: newCount, warnings: result.warnings,
       rung: rung, modelCalls: needsModel ? 1 : 0, skippedCovered: skippedCovered,
       skippedCoveredVenueNames: skippedCoveredVenueNames)
-    cache[cacheKey] = report
     Logger(subsystem: "com.jonphillips.BrightLights", category: "BrowserCapture")
       .info("source=\(source.id.uuidString, privacy: .public) page=\(pageURL.absoluteString, privacy: .private) listings=\(unique.count, privacy: .public) new=\(newCount, privacy: .public) rung=\(rung?.rawValue ?? "none", privacy: .public) modelCalls=\(report.modelCalls, privacy: .public)")
     return report

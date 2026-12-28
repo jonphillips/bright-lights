@@ -1,3 +1,4 @@
+import BrightLightsChecking
 import BrightLightsExtraction
 import BrightLightsPlaces
 import BrightLightsSchema
@@ -18,6 +19,86 @@ import Testing
 struct BrowserListReadTests {
   @Dependency(\.continuousClock, as: TestClock<Duration>.self) private var clock
   @Dependency(\.defaultDatabase) private var database
+
+  @Test("capture page edits use the stored list even with a stale source")
+  func staleCapturePageEdits() throws {
+    let householdID = try database.write { try Household.ensureDefault(in: $0, sharing: { _ in .private }).id }
+    let pages = (1...3).map { CapturePage(title: "Page \($0)", url: "https://example.com/\($0)") }
+    let source = Source(id: UUID(), householdID: householdID, registryID: "test", name: "Test",
+      type: "venue", priority: "core", area: "NYC", mode: .manual, method: "fixture",
+      listingURL: "https://example.com", registeredHosts: "[\"example.com\"]", cadence: "weekly",
+      capturePages: CapturePage.encode(pages))
+    try database.write { db in try Source.insert { Source.Draft(source) }.execute(db) }
+    let model = SourceFixesModel()
+    model.updateCapturePages(for: source) { $0.filter { $0.id != pages[0].id } }
+    model.updateCapturePages(for: source) { $0.filter { $0.id != pages[1].id } }
+    model.updateCapturePages(for: source) { current in
+      current.map { page in
+        var page = page
+        if page.id == pages[2].id { page.title = "Renamed" }
+        return page
+      }
+    }
+    model.updateCapturePages(for: source) { CapturePage.moving($0, from: IndexSet(integer: 0), to: 1) }
+    let saved = try database.read { try Source.find(source.id).fetchOne($0) }
+    #expect(saved?.capturePageList == [CapturePage(title: "Renamed", url: pages[2].url)])
+    #expect(model.errorMessage == nil)
+  }
+
+  @Test("reads continue across navigation and finish independently")
+  func pageReadsAreIndependent() async {
+    let source = Source(id: UUID(), householdID: UUID(), registryID: "test", name: "Test",
+      type: "venue", priority: "core", area: "NYC", mode: .manual, method: "fixture",
+      listingURL: "https://example.com", registeredHosts: "[\"example.com\"]", cadence: "weekly")
+    let first = URL(string: "https://example.com/first")!
+    let second = URL(string: "https://example.com/second")!
+    let model = BrowserModel()
+    let gate = PhotoRunGate()
+    let report = BrowserCaptureReport(sourceID: source.id, sourceName: source.name, listings: [],
+      rowsWritten: 0, newListings: 0, warnings: [], rung: nil, modelCalls: 0)
+    model.navigationStarted(to: first)
+    let task = Task {
+      await model.readPage(source: source, url: first, passive: true) {
+        await gate.hold()
+        return report
+      }
+    }
+    await gate.waitUntilStarted()
+    #expect(model.isReading)
+    model.navigationStarted(to: second)
+    #expect(!model.isReading)
+    #expect(model.runningReadCount == 1)
+    await model.readPage(source: source, url: second, passive: true) { report }
+    #expect(model.runningReadCount == 1)
+    #expect(model.report == report)
+    model.roundFinished = true
+    await gate.release()
+    await task.value
+    model.navigationStarted(to: first)
+    #expect(model.report == report)
+    await model.readPage(source: source, url: first, passive: true) {
+      Issue.record("A recent page should not be read again")
+      return report
+    }
+    #expect(model.runningReadCount == 0)
+  }
+
+  @Test("failed offscreen reads name their source and can be retried")
+  func failedPageCanBeRetried() async {
+    let source = Source(id: UUID(), householdID: UUID(), registryID: "test", name: "Test",
+      type: "venue", priority: "core", area: "NYC", mode: .manual, method: "fixture",
+      listingURL: "https://example.com", registeredHosts: "[\"example.com\"]", cadence: "weekly")
+    let url = URL(string: "https://example.com/first")!
+    let model = BrowserModel()
+    await model.readPage(source: source, url: url, passive: true) { throw CancellationError() }
+    #expect(model.offscreenFailure?.hasPrefix("Test · ") == true)
+    let report = BrowserCaptureReport(sourceID: source.id, sourceName: source.name, listings: [],
+      rowsWritten: 0, newListings: 0, warnings: [], rung: nil, modelCalls: 0)
+    await model.readPage(source: source, url: url, passive: true) { report }
+    model.navigationStarted(to: url)
+    #expect(model.report == report)
+    #expect(model.offscreenFailure == nil)
+  }
 
   @Test("navigation cancels a read and the discard notice expires")
   func navigationCancelsAndDismisses() async {

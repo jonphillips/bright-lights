@@ -112,7 +112,7 @@ struct LabelsSettingsView: View {
       Button("Delete", role: .destructive) { model?.destination = .deleteLabel(label.id) }
     }
     .swipeActions {
-      Button("Delete", systemImage: "trash", role: .destructive) { model?.destination = .deleteLabel(label.id) }
+      Button("Delete", systemImage: "trash") { model?.destination = .deleteLabel(label.id) }.tint(.red)
     }
   }
 

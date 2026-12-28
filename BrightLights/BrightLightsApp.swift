@@ -807,6 +807,7 @@ private func seedNavigationUITestData(householdID: UUID, includeCrashList: Bool,
     capturePages: CapturePage.encode([
       CapturePage(title: "Fictional Recommended Page", url: "https://example.com/recommended"),
       CapturePage(title: "Fictional Popular Page", url: "https://example.com/popular"),
+      CapturePage(title: "Fictional Upcoming Page", url: "https://example.com/upcoming"),
     ]), createdAt: now
   )
   try Source.upsert { Source.Draft(settingsSource) }.execute(db)

@@ -255,7 +255,7 @@ struct PlaceLensDetailView: View {
                 Section {
                   Text(problems.map(brokenShelfMessage).formatted()).font(.caption).foregroundStyle(.secondary)
                   if canFix(shelf.shelf.query) { Button("Fix", systemImage: "wrench") { openShelfEditor(shelf.shelf) } }
-                  Button("Remove shelf", systemImage: "trash", role: .destructive) { Task { await removeShelf(shelf.shelf.id) } }
+                  Button("Remove shelf", systemImage: "trash", role: .destructive) { removeShelf(shelf.shelf.id) }
                 } header: { Text(shelf.title) }
               }
             }
@@ -418,7 +418,7 @@ struct PlaceLensDetailView: View {
             }
           }
           .swipeActions(edge: .trailing) {
-            Button("Remove", systemImage: "trash", role: .destructive) { Task { await removeShelf(shelf.shelf.id) } }
+            Button("Remove", systemImage: "trash", role: .destructive) { removeShelf(shelf.shelf.id) }
           }
         }
         #if os(iOS)
@@ -587,8 +587,8 @@ struct PlaceLensDetailView: View {
   private func setRemainder(_ value: Bool) async { do { try await model.setShowsRemainder(id: lensID, value: value) } catch { model.show(.error(error.localizedDescription)) } }
   private func add(_ query: PlaceQuery) async { do { try await model.addShelf(lensID: lensID, query: query) } catch { model.show(.error(error.localizedDescription)) } }
   private func renameShelf(_ id: UUID, _ title: String) async { do { try await model.renameShelf(id: id, title: title) } catch { model.show(.error(error.localizedDescription)) } }
-  private func removeShelf(_ id: UUID) async {
-    do { try await model.removeShelf(id: id) }
+  private func removeShelf(_ id: UUID) {
+    do { try model.removeShelf(id: id) }
     catch { model.show(.error(error.localizedDescription)) }
   }
   private func moveShelves(from source: IndexSet, to destination: Int) {

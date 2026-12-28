@@ -135,7 +135,7 @@ final class CaptureAndResponsivenessUITests: BrightLightsUITestCase {
     XCTAssertTrue(add.waitForExistence(timeout: 10), app.debugDescription)
     add.tap()
     let report = app.descendants(matching: .any).matching(NSPredicate(
-      format: "label CONTAINS %@", "Added to Fictional Settings Test Source · 3 pages"
+      format: "label CONTAINS %@", "Added to Fictional Settings Test Source · 4 pages"
     )).firstMatch
     XCTAssertTrue(report.waitForExistence(timeout: 10), app.debugDescription)
   }

@@ -45,6 +45,17 @@ struct ListImportPayload: Sendable {
   var targetListID: PlaceList.ID? = nil
 }
 
+struct BrowserReadKey: Hashable {
+  var sourceID: Source.ID
+  var url: URL
+}
+
+enum BrowserReadState {
+  case reading
+  case finished(BrowserCaptureReport, Date)
+  case failed(String)
+}
+
 @MainActor
 @Observable
 final class BrowserModel {
@@ -52,6 +63,7 @@ final class BrowserModel {
   @ObservationIgnored @Dependency(\.apiKeyStore) private var apiKeyStore
   @ObservationIgnored @Dependency(\.uuid) private var uuid
   @ObservationIgnored @Dependency(\.continuousClock) private var clock
+  @ObservationIgnored @Dependency(\.date.now) private var now
   let page = WebPage.browser(contentMode: .desktop)
   private let captureEngine = BrowserCapture()
   var currentRoundsSource: Source?
@@ -59,10 +71,35 @@ final class BrowserModel {
   var roundFinished = false
   var pendingPage: (URL, String)?
   var pendingSources: [Source] = []
-  var report: BrowserCaptureReport?
-  var captureError: String?
+  private(set) var reads: [BrowserReadKey: BrowserReadState] = [:]
+  private(set) var visibleURL: URL?
+  private(set) var offscreenFailure: String?
   var errorMessage: String?
-  var isReading = false
+
+  private var visibleRead: BrowserReadState? {
+    guard let url = Self.documentURL(visibleURL) else { return nil }
+    let matching = reads.filter { $0.key.url == url }
+    return matching.first { $0.key.sourceID == currentRoundsSource?.id }?.value ?? matching.first?.value
+  }
+
+  var isReading: Bool {
+    if case .reading = visibleRead { return true }
+    return false
+  }
+
+  var runningReadCount: Int {
+    reads.values.filter { if case .reading = $0 { return true }; return false }.count
+  }
+
+  var report: BrowserCaptureReport? {
+    if case let .finished(report, _) = visibleRead { return report }
+    return nil
+  }
+
+  var captureError: String? {
+    if case let .failed(message) = visibleRead { return message }
+    return nil
+  }
   private(set) var capturePageProgress: [CapturePageProgress] = []
   private(set) var capturePageWalkFinished = false
   private var captureWalkTask: Task<Void, Never>?
@@ -129,8 +166,6 @@ final class BrowserModel {
 
   func capture(page webPage: WebPage, sources: [Source], assignedSource: Source? = nil) async {
     guard !isReading && !isWalkingCapture else { return }
-    isReading = true
-    defer { isReading = false }
     guard let url = webPage.url, let html = await webPage.currentDOM(), !html.isEmpty else { return }
     let source = assignedSource ?? SourcePageMatcher.source(
       for: url, among: sources, currentSource: currentRoundsSource
@@ -150,7 +185,7 @@ final class BrowserModel {
   func captureAutomatically(at url: URL, html: String, sources: [Source]) async {
     guard let source = SourcePageMatcher.source(for: url, among: sources, currentSource: currentRoundsSource),
       SourcePageMatcher.allowsPassiveCapture(source) else { return }
-    await runCapture(source: source, url: url, html: html)
+    await runCapture(source: source, url: url, html: html, passive: true)
   }
 
   func markChecked(_ source: Source, note: String = "Marked checked") {
@@ -180,8 +215,8 @@ final class BrowserModel {
     } else {
       cancelCaptureWalk()
     }
-    report = nil
-    captureError = nil
+    visibleURL = Self.documentURL(url)
+    offscreenFailure = nil
     switch listReadState {
     case let .reading(id, documentURL, _, task) where Self.documentURL(url) != documentURL:
       task.cancel()
@@ -510,19 +545,33 @@ final class BrowserModel {
     return components.url
   }
 
-  private func runCapture(source: Source, url: URL, html: String) async {
-    isReading = true
-    defer { isReading = false }
-    do {
-      let nextReport = try await captureEngine.capture(source: source, pageURL: url, html: html, in: database)
-      guard page.url == url else { return }
-      report = nextReport
-      captureError = nil
-    } catch {
-      guard page.url == url else { return }
-      captureError = error.localizedDescription
+  private func runCapture(source: Source, url: URL, html: String, passive: Bool = false) async {
+    await readPage(source: source, url: url, passive: passive) {
+      try await self.captureEngine.capture(source: source, pageURL: url, html: html, in: self.database)
     }
   }
+
+  func readPage(source: Source, url: URL, passive: Bool,
+    operation: () async throws -> BrowserCaptureReport
+  ) async {
+    let key = BrowserReadKey(sourceID: source.id, url: Self.documentURL(url) ?? url)
+    switch reads[key] {
+    case .reading: return
+    case let .finished(_, date) where passive && now.timeIntervalSince(date) < 30 * 60: return
+    default: break
+    }
+    reads[key] = .reading
+    do {
+      let report = try await operation()
+      reads[key] = .finished(report, now)
+      offscreenFailure = nil
+    } catch {
+      let message = error.localizedDescription
+      reads[key] = .failed(message)
+      offscreenFailure = Self.documentURL(visibleURL) == key.url ? nil : "\(source.name) · \(message)"
+    }
+  }
+
 }
 
 private enum ListReadError: LocalizedError {

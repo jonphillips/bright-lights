@@ -357,7 +357,7 @@ struct CaptureScreen: View {
           Button(projection.badgeCount == 0 ? "Nothing needs you" : "Start round · \(projection.badgeCount)",
             action: startRound)
             .buttonStyle(.borderedProminent)
-            .disabled(projection.badgeCount == 0 || model.isReading || model.isWalkingCapture)
+            .disabled(projection.badgeCount == 0 || model.isWalkingCapture)
             .accessibilityIdentifier("capture-start-round")
         }
       }
@@ -366,6 +366,11 @@ struct CaptureScreen: View {
 
   private func captureStatus(currentNewCount: Int, isSourceChecked: Bool) -> String {
     if let message = sourceFixes.confirmationMessage { return message }
+    if let failure = model.offscreenFailure { return failure }
+    if model.roundFinished && model.runningReadCount > 0 {
+      let count = model.runningReadCount
+      return "Round done · still reading \(count) \(count == 1 ? "page" : "pages")"
+    }
     if let error = model.captureError { return error }
     if model.isReading { return "Reading…" }
     if model.capturePageWalkFinished { return captureWalkSummary }
@@ -463,7 +468,7 @@ struct CaptureScreen: View {
       .accessibilityLabel(model.roundFinished ? "Round done" : (next.map { "Next: \($0.name)" } ?? "Round done"))
       .accessibilityIdentifier("capture-next")
       .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
-      .disabled(model.roundFinished || model.isReading || model.isWalkingCapture)
+      .disabled(model.roundFinished || model.isWalkingCapture)
       Menu {
         if current.mode == .manual && !isSourceChecked(current) {
           Button("Mark checked") { model.markChecked(current) }
@@ -472,8 +477,7 @@ struct CaptureScreen: View {
           !current.capturePageList.contains(where: { canonicalPageURL($0.url) == canonicalPageURL(capturePage.url) }) {
           Button("Add this page to MultiCapture", systemImage: "plus.rectangle.on.rectangle") {
             model.dismissCaptureWalk()
-            sourceFixes.updateCapturePages(CapturePage.adding(capturePage, to: current.capturePageList),
-              for: current, confirmAddition: true)
+            sourceFixes.updateCapturePages(for: current, confirmAddition: true) { CapturePage.adding(capturePage, to: $0) }
           }
         }
         captureListMenuItems(listAction)

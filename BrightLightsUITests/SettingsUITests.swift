@@ -163,6 +163,33 @@ final class SettingsUITests: BrightLightsUITestCase {
     XCTAssertTrue(popular.waitForNonExistence(timeout: 10), app.debugDescription)
   }
 
+  func testDeletingTwoCapturePagesKeepsOnlyTheThird() {
+    let app = launchSeededApp()
+    selectSidebar("Settings", in: app)
+    openSettingsPane("Sources and checking", in: app)
+    app.buttons["Sources"].tap()
+    let source = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fictional Settings Test Source")).firstMatch
+    for _ in 0..<8 where !source.exists { app.swipeUp() }
+    XCTAssertTrue(source.waitForExistence(timeout: 10))
+    source.tap()
+    func row(_ title: String) -> XCUIElement {
+      app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+    }
+    let first = row("Fictional Recommended Page")
+    let second = row("Fictional Popular Page")
+    let third = row("Fictional Upcoming Page")
+    for _ in 0..<12 where !first.exists { app.swipeUp() }
+    XCTAssertTrue(first.waitForExistence(timeout: 10))
+    first.swipeLeft()
+    app.buttons["Delete"].firstMatch.tap()
+    second.swipeLeft()
+    app.buttons["Delete"].firstMatch.tap()
+    XCTAssertTrue(third.waitForExistence(timeout: 10))
+    XCTAssertFalse(first.exists)
+    XCTAssertFalse(second.exists)
+    XCTAssertTrue(app.navigationBars["Fictional Settings Test Source"].exists)
+  }
+
   func testCapturePagesCanBeAddedFromAURLInSourceSettings() {
     let app = launchSeededApp()
     selectSidebar("Settings", in: app)

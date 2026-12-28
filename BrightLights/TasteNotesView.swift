@@ -89,15 +89,9 @@ struct TasteNotesView: View {
 
   private func delete(_ note: TasteNote) {
     guard note.isEditable(by: currentPersonID) else { return }
-    Task {
-      do {
-        try await database.write { db in
-          try TasteNote.find(note.id).delete().execute(db)
-        }
-      } catch {
-        errorMessage = error.localizedDescription
-      }
-    }
+    do {
+      try database.write { db in try TasteNote.find(note.id).delete().execute(db) }
+    } catch { errorMessage = error.localizedDescription }
   }
 }
 
