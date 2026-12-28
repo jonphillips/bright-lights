@@ -469,6 +469,20 @@ final class StaysUITests: BrightLightsUITestCase {
     XCTAssertTrue(retry.exists && retry.isHittable, app.debugDescription)
   }
 
+  func testAWaitingTryInDeadlinesOffersTheCalendarNotTheAnswers() {
+    // The stay starts 35 days out, so booking 30 days ahead hasn't opened for any night.
+    let app = launchSeededApp(
+      extraArguments: ["-BrightLightsNextStayUITest", "-BrightLightsTableTryUITest"],
+      staySeedDate: Date().addingTimeInterval(25 * 86_400))
+    selectSidebar("Coming up", in: app)
+    let row = app.descendants(matching: .any).matching(NSPredicate(
+      format: "label CONTAINS %@", "Invented Table House")).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.buttons["Add to Calendar"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertFalse(app.buttons["Got it"].exists, app.debugDescription)
+    XCTAssertFalse(app.buttons["Not this time"].exists, app.debugDescription)
+  }
+
   func testComingUpListsDeadlinesBeforeStays() {
     let app = launchCalendarApp(["-BrightLightsTripPlanUITest"])
     selectSidebar("Coming up", in: app)

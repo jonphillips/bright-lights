@@ -167,10 +167,6 @@ public enum BookingCalendarPlan {
     return pinned + trying
   }
 
-  public static func markerIsPresent(_ notes: String) -> Bool {
-    notes.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(marker)
-  }
-
   public static func event(for opening: BookingOpening) -> AppEvent? {
     event(key: opening.id, place: opening.place, target: opening.targetDescription, opensAt: opening.opensAt, note: nil)
   }

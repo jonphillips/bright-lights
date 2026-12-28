@@ -109,44 +109,6 @@ struct StayTableSection: View {
   }
 }
 
-/// The system editor creates an event in the calendar the user chooses.
-#if os(iOS)
-import EventKit
-import EventKitUI
-import CalendarKit
-
-struct BookingEventEditor: UIViewControllerRepresentable {
-  let event: AppEvent
-
-  func makeCoordinator() -> Coordinator { Coordinator() }
-
-  func makeUIViewController(context: Context) -> EKEventEditViewController {
-    let controller = EKEventEditViewController()
-    let native = EKEvent(eventStore: context.coordinator.store)
-    native.title = event.title
-    native.startDate = event.start
-    native.endDate = event.end
-    native.url = event.url
-    native.notes = event.notes
-    native.alarms = event.alarmOffsets.map { EKAlarm(relativeOffset: $0) }
-    controller.eventStore = context.coordinator.store
-    controller.event = native
-    controller.editViewDelegate = context.coordinator
-    return controller
-  }
-
-  func updateUIViewController(_ controller: EKEventEditViewController, context: Context) {}
-
-  final class Coordinator: NSObject, EKEventEditViewDelegate {
-    let store = EKEventStore()
-
-    func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) {
-      MainActor.assumeIsolated { controller.dismiss(animated: true) }
-    }
-  }
-}
-#endif
-
 struct ComingUpTableActions: View {
   let table: TableTry
   let pin: StayPlanItem?

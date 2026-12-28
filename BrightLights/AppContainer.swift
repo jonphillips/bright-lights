@@ -378,13 +378,14 @@ private struct WhatsOnScreen: View {
   @Environment(\.scenePhase) private var scenePhase
   @Dependency(\.calendarReader) private var calendarReader
   @State private var calendarEvents: [CalendarObservedEvent] = []
-  @State private var bookingClock = Date.now
+  @State private var bookingClock: Date
   #if os(iOS)
   @State private var selectedBookingEvent: AppEvent?
   #endif
 
   init(filter: Binding<WhatsOnFilter>, now: Date) {
     _filter = filter
+    _bookingClock = State(initialValue: now)
     let calendar = Calendar.newYork
     let start = calendar.startOfDay(for: now)
     _listings = FetchAll(Listing.canonical.where { $0.startsAt.gte(start) }.order(by: \.startsAt))
@@ -449,7 +450,7 @@ private struct WhatsOnScreen: View {
       #if os(iOS)
       .sheet(item: $selectedBookingEvent, onDismiss: {
         readBookingEvents(ComingUpBookings(stayOpenings, now: bookingClock).waiting)
-      }) { BookingEventEditor(event: $0) }
+      }) { event in BookingEventEditor(event: event) { selectedBookingEvent = nil } }
       #endif
   }
 
@@ -511,8 +512,12 @@ private struct WhatsOnScreen: View {
     let pin = stayPlanItems.first { $0.stayID == tableTry.stay.id && $0.placeID == tableTry.place.id }
     return VStack(alignment: .leading, spacing: 6) {
       TableTryRow(tableTry: tableTry, now: bookingClock, showOnlyOpenDays: opensAt == nil && tableTry.nextOpening(now: bookingClock) != nil)
-      ComingUpTableActions(table: tableTry, pin: pin, model: tableModel)
-      if let opensAt { bookingCalendarControl(BookingCalendarPlan.event(for: tableTry, opensAt: opensAt, now: bookingClock)) }
+      // A Deadlines row keeps its answers in the swipe and the menu (ADR-0025 Amendment 1 D2).
+      if let opensAt {
+        bookingCalendarControl(BookingCalendarPlan.event(for: tableTry, opensAt: opensAt, now: bookingClock))
+      } else {
+        ComingUpTableActions(table: tableTry, pin: pin, model: tableModel)
+      }
     }
     .tableActions(place: tableTry.place, stay: tableTry.stay, pin: pin, model: tableModel)
   }
