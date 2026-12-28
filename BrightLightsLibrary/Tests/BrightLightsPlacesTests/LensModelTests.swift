@@ -92,7 +92,7 @@ struct LensModelTests {
     let brokenEvaluation = PlaceLensEvaluation(lens: lens, shelves: shelves, places: [first, second], context: context)
     #expect(brokenEvaluation.shelves.last?.state == .broken([.missingLabel(missingLabelID)]))
 
-    try await model.removeShelf(id: try #require(shelves.last?.id))
+    try model.removeShelf(id: try #require(shelves.last?.id))
     #expect(try await database.read { db in try PlaceLensShelf.where { $0.lensID.eq(lens.id) }.fetchAll(db).map(\.id) } == [try #require(inserted.first?.id)])
   }
 

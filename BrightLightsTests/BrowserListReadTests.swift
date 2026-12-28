@@ -12,6 +12,7 @@ import Testing
 
 @Suite(.serialized, .dependencies {
   try $0.bootstrapBrightLightsDatabase()
+  $0.date.now = Date(timeIntervalSince1970: 1_900_000_000)
   $0.continuousClock = TestClock<Duration>()
   $0.uuid = .incrementing
 })
@@ -81,6 +82,29 @@ struct BrowserListReadTests {
       return report
     }
     #expect(model.runningReadCount == 0)
+  }
+
+  @Test("passive reads run again after thirty minutes")
+  func passiveReadExpires() async {
+    let time = LockIsolated(Date(timeIntervalSince1970: 1_900_000_000))
+    await withDependencies {
+      $0.date = DateGenerator { time.value }
+    } operation: {
+      let source = Source(id: UUID(), householdID: UUID(), registryID: "test", name: "Test",
+        type: "venue", priority: "core", area: "NYC", mode: .manual, method: "fixture",
+        listingURL: "https://example.com", registeredHosts: "[]", cadence: "weekly")
+      let url = URL(string: "https://example.com/first")!
+      let model = BrowserModel()
+      let report = BrowserCaptureReport(sourceID: source.id, sourceName: source.name, listings: [],
+        rowsWritten: 0, newListings: 0, warnings: [], rung: nil, modelCalls: 0)
+      var calls = 0
+      await model.readPage(source: source, url: url, passive: true) { calls += 1; return report }
+      time.withValue { $0.addTimeInterval(29 * 60) }
+      await model.readPage(source: source, url: url, passive: true) { calls += 1; return report }
+      time.withValue { $0.addTimeInterval(60) }
+      await model.readPage(source: source, url: url, passive: true) { calls += 1; return report }
+      #expect(calls == 2)
+    }
   }
 
   @Test("failed offscreen reads name their source and can be retried")

@@ -63,7 +63,7 @@ final class BrowserModel {
   @ObservationIgnored @Dependency(\.apiKeyStore) private var apiKeyStore
   @ObservationIgnored @Dependency(\.uuid) private var uuid
   @ObservationIgnored @Dependency(\.continuousClock) private var clock
-  @ObservationIgnored @Dependency(\.date.now) private var now
+  @ObservationIgnored @Dependency(\.date) private var date
   let page = WebPage.browser(contentMode: .desktop)
   private let captureEngine = BrowserCapture()
   var currentRoundsSource: Source?
@@ -557,13 +557,13 @@ final class BrowserModel {
     let key = BrowserReadKey(sourceID: source.id, url: Self.documentURL(url) ?? url)
     switch reads[key] {
     case .reading: return
-    case let .finished(_, date) where passive && now.timeIntervalSince(date) < 30 * 60: return
+    case let .finished(_, date) where passive && self.date.now.timeIntervalSince(date) < 30 * 60: return
     default: break
     }
     reads[key] = .reading
     do {
       let report = try await operation()
-      reads[key] = .finished(report, now)
+      reads[key] = .finished(report, date.now)
       offscreenFailure = nil
     } catch {
       let message = error.localizedDescription
