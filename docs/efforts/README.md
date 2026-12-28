@@ -9,3 +9,5 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
+| [rounds-dont-wait](rounds-dont-wait.md) | ADR-0005 Amendment 8, a crash (2026-12-28) | Ready |
+| [coming-up-and-my-calendar](coming-up-and-my-calendar.md) | ADR-0025 Amendment 1, ADR-0019 Amendment 3 | Ready |

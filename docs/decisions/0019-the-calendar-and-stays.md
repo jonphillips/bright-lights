@@ -7,6 +7,9 @@ calendar. When an event lines up with a listing, a place or a flight, the app of
 lifted from Galavant and from M10 S4 into jon-platform's `CalendarKit` (jon-platform ADR-0014). This replaces the
 "calendar constraints" entry in PRODUCT's Later list.*
 
+*Amended 2026-12-28 (Amendment 3, below, proposed): a second calendar, for one person's New York events, read beside
+the shared one.*
+
 ## Context
 
 Jon, 2026-12-11: stays should line up with "tickets, reservations that end up on our iCal". Tickets, Resy and
@@ -191,3 +194,42 @@ ambiguous. (If Arthur isn't a saved place, D4 below covers it.)
 - No schema change. Dismissals stay device-local.
 - The recognizer's patterns are tuned in the device pass against Jon's real calendar, and every fixture is invented
   (the repo is public).
+
+## Amendment 3 — a second calendar, for one person's New York events (proposed 2026-12-28)
+
+### Context
+
+Jon, 2026-12-28: "It turns out, I'm going to be in NYC more than Wendy, so I need a way to pull in my NYC events to my
+calendar. Can I allow a second calendar to sync, and I'll create one just for my personal NYC events?"
+
+D1 reads one calendar on each device, the shared one. Two of the screens that read it treat an event that doesn't
+name New York as time away: Stays shows a multi-day one as a trip between stays (Amendment 1), and When to come next
+rules its week out (ADR-0020 D6). Adding Jon's calendar to the same read would make "Dentist, W 57th St" a reason not
+to come to New York.
+
+### Decision
+
+1. **A second choice, "My New York calendar",** under "Read from" in Settings → Errands and calendar. Off by default,
+   device-local and never synced, like the first (D1). Each works without the other.
+2. **Everything on it is in New York.** That's what the calendar is for, so the app doesn't look for a place name:
+   - Its events show on a stay's days, match listings and places, and make offers, as the first calendar's do.
+   - They're never a trip between stays and never rule out a week.
+   - An all-day event of two days or more offers a stay whatever its title says (D6's third case).
+3. **Read together, shown once.** An event that's on both calendars shows once, as the shared calendar's. Each event
+   keeps its own calendar's color.
+4. **One failing doesn't hide the other.** If one can't be read, the other's events still show, with a line naming the
+   one that's missing.
+
+### Considered and rejected
+
+- **Choosing any number of calendars.** The app would have to guess which ones mean New York and which mean home. Two
+  named choices say it.
+- **Stays that belong to one person.** A stay is the household's (ADR-0002), so one Jon adds for a solo trip shows for
+  Wendy too, with its table openings. Whether that needs a "just Jon" mark is in `open-questions.md`, to decide after a
+  solo trip or two.
+
+### Consequences
+
+- No schema change, and no `CalendarKit` change: its reader already takes one calendar at a time, and the app reads
+  twice.
+- As now, an event on a day no stay covers shows nowhere, unless it offers a stay.
