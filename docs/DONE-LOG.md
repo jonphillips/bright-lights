@@ -3,6 +3,22 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-29 — Device passes pruned (`plan/sources-keep-their-shows`)
+
+- **Result:** 23 gates were owed, over the 20 that requires a prune. 19 remain. No feel gate is 21 days old yet:
+  places-dossier and near-me lapse on 2027-01-05, settings-panes on 01-06, and when-to-come-next, several-lists and
+  one-review on 01-09.
+- **Merged:** looking-counts, rounds-dont-wait and union-hall into **capture-sitting**; trip-map-labels into **M14**;
+  coming-up-once into **try-for-a-table**.
+- **Changed because the app did:** try-for-a-table expected a second Coming up row for a later stay. Since #251 a
+  restaurant shows once, so the step now expects the second calendar event alone.
+- **Passed from the record, by the architect:** union-hall's mini half. The 2026-12-29 check found 78 shows with no pages
+  left over and no failure, and the snapshot has Union Hall shows into April.
+- **Covered by a test:** coming-up-once's Not this time step, by `testNotThisTimeInComingUpOffersTryAfterAll`.
+- **Setup steps done:** **schema-deploy**: `scripts/testflight` exports Production and stops unless it holds every field in
+  `cloudkit-expected-fields.txt`, and builds 235 to 253 shipped with try-for-a-table's fields in that file.
+  **mcp-helper**: installed on the mini 2026-12-28, after the refresh tools merged, so no chat gate waits for it.
+
 ## 2026-12-29 — My New York calendar (`effort/coming-up-and-my-calendar-s2`)
 
 - **Result:** Read a second device-local calendar for stay plans and offers, keeping trips and home commitments on the shared calendar.
