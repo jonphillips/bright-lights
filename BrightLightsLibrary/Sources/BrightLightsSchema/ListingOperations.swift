@@ -164,7 +164,7 @@ public extension Listing {
     let stored = url(key: row.stableKey, eventURL: row.eventURL)
     let incoming = url(key: item.stableKey, eventURL: item.eventURL?.absoluteString)
     guard let stored, let incoming else { return true }
-    guard URLComponents(string: stored)?.fragment == URLComponents(string: incoming)?.fragment else { return false }
+    guard URLComponents(string: stored)?.percentEncodedFragment == URLComponents(string: incoming)?.percentEncodedFragment else { return false }
     return ExtractionEngine.canonicalIdentity(stored) == ExtractionEngine.canonicalIdentity(incoming)
   }
 
