@@ -10,6 +10,27 @@ final class SettingsUITests: BrightLightsUITestCase {
     checkCalendarPicker(toggle: "Read from", title: "Read from", row: "read-calendar-row", includesHolidays: true)
   }
 
+  func testMyNewYorkCalendarIsExcludedFromSharedPicker() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsCalendarUITest"])
+    openCalendarSettings(in: app)
+    let personal = app.switches["My New York calendar"]
+    XCTAssertTrue(personal.waitForExistence(timeout: 10), app.debugDescription)
+    if personal.value as? String == "1" { personal.switches.firstMatch.tap() }
+    personal.switches.firstMatch.tap()
+    XCTAssertTrue(app.navigationBars["My New York calendar"].waitForExistence(timeout: 10))
+    app.buttons["Invented Home"].tap()
+    assertCalendarRow("my-new-york-calendar-row", names: "Invented Home", in: app)
+    let shared = app.switches["Read from"]
+    if shared.value as? String == "1" { shared.switches.firstMatch.tap() }
+    shared.switches.firstMatch.tap()
+    XCTAssertTrue(app.navigationBars["Read from"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["Invented Shared"].exists)
+    XCTAssertFalse(app.buttons["Invented Home"].exists)
+    app.buttons["Invented Shared"].tap()
+    shared.switches.firstMatch.tap()
+    personal.switches.firstMatch.tap()
+  }
+
   private func checkCalendarPicker(toggle: String, title: String, row: String, includesHolidays: Bool) {
     let app = launchSeededApp(extraArguments: ["-BrightLightsCalendarUITest"])
     openCalendarSettings(in: app)

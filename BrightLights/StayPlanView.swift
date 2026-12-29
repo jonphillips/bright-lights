@@ -53,6 +53,7 @@ struct StayPlanView: View {
   @Dependency(\.calendarReader) private var calendarReader
   @Shared(.currentPersonID) private var currentPersonIDString
   @Shared(.appStorage("brightLightsReadCalendar")) private var readCalendarID = ""
+  @Shared(.appStorage("brightLightsMyNewYorkCalendar")) private var newYorkCalendarID = ""
   @Shared(.appStorage("brightLightsCalendarDismissals")) private var dismissalData = "{}"
   @State private var errandsModel = StayErrandsModel()
   @State private var tableModel = TableActionsModel()
@@ -62,8 +63,8 @@ struct StayPlanView: View {
   @State private var addingVenue: VenueToAdd?
   @State private var showingMoveConfirmation = false
   @State private var errorMessage: String?
-  @State private var calendarRead: CalendarRead = .unavailable(.noCalendarChosen)
-  @State private var calendarTintHex: String?
+  @State private var calendarPair = PairedCalendarRead(shared: .unavailable(.noCalendarChosen), newYork: .unavailable(.noCalendarChosen))
+  private var calendarRead: CalendarRead { calendarPair.all }
   @State private var selectedCalendarEvent: CalendarObservedEvent?
   @State private var selectedPin: StayTripMap.Pin.Target?
   @State private var openedPlaceID: UUID?
@@ -160,7 +161,13 @@ struct StayPlanView: View {
               let options = day.options.filter { !matchedDayListingIDs.contains($0.id) }
               Section(dayTitle(day.date)) {
                 #if os(iOS)
-                  if day.id == projection.days.first?.id, let unavailable = calendarProjection.unavailable {
+                  if day.id == projection.days.first?.id {
+                    ForEach(calendarPair.problems, id: \.self) { problem in
+                      Text(problem).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                  }
+                  if day.id == projection.days.first?.id, let unavailable = calendarProjection.unavailable,
+                    calendarPair.problems.isEmpty {
                     Text(StayCalendarProjection.unavailableMessage(for: unavailable))
                       .font(.subheadline).foregroundStyle(.secondary)
                   }
@@ -171,7 +178,7 @@ struct StayPlanView: View {
                     let eventTarget = StayTripMap.Pin.Target.event(row.id)
                     let rowSelectsPin = horizontalSizeClass != .compact && pins.contains { $0.target == eventTarget }
                     CalendarEventRow(
-                      row: row, tintHex: calendarTintHex,
+                      row: row, tintHex: calendarPair.color(for: row.event),
                       openEvent: {
                         if rowSelectsPin { selectPin(eventTarget, pins: pins) } else { openCalendarEvent(row.event) }
                       }, openInCalendar: rowSelectsPin ? { openCalendarEvent(row.event) } : nil, markBooked: markBooked,
@@ -182,8 +189,8 @@ struct StayPlanView: View {
                   case let .booking(item, event):
                     NavigationLink { ListingDetailView(item: item) } label: {
                       HStack {
-                        if event != nil {
-                          Image(systemName: "calendar").foregroundStyle(.secondary)
+                        if let event {
+                          Image(systemName: "calendar").foregroundStyle(Color(hexRGB: calendarPair.color(for: event.event)) ?? .secondary)
                         }
                         VStack(alignment: .leading, spacing: 3) {
                           Text(item.listing.title).font(.headline)
@@ -205,7 +212,7 @@ struct StayPlanView: View {
                     mapPlaceRow(planned, event: event, pins: pins)
                   case let .reservation(row, place):
                     let target = StayTripMap.Pin.Target.event(row.id)
-                    ReservationRow(row: row, place: place, tintHex: calendarTintHex,
+                    ReservationRow(row: row, place: place, tintHex: calendarPair.color(for: row.event),
                       selected: selectedPin == target,
                       select: horizontalSizeClass != .compact ? { selectPin(target, pins: pins) } : nil,
                       openPlace: { openedPlaceID = place.id },
@@ -343,7 +350,7 @@ struct StayPlanView: View {
       if let place = places.first(where: { $0.id == id }) { PlaceDetailView(place: place) }
     }
     .task(id: errandsModel.selectedListID) { await errandsModel.task() }
-    .task(id: readCalendarID) { await readStayCalendar() }
+    .task(id: [readCalendarID, newYorkCalendarID]) { await readStayCalendar() }
     .onChange(of: scenePhase) { _, phase in
       if phase == .active { Task { await errandsModel.task(); await readStayCalendar() } }
     }
@@ -473,20 +480,16 @@ struct StayPlanView: View {
 
   private func readStayCalendar() async {
     #if os(iOS)
-      guard !readCalendarID.isEmpty else {
-        calendarRead = .unavailable(.noCalendarChosen); calendarTintHex = nil; return
-      }
-      calendarTintHex = calendarReader.calendars().first { $0.id == readCalendarID }?.colorHex
       let start = CalendarCivilDate(stay.arrivesOn, calendar: .newYork)
       let range = stay.dayRange(calendar: .newYork)
       let count = Calendar.newYork.dateComponents([.day], from: range.lowerBound, to: range.upperBound).day.map { $0 + 1 } ?? 1
       guard let span = CalendarDaySpan(start: start, dayCount: count) else {
-        calendarRead = .unavailable(.failed("The requested calendar span is invalid.")); return
+        calendarPair = PairedCalendarRead(shared: .unavailable(.failed("The requested calendar span is invalid.")), newYork: .unavailable(.failed("The requested calendar span is invalid."))); return
       }
-      calendarRead = calendarReader.read(span: span, calendarID: readCalendarID, in: Calendar.newYork.timeZone)
+      calendarPair = readCalendarPair(reader: calendarReader, sharedID: readCalendarID, newYorkID: newYorkCalendarID, span: span)
       pruneDismissals()
     #else
-      calendarRead = .unavailable(.noCalendarChosen)
+      calendarPair = PairedCalendarRead(shared: .unavailable(.noCalendarChosen), newYork: .unavailable(.noCalendarChosen))
     #endif
   }
 
@@ -734,7 +737,7 @@ struct StayPlanView: View {
   private func placeRowLabel(_ planned: StayPlanPlace, event: StayCalendarProjection.Row?) -> some View {
     VStack(alignment: .leading, spacing: 3) {
       HStack {
-        if event != nil { Image(systemName: "calendar").foregroundStyle(.secondary) }
+        if let event { Image(systemName: "calendar").foregroundStyle(Color(hexRGB: calendarPair.color(for: event.event)) ?? .secondary) }
         Text(planned.place.name)
       }
       let details = [planned.item.meal?.title, event?.start.map {

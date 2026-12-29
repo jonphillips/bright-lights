@@ -56,7 +56,13 @@ struct BrightLightsApp: App {
                   CalendarSource(id: "invented-holidays", title: "Invented Holidays", allowsContentModifications: false, colorHex: nil),
                 ]
               }
-              reader.events = { _, _ in calendarUITestEvents() }
+              reader.events = { _, ids in
+                if ids.contains("invented-home") {
+                  return ProcessInfo.processInfo.arguments.contains("-BrightLightsMyNewYorkUITest")
+                    ? calendarUITestEvents().filter { $0.title == "Invented My New York Event" } : []
+                }
+                return calendarUITestEvents().filter { $0.title != "Invented My New York Event" }
+              }
               $0.calendarReader = reader
               $0.calendarWriter = CalendarWriter.testValue
             }
@@ -606,6 +612,9 @@ private func calendarUITestEvents() -> [CalendarObservedEvent] {
   }
   if arguments.contains("-BrightLightsTripPlanUITest") {
     events.append(event("Invented Dentist", day: 1, hour: 9))
+  }
+  if arguments.contains("-BrightLightsMyNewYorkUITest") {
+    events.append(event("Invented My New York Event", day: 1, hour: 11))
   }
   return events
 }
