@@ -2668,11 +2668,28 @@ struct SchemaTests {
       title: "Show", eventURL: "https://example.com/shows#/room-a", startsAt: start, rung: .model, capturedBy: .mac)
     try await database.write { db in
       try Listing.insert { Listing.Draft(row) }.execute(db)
-      let item = ExtractedListing(stableKey: prefix + "https://example.com/shows#/room-b", title: "Show",
+      let item = ExtractedListing(stableKey: prefix + "https://example.com/shows", title: "Show",
         time: .performance(start), eventURL: URL(string: "https://example.com/shows#/room-b"), rung: .adapter)
       let counts = try Listing.reconcile([item], sourceID: sourceID, complete: false, now: .now, makeID: UUID.init, in: db)
       #expect(counts.new == 1)
       #expect(try Listing.find(row.id).fetchOne(db)?.eventURL == row.eventURL)
+    }
+  }
+
+  @Test func sameEventFragmentMatchesDespiteStrippedStableKey() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    let start = Date(timeIntervalSince1970: 1_900_000_000)
+    let prefix = sourceID.uuidString + ":"
+    let row = Listing(id: UUID(), sourceID: sourceID, stableKey: prefix + String(repeating: "a", count: 64),
+      title: "Show", eventURL: "https://example.com/shows#/room-b", startsAt: start, rung: .model, capturedBy: .mac)
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(row) }.execute(db)
+      let item = ExtractedListing(stableKey: prefix + "https://example.com/shows", title: "Show",
+        time: .performance(start), eventURL: URL(string: "https://example.com/shows#/room-b"), rung: .adapter)
+      let counts = try Listing.reconcile([item], sourceID: sourceID, complete: false, now: .now, makeID: UUID.init, in: db)
+      #expect(counts.new == 0)
+      #expect(try Listing.find(row.id).fetchOne(db) != nil)
     }
   }
 

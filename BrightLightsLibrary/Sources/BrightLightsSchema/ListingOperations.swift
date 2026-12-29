@@ -157,8 +157,9 @@ public extension Listing {
     func url(key: String, eventURL: String?) -> String? {
       let prefix = "\(registryID):"
       let identity = key.hasPrefix(prefix) ? String(key.dropFirst(prefix.count)) : ""
+      if let eventURL { return eventURL }
       if let parsed = URL(string: identity), parsed.host != nil { return identity }
-      return eventURL
+      return nil
     }
     let stored = url(key: row.stableKey, eventURL: row.eventURL)
     let incoming = url(key: item.stableKey, eventURL: item.eventURL?.absoluteString)
