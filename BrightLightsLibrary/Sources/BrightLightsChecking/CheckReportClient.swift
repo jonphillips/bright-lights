@@ -22,6 +22,7 @@ public struct CheckReportRecord: Codable, Equatable, Sendable {
   public var new: Int
   public var changed: Int
   public var markedMissing: Int
+  public var heldBack: Int?
   public var complete: Bool
   public var rungs: [String]
   public var pagesRead: Int
@@ -33,7 +34,7 @@ public struct CheckReportRecord: Codable, Equatable, Sendable {
 
   private enum CodingKeys: String, CodingKey {
     case version, checkedAt, trigger, build, deviceName, registryID, name, outcome, note, found, new, changed
-    case markedMissing, complete, rungs, pagesRead, modelCalls, durationSeconds, flagged, flagNote, startPageURL
+    case markedMissing, heldBack, complete, rungs, pagesRead, modelCalls, durationSeconds, flagged, flagNote, startPageURL
   }
 
   public init(checkedAt: Date, trigger: CheckReportTrigger, build: String, deviceName: String,
@@ -53,6 +54,7 @@ public struct CheckReportRecord: Codable, Equatable, Sendable {
     self.new = report.newListings
     self.changed = report.changedListings
     self.markedMissing = report.markedMissing
+    self.heldBack = report.heldBack
     self.complete = report.complete
     self.rungs = report.rungs.map(\.rawValue).sorted()
     self.pagesRead = report.pagesRead
@@ -78,6 +80,7 @@ public struct CheckReportRecord: Codable, Equatable, Sendable {
     try container.encode(new, forKey: .new)
     try container.encode(changed, forKey: .changed)
     try container.encode(markedMissing, forKey: .markedMissing)
+    try container.encodeIfPresent(heldBack, forKey: .heldBack)
     try container.encode(complete, forKey: .complete)
     try container.encode(rungs, forKey: .rungs)
     try container.encode(pagesRead, forKey: .pagesRead)

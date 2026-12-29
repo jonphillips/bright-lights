@@ -76,6 +76,18 @@ public struct ExtractionEngine: Sendable {
 
   public init() {}
 
+  public static func canonicalIdentity(_ value: String) -> String {
+    ExtractedListingFactory.canonicalIdentity(value, relativeTo: nil)
+  }
+
+  /// A generated identity is exactly a source prefix followed by a SHA-256 hex digest.
+  public static func isHashKey(_ key: String, sourceID: String) -> Bool {
+    let prefix = "\(sourceID):"
+    guard key.hasPrefix(prefix) else { return false }
+    let digest = key.dropFirst(prefix.count)
+    return digest.count == 64 && digest.allSatisfy { $0.isHexDigit }
+  }
+
   public static func pageHash(for document: PageDocument) -> String {
     let visible = normalizedVisibleText(document.rawValue)
     return SHA256.hash(data: Data(visible.utf8)).map { String(format: "%02x", $0) }.joined()

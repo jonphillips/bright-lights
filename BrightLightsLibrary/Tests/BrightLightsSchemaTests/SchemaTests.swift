@@ -349,12 +349,12 @@ struct SchemaTests {
     #expect(RegistryVersion(rawValue: "one.two") == nil)
   }
 
-  @Test func registry16SeedsReviewedSources() async throws {
+  @Test func registry18SeedsReviewedSources() async throws {
     try await database.write { db in
       try Source.syncFromRegistry(in: db, sharing: { _ in .private })
       let sources = try Source.fetchAll(db)
       let byID = Dictionary(uniqueKeysWithValues: sources.map { ($0.registryID, $0) })
-      #expect(try Household.fetchAll(db).first?.registryVersion == "1.7")
+      #expect(try Household.fetchAll(db).first?.registryVersion == "1.8")
       for id in ["babys-all-right", "forest-hills", "brooklyn-paramount", "irving-plaza", "bell-house",
         "playwrights-horizons", "timeout-ny", "vulture", "new-yorker"] {
         let source = try #require(byID[id])
@@ -2106,7 +2106,7 @@ struct SchemaTests {
       #expect(sources.first { $0.registryID == "bowery-ballroom" }?.pagination?.contains("mercuryeastpresents.com") == true)
       #expect(sources.first { $0.registryID == "the-stand" }?.pagination?.contains("months_ahead") == true)
       #expect(sources.first { $0.registryID == "ny-comedy-club" }?.pagination?.contains("months_ahead") == true)
-      #expect(sources.first { $0.registryID == "brooklyn-steel" }?.feedURL == "https://aegwebprod.blob.core.windows.net/json/resources/8/events/d099bg4x01/events.json")
+      #expect(sources.first { $0.registryID == "brooklyn-steel" }?.feedURL == "https://aegwebprod.blob.core.windows.net/json/events/59/events.json")
       #expect(sources.first { $0.registryID == "caveat" }?.feedURL == "https://caveat.nyc/api/events/listings")
       #expect(sources.first { $0.registryID == "union-hall" }?.adapter == "spacecraftEvents")
       #expect(sources.first { $0.registryID == "union-hall" }?.listingURL == "https://unionhallny.com/calendar")
@@ -2478,6 +2478,300 @@ struct SchemaTests {
     }
   }
 
+  @Test func missingGuardUsesOnlyCheckedFutureRows() async throws {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    for (total, found, held, marked) in [(48, 2, 46, 0), (445, 388, 0, 57), (5, 1, 0, 4)] {
+      let sourceID = UUID()
+      try await createSource(id: sourceID)
+      try await database.write { db in
+        let rows = (0..<total).map { index in
+          Listing(id: UUID(), sourceID: sourceID, stableKey: "show-\(index)", title: "Show \(index)",
+            startsAt: now.addingTimeInterval(86_400), rung: .adapter, capturedBy: .mac)
+        }
+        for row in rows { try Listing.insert { Listing.Draft(row) }.execute(db) }
+        let items = rows.prefix(found).map {
+          ExtractedListing(stableKey: $0.stableKey, title: $0.title, time: .performance($0.startsAt), rung: .adapter)
+        }
+        let counts = try Listing.reconcile(items, sourceID: sourceID, complete: true, now: now, makeID: UUID.init, in: db)
+        #expect(counts.heldBack == held)
+        #expect(counts.markedMissing == marked)
+      }
+    }
+  }
+
+  @Test func browserRowsBecomeEligibleOnlyAfterACheck() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let start = now.addingTimeInterval(86_400)
+    let browser = Listing(id: UUID(), sourceID: sourceID, stableKey: "browser", title: "Browser",
+      startsAt: start, rung: .model, capturedBy: .browser)
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(browser) }.execute(db)
+      _ = try Listing.reconcile([], sourceID: sourceID, complete: true, now: now, makeID: UUID.init, in: db)
+      #expect(try Listing.find(browser.id).fetchOne(db)?.status == .listed)
+      let item = ExtractedListing(stableKey: "browser", title: "Browser", time: .performance(start), rung: .model)
+      _ = try Listing.reconcile([item], sourceID: sourceID, complete: true, now: now, makeID: UUID.init, in: db)
+      #expect(try Listing.find(browser.id).fetchOne(db)?.capturedBy == .mac)
+      _ = try Listing.reconcile([], sourceID: sourceID, complete: true, now: now, makeID: UUID.init, in: db)
+      #expect(try Listing.find(browser.id).fetchOne(db)?.status == .missing)
+    }
+  }
+
+  @Test func feedIdentityKeepsDecisionsAndMergesOnlyUnambiguousTwins() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    let prefix = sourceID.uuidString + ":"
+    let hash = prefix + String(repeating: "a", count: 64)
+    let url = prefix + "https://example.com/show"
+    let start = Date(timeIntervalSince1970: 1_900_000_000)
+    let browser = Listing(id: UUID(), sourceID: sourceID, stableKey: hash, title: "  The Show ",
+      startsAt: start, rung: .model, capturedBy: .browser)
+    let keyed = Listing(id: UUID(), sourceID: sourceID, stableKey: url, title: "The Show",
+      startsAt: start, rung: .adapter, capturedBy: .mac)
+    let item = ExtractedListing(stableKey: url, title: "the show", time: .performance(start), rung: .adapter)
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(browser) }.execute(db)
+      let kept = Reaction(id: UUID(), listingID: browser.id, kind: .cleared, updatedAt: start)
+      try Reaction.insert { Reaction.Draft(kept) }.execute(db)
+      let first = try Listing.reconcile([item], sourceID: sourceID, complete: true, now: .now, makeID: UUID.init, in: db)
+      #expect(first.new == 0)
+      #expect(try Listing.where { $0.sourceID.eq(sourceID) }.fetchCount(db) == 1)
+      #expect(try Listing.find(browser.id).fetchOne(db)?.stableKey == hash)
+      #expect(try Reaction.find(kept.id).fetchOne(db)?.listingID == browser.id)
+      try Listing.insert { Listing.Draft(keyed) }.execute(db)
+      let later = Reaction(id: UUID(), listingID: keyed.id, kind: .kept, updatedAt: start.addingTimeInterval(1))
+      try Reaction.insert { Reaction.Draft(later) }.execute(db)
+      _ = try Listing.reconcile([item], sourceID: sourceID, complete: true, now: .now, makeID: UUID.init, in: db)
+      #expect(try Listing.where { $0.sourceID.eq(sourceID) }.fetchCount(db) == 1)
+      #expect(try Reaction.find(later.id).fetchOne(db)?.listingID == keyed.id)
+      #expect(try Reaction.find(kept.id).fetchOne(db) == nil)
+    }
+  }
+
+  @Test func distinctURLsAndAmbiguousTitlesNeverJoin() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    let prefix = sourceID.uuidString + ":"
+    let start = Date(timeIntervalSince1970: 1_900_000_000)
+    try await database.write { db in
+      let keys = ["https://example.com/one", "https://example.com/two"]
+      for key in keys {
+        let row = Listing(id: UUID(), sourceID: sourceID, stableKey: prefix + key, title: "Show",
+          startsAt: start, rung: .adapter, capturedBy: .mac)
+        try Listing.insert { Listing.Draft(row) }.execute(db)
+      }
+      let items = [
+        ExtractedListing(stableKey: prefix + String(repeating: "a", count: 64), title: "Show", time: .performance(start), rung: .model),
+        ExtractedListing(stableKey: prefix + "https://example.com/three", title: "Show",
+          time: .performance(start.addingTimeInterval(60)), rung: .adapter)
+      ]
+      let counts = try Listing.reconcile(items, sourceID: sourceID, complete: false, now: .now, makeID: UUID.init, in: db)
+      #expect(counts.new == 2)
+      #expect(try Listing.where { $0.sourceID.eq(sourceID) }.fetchCount(db) == 4)
+    }
+  }
+
+  @Test func twoURLsWithOneTitleAndStartStayTwoShows() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    let prefix = sourceID.uuidString + ":"
+    let start = Date(timeIntervalSince1970: 1_900_000_000)
+    let row = Listing(id: UUID(), sourceID: sourceID, stableKey: prefix + "https://example.com/room-a",
+      title: "Show", startsAt: start, rung: .adapter, capturedBy: .mac)
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(row) }.execute(db)
+      let item = ExtractedListing(stableKey: prefix + "https://example.com/room-b", title: "Show",
+        time: .performance(start), rung: .adapter)
+      let counts = try Listing.reconcile([item], sourceID: sourceID, complete: false, now: .now, makeID: UUID.init, in: db)
+      #expect(counts.new == 1)
+      #expect(try Listing.where { $0.sourceID.eq(sourceID) }.fetchCount(db) == 2)
+    }
+  }
+
+  @Test func aCaptureWithoutLinksKeepsTheFeedsLinks() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    let prefix = sourceID.uuidString + ":"
+    let hash = prefix + String(repeating: "a", count: 64)
+    let start = Date(timeIntervalSince1970: 1_900_000_000)
+    let onSale = Date(timeIntervalSince1970: 1_890_000_000)
+    let link = "https://example.com/tickets"
+    let row = Listing(id: UUID(), sourceID: sourceID, stableKey: hash, title: "Show",
+      startsAt: start, status: .missing, rung: .model, capturedBy: .browser)
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(row) }.execute(db)
+      let fed = ExtractedListing(stableKey: prefix + "1706806", title: "Show", time: .performance(start),
+        eventURL: URL(string: link), ticketURL: URL(string: link), onSaleDate: onSale, rung: .adapter)
+      _ = try Listing.reconcile([fed], sourceID: sourceID, complete: true, now: .now, makeID: UUID.init, in: db)
+      #expect(try Listing.find(row.id).fetchOne(db)?.status == .listed)
+      let captured = ExtractedListing(stableKey: hash, title: "Show", time: .performance(start), rung: .model)
+      let counts = try Listing.reconcile([captured], sourceID: sourceID, capturedBy: .browser, complete: false,
+        now: .now, makeID: UUID.init, in: db)
+      #expect(counts.written == 0)
+      let stored = try Listing.find(row.id).fetchOne(db)
+      #expect(stored?.eventURL == link)
+      #expect(stored?.ticketURL == link)
+      #expect(stored?.onSaleAt == onSale)
+      #expect(stored?.capturedBy == .mac)
+    }
+  }
+
+  @Test func fallbackNeverStealsAnExactKeyOrChangesAStoredURL() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    let prefix = sourceID.uuidString + ":"
+    let start = Date(timeIntervalSince1970: 1_900_000_000)
+    let keyed = Listing(id: UUID(), sourceID: sourceID, stableKey: prefix + "https://example.com/a",
+      title: "Show", startsAt: start, rung: .adapter, capturedBy: .mac)
+    let hash = prefix + String(repeating: "a", count: 64)
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(keyed) }.execute(db)
+      let moved = ExtractedListing(stableKey: keyed.stableKey, title: "Show",
+        time: .performance(start.addingTimeInterval(3600)), rung: .adapter)
+      let other = ExtractedListing(stableKey: hash, title: "Show", time: .performance(start), rung: .model)
+      let counts = try Listing.reconcile([other, moved], sourceID: sourceID, complete: false,
+        now: .now, makeID: UUID.init, in: db)
+      #expect(counts.new == 1)
+      #expect(try Listing.find(keyed.id).fetchOne(db)?.startsAt == start.addingTimeInterval(3600))
+    }
+  }
+
+  @Test func hashWithStoredURLDoesNotJoinAnotherURL() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    let prefix = sourceID.uuidString + ":"
+    let start = Date(timeIntervalSince1970: 1_900_000_000)
+    let row = Listing(id: UUID(), sourceID: sourceID, stableKey: prefix + String(repeating: "a", count: 64),
+      title: "Show", eventURL: "https://example.com/a", startsAt: start, rung: .model, capturedBy: .mac)
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(row) }.execute(db)
+      let item = ExtractedListing(stableKey: prefix + "https://example.com/b", title: "Show",
+        time: .performance(start), rung: .adapter)
+      let counts = try Listing.reconcile([item], sourceID: sourceID, complete: false, now: .now, makeID: UUID.init, in: db)
+      #expect(counts.new == 1)
+      #expect(try Listing.find(row.id).fetchOne(db)?.eventURL == "https://example.com/a")
+    }
+  }
+
+  @Test func differentStartDoesNotJoinHash() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    let prefix = sourceID.uuidString + ":"
+    let start = Date(timeIntervalSince1970: 1_900_000_000)
+    let row = Listing(id: UUID(), sourceID: sourceID, stableKey: prefix + String(repeating: "a", count: 64),
+      title: "Show", startsAt: start, rung: .model, capturedBy: .browser)
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(row) }.execute(db)
+      let item = ExtractedListing(stableKey: prefix + "https://example.com/a", title: "Show",
+        time: .performance(start.addingTimeInterval(60)), rung: .adapter)
+      #expect(try Listing.reconcile([item], sourceID: sourceID, complete: false,
+        now: .now, makeID: UUID.init, in: db).new == 1)
+    }
+  }
+
+  @Test func twoExtractedCandidatesDoNotTakeOneBrowserRow() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    let prefix = sourceID.uuidString + ":"
+    let start = Date(timeIntervalSince1970: 1_900_000_000)
+    let row = Listing(id: UUID(), sourceID: sourceID, stableKey: prefix + String(repeating: "a", count: 64),
+      title: "Show", startsAt: start, rung: .model, capturedBy: .browser)
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(row) }.execute(db)
+      let items = ["a", "b"].map {
+        ExtractedListing(stableKey: prefix + "https://example.com/" + $0, title: "Show", time: .performance(start), rung: .adapter)
+      }
+      #expect(try Listing.reconcile(items, sourceID: sourceID, complete: false,
+        now: .now, makeID: UUID.init, in: db).new == 2)
+    }
+  }
+
+  @Test func canonicalURLSpellingPreservesHashRow() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    let start = Date(timeIntervalSince1970: 1_900_000_000)
+    let prefix = sourceID.uuidString + ":"
+    let row = Listing(id: UUID(), sourceID: sourceID, stableKey: prefix + String(repeating: "a", count: 64),
+      title: "Show", eventURL: "https://example.com/show/", startsAt: start, rung: .adapter, capturedBy: .mac)
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(row) }.execute(db)
+      let item = ExtractedListing(stableKey: prefix + "https://example.com/show", title: "Show",
+        time: .performance(start), eventURL: URL(string: "https://example.com/show"), rung: .adapter)
+      let counts = try Listing.reconcile([item], sourceID: sourceID, complete: true, now: .now, makeID: UUID.init, in: db)
+      #expect(counts.new == 0)
+      #expect(try Listing.find(row.id).fetchOne(db) != nil)
+    }
+  }
+
+  @Test func differentURLFragmentsDoNotJoin() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    let start = Date(timeIntervalSince1970: 1_900_000_000)
+    let prefix = sourceID.uuidString + ":"
+    let row = Listing(id: UUID(), sourceID: sourceID, stableKey: prefix + String(repeating: "a", count: 64),
+      title: "Show", eventURL: "https://example.com/shows#/room-a", startsAt: start, rung: .model, capturedBy: .mac)
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(row) }.execute(db)
+      let item = ExtractedListing(stableKey: prefix + "https://example.com/shows", title: "Show",
+        time: .performance(start), eventURL: URL(string: "https://example.com/shows#/room-b"), rung: .adapter)
+      let counts = try Listing.reconcile([item], sourceID: sourceID, complete: false, now: .now, makeID: UUID.init, in: db)
+      #expect(counts.new == 1)
+      #expect(try Listing.find(row.id).fetchOne(db)?.eventURL == row.eventURL)
+    }
+  }
+
+  @Test func sameEventFragmentMatchesDespiteStrippedStableKey() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    let start = Date(timeIntervalSince1970: 1_900_000_000)
+    let prefix = sourceID.uuidString + ":"
+    let row = Listing(id: UUID(), sourceID: sourceID, stableKey: prefix + String(repeating: "a", count: 64),
+      title: "Show", eventURL: "https://example.com/shows#/room-b", startsAt: start, rung: .model, capturedBy: .mac)
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(row) }.execute(db)
+      let item = ExtractedListing(stableKey: prefix + "https://example.com/shows", title: "Show",
+        time: .performance(start), eventURL: URL(string: "https://example.com/shows#/room-b"), rung: .adapter)
+      let counts = try Listing.reconcile([item], sourceID: sourceID, complete: false, now: .now, makeID: UUID.init, in: db)
+      #expect(counts.new == 0)
+      #expect(try Listing.find(row.id).fetchOne(db) != nil)
+    }
+  }
+
+  @Test func encodedFragmentSeparatorsRemainDistinct() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    let start = Date(timeIntervalSince1970: 1_900_000_000)
+    let prefix = sourceID.uuidString + ":"
+    let row = Listing(id: UUID(), sourceID: sourceID, stableKey: prefix + String(repeating: "a", count: 64),
+      title: "Show", eventURL: "https://example.com/shows#/rooms/a%2Fb", startsAt: start, rung: .model, capturedBy: .mac)
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(row) }.execute(db)
+      let item = ExtractedListing(stableKey: prefix + "https://example.com/shows", title: "Show",
+        time: .performance(start), eventURL: URL(string: "https://example.com/shows#/rooms/a/b"), rung: .adapter)
+      let counts = try Listing.reconcile([item], sourceID: sourceID, complete: false, now: .now, makeID: UUID.init, in: db)
+      #expect(counts.new == 1)
+      #expect(try Listing.find(row.id).fetchOne(db)?.eventURL == row.eventURL)
+    }
+  }
+
+  @Test func equivalentPercentEscapesMatch() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    let start = Date(timeIntervalSince1970: 1_900_000_000)
+    let prefix = sourceID.uuidString + ":"
+    let row = Listing(id: UUID(), sourceID: sourceID, stableKey: prefix + String(repeating: "a", count: 64),
+      title: "Show", eventURL: "https://example.com/shows#/rooms/a%2Fb", startsAt: start, rung: .model, capturedBy: .mac)
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(row) }.execute(db)
+      let item = ExtractedListing(stableKey: prefix + "https://example.com/shows", title: "Show",
+        time: .performance(start), eventURL: URL(string: "https://example.com/shows#/rooms/a%2fb"), rung: .adapter)
+      let counts = try Listing.reconcile([item], sourceID: sourceID, complete: false, now: .now, makeID: UUID.init, in: db)
+      #expect(counts.new == 0)
+      #expect(try Listing.find(row.id).fetchOne(db) != nil)
+    }
+  }
+
   private func makeListing(
     sourceID: UUID, key: String, title: String, date: Date = Date(timeIntervalSince1970: 1_900_000_000),
     rung: ExtractionRung = .adapter, firstSeenAt: Date = Date(timeIntervalSince1970: 1_700_000_000)
@@ -2617,7 +2911,7 @@ struct SchemaTests {
     #expect(applied.contains("Add listing event URL v17"))
   }
 
-  private func registryData(id: String, name: String, listingURL: String, version: String = "1.7") -> Data {
+  private func registryData(id: String, name: String, listingURL: String, version: String = "1.9") -> Data {
     let registry: [String: Any] = ["registry_version": version, "sources": [[
       "id": id, "name": name, "source_type": "venue", "area": "NYC", "priority": "core",
       "listing_url": listingURL, "registered_hosts": ["thetownhall.org"], "mode": "manual",

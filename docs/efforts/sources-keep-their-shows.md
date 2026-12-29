@@ -7,7 +7,7 @@ Summary: Shows that are still on stop reading "No longer listed". A check that f
 [ADR-0003 Amendment 2](../decisions/0003-the-mac-checks-the-sources.md), items 7 to 9 (S2). Each slice is one dispatch and
 one PR, in this order. S1's PR sets `NEXT_UP.md` to S2. Every fixture is invented.
 
-- [ ] **S1** — What counts as missing, and Brooklyn Steel
+- [x] **S1** — What counts as missing, and Brooklyn Steel
 - [ ] **S2** — Kings Theatre
 
 ## What the data shows (the mini's check reports and snapshot, 2026-12-29)
