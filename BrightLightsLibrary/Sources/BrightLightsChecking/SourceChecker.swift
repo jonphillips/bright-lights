@@ -78,7 +78,10 @@ public struct SourceChecker: Sendable {
   @Dependency(\.apiKeyStore) private var apiKeyStore
   @Dependency(\.date.now) private var dateNow
 
+  private var pageHash: @Sendable (PageDocument) -> String = ExtractionEngine.pageHash
+
   public init() {}
+  init(pageHash: @escaping @Sendable (PageDocument) -> String) { self.pageHash = pageHash }
 
   public func runPass(in database: any DatabaseWriter, checkAll: Bool = false, now: Date = .now) async -> [SourceCheckReport] {
     await runPass(in: database, checkAll: checkAll, now: now, readsHours: false).sources
@@ -129,9 +132,7 @@ public struct SourceChecker: Sendable {
       let documents = documents(from: pages, source: source)
       let descriptor = source.extractionDescriptor
       let requiresModel = requiresModel(for: documents, source: descriptor)
-      let hash = Self.hashIfNeeded(requiresModel: requiresModel) {
-        Self.combinedHash(documents.map { ExtractionEngine.pageHash(for: $0.1) })
-      }
+      let hash = requiresModel ? Self.combinedHash(documents.map { pageHash($0.1) }) : nil
       let modelAllowed = apiKeyStore.key(.anthropic) != nil || apiKeyStore.key(.openai) != nil
       if requiresModel && !modelAllowed { throw SourceCheckError.noModelKey }
       if requiresModel && source.lastContentHash == hash {
@@ -419,10 +420,6 @@ public struct SourceChecker: Sendable {
     }
     if kind == "months", let months = value["months_ahead"] as? Int { return .months(template: template, monthsAhead: months) }
     return nil
-  }
-
-  static func hashIfNeeded(requiresModel: Bool, compute: () -> String) -> String? {
-    requiresModel ? compute() : nil
   }
 
   private static func combinedHash(_ hashes: [String]) -> String {

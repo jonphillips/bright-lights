@@ -240,6 +240,34 @@ struct SourceCheckingTests {
     }
   }
 
+  @Test func deterministicAdapterDoesNotHashPage() async throws {
+    let steel = try fixtureText("brooklyn-steel.json")
+    try await database.write { db in
+      let household = try Household.ensureDefault(in: db, sharing: { _ in .private })
+      let source = Source(id: UUID(), householdID: household.id, registryID: "brooklyn-steel",
+        name: "Brooklyn Steel", type: "venue", priority: "core", area: "East Williamsburg",
+        mode: .automated, method: "platform_feed", adapter: "aegAXS", adapterVenue: "Brooklyn Steel",
+        listingURL: "https://example.com/events", feedURL: "https://example.com/feed",
+        registeredHosts: "[\"example.com\"]", cadence: "weekly")
+      try Source.insert { Source.Draft(source) }.execute(db)
+    }
+    let client = SourceCheckClient(fetch: { url, _ in
+      FetchedPage(document: url.path == "/robots.txt" ? "User-agent: *" : steel, statusCode: 200, effectiveURL: url)
+    }, wait: { _ in })
+    let reports = await withDependencies {
+      $0.sourceCheckClient = client
+      $0.date.now = Date(timeIntervalSince1970: 1_800_000_000)
+    } operation: {
+      await SourceChecker(pageHash: { _ in
+        Issue.record("Deterministic adapter should not hash the page")
+        return ""
+      }).runPass(in: database, checkAll: true, now: Date(timeIntervalSince1970: 1_800_000_000))
+    }
+    let report = try #require(reports.first)
+    #expect(report.outcome == .succeeded)
+    #expect(report.listingCount > 0)
+  }
+
   @Test func fixturePassUpsertsOnceAndSecondPassWritesNoListings() async throws {
     let boweryID = UUID(); let steelID = UUID(); let caveatID = UUID(); let standID = UUID(); let unionID = UUID()
     let bowery = try fixtureText("bowery-ballroom.html")

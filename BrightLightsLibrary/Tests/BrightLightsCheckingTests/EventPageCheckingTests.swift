@@ -127,16 +127,6 @@ struct EventPageCheckingTests {
     #expect(stored?.capturedBy == .mac)
   }
 
-  @Test func deterministicChecksSkipPageHashing() {
-    var calls = 0
-    let hash = SourceChecker.hashIfNeeded(requiresModel: false) { calls += 1; return "hash" }
-    #expect(hash == nil)
-    #expect(calls == 0)
-    let modelHash = SourceChecker.hashIfNeeded(requiresModel: true) { calls += 1; return "hash" }
-    #expect(modelHash == "hash")
-    #expect(calls == 1)
-  }
-
   @Test("A capped pass warns and an incomplete calendar never marks missing")
   func cappedAndIncomplete() async throws {
     let source = try await insertSource()

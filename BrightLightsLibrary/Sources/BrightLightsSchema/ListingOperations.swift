@@ -162,7 +162,8 @@ public extension Listing {
     }
     let stored = url(key: row.stableKey, eventURL: row.eventURL)
     let incoming = url(key: item.stableKey, eventURL: item.eventURL?.absoluteString)
-    return stored == nil || incoming == nil || stored == incoming
+    guard let stored, let incoming else { return true }
+    return ExtractionEngine.canonicalIdentity(stored) == ExtractionEngine.canonicalIdentity(incoming)
   }
 
   private static func mergeListing(_ loser: Listing, into current: Listing, in db: Database) throws {
