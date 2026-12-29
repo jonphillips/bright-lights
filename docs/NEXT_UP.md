@@ -1,6 +1,5 @@
-# Next Up — Sources keep their shows
+# Next Up — nothing dispatched
 
-**Slices:** effort `sources-keep-their-shows` · S2
-**Briefs:** [docs/efforts/sources-keep-their-shows.md](efforts/sources-keep-their-shows.md)
-**Done when:** per the brief
+Nothing dispatched.
+
 **Owed:** see [device-passes.md](device-passes.md)
