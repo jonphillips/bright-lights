@@ -401,7 +401,7 @@ private struct NextStaySection: View {
           }
         }
       } else {
-        Text("Calendar not read; weeks aren't checked against it.")
+        Text("Shared calendar not read; weeks aren't checked against it.")
           .font(.footnote).foregroundStyle(.secondary)
       }
     }

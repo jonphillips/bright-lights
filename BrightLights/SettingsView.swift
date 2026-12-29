@@ -558,16 +558,17 @@ struct SettingsView: View {
   }
 
   #if os(iOS)
+  @ViewBuilder
   private var bookingRemindersSection: some View {
     Section {
       ReadCalendarSettingsRow(kind: .shared)
       ReadCalendarSettingsRow(kind: .newYork)
-      BookingCalendarSettingsRow()
     } header: {
       Text("Calendar")
     } footer: {
       Text("Everything on it counts as New York: it shows on your stays' days, and never as a trip or a reason not to come.")
     }
+    Section { BookingCalendarSettingsRow() }
   }
   #endif
 }
@@ -739,7 +740,7 @@ private struct ReadCalendarSettingsRow: View {
         return
       }
       calendars = reader.calendars().sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-      guard !calendars.isEmpty else {
+      guard !availableCalendars.isEmpty else {
         errorMessage = "No calendars are available."
         return
       }

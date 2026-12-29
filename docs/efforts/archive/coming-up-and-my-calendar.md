@@ -8,7 +8,7 @@ Summary: Coming up shows a restaurant's next booking opening once, not once per 
 Each slice is one dispatch and one PR, in this order. S1's PR sets `NEXT_UP.md` to S2.
 
 - [x] **S1** — Coming up
-- [ ] **S2** — My New York calendar
+- [x] **S2** — My New York calendar
 
 ## S1 — Coming up
 
