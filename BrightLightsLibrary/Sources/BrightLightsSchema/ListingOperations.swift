@@ -164,8 +164,25 @@ public extension Listing {
     let stored = url(key: row.stableKey, eventURL: row.eventURL)
     let incoming = url(key: item.stableKey, eventURL: item.eventURL?.absoluteString)
     guard let stored, let incoming else { return true }
-    guard URLComponents(string: stored)?.percentEncodedFragment == URLComponents(string: incoming)?.percentEncodedFragment else { return false }
+    guard encodedFragment(stored) == encodedFragment(incoming) else { return false }
     return ExtractionEngine.canonicalIdentity(stored) == ExtractionEngine.canonicalIdentity(incoming)
+  }
+
+  private static func encodedFragment(_ url: String) -> String? {
+    guard let fragment = URLComponents(string: url)?.percentEncodedFragment else { return nil }
+    var bytes = Array(fragment.utf8)
+    var index = 0
+    while index + 2 < bytes.count {
+      if bytes[index] == 37 {
+        for offset in 1...2 where (97...102).contains(bytes[index + offset]) {
+          bytes[index + offset] -= 32
+        }
+        index += 3
+      } else {
+        index += 1
+      }
+    }
+    return String(decoding: bytes, as: UTF8.self)
   }
 
   private static func mergeListing(_ loser: Listing, into current: Listing, in db: Database) throws {

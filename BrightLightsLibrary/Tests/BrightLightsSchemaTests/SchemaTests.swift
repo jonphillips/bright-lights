@@ -2710,6 +2710,23 @@ struct SchemaTests {
     }
   }
 
+  @Test func equivalentPercentEscapesMatch() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    let start = Date(timeIntervalSince1970: 1_900_000_000)
+    let prefix = sourceID.uuidString + ":"
+    let row = Listing(id: UUID(), sourceID: sourceID, stableKey: prefix + String(repeating: "a", count: 64),
+      title: "Show", eventURL: "https://example.com/shows#/rooms/a%2Fb", startsAt: start, rung: .model, capturedBy: .mac)
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(row) }.execute(db)
+      let item = ExtractedListing(stableKey: prefix + "https://example.com/shows", title: "Show",
+        time: .performance(start), eventURL: URL(string: "https://example.com/shows#/rooms/a%2fb"), rung: .adapter)
+      let counts = try Listing.reconcile([item], sourceID: sourceID, complete: false, now: .now, makeID: UUID.init, in: db)
+      #expect(counts.new == 0)
+      #expect(try Listing.find(row.id).fetchOne(db) != nil)
+    }
+  }
+
   private func makeListing(
     sourceID: UUID, key: String, title: String, date: Date = Date(timeIntervalSince1970: 1_900_000_000),
     rung: ExtractionRung = .adapter, firstSeenAt: Date = Date(timeIntervalSince1970: 1_700_000_000)
