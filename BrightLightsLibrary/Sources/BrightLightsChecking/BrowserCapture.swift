@@ -98,10 +98,6 @@ public actor BrowserCapture {
       .values.sorted { $0.stableKey < $1.stableKey }
     let (unique, skippedCoveredVenueNames) = try await filterCoveredListings(extracted, source: source, in: database)
     let skippedCovered = extracted.count - unique.count
-    let wasKnown = try await database.read { db in
-      Set(try Listing.where { $0.sourceID.eq(source.id) }.fetchAll(db).map(\.stableKey))
-    }
-    let newCount = unique.filter { !wasKnown.contains($0.stableKey) }.count
     try Task.checkCancellation()
     let listingPage = SourcePageMatcher.isListingPage(pageURL, for: source)
     let writes = try await database.write { db in
@@ -124,12 +120,13 @@ public actor BrowserCapture {
           $0.lastCheckNote = #bind("Covered by a browser capture")
         }.execute(db)
       }
-      return counts.written
+      return counts
     }
+    let newCount = writes.new
     let rung = unique.compactMap { ExtractionRung(rawValue: $0.rung.rawValue) }
       .max { $0.rawValue < $1.rawValue }
     let report = BrowserCaptureReport(sourceID: source.id, sourceName: source.name, listings: unique,
-      rowsWritten: writes, newListings: newCount, warnings: result.warnings,
+      rowsWritten: writes.written, newListings: newCount, warnings: result.warnings,
       rung: rung, modelCalls: needsModel ? 1 : 0, skippedCovered: skippedCovered,
       skippedCoveredVenueNames: skippedCoveredVenueNames)
     Logger(subsystem: "com.jonphillips.BrightLights", category: "BrowserCapture")

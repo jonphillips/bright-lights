@@ -70,26 +70,51 @@ public extension Listing {
       if current == nil { counts.new += 1 } else { counts.changed += 1 }
     }
 
+    if capturedBy == .mac && !seenKeys.isEmpty {
+      counts.changed += try promoteSeen(sourceID: sourceID, keys: seenKeys, now: now, in: db)
+    }
+
     if complete && capturedBy == .mac {
-      let live = try Listing.where { $0.sourceID.eq(sourceID) }.fetchAll(db).filter {
-        $0.capturedBy == .mac && $0.status != .missing && ($0.closesAt ?? $0.startsAt) > now
-      }
-      let missing = live.filter { !returnedKeys.contains($0.stableKey) }
-      // Since 2026-11-26 this would stop 9 checks, none valid; the largest honest change was 13% of 445.
-      let minimumMissing = 5
-      let maximumMissingFraction = 0.25
-      if missing.count >= minimumMissing && Double(missing.count) > Double(live.count) * maximumMissingFraction {
-        counts.heldBack = missing.count
-      } else {
-        for row in missing {
-          try Listing.find(row.id).update {
-            $0.status = #bind(ListingStatus.missing); $0.updatedAt = #bind(now)
-          }.execute(db)
-          counts.markedMissing += 1
-        }
+      let result = try markMissing(sourceID: sourceID, returnedKeys: returnedKeys, now: now, in: db)
+      counts.markedMissing = result.markedMissing
+      counts.heldBack = result.heldBack
+    }
+    return counts
+  }
+
+  private static func markMissing(
+    sourceID: UUID, returnedKeys: Set<String>, now: Date, in db: Database
+  ) throws -> ListingReconcileCounts {
+    var counts = ListingReconcileCounts()
+    let live = try Listing.where { $0.sourceID.eq(sourceID) }.fetchAll(db).filter {
+      $0.capturedBy == .mac && $0.status != .missing && ($0.closesAt ?? $0.startsAt) > now
+    }
+    let missing = live.filter { !returnedKeys.contains($0.stableKey) }
+    // Since 2026-11-26 this would stop 9 checks, none valid; the largest honest change was 13% of 445.
+    let minimumMissing = 5
+    let maximumMissingFraction = 0.25
+    if missing.count >= minimumMissing && Double(missing.count) > Double(live.count) * maximumMissingFraction {
+      return ListingReconcileCounts(heldBack: missing.count)
+    } else {
+      for row in missing {
+        try Listing.find(row.id).update {
+          $0.status = #bind(ListingStatus.missing); $0.updatedAt = #bind(now)
+        }.execute(db)
+        counts.markedMissing += 1
       }
     }
     return counts
+  }
+
+  private static func promoteSeen(sourceID: UUID, keys: Set<String>, now: Date, in db: Database) throws -> Int {
+    let rows = try Listing.where { $0.sourceID.eq(sourceID) }.fetchAll(db)
+      .filter { $0.capturedBy == .browser && keys.contains($0.stableKey) }
+    for row in rows {
+      try Listing.find(row.id).update {
+        $0.capturedBy = #bind(ListingCaptureSource.mac); $0.updatedAt = #bind(now)
+      }.execute(db)
+    }
+    return rows.count
   }
 
   private static func resolveListing(
@@ -110,11 +135,13 @@ public extension Listing {
       $0.firstSeenAt == $1.firstSeenAt ? $0.id.uuidString < $1.id.uuidString : $0.firstSeenAt < $1.firstSeenAt
     }
     let sameItems = extracted.filter { titleKey($0.title) == titleKey(item.title) && start($0.time) == start(item.time) }
-    let twins = available.filter {
-      $0.stableKey != item.stableKey
-        && (ExtractionEngine.isHashKey($0.stableKey, sourceID: registryID)
+    let exactKeys = Set(extracted.map(\.stableKey))
+    let twins = available.filter { row in
+      row.stableKey != item.stableKey && !exactKeys.contains(row.stableKey)
+        && compatibleURLs(row: row, item: item, registryID: registryID)
+        && (ExtractionEngine.isHashKey(row.stableKey, sourceID: registryID)
           || ExtractionEngine.isHashKey(item.stableKey, sourceID: registryID))
-        && titleKey($0.title) == titleKey(item.title) && $0.startsAt == start(item.time)
+        && titleKey(row.title) == titleKey(item.title) && row.startsAt == start(item.time)
     }
     let twin = sameItems.count == 1 && twins.count == 1 ? twins.first : nil
     guard let current = keyed.first ?? twin else { return nil }
@@ -124,6 +151,18 @@ public extension Listing {
       removedIDs.insert(loser.id)
     }
     return current
+  }
+
+  private static func compatibleURLs(row: Listing, item: ExtractedListing, registryID: String) -> Bool {
+    func url(key: String, eventURL: String?) -> String? {
+      let prefix = "\(registryID):"
+      let identity = key.hasPrefix(prefix) ? String(key.dropFirst(prefix.count)) : ""
+      if let parsed = URL(string: identity), parsed.host != nil { return identity }
+      return eventURL
+    }
+    let stored = url(key: row.stableKey, eventURL: row.eventURL)
+    let incoming = url(key: item.stableKey, eventURL: item.eventURL?.absoluteString)
+    return stored == nil || incoming == nil || stored == incoming
   }
 
   private static func mergeListing(_ loser: Listing, into current: Listing, in db: Database) throws {

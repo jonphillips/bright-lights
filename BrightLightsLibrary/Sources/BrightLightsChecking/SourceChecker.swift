@@ -129,7 +129,9 @@ public struct SourceChecker: Sendable {
       let documents = documents(from: pages, source: source)
       let descriptor = source.extractionDescriptor
       let requiresModel = requiresModel(for: documents, source: descriptor)
-      let hash = requiresModel ? Self.combinedHash(documents.map { ExtractionEngine.pageHash(for: $0.1) }) : nil
+      let hash = Self.hashIfNeeded(requiresModel: requiresModel) {
+        Self.combinedHash(documents.map { ExtractionEngine.pageHash(for: $0.1) })
+      }
       let modelAllowed = apiKeyStore.key(.anthropic) != nil || apiKeyStore.key(.openai) != nil
       if requiresModel && !modelAllowed { throw SourceCheckError.noModelKey }
       if requiresModel && source.lastContentHash == hash {
@@ -417,6 +419,10 @@ public struct SourceChecker: Sendable {
     }
     if kind == "months", let months = value["months_ahead"] as? Int { return .months(template: template, monthsAhead: months) }
     return nil
+  }
+
+  static func hashIfNeeded(requiresModel: Bool, compute: () -> String) -> String? {
+    requiresModel ? compute() : nil
   }
 
   private static func combinedHash(_ hashes: [String]) -> String {

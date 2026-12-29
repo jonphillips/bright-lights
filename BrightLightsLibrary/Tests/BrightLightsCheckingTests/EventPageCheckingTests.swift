@@ -93,6 +93,50 @@ struct EventPageCheckingTests {
     #expect(rows.first { $0.id == aliasID }?.status == .missing)
   }
 
+  @Test func completeCalendarHoldsBackMassMissing() async throws {
+    let source = try await insertSource()
+    let start = now.addingTimeInterval(86_400)
+    try await database.write { db in
+      for index in 0..<46 {
+        let row = Listing(id: UUID(), sourceID: source.id, stableKey: "union-hall:old-\(index)",
+          title: "Old \(index)", startsAt: start, rung: .adapter, capturedBy: .mac)
+        try Listing.insert { Listing.Draft(row) }.execute(db)
+      }
+    }
+    let html = Self.card("Dec", 16, "one") + Self.card("Dec", 17, "two")
+    let report = try #require(await run(Self.client(html: html, stop: "done", items: 2, recorder: EventFetchRecorder())).first)
+    #expect(report.outcome == .succeeded)
+    #expect(report.complete)
+    #expect(report.markedMissing == 0)
+    #expect(report.heldBack == 46)
+    #expect(report.note?.hasPrefix("Found 2 of about 48 known shows; none marked missing") == true)
+  }
+
+  @Test func calendarLinkPromotesBrowserRowWithoutReadingItsPage() async throws {
+    let source = try await insertSource()
+    let start = ISO8601DateFormatter().date(from: "2027-03-04T05:00:00Z")!
+    let row = Listing(id: UUID(), sourceID: source.id, stableKey: "union-hall:https://www.eventbrite.com/e/far",
+      title: "far", startsAt: start, rung: .model, capturedBy: .browser)
+    try await database.write { db in try Listing.insert { Listing.Draft(row) }.execute(db) }
+    let recorder = EventFetchRecorder()
+    let report = try #require(await run(Self.client(html: Self.card("Mar", 4, "far"), stop: "done",
+      items: 1, recorder: recorder)).first)
+    #expect(report.complete)
+    #expect(await recorder.paths().isEmpty)
+    let stored = try await database.read { db in try Listing.find(row.id).fetchOne(db) }
+    #expect(stored?.capturedBy == .mac)
+  }
+
+  @Test func deterministicChecksSkipPageHashing() {
+    var calls = 0
+    let hash = SourceChecker.hashIfNeeded(requiresModel: false) { calls += 1; return "hash" }
+    #expect(hash == nil)
+    #expect(calls == 0)
+    let modelHash = SourceChecker.hashIfNeeded(requiresModel: true) { calls += 1; return "hash" }
+    #expect(modelHash == "hash")
+    #expect(calls == 1)
+  }
+
   @Test("A capped pass warns and an incomplete calendar never marks missing")
   func cappedAndIncomplete() async throws {
     let source = try await insertSource()

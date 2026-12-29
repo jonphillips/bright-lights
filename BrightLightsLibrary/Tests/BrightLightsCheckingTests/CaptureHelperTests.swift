@@ -12,6 +12,7 @@ import WebKit
       ("challenge", .challenge, 0, 1),
       ("still", .noGrowth, 1, 1),
       ("limit", .limit, 8, 9),
+      ("limitFive", .limit, 5, 6),
       ("eventuallyStill", .done, 3, 2)
     ] {
       let page = WebPage()
@@ -28,7 +29,7 @@ import WebKit
         Element.prototype.scrollIntoView = function() {
           steps++;
           queueMicrotask(() => {
-            if (mode === 'limit' || mode === 'done' || (mode === 'eventuallyStill' && steps === 1)) {
+            if ((mode === 'limit' || mode === 'limitFive') || mode === 'done' || (mode === 'eventuallyStill' && steps === 1)) {
               document.body.appendChild(document.createElement('div')).className = 'eventColl-item';
             }
             if (mode === 'done' && steps === 2) document.querySelector('.paginationNoneLeft').classList.remove('scHidden');
@@ -37,7 +38,7 @@ import WebKit
         </script></body></html>
         """
       for try await event in page.load(html: html) { if event == .finished { break } }
-      let script = try #require(CaptureHelper.script(named: "spacecraftScroll", maxSteps: nil))
+      let script = try #require(CaptureHelper.script(named: "spacecraftScroll", maxSteps: mode == "limitFive" ? 5 : nil))
       let result = try await page.callJavaScript(script) as? String
       let report = try #require(CaptureHelperReport(json: result))
       #expect(report.stop == stop)
