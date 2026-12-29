@@ -59,6 +59,10 @@ extension SourceChecker {
     let script = options.captureHelper.flatMap {
       CaptureHelper.script(named: $0, maxSteps: options.captureHelperMaxSteps)
     }
+    // A helper that's named but unknown would leave a part-loaded calendar reading as complete.
+    if options.captureHelper != nil, script == nil {
+      throw SourceCheckError.fetchFailed("Missing calendar checker configuration")
+    }
     let calendarPage = try await allowedFetch(url, render: source.method == "rendered_scrape",
       script: script, requireRobots: true, pacer: pacer)
     try Self.validatePage(calendarPage)

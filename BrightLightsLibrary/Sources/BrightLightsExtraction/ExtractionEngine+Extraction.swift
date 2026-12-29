@@ -11,7 +11,6 @@ extension ExtractionEngine {
     if let pages = Self.eventCalendar(document, sourceURL: sourceURL, adapter: source.adapter, now: now) {
       return pages
     }
-
     if let adapter = source.adapter {
       let listings = Self.adapterListings(
         adapter, document: document, sourceURL: sourceURL, source: source
@@ -43,7 +42,6 @@ extension ExtractionEngine {
     return .init(listings: Self.deduplicated(modelResult.listings), warnings: warnings, complete: modelResult.complete)
   }
 }
-
 
 extension ExtractionEngine {
   static func eventCalendar(_ document: PageDocument, sourceURL: URL, adapter: SourceDescriptor.Adapter?, now: Date)

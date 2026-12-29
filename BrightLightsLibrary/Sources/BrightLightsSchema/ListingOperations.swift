@@ -52,14 +52,6 @@ public extension Listing {
       let provenance = current.map {
         capturedBy == .mac || $0.status == .missing ? capturedBy : $0.capturedBy
       } ?? capturedBy
-      let contentChanged = current.map {
-        $0.title != item.title || $0.performers != performers || $0.room != item.room
-          || $0.eventURL != eventURL || $0.ticketURL != ticketURL || $0.onSaleAt != onSaleAt
-          || $0.startsAt != startsAt || $0.closesAt != closesAt || $0.capturedBy != provenance
-          || (capturedBy == .mac && item.rung == .jsonLD && $0.rung != .jsonLD)
-          || ($0.status != status && $0.status != .missing) || $0.status == .missing
-      } ?? true
-      guard contentChanged else { continue }
       let row = Listing(
         id: current?.id ?? makeID(), sourceID: sourceID, stableKey: current?.stableKey ?? item.stableKey,
         title: item.title, performers: performers, room: item.room, eventURL: eventURL,
@@ -68,6 +60,7 @@ public extension Listing {
         rung: rung,
         capturedBy: provenance, firstSeenAt: current?.firstSeenAt ?? now, updatedAt: now
       )
+      if let current, !contentChanged(from: current, to: row, capturedBy: capturedBy) { continue }
       if current == nil { try Listing.insert { Listing.Draft(row) }.execute(db) }
       else { try Listing.upsert { Listing.Draft(row) }.execute(db) }
       if current == nil { counts.new += 1 } else { counts.changed += 1 }
@@ -83,6 +76,16 @@ public extension Listing {
       counts.heldBack = result.heldBack
     }
     return counts
+  }
+
+  /// Separate statements, not one expression: as one, CI's compiler gave up type-checking it.
+  private static func contentChanged(from current: Listing, to row: Listing, capturedBy: ListingCaptureSource) -> Bool {
+    if current.status == .missing || current.status != row.status { return true }
+    if current.title != row.title || current.performers != row.performers || current.room != row.room { return true }
+    if current.eventURL != row.eventURL || current.ticketURL != row.ticketURL { return true }
+    if current.onSaleAt != row.onSaleAt || current.startsAt != row.startsAt || current.closesAt != row.closesAt { return true }
+    if current.capturedBy != row.capturedBy { return true }
+    return capturedBy == .mac && row.rung == .jsonLD && current.rung != .jsonLD
   }
 
   private static func effectiveTime(
@@ -148,12 +151,13 @@ public extension Listing {
       }
     }
     let available = existing.filter { !removedIDs.contains($0.id) }
+    let prefix = "\(registryID):"
     func identity(_ key: String) -> String {
-      let prefix = "\(registryID):"
       guard registryID == "kings-theatre", key.hasPrefix(prefix) else { return key }
       return prefix + ExtractionEngine.canonicalIdentity(String(key.dropFirst(prefix.count)))
     }
-    let keyed = available.filter { identity($0.stableKey) == identity(item.stableKey) }.sorted {
+    let itemIdentity = identity(item.stableKey)
+    let keyed = available.filter { identity($0.stableKey) == itemIdentity }.sorted {
       let leftConfirmed = registryID == "kings-theatre" && $0.capturedBy == .mac && $0.status != .missing
       let rightConfirmed = registryID == "kings-theatre" && $1.capturedBy == .mac && $1.status != .missing
       if leftConfirmed != rightConfirmed { return leftConfirmed }
