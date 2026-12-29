@@ -7,6 +7,9 @@ changes, so nightly checks don't churn CloudKit.*
 *Amended 2026-11-20 (Amendment 1, below) by ADR-0006: every listing is deleted 30 days after it ends, reacted or
 not. What was decided about it lives on in the taste record.*
 
+*Amended 2026-12-29 (Amendment 2, below, proposed): what counts as evidence that a listing is gone, and when two rows
+without a shared key are the same show.*
+
 ## Context
 
 Jon curates now, and Wendy joins later as a full peer with no ceremony (BRAINSTORM, settled). jon-platform's
@@ -63,3 +66,22 @@ deletion rule changes:
 - **Nothing is deleted before it ends.** A `missing` listing, and a `cleared` one, stay until 30 days after their
   date, as before. A cleared listing must stay, because it's what keeps the next capture from showing it again.
 - Deletion still runs on the checking Mac after each run (`Listing.pruneExpired`), and the deletes sync.
+
+## Amendment 2 — when a listing is missing, and when two are one (proposed 2026-12-29)
+
+Decision 3 marks a listing `missing` when it disappears from its source, and a check counted as complete is trusted to
+say so. In December that was wrong for about 180 listings. A feed that drains, a scroll that stopped early and a model that
+skipped rows each looked like a complete check, and shows we'd kept read "No longer listed" while still on sale.
+
+- **D1 — A big drop is a bad read, not news.** A complete check that would mark at least 5 listings, and more than a quarter
+  of the source's live ones, marks none. The check says so in its note and its report. It never gives in after a
+  second try: a wrong "still listed" ends on the show's date, and a wrong "missing" can cost us the show.
+- **D2 — A check marks missing only what a check has found.** What Jon captured in the browser may be more than the feed ever
+  carries, so its absence from the feed says nothing. Once a check has returned a listing, later checks may mark it.
+- **D3 — The same title and start is the same show, when one side has no identity of its own.** Some keys are a hash,
+  because the page gave no URL or ID. Such a row and an incoming listing at the same source with the same title and start are
+  one listing, if the match is one to one. The row keeps its key, so its reaction and taste record stay with it.
+  Two different URLs are never joined.
+
+**Rejected:** marking only after two checks in a row agree, because Brooklyn Steel's feed was wrong for four weeks running;
+and rewriting a joined row's key to the feed's, because the taste record's ID comes from the key.

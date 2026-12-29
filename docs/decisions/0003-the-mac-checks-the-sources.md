@@ -8,7 +8,8 @@ listings into the shared database. It's Jon's own device running his own app, so
 separate launchd agent, and the lease is three synced columns on `Household`.*
 
 *Amended 2026-12-15 (Amendment 2, below, proposed): a calendar that lists events without their times can name each
-event's own page, and the Mac reads those pages for the times, a capped number per pass, new and soon first.*
+event's own page, and the Mac reads those pages for the times, a capped number per pass, new and soon first. Items 7
+to 9 added 2026-12-29 for Kings Theatre.*
 
 ## Context
 
@@ -99,6 +100,11 @@ direct request with the app's user agent reads it.
 6. **Registry-owned, not synced.** `detail_pages` (hosts and `max_per_pass`), and a source's `capture_helper`, are
    read from the bundled registry by `registryID`, not stored on `Source`. `sources` is a synced table, and settings
    only the code reads don't need a CloudKit field. This narrows ADR-0005 Amendment 1 §1's `Source.captureHelper`.
+7. **A calendar needs no capture helper** when its page already holds every entry (added 2026-12-29).
+8. **A listing never read from its event page is read** as if it were new, ahead of point 2's other groups. When a source
+   moves to this route, its old rows get their real times on the first pass (added 2026-12-29).
+9. **When the calendar prints a first and a last day, the listing is a run over those days.** The event page may name
+   only the first day's performances (added 2026-12-29).
 
 ### Consequences
 
