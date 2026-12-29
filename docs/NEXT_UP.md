@@ -1,6 +1,5 @@
-# Next Up — My New York calendar
+# Next Up — nothing dispatched
 
-**Slices:** effort `coming-up-and-my-calendar` · S2
-**Briefs:** [docs/efforts/coming-up-and-my-calendar.md](efforts/coming-up-and-my-calendar.md)
-**Done when:** per the brief
+Nothing dispatched.
+
 **Owed:** see [device-passes.md](device-passes.md)

@@ -21,7 +21,8 @@ public enum StayCalendarSuggestions {
   public static let newYorkAirports: Set<String> = ["JFK", "LGA", "EWR"]
 
   public static func suggestions(
-    from read: CalendarRead, stays: [Stay], dismissed: Set<String>, calendar: Calendar
+    from read: CalendarRead, stays: [Stay], dismissed: Set<String>, calendar: Calendar,
+    newYorkEventKeys: Set<String> = []
   ) -> [Suggestion] {
     guard case let .events(events) = read else { return [] }
     var newYork = calendar
@@ -51,7 +52,7 @@ public enum StayCalendarSuggestions {
           return Suggestion(event: event, action: .setDeparture(stayID: stay.id, date: departure))
         }
       }
-      if let span = staySpan(for: event, calendar: newYork),
+      if let span = staySpan(for: event, calendar: newYork, isNewYork: newYorkEventKeys.contains(key)),
         !stays.contains(where: { stay in
           let range = stay.dayRange(calendar: newYork)
           return span.arrival <= range.upperBound && range.lowerBound <= span.departure
@@ -115,10 +116,10 @@ public enum StayCalendarSuggestions {
     }
   }
 
-  private static func staySpan(for event: CalendarObservedEvent, calendar: Calendar) -> (arrival: Date, departure: Date)? {
+  private static func staySpan(for event: CalendarObservedEvent, calendar: Calendar, isNewYork: Bool) -> (arrival: Date, departure: Date)? {
     guard case let .allDay(start, endExclusive) = event.temporal,
       let dayOffset = endExclusive.dayNumber(since: start), dayOffset >= 3,
-      mentionsNewYork(event.title),
+      isNewYork || mentionsNewYork(event.title),
       let arrival = start.date(in: calendar.timeZone),
       let departure = endExclusive.adding(days: -1)?.date(in: calendar.timeZone)
     else { return nil }

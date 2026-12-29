@@ -30,6 +30,7 @@ struct StaysView: View {
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.date.now) private var dateNow
   @Shared(.appStorage("brightLightsReadCalendar")) private var readCalendarID = ""
+  @Shared(.appStorage("brightLightsMyNewYorkCalendar")) private var newYorkCalendarID = ""
   @Shared(.appStorage("brightLightsCalendarDismissals")) private var dismissalData = "{}"
   @State private var editingStay: Stay?
   @State private var editingSuggestion: StaySuggestionDraft?
@@ -41,7 +42,7 @@ struct StaysView: View {
   @State private var deleteError = ""
   @State private var showingStayError = false
   @State private var stayError = ""
-  @State private var calendarRead: CalendarRead = .unavailable(.noCalendarChosen)
+  @State private var calendarPair = PairedCalendarRead(shared: .unavailable(.noCalendarChosen), newYork: .unavailable(.noCalendarChosen))
 
   init(showEditorOnAppear: Bool = false) {
     if showEditorOnAppear { _isCreating = State(initialValue: true) }
@@ -53,17 +54,25 @@ struct StaysView: View {
 
   private var calendarRequest: CalendarRequest {
     let span = StayCardCalendarSpan(stays: stays, now: dateNow, calendar: .newYork)
-    return CalendarRequest(id: readCalendarID, start: span.start, dayCount: span.dayCount)
+    return CalendarRequest(id: readCalendarID, newYorkID: newYorkCalendarID, start: span.start, dayCount: span.dayCount)
   }
 
   private var upcomingCalendarRead: CalendarRead {
-    StayCardCalendarSpan(stays: stays, now: dateNow, calendar: .newYork).upcoming(calendarRead, calendar: .newYork)
+    upcomingPair.all
+  }
+
+  private var upcomingPair: PairedCalendarRead {
+    let span = StayCardCalendarSpan(stays: stays, now: dateNow, calendar: .newYork)
+    var pair = calendarPair
+    pair.shared = span.upcoming(pair.shared, calendar: .newYork)
+    pair.newYork = span.upcoming(pair.newYork, calendar: .newYork)
+    return pair
   }
 
   private var timeline: [StaysEntry] {
     var entries = future.map(StaysEntry.stay)
     #if os(iOS)
-      entries += AwayTrips.trips(from: upcomingCalendarRead, stays: stays, today: today, calendar: .newYork).map(StaysEntry.trip)
+      entries += AwayTrips.trips(from: upcomingPair.shared, stays: stays, today: today, calendar: .newYork).map(StaysEntry.trip)
     #endif
     return entries.sorted {
       if $0.firstDay != $1.firstDay { return $0.firstDay < $1.firstDay }
@@ -75,16 +84,20 @@ struct StaysView: View {
   var body: some View {
     List {
       #if os(iOS)
-      if case let .unavailable(reason) = calendarRead {
-        Section { Text(StayCalendarProjection.unavailableMessage(for: reason)).font(.subheadline).foregroundStyle(.secondary) }
-      } else if !suggestions.isEmpty {
+      if readCalendarID.isEmpty && newYorkCalendarID.isEmpty {
+        Section { Text(StayCalendarProjection.unavailableMessage(for: .noCalendarChosen)).font(.subheadline).foregroundStyle(.secondary) }
+      }
+      ForEach(calendarPair.problems, id: \.self) { problem in
+        Section { Text(problem).font(.subheadline).foregroundStyle(.secondary) }
+      }
+      if !suggestions.isEmpty {
         Section("From your calendar") {
           ForEach(suggestions) { suggestion in suggestionRow(suggestion) }
         }
       }
       #endif
       NextStaySection(
-        projection: nextWindows, sources: sources, reactions: reactions, calendarRead: upcomingCalendarRead,
+        projection: nextWindows, sources: sources, reactions: reactions, calendarRead: upcomingPair.shared,
         onAdd: { candidate in
           editingSuggestion = StaySuggestionDraft(
             stay: nil, arrival: candidate.start, departureKind: .tentative, departure: candidate.end
@@ -142,7 +155,8 @@ struct StaysView: View {
 
   private var suggestions: [StayCalendarSuggestions.Suggestion] {
     StayCalendarSuggestions.suggestions(
-      from: upcomingCalendarRead, stays: stays, dismissed: Set(readDismissals().keys), calendar: .newYork
+      from: upcomingCalendarRead, stays: stays, dismissed: Set(readDismissals().keys), calendar: .newYork,
+      newYorkEventKeys: Set(upcomingPair.newYorkOnly.map { StayCalendarProjection.dismissalKey(for: $0) })
     )
   }
 
@@ -150,7 +164,7 @@ struct StaysView: View {
     NextStayWindows.make(
       listings: listings, sources: sources, reactions: reactions, tasteRecords: tasteRecords,
       places: places, stays: stays, blockedDays: HomeCommitments.blockedDays(
-        from: upcomingCalendarRead, listings: listings, places: places, sources: sources, calendar: .newYork
+        from: upcomingPair.shared, listings: listings, places: places, sources: sources, calendar: .newYork
       ), today: dateNow, calendar: .newYork
     )
   }
@@ -189,13 +203,13 @@ struct StaysView: View {
       guard let span = CalendarDaySpan(
         start: CalendarCivilDate(request.start, calendar: .newYork), dayCount: request.dayCount
       ) else {
-        calendarRead = .unavailable(.failed("The requested calendar span is invalid."))
+        calendarPair = PairedCalendarRead(shared: .unavailable(.failed("The requested calendar span is invalid.")), newYork: .unavailable(.failed("The requested calendar span is invalid.")))
         return
       }
-      calendarRead = calendarReader.read(span: span, calendarID: request.id, in: Calendar.newYork.timeZone)
+      calendarPair = readCalendarPair(reader: calendarReader, sharedID: request.id, newYorkID: request.newYorkID, span: span)
       pruneDismissals()
     #else
-      calendarRead = .unavailable(.noCalendarChosen)
+      calendarPair = PairedCalendarRead(shared: .unavailable(.noCalendarChosen), newYork: .unavailable(.noCalendarChosen))
     #endif
   }
 
@@ -266,7 +280,7 @@ struct StaysView: View {
       listings: listings, sources: sources, reactions: reactions, now: dateNow, calendar: .newYork
     )
     let calendar = StayCalendarProjection(
-      read: calendarRead, stay: stay, plan: plan, places: places, listings: listings, sources: sources,
+      read: calendarPair.all, stay: stay, plan: plan, places: places, listings: listings, sources: sources,
       reactions: reactions, dismissed: Set(readDismissals().keys), calendar: .newYork
     )
     return StayGlanceCard(
@@ -315,6 +329,7 @@ struct StaysView: View {
 
 private struct CalendarRequest: Equatable {
   let id: String
+  let newYorkID: String
   let start: Date
   let dayCount: Int
 }
@@ -386,7 +401,7 @@ private struct NextStaySection: View {
           }
         }
       } else {
-        Text("Calendar not read; weeks aren't checked against it.")
+        Text("Shared calendar not read; weeks aren't checked against it.")
           .font(.footnote).foregroundStyle(.secondary)
       }
     }
@@ -565,4 +580,16 @@ private extension Calendar {
     calendar.timeZone = TimeZone(identifier: "America/New_York")!
     return calendar
   }
+}
+
+func readCalendarPair(reader: CalendarReader, sharedID: String, newYorkID: String, span: CalendarDaySpan) -> PairedCalendarRead {
+  let sources = reader.calendars()
+  func read(_ id: String) -> CalendarRead {
+    reader.read(span: span, calendarID: id.isEmpty ? nil : id, in: Calendar.newYork.timeZone)
+  }
+  return PairedCalendarRead(
+    shared: read(sharedID), newYork: read(newYorkID),
+    sharedColor: sources.first { $0.id == sharedID }?.colorHex,
+    newYorkColor: sources.first { $0.id == newYorkID }?.colorHex
+  )
 }

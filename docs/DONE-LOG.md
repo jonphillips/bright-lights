@@ -3,6 +3,13 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-29 — My New York calendar (`effort/coming-up-and-my-calendar-s2`)
+
+- **Result:** Read a second device-local calendar for stay plans and offers, keeping trips and home commitments on the shared calendar.
+- **Verification:** Ran against 6c5e0d9 (pushed to origin/effort/coming-up-and-my-calendar-s2). Passed: scripts/app-tests SettingsUITests StaysUITests; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled YES -parallel-testing-worker-count 3 -only-testing:BrightLightsTests -only-testing:Bright; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
+- **Waits:** 10 polls (0 short), 0.8M of 3.4M input
+- **Owed:** coming-up-and-my-calendar S2's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-28 — Coming up says each restaurant once (`effort/coming-up-and-my-calendar`)
 
 - **Result:** Coming up shows one waiting opening per restaurant, visible table answers and calendar editing with matching marks. Release times advance the rows.

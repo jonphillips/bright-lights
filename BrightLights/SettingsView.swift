@@ -558,11 +558,17 @@ struct SettingsView: View {
   }
 
   #if os(iOS)
+  @ViewBuilder
   private var bookingRemindersSection: some View {
-    Section("Calendar") {
-      ReadCalendarSettingsRow()
-      BookingCalendarSettingsRow()
+    Section {
+      ReadCalendarSettingsRow(kind: .shared)
+      ReadCalendarSettingsRow(kind: .newYork)
+    } header: {
+      Text("Calendar")
+    } footer: {
+      Text("Everything on it counts as New York: it shows on your stays' days, and never as a trip or a reason not to come.")
     }
+    Section { BookingCalendarSettingsRow() }
   }
   #endif
 }
@@ -658,7 +664,18 @@ private struct BookingCalendarSettingsRow: View {
 }
 
 private struct ReadCalendarSettingsRow: View {
-  @Shared(.appStorage("brightLightsReadCalendar")) private var calendarID = ""
+  enum Kind {
+    case shared, newYork
+    var title: String { self == .shared ? "Read from" : "My New York calendar" }
+  }
+  let kind: Kind
+  @Shared(.appStorage("brightLightsReadCalendar")) private var sharedID = ""
+  @Shared(.appStorage("brightLightsMyNewYorkCalendar")) private var newYorkID = ""
+  private var calendarID: String { kind == .shared ? sharedID : newYorkID }
+  private var otherID: String { kind == .shared ? newYorkID : sharedID }
+  private var availableCalendars: [CalendarSource] {
+    calendars.filter { $0.id != otherID }
+  }
   @Dependency(\.calendarReader) private var reader
   @State private var calendars: [CalendarSource] = []
   @State private var picker: CalendarPickerItem?
@@ -668,7 +685,7 @@ private struct ReadCalendarSettingsRow: View {
 
   var body: some View {
     Group {
-      Toggle("Read from", isOn: Binding(
+      Toggle(kind.title, isOn: Binding(
         get: { !calendarID.isEmpty }, set: { enabled in
           if enabled { Task { await enable() } }
           else { setCalendarID("") }
@@ -691,7 +708,7 @@ private struct ReadCalendarSettingsRow: View {
               }
             }
           }
-          .navigationTitle("Read from")
+          .navigationTitle(kind.title)
           .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { picker = nil } } }
         }
       }
@@ -701,11 +718,11 @@ private struct ReadCalendarSettingsRow: View {
       if !calendarID.isEmpty {
         Button {
           calendars = reader.calendars().sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-          picker = CalendarPickerItem(calendars: calendars)
+          picker = CalendarPickerItem(calendars: availableCalendars)
         } label: {
           LabeledContent("Calendar", value: selectedCalendarName ?? "Choose a calendar")
         }
-        .accessibilityIdentifier("read-calendar-row")
+        .accessibilityIdentifier(kind == .shared ? "read-calendar-row" : "my-new-york-calendar-row")
       }
     }
     .task {
@@ -723,16 +740,17 @@ private struct ReadCalendarSettingsRow: View {
         return
       }
       calendars = reader.calendars().sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-      guard !calendars.isEmpty else {
+      guard !availableCalendars.isEmpty else {
         errorMessage = "No calendars are available."
         return
       }
-      picker = CalendarPickerItem(calendars: calendars)
+      picker = CalendarPickerItem(calendars: availableCalendars)
     } catch { errorMessage = error.localizedDescription }
   }
 
   private func setCalendarID(_ value: String) {
-    $calendarID.withLock { $0 = value }
+    if kind == .shared { $sharedID.withLock { $0 = value } }
+    else { $newYorkID.withLock { $0 = value } }
   }
 }
 #endif

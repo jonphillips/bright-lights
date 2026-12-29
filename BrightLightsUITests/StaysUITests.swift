@@ -322,6 +322,26 @@ final class StaysUITests: BrightLightsUITestCase {
     XCTAssertTrue(pinned.exists, app.debugDescription)
   }
 
+  func testMyNewYorkCalendarAppearsBesideSharedEventsOnStay() {
+    let seedDate = Date()
+    let app = launchSeededApp(
+      extraArguments: ["-BrightLightsNextStayUITest", "-BrightLightsCalendarUITest", "-BrightLightsTripPlanUITest",
+        "-BrightLightsMyNewYorkUITest", "-brightLightsReadCalendar", "invented-shared",
+        "-brightLightsMyNewYorkCalendar", "invented-home"],
+      staySeedDate: seedDate
+    )
+    selectSidebar("Stays", in: app)
+    let card = app.descendants(matching: .any)["stay-card-00000000-0000-4000-8000-000000000701"].firstMatch
+    XCTAssertTrue(card.waitForExistence(timeout: 10), app.debugDescription)
+    card.tap()
+    for title in ["Invented Dentist", "Invented My New York Event"] {
+      let row = app.descendants(matching: .any).matching(NSPredicate(
+        format: "identifier == %@ AND label CONTAINS %@", planDayID(1, after: seedDate), title
+      )).firstMatch
+      XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    }
+  }
+
   func testReadFromOffLeavesOneSetupLineAndTheOtherRows() {
     // No launch argument names the calendar: it would override what Settings writes.
     let app = launchSeededApp(
