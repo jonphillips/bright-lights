@@ -102,7 +102,8 @@ direct request with the app's user agent reads it.
    only the code reads don't need a CloudKit field. This narrows ADR-0005 Amendment 1 §1's `Source.captureHelper`.
 7. **A calendar needs no capture helper** when its page already holds every entry (added 2026-12-29).
 8. **A listing never read from its event page is read** as if it were new, ahead of point 2's other groups. When a source
-   moves to this route, its old rows get their real times on the first pass (added 2026-12-29).
+   moves to this route, its old rows get their real times on the first pass (added 2026-12-29). Union Hall's organizer
+   rows are the exception: Eventbrite gave them real times, so they aren't read again.
 9. **When the calendar prints a first and a last day, the listing is a run over those days.** The event page may name
    only the first day's performances (added 2026-12-29).
 

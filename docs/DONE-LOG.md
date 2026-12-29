@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-29 — Sources keep their shows (`effort/sources-keep-their-shows-s2`)
+
+- **Result:** Kings Theatre reads ATG calendar cards and event page times, preserving listing identities, reactions and run dates. Calendar parsing and URL aliases retain complete checks and confirmed rows.
+- **Verification:** Ran against e51c0a3 (pushed to origin/effort/sources-keep-their-shows-s2). Passed: scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; swift test --package-path BrightLightsLibrary --filter ATGLiveProbeTests; swift test --package-path BrightLightsLibrary --filter ATGExtractionTests|EventPageCheckingTests. Failed: none. The opt-in ATG live probe passed. One existing known issue remains in the package suite.
+- **Waits:** 18 polls (0 short), 1.9M of 10.4M input
+
 ## 2026-12-29 — Sources keep their shows: reconciliation and Brooklyn Steel (`effort/sources-keep-their-shows-s1`)
 
 - **Result:** Preserve decisions and listing identity across feed and browser captures, guard mass missing marks, and read Brooklyn Steel’s full feed. Improve Union Hall scrolling and check reports.

@@ -51,6 +51,9 @@ enum ExtractedListingFactory {
       : value
     guard var components = URLComponents(string: resolved), let host = components.host else { return resolved }
     components.host = host.lowercased()
+    if host.lowercased() == "us.atgtickets.com", components.path.hasPrefix("/events/") {
+      components.query = nil
+    }
     if (host.lowercased() == "eventbrite.com" || host.lowercased().hasSuffix(".eventbrite.com")),
       components.path.hasPrefix("/e/") {
       components.query = nil
@@ -269,7 +272,7 @@ public struct ExtractionEngine: Sendable {
       }
     case .eventbriteOrganizer:
       return eventbriteOrganizerListings(document, sourceURL: sourceURL, source: source)
-    case .spacecraftEvents:
+    case .spacecraftEvents, .atgWhatsOn:
       return []
     }
   }

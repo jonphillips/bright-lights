@@ -14,6 +14,8 @@ private struct KnownEventPages {
   var days: [String: Date] = [:]
   var originalKeys: [String: String] = [:]
   var storedKeys: Set<String> = []
+  var needsDetail: Set<String> = []
+  var ends: [String: Date] = [:]
 }
 
 private struct ReadEventPages {
@@ -28,9 +30,9 @@ extension SourceChecker {
   ) async throws -> SourceCheckReport {
     var calendar = try await loadEventCalendar(source, now: now, pacer: pacer)
     let known = try await knownEventPages(source, in: database)
-    let selected = Self.selectedEventPages(calendar.links, knownDays: known.days, sourceID: source.registryID,
+    let selected = Self.selectedEventPages(calendar.links, knownDays: known.days, needsDetail: known.needsDetail, knownEnds: known.ends, sourceID: source.registryID,
       now: now, limit: calendar.detail.maxPerPass)
-    let eligible = Self.selectedEventPages(calendar.links, knownDays: known.days, sourceID: source.registryID,
+    let eligible = Self.selectedEventPages(calendar.links, knownDays: known.days, needsDetail: known.needsDetail, knownEnds: known.ends, sourceID: source.registryID,
       now: now, limit: calendar.links.count)
     if eligible.count > selected.count { calendar.warnings.append("\(eligible.count - selected.count) event pages left for the next pass") }
     let keys = Set(calendar.links.map { $0.stableKey(sourceID: source.registryID) })
@@ -49,26 +51,42 @@ extension SourceChecker {
   }
 
   private func loadEventCalendar(_ source: Source, now: Date, pacer: PassPacer) async throws -> EventCalendar {
-    guard let options = Source.checkingOptions(for: source.registryID), let name = options.captureHelper,
-      let script = CaptureHelper.script(named: name, maxSteps: options.captureHelperMaxSteps),
+    guard let options = Source.checkingOptions(for: source.registryID),
       let detail = options.detailPages, detail.maxPerPass > 0,
       let url = URL(string: source.feedURL ?? source.pageURL)
     else { throw SourceCheckError.fetchFailed("Missing calendar checker configuration") }
 
-    let calendarPage = try await allowedFetch(url, render: true, script: script, requireRobots: true, pacer: pacer)
+    let script = options.captureHelper.flatMap {
+      CaptureHelper.script(named: $0, maxSteps: options.captureHelperMaxSteps)
+    }
+    // A helper that's named but unknown would leave a part-loaded calendar reading as complete.
+    if options.captureHelper != nil, script == nil {
+      throw SourceCheckError.fetchFailed("Missing calendar checker configuration")
+    }
+    let calendarPage = try await allowedFetch(url, render: source.method == "rendered_scrape",
+      script: script, requireRobots: true, pacer: pacer)
     try Self.validatePage(calendarPage)
     let helper = CaptureHelperReport(json: calendarPage.scriptResult)
     if helper?.stop == .challenge { throw SourceCheckError.challenge("The calendar showed a bot challenge") }
-    let extraction = ExtractionEngine.spacecraftEventPages(.html(calendarPage.document), now: now)
-    var warnings = extraction.warnings
-    if let helper {
-      warnings.insert("capture \(helper.stop.rawValue): \(helper.steps) steps, \(helper.items) cards", at: 0)
+    let document = PageDocument.html(calendarPage.document)
+    let extraction: ExtractionResult
+    if source.extractionDescriptor.adapter == .atgWhatsOn {
+      extraction = ExtractionEngine.atgEventPages(document, sourceURL: calendarPage.effectiveURL, now: now)
     } else {
-      warnings.insert("capture helper failed; using the rendered page", at: 0)
+      extraction = ExtractionEngine.spacecraftEventPages(document, now: now)
     }
-    var complete = helper?.stop == .done && helper?.items == extraction.eventPages.count && extraction.complete
-    if helper?.stop == .done && helper?.items != extraction.eventPages.count {
-      warnings.append("calendar card count differs from extracted links")
+    var warnings = extraction.warnings
+    var complete = extraction.complete
+    if script != nil {
+      if let helper {
+        warnings.insert("capture \(helper.stop.rawValue): \(helper.steps) steps, \(helper.items) cards", at: 0)
+      } else {
+        warnings.insert("capture helper failed; using the rendered page", at: 0)
+      }
+      complete = helper?.stop == .done && helper?.items == extraction.eventPages.count && extraction.complete
+      if helper?.stop == .done && helper?.items != extraction.eventPages.count {
+        warnings.append("calendar card count differs from extracted links")
+      }
     }
 
     var links: [EventPageLink] = []
@@ -106,7 +124,11 @@ extension SourceChecker {
     }
     for (key, row) in ranked where known.originalKeys[key] == nil {
       known.originalKeys[key] = row.stableKey
-      if row.status != .missing { known.days[key] = row.startsAt }
+      if row.status != .missing {
+        known.days[key] = row.startsAt
+        if source.extractionDescriptor.adapter == .atgWhatsOn { known.ends[key] = row.closesAt }
+        if source.extractionDescriptor.adapter == .atgWhatsOn, row.rung != .jsonLD { known.needsDetail.insert(key) }
+      }
     }
     return known
   }
@@ -129,6 +151,7 @@ extension SourceChecker {
         guard var listing = engine.deterministicListings(.html(page.document), sourceURL: page.effectiveURL,
           source: descriptor).first(where: { $0.stableKey == key })
         else { result.emptyPages += 1; continue }
+        if let lastDay = link.lastDay { listing.time = .run(opens: link.day, closes: lastDay) }
         listing.stableKey = known.originalKeys[key] ?? key
         result.listings.append(listing)
       } catch let error as SourceCheckError {
@@ -144,15 +167,18 @@ extension SourceChecker {
   }
 
   static func selectedEventPages(
-    _ links: [EventPageLink], knownDays: [String: Date], sourceID: String, now: Date, limit: Int
+    _ links: [EventPageLink], knownDays: [String: Date], needsDetail: Set<String> = [], knownEnds: [String: Date] = [:], sourceID: String, now: Date, limit: Int
   ) -> [EventPageLink] {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "America/New_York")!
     let today = calendar.startOfDay(for: now)
     let end = calendar.date(byAdding: .day, value: 7, to: today) ?? today
     let ranked: [(EventPageLink, Int)] = links.compactMap { link in
-      guard let stored = knownDays[link.stableKey(sourceID: sourceID)] else { return (link, 0) }
+      let key = link.stableKey(sourceID: sourceID)
+      guard let stored = knownDays[key], !needsDetail.contains(key) else { return (link, 0) }
       if !calendar.isDate(stored, inSameDayAs: link.day) { return (link, 1) }
+      let storedEnd = knownEnds[key].map { calendar.startOfDay(for: $0) }
+      if storedEnd != link.lastDay { return (link, 1) }
       if link.day >= today && link.day <= end { return (link, 2) }
       return nil
     }

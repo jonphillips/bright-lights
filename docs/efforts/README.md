@@ -9,4 +9,3 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [sources-keep-their-shows](sources-keep-their-shows.md) | ADR-0002 Amendment 2, ADR-0003 Amendment 2 | Ready |

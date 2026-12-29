@@ -8,8 +8,8 @@ extension ExtractionEngine {
     now: Date = .now
   ) async throws -> ExtractionResult {
     var warnings: [String] = []
-    if source.adapter == .spacecraftEvents, Self.hasSpacecraftCards(document) {
-      return Self.spacecraftEventPages(document, now: now)
+    if let pages = Self.eventCalendar(document, sourceURL: sourceURL, adapter: source.adapter, now: now) {
+      return pages
     }
     if let adapter = source.adapter {
       let listings = Self.adapterListings(
@@ -40,5 +40,21 @@ extension ExtractionEngine {
       warnings.append("Model output hit the token limit; some listings may be missing.")
     }
     return .init(listings: Self.deduplicated(modelResult.listings), warnings: warnings, complete: modelResult.complete)
+  }
+}
+
+extension ExtractionEngine {
+  static func eventCalendar(_ document: PageDocument, sourceURL: URL, adapter: SourceDescriptor.Adapter?, now: Date)
+    -> ExtractionResult?
+  {
+    guard let adapter, adapter.returnsEventPages else { return nil }
+    switch adapter {
+    case .atgWhatsOn:
+      return hasATGCards(document) ? atgEventPages(document, sourceURL: sourceURL, now: now) : nil
+    case .spacecraftEvents:
+      return hasSpacecraftCards(document) ? spacecraftEventPages(document, now: now) : nil
+    default:
+      return nil
+    }
   }
 }

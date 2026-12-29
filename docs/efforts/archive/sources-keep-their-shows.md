@@ -3,8 +3,8 @@
 Status: Ready
 Summary: Shows that are still on stop reading "No longer listed". A check that finds only a few of the shows it knows no longer marks the rest missing, Brooklyn Steel is read from its full list and not its Just Announced strip, and Kings Theatre's shows are all read, with their times. Shows already kept or cleared don't come back for review. No schema change.
 
-**Implements:** [ADR-0002 Amendment 2](../decisions/0002-shared-data-model.md) (S1) and
-[ADR-0003 Amendment 2](../decisions/0003-the-mac-checks-the-sources.md), items 7 to 9 (S2). Each slice is one dispatch and
+**Implements:** [ADR-0002 Amendment 2](../../decisions/0002-shared-data-model.md) (S1) and
+[ADR-0003 Amendment 2](../../decisions/0003-the-mac-checks-the-sources.md), items 7 to 9 (S2). Each slice is one dispatch and
 one PR, in this order. S1's PR sets `NEXT_UP.md` to S2. Every fixture is invented.
 
 - [x] **S1** — What counts as missing, and Brooklyn Steel

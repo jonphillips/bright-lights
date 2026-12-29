@@ -65,7 +65,7 @@ fi
 xcodegen generate
 scripts/install-bright-lights -n
 "${qr[@]}" swiftlint lint --strict
-env -u BRIGHT_LIGHTS_LIVE_MODEL_TEST "${qr[@]}" swift test --package-path BrightLightsLibrary
+env -u BRIGHT_LIGHTS_LIVE_MODEL_TEST -u BRIGHT_LIGHTS_LIVE_ATG "${qr[@]}" swift test --package-path BrightLightsLibrary
 "${qr[@]}" swift test --package-path BrightLightsMCP
 scripts/tests/check-report.sh
 test_source_count="$(find BrightLightsTests -type f -name '*.swift' | wc -l | tr -d ' ')"
