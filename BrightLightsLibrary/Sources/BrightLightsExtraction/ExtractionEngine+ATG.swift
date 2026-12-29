@@ -2,12 +2,12 @@ import Foundation
 
 extension ExtractionEngine {
   static func hasATGCards(_ document: PageDocument) -> Bool {
-    !atgCardStarts(document.rawValue).isEmpty
+    !atgCardStarts(atgMarkup(document.rawValue)).isEmpty
   }
 
   /// Lossless-or-loud for calendar links: unreadable cards make the check incomplete.
   public static func atgEventPages(_ document: PageDocument, sourceURL: URL, now: Date) -> ExtractionResult {
-    let html = document.rawValue
+    let html = atgMarkup(document.rawValue)
     let starts = atgCardStarts(html)
     var pages: [EventPageLink] = []
     var dropped = 0
@@ -15,20 +15,20 @@ extension ExtractionEngine {
     calendar.timeZone = TimeZone(identifier: "America/New_York")!
     for (index, start) in starts.enumerated() {
       let end = index + 1 < starts.count ? starts[index + 1].lowerBound : html.endIndex
-      let card = String(html[start.lowerBound..<end])
+      let card = atgCard(in: String(html[start.lowerBound..<end]))
       let headings = atgCaptures(#"(?is)<h2\b[^>]*>(.*?)</h2>"#, in: card)
       let paragraphs = atgCaptures(#"(?is)<p\b[^>]*>(.*?)</p>"#, in: card)
-      let anchors = atgCaptures(#"(?is)<a\b[^>]*\bhref=["']([^"']+)["'][^>]*>(.*?)</a>"#, in: card)
-      let info = anchors.first { $0.count == 2 && cleanHTML($0[1]).localizedCaseInsensitiveContains("More info") }
       guard let title = headings.first?.first.map(cleanHTML), !title.isEmpty,
         let dateText = paragraphs.map({ cleanHTML($0[0]) }).first(where: {
           $0.range(of: #"^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), "#, options: .regularExpression) != nil
         }),
-        let days = atgDays(dateText, calendar: calendar),
-        let href = info?.first, var url = URL(string: decodeEntities(href), relativeTo: sourceURL)?.absoluteURL,
-        url.scheme == "https", url.host != nil
+        let days = atgDays(dateText, calendar: calendar)
       else { dropped += 1; continue }
       if days.last < calendar.startOfDay(for: now) { continue }
+      let anchors = atgCaptures(#"(?is)<a\b[^>]*\bhref=["']([^"']+)["'][^>]*>(.*?)</a>"#, in: card)
+      let info = anchors.first { $0.count == 2 && cleanHTML($0[1]).localizedCaseInsensitiveContains("More info") }
+      guard let href = info?.first, var url = URL(string: decodeEntities(href), relativeTo: sourceURL)?.absoluteURL,
+        url.scheme == "https", url.host != nil else { dropped += 1; continue }
       var components = URLComponents(url: url, resolvingAgainstBaseURL: true)!
       components.query = nil
       components.fragment = nil
@@ -41,9 +41,46 @@ extension ExtractionEngine {
     return ExtractionResult(listings: [], eventPages: pages, warnings: warnings, complete: !starts.isEmpty && dropped == 0)
   }
 
+  private static func tagMatches(_ html: String) -> [(text: String, range: NSRange)] {
+    let pattern = #"(?s)<!--.*?-->|</?[A-Za-z][\w:-]*(?:[^>"']|"[^"]*"|'[^']*')*>"#
+    guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+    let text = html as NSString
+    return regex.matches(in: html, range: NSRange(location: 0, length: text.length)).map {
+      (text.substring(with: $0.range), $0.range)
+    }
+  }
+
+  private static func atgMarkup(_ html: String) -> String {
+    let ranges = tagMatches(html).filter { $0.text.hasPrefix("<!--") }.map(\.range)
+    let result = NSMutableString(string: html)
+    for range in ranges.reversed() { result.deleteCharacters(in: range) }
+    return result as String
+  }
+
   private static func atgCardStarts(_ html: String) -> [Range<String.Index>] {
-    guard let regex = try? NSRegularExpression(pattern: #"(?is)<[^>]+\bdata-testid=["']showCard["'][^>]*>"#) else { return [] }
-    return regex.matches(in: html, range: NSRange(html.startIndex..., in: html)).compactMap { Range($0.range, in: html) }
+    tagMatches(html).compactMap { tag in
+      guard !tag.text.hasPrefix("</"), !tag.text.hasPrefix("<!--"),
+        let name = atgCaptures(#"(?i)^<([a-z][\w:-]*)"#, in: tag.text).first?.first else { return nil }
+      let attributes = String(tag.text.dropFirst(name.count + 1))
+      let matches = atgCaptures(#"([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?"#, in: attributes)
+      guard matches.contains(where: { $0[0].lowercased() == "data-testid" && $0.dropFirst().contains("showCard") })
+      else { return nil }
+      return Range(tag.range, in: html)
+    }
+  }
+
+  private static func atgCard(in fragment: String) -> String {
+    guard let name = atgCaptures(#"(?i)^<([a-z][\w:-]*)"#, in: fragment).first?.first else { return "" }
+    var depth = 0
+    for match in tagMatches(fragment) {
+      let tag = match.text
+      let tagName = atgCaptures(#"(?i)^</?([a-z][\w:-]*)"#, in: tag).first?.first
+      guard tagName?.lowercased() == name.lowercased() else { continue }
+      if tag.hasPrefix("</") { depth -= 1 }
+      else if !tag.hasSuffix("/>") { depth += 1 }
+      if depth == 0, let range = Range(match.range, in: fragment) { return String(fragment[..<range.upperBound]) }
+    }
+    return ""
   }
 
   private static func atgCaptures(_ pattern: String, in html: String) -> [[String]] {

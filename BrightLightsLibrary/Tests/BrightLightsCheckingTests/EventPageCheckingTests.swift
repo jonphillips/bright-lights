@@ -70,6 +70,7 @@ struct EventPageCheckingTests {
   @Test("A plain ATG calendar reads old model rows and preserves run dates and reactions")
   func atgCalendar() async throws {
     let id = UUID()
+    let singleID = UUID()
     let start = ISO8601DateFormatter().date(from: "2027-05-07T04:00:00Z")!
     let source = try await database.write { db in
       let household = try Household.ensureDefault(in: db, sharing: { _ in .private })
@@ -81,12 +82,18 @@ struct EventPageCheckingTests {
       let row = Listing(id: id, sourceID: source.id, stableKey: "kings-theatre:https://us.atgtickets.com/events/run",
         title: "Run", startsAt: start, rung: .model, capturedBy: .browser)
       try Listing.insert { Listing.Draft(row) }.execute(db)
+      let single = Listing(id: singleID, sourceID: source.id, stableKey: "kings-theatre:https://us.atgtickets.com/events/single?ref=calendar",
+        title: "Single", startsAt: start, rung: .model, capturedBy: .browser)
+      try Listing.insert { Listing.Draft(single) }.execute(db)
       try Reaction.insert { Reaction.Draft(Reaction(id: UUID(), listingID: id, kind: .booked)) }.execute(db)
+      try Reaction.insert { Reaction.Draft(Reaction(id: UUID(), listingID: singleID, kind: .interested)) }.execute(db)
       return source
     }
     let html = """
       <div data-testid="showCard"><h2>Run</h2><p>Fri, May 7 - Sat, May 8, 2027</p>
       <a href="/events/run/">More info</a></div>
+      <div data-testid="showCard"><h2>Single</h2><p>Fri, May 7, 2027</p>
+      <a href="/events/single/">More info</a></div>
       """
     let recorder = EventFetchRecorder()
     let client = SourceCheckClient(fetch: { url, rendered in
@@ -94,23 +101,84 @@ struct EventPageCheckingTests {
       #expect(!rendered)
       await recorder.record(url.path)
       if url.path.contains("whats-on") { return FetchedPage(document: html, statusCode: 200, effectiveURL: url) }
+      let name = url.path.contains("single") ? "Single" : "Run"
+      let slug = name.lowercased()
       let page = """
-        <script type="application/ld+json">{"@type":"Event","name":"Run","startDate":"2027-05-07T20:00:00-04:00","url":"https://us.atgtickets.com/events/run/"}</script>
+        <script type="application/ld+json">{"@type":"Event","name":"\(name)","startDate":"2027-05-07T20:00:00-04:00","url":"https://us.atgtickets.com/events/\(slug)/?ref=calendar"}</script>
         """
       return FetchedPage(document: page, statusCode: 200, effectiveURL: url)
     }, fetchWithScript: { _, _ in throw SourceCheckError.fetchFailed("Unexpected render") }, wait: { _ in })
     let report = try #require(await run(client).first)
     #expect(report.sourceID == source.id)
     #expect(report.complete)
-    #expect(await recorder.paths().count == 2)
+    #expect(await recorder.paths().count == 3)
     let stored = try await database.read { db in
       (try Listing.find(id).fetchOne(db), try Reaction.fetchAll(db))
     }
+    let single = try await database.read { db in try Listing.find(singleID).fetchOne(db) }
+    #expect(single?.startsAt == start.addingTimeInterval(20 * 3600))
+    #expect(single?.rung == .jsonLD)
+    #expect(stored.1.first { $0.listingID == singleID }?.kind == .interested)
     #expect(stored.0?.startsAt == start)
     #expect(stored.0?.closesAt == start.addingTimeInterval(86_400))
     #expect(stored.0?.rung == .jsonLD)
-    #expect(stored.1.first?.listingID == id)
-    #expect(stored.1.first?.kind == .booked)
+    #expect(stored.1.first { $0.listingID == id }?.kind == .booked)
+    try await database.write { db in
+      try Listing.find(id).update { $0.rung = #bind(ExtractionRung.model) }.execute(db)
+    }
+    _ = await run(client)
+    let promoted = try await database.read { db in try Listing.find(id).fetchOne(db) }
+    #expect(promoted?.rung == .jsonLD)
+    let browserListing = ExtractedListing(stableKey: "kings-theatre:https://us.atgtickets.com/events/run",
+      title: "Run", time: .performance(start.addingTimeInterval(20 * 3600)), rung: .jsonLD)
+    try await database.write { db in
+      _ = try Listing.reconcile([browserListing], sourceID: source.id, capturedBy: .browser,
+        complete: false, now: now, makeID: UUID.init, in: db)
+    }
+    let shorterRun = ExtractedListing(stableKey: "kings-theatre:https://us.atgtickets.com/events/run",
+      title: "Run", time: .run(opens: start.addingTimeInterval(86_400), closes: start.addingTimeInterval(90_000)), rung: .jsonLD)
+    let recapture = ExtractedListing(stableKey: "kings-theatre:https://us.atgtickets.com/events/single",
+      title: "Single", time: .performance(start.addingTimeInterval(20 * 3600)), rung: .jsonLD)
+    try await database.write { db in
+      let twin = Listing(id: UUID(), sourceID: source.id, stableKey: recapture.stableKey, title: "Single",
+        startsAt: start, rung: .model, capturedBy: .browser)
+      try Listing.insert { Listing.Draft(twin) }.execute(db)
+      _ = try Listing.reconcile([shorterRun, recapture], sourceID: source.id, capturedBy: .browser,
+        complete: false, now: now, makeID: UUID.init, in: db)
+    }
+    let singles = try await database.read { db in
+      try Listing.where { $0.sourceID.eq(source.id) }.fetchAll(db)
+    }
+    #expect(singles.count == 2)
+    #expect(singles.contains { $0.id == singleID && $0.capturedBy == .mac })
+    let afterCapture = try await database.read { db in try Listing.find(id).fetchOne(db) }
+    #expect(afterCapture?.startsAt == start)
+    #expect(afterCapture?.closesAt == start.addingTimeInterval(86_400))
+  }
+
+  @Test func browserCanCorrectNonCalendarRun() async throws {
+    let source = try await insertSource()
+    let start = now.addingTimeInterval(86_400)
+    let row = Listing(id: UUID(), sourceID: source.id, stableKey: "union-hall:https://www.eventbrite.com/e/run",
+      title: "Run", startsAt: start, closesAt: start.addingTimeInterval(86_400), rung: .jsonLD, capturedBy: .mac)
+    try await database.write { db in try Listing.insert { Listing.Draft(row) }.execute(db) }
+    let corrected = ExtractedListing(stableKey: row.stableKey, title: "Run", time: .performance(start), rung: .jsonLD)
+    try await database.write { db in
+      _ = try Listing.reconcile([corrected], sourceID: source.id, capturedBy: .browser,
+        complete: false, now: now, makeID: UUID.init, in: db)
+    }
+    let stored = try await database.read { db in try Listing.find(row.id).fetchOne(db) }
+    #expect(stored?.closesAt == nil)
+  }
+
+  @Test func changedRunEndIsSelected() {
+    let start = ISO8601DateFormatter().date(from: "2027-05-07T04:00:00Z")!
+    let link = EventPageLink(url: URL(string: "https://us.atgtickets.com/events/run/")!, day: start, title: "Run",
+      lastDay: start.addingTimeInterval(2 * 86_400))
+    let key = link.stableKey(sourceID: "kings-theatre")
+    let selected = SourceChecker.selectedEventPages([link], knownDays: [key: start],
+      knownEnds: [key: start.addingTimeInterval(86_400)], sourceID: "kings-theatre", now: now, limit: 1)
+    #expect(selected == [link])
   }
 
   @Test("An older browser alias never takes a read from the canonical row")

@@ -32,10 +32,41 @@ import Testing
     #expect(!ExtractionEngine.hasATGCards(.html("<p>No cards</p>")))
   }
 
+  @Test func cardsStayWithinTheirContainerAndPastCardsNeedNoLink() {
+    let html = """
+      <div data-testid="showCard"><h2>Missing link</h2><p>Fri, Feb 19, 2027</p></div>
+      <footer><a href="/events/footer/">More info</a></footer>
+      """
+    let result = ExtractionEngine.atgEventPages(.html(html), sourceURL: url, now: now)
+    #expect(!result.complete)
+    #expect(result.eventPages.isEmpty)
+    let past = #"<div data-testid="showCard"><h2>Past</h2><p>Mon, Nov 2, 2026</p></div>"#
+    let skipped = ExtractionEngine.atgEventPages(.html(past), sourceURL: url, now: now)
+    #expect(skipped.complete)
+    #expect(skipped.warnings.isEmpty)
+  }
+
+  @Test func sectionCardsAndComments() {
+    let html = """
+      <section data-testid="showCard"><h2>Example</h2><p>Fri, Feb 19, 2027</p>
+      <!-- </section> --><div data-note="<!--"></div><a href="/events/example/">More info</a></section>
+      """
+    let result = ExtractionEngine.atgEventPages(.html(html), sourceURL: url, now: now)
+    #expect(result.complete)
+    #expect(result.eventPages.map(\.title) == ["Example"])
+  }
+
+  @Test func atgQueryDoesNotChangeIdentity() {
+    let link = EventPageLink(url: URL(string: "https://us.atgtickets.com/events/example/")!, day: now, title: "Example")
+    #expect(ExtractedListingFactory.canonicalIdentity("https://us.atgtickets.com/events/example/?ref=calendar", relativeTo: nil)
+      == ExtractedListingFactory.canonicalIdentity(link.url.absoluteString, relativeTo: nil))
+  }
+
   @Test func noCardsFallsBackToJSONLD() async throws {
     let html = """
       <script type="application/ld+json">{"@type":"Event","name":"Example","startDate":"2027-02-19T20:00:00-05:00",
       "url":"https://us.atgtickets.com/events/example/"}</script>
+      <section data-note='data-testid="showCard"'>Related shows</section>
       """
     let engine = ExtractionEngine()
     let source = SourceDescriptor(id: "test", adapter: .atgWhatsOn)

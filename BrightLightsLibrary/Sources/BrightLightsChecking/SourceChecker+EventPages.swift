@@ -15,6 +15,7 @@ private struct KnownEventPages {
   var originalKeys: [String: String] = [:]
   var storedKeys: Set<String> = []
   var needsDetail: Set<String> = []
+  var ends: [String: Date] = [:]
 }
 
 private struct ReadEventPages {
@@ -29,9 +30,9 @@ extension SourceChecker {
   ) async throws -> SourceCheckReport {
     var calendar = try await loadEventCalendar(source, now: now, pacer: pacer)
     let known = try await knownEventPages(source, in: database)
-    let selected = Self.selectedEventPages(calendar.links, knownDays: known.days, needsDetail: known.needsDetail, sourceID: source.registryID,
+    let selected = Self.selectedEventPages(calendar.links, knownDays: known.days, needsDetail: known.needsDetail, knownEnds: known.ends, sourceID: source.registryID,
       now: now, limit: calendar.detail.maxPerPass)
-    let eligible = Self.selectedEventPages(calendar.links, knownDays: known.days, needsDetail: known.needsDetail, sourceID: source.registryID,
+    let eligible = Self.selectedEventPages(calendar.links, knownDays: known.days, needsDetail: known.needsDetail, knownEnds: known.ends, sourceID: source.registryID,
       now: now, limit: calendar.links.count)
     if eligible.count > selected.count { calendar.warnings.append("\(eligible.count - selected.count) event pages left for the next pass") }
     let keys = Set(calendar.links.map { $0.stableKey(sourceID: source.registryID) })
@@ -121,6 +122,7 @@ extension SourceChecker {
       known.originalKeys[key] = row.stableKey
       if row.status != .missing {
         known.days[key] = row.startsAt
+        if source.extractionDescriptor.adapter == .atgWhatsOn { known.ends[key] = row.closesAt }
         if source.extractionDescriptor.adapter == .atgWhatsOn, row.rung != .jsonLD { known.needsDetail.insert(key) }
       }
     }
@@ -161,7 +163,7 @@ extension SourceChecker {
   }
 
   static func selectedEventPages(
-    _ links: [EventPageLink], knownDays: [String: Date], needsDetail: Set<String> = [], sourceID: String, now: Date, limit: Int
+    _ links: [EventPageLink], knownDays: [String: Date], needsDetail: Set<String> = [], knownEnds: [String: Date] = [:], sourceID: String, now: Date, limit: Int
   ) -> [EventPageLink] {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "America/New_York")!
@@ -171,6 +173,8 @@ extension SourceChecker {
       let key = link.stableKey(sourceID: sourceID)
       guard let stored = knownDays[key], !needsDetail.contains(key) else { return (link, 0) }
       if !calendar.isDate(stored, inSameDayAs: link.day) { return (link, 1) }
+      let storedEnd = knownEnds[key].map { calendar.startOfDay(for: $0) }
+      if storedEnd != link.lastDay { return (link, 1) }
       if link.day >= today && link.day <= end { return (link, 2) }
       return nil
     }

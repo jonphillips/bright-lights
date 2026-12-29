@@ -41,8 +41,8 @@ extension ExtractionEngine {
   }
 
   public func hasDeterministicRung(_ document: PageDocument, sourceURL: URL, source: SourceDescriptor) -> Bool {
-    if source.adapter == .atgWhatsOn, Self.hasATGCards(document) { return true }
-    if source.adapter == .spacecraftEvents, Self.hasSpacecraftCards(document) { return true }
+    if source.adapter?.returnsEventPages == true,
+      Self.eventCalendar(document, sourceURL: sourceURL, adapter: source.adapter, now: .now) != nil { return true }
     return !deterministicListings(document, sourceURL: sourceURL, source: source).isEmpty
   }
 

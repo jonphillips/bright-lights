@@ -28,7 +28,9 @@ public extension Listing {
     in db: Database
   ) throws -> ListingReconcileCounts {
     let existing = try Listing.where { $0.sourceID.eq(sourceID) }.fetchAll(db)
-    let registryID = try Source.find(sourceID).fetchOne(db)?.registryID ?? ""
+    let source = try Source.find(sourceID).fetchOne(db)
+    let registryID = source?.registryID ?? ""
+    let calendarAuthoritative = source?.adapter == "atgWhatsOn"
     let extractedKeys = Set(extracted.map(\.stableKey))
     var returnedKeys = seenKeys
     var removedIDs = Set<UUID>()
@@ -40,12 +42,7 @@ public extension Listing {
       if let current { returnedKeys.insert(current.stableKey) }
 
       let performers = String(decoding: try JSONEncoder().encode(item.performers), as: UTF8.self)
-      let startsAt: Date
-      let closesAt: Date?
-      switch item.time {
-      case let .performance(date): startsAt = date; closesAt = nil
-      case let .run(opens, closes): startsAt = opens; closesAt = closes
-      }
+      let (startsAt, closesAt, rung) = effectiveTime(item, current: current, capturedBy: capturedBy, calendarAuthoritative: calendarAuthoritative)
       let status = ListingStatus(rawValue: item.status.rawValue) ?? .listed
       // An item keyed by a hash came from a page that gave no link, so it can't clear the ones a feed gave.
       let known = ExtractionEngine.isHashKey(item.stableKey, sourceID: registryID) ? current : nil
@@ -59,6 +56,7 @@ public extension Listing {
         $0.title != item.title || $0.performers != performers || $0.room != item.room
           || $0.eventURL != eventURL || $0.ticketURL != ticketURL || $0.onSaleAt != onSaleAt
           || $0.startsAt != startsAt || $0.closesAt != closesAt || $0.capturedBy != provenance
+          || (capturedBy == .mac && item.rung == .jsonLD && $0.rung != .jsonLD)
           || ($0.status != status && $0.status != .missing) || $0.status == .missing
       } ?? true
       guard contentChanged else { continue }
@@ -67,7 +65,7 @@ public extension Listing {
         title: item.title, performers: performers, room: item.room, eventURL: eventURL,
         ticketURL: ticketURL, onSaleAt: onSaleAt,
         startsAt: startsAt, closesAt: closesAt, status: status,
-        rung: ExtractionRung(rawValue: item.rung.rawValue) ?? .model,
+        rung: rung,
         capturedBy: provenance, firstSeenAt: current?.firstSeenAt ?? now, updatedAt: now
       )
       if current == nil { try Listing.insert { Listing.Draft(row) }.execute(db) }
@@ -85,6 +83,20 @@ public extension Listing {
       counts.heldBack = result.heldBack
     }
     return counts
+  }
+
+  private static func effectiveTime(
+    _ item: ExtractedListing, current: Listing?, capturedBy: ListingCaptureSource, calendarAuthoritative: Bool
+  ) -> (Date, Date?, ExtractionRung) {
+    let rung = ExtractionRung(rawValue: item.rung.rawValue) ?? .model
+    // The ATG calendar supplies the run dates; its detail page may report only a subset.
+    if calendarAuthoritative, capturedBy == .browser, let current, current.capturedBy == .mac, let end = current.closesAt {
+      return (current.startsAt, end, current.rung)
+    }
+    switch item.time {
+    case let .run(opens, closes): return (opens, closes, rung)
+    case let .performance(date): return (date, nil, rung)
+    }
   }
 
   private static func markMissing(
@@ -136,8 +148,17 @@ public extension Listing {
       }
     }
     let available = existing.filter { !removedIDs.contains($0.id) }
-    let keyed = available.filter { $0.stableKey == item.stableKey }.sorted {
-      $0.firstSeenAt == $1.firstSeenAt ? $0.id.uuidString < $1.id.uuidString : $0.firstSeenAt < $1.firstSeenAt
+    func identity(_ key: String) -> String {
+      let prefix = "\(registryID):"
+      guard registryID == "kings-theatre", key.hasPrefix(prefix) else { return key }
+      return prefix + ExtractionEngine.canonicalIdentity(String(key.dropFirst(prefix.count)))
+    }
+    let keyed = available.filter { identity($0.stableKey) == identity(item.stableKey) }.sorted {
+      let leftConfirmed = registryID == "kings-theatre" && $0.capturedBy == .mac && $0.status != .missing
+      let rightConfirmed = registryID == "kings-theatre" && $1.capturedBy == .mac && $1.status != .missing
+      if leftConfirmed != rightConfirmed { return leftConfirmed }
+      if ($0.stableKey == item.stableKey) != ($1.stableKey == item.stableKey) { return $0.stableKey == item.stableKey }
+      return $0.firstSeenAt == $1.firstSeenAt ? $0.id.uuidString < $1.id.uuidString : $0.firstSeenAt < $1.firstSeenAt
     }
     // Cheapest tests first: this runs for every item against every row, inside the write transaction.
     let itemStart = start(item.time)
