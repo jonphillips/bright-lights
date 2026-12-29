@@ -57,11 +57,9 @@ struct BrightLightsApp: App {
                 ]
               }
               reader.events = { _, ids in
-                if ids.contains("invented-home") {
-                  return ProcessInfo.processInfo.arguments.contains("-BrightLightsMyNewYorkUITest")
-                    ? calendarUITestEvents().filter { $0.title == "Invented My New York Event" } : []
+                calendarUITestEvents().filter { event in
+                  ids.contains(event.title == "Invented My New York Event" ? "invented-home" : "invented-shared")
                 }
-                return calendarUITestEvents().filter { $0.title != "Invented My New York Event" }
               }
               $0.calendarReader = reader
               $0.calendarWriter = CalendarWriter.testValue

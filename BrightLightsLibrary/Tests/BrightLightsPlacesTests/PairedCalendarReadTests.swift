@@ -1,4 +1,5 @@
 import BrightLightsPlaces
+import BrightLightsSchema
 import CalendarKit
 import CalendarKitEventKit
 import Foundation
@@ -52,7 +53,10 @@ import Testing
     let busy = event("busy", title: "Dentist", days: 3)
     let pair = PairedCalendarRead(shared: .events([]), newYork: .events([busy]))
     #expect(HomeCommitments.blockedDays(from: pair.shared, listings: [], places: [], sources: [], calendar: ny).isEmpty)
-    #expect(AwayTrips.trips(from: pair.shared, stays: [], today: busy.startDate, calendar: ny).isEmpty)
+    let arrival = ny.date(byAdding: .day, value: 6, to: busy.startDate)!
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: arrival, departure: .booked(arrival))
+    #expect(AwayTrips.trips(from: pair.shared, stays: [stay], today: busy.startDate, calendar: ny).isEmpty)
+    #expect(AwayTrips.trips(from: .events([busy]), stays: [stay], today: busy.startDate, calendar: ny).map(\.title) == ["Dentist"])
     #expect(!HomeCommitments.blockedDays(from: .events([busy]), listings: [], places: [], sources: [], calendar: ny).isEmpty)
     #expect(StayCalendarSuggestions.suggestions(from: .events([busy]), stays: [], dismissed: [], calendar: ny).isEmpty)
     #expect(StayCalendarSuggestions.suggestions(from: pair.all, stays: [], dismissed: [], calendar: ny,

@@ -97,7 +97,7 @@ struct StaysView: View {
       }
       #endif
       NextStaySection(
-        projection: nextWindows, sources: sources, reactions: reactions, calendarRead: upcomingCalendarRead,
+        projection: nextWindows, sources: sources, reactions: reactions, calendarRead: upcomingPair.shared,
         onAdd: { candidate in
           editingSuggestion = StaySuggestionDraft(
             stay: nil, arrival: candidate.start, departureKind: .tentative, departure: candidate.end
