@@ -43,9 +43,9 @@ extension SourceChecker {
     let counts = try await recordSuccess(read.listings, source: source, complete: calendar.complete, database: database,
       now: now, contentHash: nil, note: note, seenKeys: seenKeys, listingCount: listingCount)
     return SourceCheckReport(sourceID: source.id, outcome: .succeeded, listingCount: listingCount,
-      pagesRead: read.pagesRead, rungs: read.listings.isEmpty ? [] : [.jsonLD], modelCalls: 0, note: note,
+      pagesRead: read.pagesRead, rungs: read.listings.isEmpty ? [] : [.jsonLD], modelCalls: 0, note: Self.reconciliationNote(note, counts: counts, found: listingCount),
       rowsWritten: counts.written, newListings: counts.new, changedListings: counts.changed,
-      markedMissing: counts.markedMissing, complete: calendar.complete, unchanged: false, durationSeconds: elapsedSeconds(since: startedAt))
+      markedMissing: counts.markedMissing, heldBack: counts.heldBack, complete: calendar.complete, unchanged: false, durationSeconds: elapsedSeconds(since: startedAt))
   }
 
   private func loadEventCalendar(_ source: Source, now: Date, pacer: PassPacer) async throws -> EventCalendar {

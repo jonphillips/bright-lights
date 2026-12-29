@@ -42,7 +42,8 @@ def load_records(folder: Path) -> list[dict[str, Any]]:
             try:
                 raw = path.read_text(encoding="utf-8")
             except (OSError, UnicodeError) as error:
-                raise RuntimeError(f"cannot read {path}: {error}") from error
+                print(f"check-report: cannot read {path}: {error}; skipped", file=sys.stderr)
+                continue
         for line_number, line in enumerate(raw.splitlines(), 1):
             if not line.strip():
                 continue
@@ -107,6 +108,11 @@ def summarize(records: list[dict[str, Any]], now: dt.datetime, days: int) -> dic
     dropping = []
     empty = []
     flagged = []
+    held_back = [record for record in window if record.get("heldBack", 0) and "registryID" in record]
+    history: dict[str, list[dict[str, Any]]] = {}
+    for record in records:
+        if "registryID" in record and record["_checkedAt"] <= now:
+            history.setdefault(record["registryID"], []).append(record)
     for source_records in by_source.values():
         source_records.sort(key=lambda item: item["_checkedAt"])
         latest = source_records[-1]
@@ -122,8 +128,11 @@ def summarize(records: list[dict[str, Any]], now: dt.datetime, days: int) -> dic
                 "failures": len(failures), "latestNote": failures[-1].get("note"),
                 "failingNow": latest.get("outcome") == "failed",
             })
-        successful = [item for item in source_records if item.get("outcome") in ("succeeded", "unchanged")]
-        if len(successful) >= 2:
+        successful = sorted(
+            (item for item in history[latest["registryID"]] if item.get("outcome") in ("succeeded", "unchanged")),
+            key=lambda item: item["_checkedAt"],
+        )
+        if len(successful) >= 2 and successful[-1]["_checkedAt"] >= cutoff:
             earlier = [item.get("found", 0) for item in successful[:-1]]
             baseline = statistics.median(earlier)
             current = successful[-1].get("found", 0)
@@ -137,6 +146,7 @@ def summarize(records: list[dict[str, Any]], now: dt.datetime, days: int) -> dic
 
     return {
         "nights": nights,
+        "heldBack": [{"name": item["name"], "count": item["heldBack"], "checkedAt": item["checkedAt"]} for item in held_back],
         "failing": sorted(failing, key=lambda item: item["registryID"]),
         "dropping": sorted(dropping, key=lambda item: item["registryID"]),
         "empty": sorted(empty, key=lambda item: item["registryID"]),
@@ -167,6 +177,8 @@ def render(summary: dict[str, Any]) -> str:
             )
         if night["artistStatus"]:
             lines.append(f"  {night['artistStatus']}")
+    for item in summary["heldBack"]:
+        lines.append(f"  {item['name']} · {item['checkedAt']} · held back {item['count']} missing")
     for section, title in (("failing", "Failing"), ("dropping", "Dropping"), ("empty", "Empty"), ("flagged", "Flagged")):
         if summary[section]:
             lines.append(f"{title}:")

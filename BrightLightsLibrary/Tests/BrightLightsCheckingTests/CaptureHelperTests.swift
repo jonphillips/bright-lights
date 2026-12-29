@@ -11,7 +11,7 @@ import WebKit
       ("empty", .noControl, 0, 0),
       ("challenge", .challenge, 0, 1),
       ("still", .noGrowth, 1, 1),
-      ("limit", .limit, 5, 6),
+      ("limit", .limit, 8, 9),
       ("eventuallyStill", .done, 3, 2)
     ] {
       let page = WebPage()
@@ -49,9 +49,9 @@ import WebKit
   @Test func helperLimitsCannotBeRaised() throws {
     let capped = try #require(CaptureHelper.script(named: "spacecraftScroll", maxSteps: 999))
     let lower = try #require(CaptureHelper.script(named: "spacecraftScroll", maxSteps: 2))
-    #expect(capped.contains("const maxSteps = 5;"))
+    #expect(capped.contains("const maxSteps = 8;"))
     #expect(lower.contains("const maxSteps = 2;"))
     #expect(CaptureHelper.script(named: "unknown", maxSteps: nil) == nil)
-    #expect(CaptureHelperReport(json: #"{"stop":"done","steps":6,"items":10}"#) == nil)
+    #expect(CaptureHelperReport(json: #"{"stop":"done","steps":9,"items":10}"#) == nil)
   }
 }

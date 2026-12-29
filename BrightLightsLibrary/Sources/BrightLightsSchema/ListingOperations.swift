@@ -6,10 +6,11 @@ public struct ListingReconcileCounts: Equatable, Sendable {
   public var new: Int
   public var changed: Int
   public var markedMissing: Int
+  public var heldBack: Int
   public var written: Int { new + changed + markedMissing }
 
-  public init(new: Int = 0, changed: Int = 0, markedMissing: Int = 0) {
-    self.new = new; self.changed = changed; self.markedMissing = markedMissing
+  public init(new: Int = 0, changed: Int = 0, markedMissing: Int = 0, heldBack: Int = 0) {
+    self.new = new; self.changed = changed; self.markedMissing = markedMissing; self.heldBack = heldBack
   }
 }
 
@@ -27,22 +28,15 @@ public extension Listing {
     in db: Database
   ) throws -> ListingReconcileCounts {
     let existing = try Listing.where { $0.sourceID.eq(sourceID) }.fetchAll(db)
-    let grouped = Dictionary(grouping: existing, by: \.stableKey)
+    let registryID = try Source.find(sourceID).fetchOne(db)?.registryID ?? ""
     var returnedKeys = seenKeys
+    var removedIDs = Set<UUID>()
     var counts = ListingReconcileCounts()
-
     for item in extracted {
       returnedKeys.insert(item.stableKey)
-      let duplicates = grouped[item.stableKey, default: []].sorted {
-        $0.firstSeenAt == $1.firstSeenAt ? $0.id.uuidString < $1.id.uuidString : $0.firstSeenAt < $1.firstSeenAt
-      }
-      let current = duplicates.first
-      if let current {
-        for loser in duplicates.dropFirst() {
-          try Reaction.where { $0.listingID.eq(loser.id) }.update { $0.listingID = #bind(current.id) }.execute(db)
-          try Listing.find(loser.id).delete().execute(db)
-        }
-      }
+      let current = try resolveListing(item, extracted: extracted, existing: existing,
+        registryID: registryID, removedIDs: &removedIDs, in: db)
+      if let current { returnedKeys.insert(current.stableKey) }
 
       let performers = String(decoding: try JSONEncoder().encode(item.performers), as: UTF8.self)
       let startsAt: Date
@@ -52,37 +46,99 @@ public extension Listing {
       case let .run(opens, closes): startsAt = opens; closesAt = closes
       }
       let status = ListingStatus(rawValue: item.status.rawValue) ?? .listed
+      let provenance = current.map {
+        capturedBy == .mac || $0.status == .missing ? capturedBy : $0.capturedBy
+      } ?? capturedBy
       let contentChanged = current.map {
         $0.title != item.title || $0.performers != performers || $0.room != item.room
           || $0.eventURL != item.eventURL?.absoluteString
           || $0.ticketURL != item.ticketURL?.absoluteString || $0.onSaleAt != item.onSaleDate
-          || $0.startsAt != startsAt || $0.closesAt != closesAt
+          || $0.startsAt != startsAt || $0.closesAt != closesAt || $0.capturedBy != provenance
           || ($0.status != status && $0.status != .missing) || $0.status == .missing
       } ?? true
       guard contentChanged else { continue }
       let row = Listing(
-        id: current?.id ?? makeID(), sourceID: sourceID, stableKey: item.stableKey,
+        id: current?.id ?? makeID(), sourceID: sourceID, stableKey: current?.stableKey ?? item.stableKey,
         title: item.title, performers: performers, room: item.room, eventURL: item.eventURL?.absoluteString,
         ticketURL: item.ticketURL?.absoluteString, onSaleAt: item.onSaleDate,
         startsAt: startsAt, closesAt: closesAt, status: status,
         rung: ExtractionRung(rawValue: item.rung.rawValue) ?? .model,
-        capturedBy: capturedBy, firstSeenAt: current?.firstSeenAt ?? now, updatedAt: now
+        capturedBy: provenance, firstSeenAt: current?.firstSeenAt ?? now, updatedAt: now
       )
       if current == nil { try Listing.insert { Listing.Draft(row) }.execute(db) }
       else { try Listing.upsert { Listing.Draft(row) }.execute(db) }
       if current == nil { counts.new += 1 } else { counts.changed += 1 }
     }
 
-    if complete {
-      for row in existing where !returnedKeys.contains(row.stableKey)
-        && (row.closesAt ?? row.startsAt) > now && row.status != .missing {
-        try Listing.find(row.id).update {
-          $0.status = #bind(ListingStatus.missing); $0.updatedAt = #bind(now)
-        }.execute(db)
-        counts.markedMissing += 1
+    if complete && capturedBy == .mac {
+      let live = try Listing.where { $0.sourceID.eq(sourceID) }.fetchAll(db).filter {
+        $0.capturedBy == .mac && $0.status != .missing && ($0.closesAt ?? $0.startsAt) > now
+      }
+      let missing = live.filter { !returnedKeys.contains($0.stableKey) }
+      // Since 2026-11-26 this would stop 9 checks, none valid; the largest honest change was 13% of 445.
+      let minimumMissing = 5
+      let maximumMissingFraction = 0.25
+      if missing.count >= minimumMissing && Double(missing.count) > Double(live.count) * maximumMissingFraction {
+        counts.heldBack = missing.count
+      } else {
+        for row in missing {
+          try Listing.find(row.id).update {
+            $0.status = #bind(ListingStatus.missing); $0.updatedAt = #bind(now)
+          }.execute(db)
+          counts.markedMissing += 1
+        }
       }
     }
     return counts
+  }
+
+  private static func resolveListing(
+    _ item: ExtractedListing, extracted: [ExtractedListing], existing: [Listing],
+    registryID: String, removedIDs: inout Set<UUID>, in db: Database
+  ) throws -> Listing? {
+    func titleKey(_ title: String) -> String {
+      title.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+    }
+    func start(_ time: ExtractedListing.Time) -> Date {
+      switch time {
+      case let .performance(date): date
+      case let .run(opens, _): opens
+      }
+    }
+    let available = existing.filter { !removedIDs.contains($0.id) }
+    let keyed = available.filter { $0.stableKey == item.stableKey }.sorted {
+      $0.firstSeenAt == $1.firstSeenAt ? $0.id.uuidString < $1.id.uuidString : $0.firstSeenAt < $1.firstSeenAt
+    }
+    let sameItems = extracted.filter { titleKey($0.title) == titleKey(item.title) && start($0.time) == start(item.time) }
+    let twins = available.filter {
+      $0.stableKey != item.stableKey
+        && (ExtractionEngine.isHashKey($0.stableKey, sourceID: registryID)
+          || ExtractionEngine.isHashKey(item.stableKey, sourceID: registryID))
+        && titleKey($0.title) == titleKey(item.title) && $0.startsAt == start(item.time)
+    }
+    let twin = sameItems.count == 1 && twins.count == 1 ? twins.first : nil
+    guard let current = keyed.first ?? twin else { return nil }
+    let losers = Array(keyed.dropFirst()) + (keyed.first != nil ? twin.map { [$0] } ?? [] : [])
+    for loser in losers {
+      try mergeListing(loser, into: current, in: db)
+      removedIDs.insert(loser.id)
+    }
+    return current
+  }
+
+  private static func mergeListing(_ loser: Listing, into current: Listing, in db: Database) throws {
+    let currentReactions = try Reaction.where { $0.listingID.eq(current.id) }.fetchAll(db)
+    let loserReactions = try Reaction.where { $0.listingID.eq(loser.id) }.fetchAll(db)
+    let reactions = (currentReactions + loserReactions).sorted { lhs, rhs in
+      lhs.updatedAt == rhs.updatedAt ? lhs.id.uuidString < rhs.id.uuidString : lhs.updatedAt > rhs.updatedAt
+    }
+    if let winner = reactions.first {
+      for other in reactions.dropFirst() { try Reaction.find(other.id).delete().execute(db) }
+      if winner.listingID != current.id {
+        try Reaction.find(winner.id).update { $0.listingID = #bind(current.id) }.execute(db)
+      }
+    }
+    try Listing.find(loser.id).delete().execute(db)
   }
 
   /// Removes listings 30 days after their end date. Taste records keep decisions alive.

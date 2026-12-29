@@ -67,6 +67,7 @@ public struct SourceCheckReport: Identifiable, Sendable, Equatable {
   public var newListings: Int
   public var changedListings: Int
   public var markedMissing: Int
+  public var heldBack: Int = 0
   public var complete: Bool
   public var unchanged: Bool
   public var durationSeconds: Double
@@ -126,9 +127,9 @@ public struct SourceChecker: Sendable {
       let pages = pageResult.pages
       pagesRead = pages.count
       let documents = documents(from: pages, source: source)
-      let hash = Self.combinedHash(documents.map { ExtractionEngine.pageHash(for: $0.1) })
       let descriptor = source.extractionDescriptor
       let requiresModel = requiresModel(for: documents, source: descriptor)
+      let hash = requiresModel ? Self.combinedHash(documents.map { ExtractionEngine.pageHash(for: $0.1) }) : nil
       let modelAllowed = apiKeyStore.key(.anthropic) != nil || apiKeyStore.key(.openai) != nil
       if requiresModel && !modelAllowed { throw SourceCheckError.noModelKey }
       if requiresModel && source.lastContentHash == hash {
@@ -159,8 +160,9 @@ public struct SourceChecker: Sendable {
       )
       return SourceCheckReport(sourceID: source.id, outcome: .succeeded, listingCount: unique.count,
         pagesRead: pages.count, rungs: rungs.sorted { $0.rawValue < $1.rawValue },
-        modelCalls: calls, note: note, rowsWritten: counts.written,
+        modelCalls: calls, note: Self.reconciliationNote(note, counts: counts, found: unique.count), rowsWritten: counts.written,
         newListings: counts.new, changedListings: counts.changed, markedMissing: counts.markedMissing,
+        heldBack: counts.heldBack,
         complete: complete, unchanged: false, durationSeconds: elapsedSeconds(since: startedAt))
     } catch {
       return await recordFailure(error, source: source, database: database, now: now,
@@ -253,10 +255,16 @@ public struct SourceChecker: Sendable {
       try Source.find(source.id).update {
         $0.lastCheckedAt = #bind(now); $0.lastCheckOutcome = #bind(SourceCheckOutcome.succeeded)
         $0.lastListingCount = #bind(listingCount ?? listings.count); $0.consecutiveFailures = #bind(0)
-        $0.lastContentHash = #bind(contentHash); $0.lastCheckNote = #bind(note)
+        $0.lastContentHash = #bind(contentHash); $0.lastCheckNote = #bind(Self.reconciliationNote(note, counts: counts, found: listingCount ?? listings.count))
       }.execute(db)
       return counts
     }
+  }
+
+  static func reconciliationNote(_ note: String?, counts: ListingReconcileCounts, found: Int) -> String? {
+    guard counts.heldBack > 0 else { return note }
+    let prefix = "Found \(found) of about \(found + counts.heldBack) known shows; none marked missing"
+    return String(([prefix] + (note.map { [$0] } ?? [])).joined(separator: "; ").prefix(Source.checkNoteCharacterLimit))
   }
 
   private func fetchPages(_ source: Source, now: Date, pacer: PassPacer) async throws -> PageFetchResult {

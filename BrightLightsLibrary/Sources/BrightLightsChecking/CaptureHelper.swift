@@ -18,8 +18,8 @@ struct CaptureHelperReport: Decodable, Sendable, Equatable {
 }
 
 enum CaptureHelper {
-  // The brief bounds scrolling at five loads of 16 cards, enough for the observed 64.
-  static let maximumSteps = 5
+  // Eight loads cover Union Hall’s observed 78 cards.
+  static let maximumSteps = 8
 
   static func script(named name: String, maxSteps: Int?) -> String? {
     guard name == "spacecraftScroll",
