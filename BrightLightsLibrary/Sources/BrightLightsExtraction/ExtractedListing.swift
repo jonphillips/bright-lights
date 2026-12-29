@@ -73,9 +73,10 @@ public struct EventPageLink: Sendable, Equatable {
   public var url: URL
   public var day: Date
   public var title: String
+  public var lastDay: Date?
 
-  public init(url: URL, day: Date, title: String) {
-    self.url = url; self.day = day; self.title = title
+  public init(url: URL, day: Date, title: String, lastDay: Date? = nil) {
+    self.url = url; self.day = day; self.title = title; self.lastDay = lastDay
   }
 
   public func stableKey(sourceID: String) -> String {
@@ -90,6 +91,9 @@ public struct SourceDescriptor: Sendable, Equatable {
     case caveatJSON
     case eventbriteOrganizer
     case spacecraftEvents
+    case atgWhatsOn
+
+    public var returnsEventPages: Bool { self == .spacecraftEvents || self == .atgWhatsOn }
   }
 
   public var id: String

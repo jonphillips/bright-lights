@@ -123,7 +123,7 @@ public struct SourceChecker: Sendable {
     var calls = 0
     var rungs: [ExtractionRung] = []
     do {
-      if source.extractionDescriptor.adapter == .spacecraftEvents {
+      if source.extractionDescriptor.adapter?.returnsEventPages == true {
         return try await checkEventCalendar(source, in: database, now: now, pacer: pacer, startedAt: startedAt)
       }
       let pageResult = try await fetchPages(source, now: now, pacer: pacer)

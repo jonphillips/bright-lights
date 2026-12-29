@@ -349,12 +349,12 @@ struct SchemaTests {
     #expect(RegistryVersion(rawValue: "one.two") == nil)
   }
 
-  @Test func registry18SeedsReviewedSources() async throws {
+  @Test func registry19SeedsReviewedSources() async throws {
     try await database.write { db in
       try Source.syncFromRegistry(in: db, sharing: { _ in .private })
       let sources = try Source.fetchAll(db)
       let byID = Dictionary(uniqueKeysWithValues: sources.map { ($0.registryID, $0) })
-      #expect(try Household.fetchAll(db).first?.registryVersion == "1.8")
+      #expect(try Household.fetchAll(db).first?.registryVersion == "1.9")
       for id in ["babys-all-right", "forest-hills", "brooklyn-paramount", "irving-plaza", "bell-house",
         "playwrights-horizons", "timeout-ny", "vulture", "new-yorker"] {
         let source = try #require(byID[id])

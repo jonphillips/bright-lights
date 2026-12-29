@@ -51,6 +51,24 @@ struct RoundsAndBrowserCaptureTests {
     #expect(stored.1.isEmpty)
   }
 
+  @Test func atgCalendarIsReadByMac() async throws {
+    let householdID = try await database.write { try Household.ensureDefault(in: $0, sharing: { _ in .private }).id }
+    let source = Source(id: UUID(), householdID: householdID, registryID: "kings-theatre", name: "Kings Theatre",
+      type: "venue", priority: "secondary", area: "Flatbush", mode: .automated, method: "structured_html",
+      adapter: "atgWhatsOn", listingURL: "https://us.atgtickets.com/venues/kings-theatre-brooklyn/whats-on/",
+      registeredHosts: "[\"us.atgtickets.com\"]", cadence: "weekly")
+    try await database.write { db in try Source.insert { Source.Draft(source) }.execute(db) }
+    let html = """
+      <div data-testid="showCard"><h2>Example</h2><p>Fri, Feb 19, 2027</p>
+      <a href="/events/example/">More info</a></div>
+      """
+    let report = try await BrowserCapture().capture(source: source, pageURL: URL(string: source.listingURL)!,
+      html: html, in: database, now: Date(timeIntervalSince1970: 1_800_000_000))
+    #expect(report.readByMac)
+    #expect(report.rowsWritten == 0)
+    #expect(report.modelCalls == 0)
+  }
+
   @Test func roundsSortEqualDueDatesByFiledName() {
     let now = Date(timeIntervalSince1970: 1_900_000_000)
     let sources = ["Gage & Tollner", "The Four Horsemen", "Eataly"].map { source($0, mode: .manual) }

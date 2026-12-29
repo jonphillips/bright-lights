@@ -8,6 +8,9 @@ extension ExtractionEngine {
     now: Date = .now
   ) async throws -> ExtractionResult {
     var warnings: [String] = []
+    if source.adapter == .atgWhatsOn, Self.hasATGCards(document) {
+      return Self.atgEventPages(document, sourceURL: sourceURL, now: now)
+    }
     if source.adapter == .spacecraftEvents, Self.hasSpacecraftCards(document) {
       return Self.spacecraftEventPages(document, now: now)
     }

@@ -67,6 +67,52 @@ struct EventPageCheckingTests {
     #expect(reactions.first { $0.listingID == farID }?.kind == .interested)
   }
 
+  @Test("A plain ATG calendar reads old model rows and preserves run dates and reactions")
+  func atgCalendar() async throws {
+    let id = UUID()
+    let start = ISO8601DateFormatter().date(from: "2027-05-07T04:00:00Z")!
+    let source = try await database.write { db in
+      let household = try Household.ensureDefault(in: db, sharing: { _ in .private })
+      let source = Source(id: UUID(), householdID: household.id, registryID: "kings-theatre", name: "Kings Theatre",
+        type: "venue", priority: "secondary", area: "Flatbush", mode: .automated, method: "structured_html",
+        adapter: "atgWhatsOn", listingURL: "https://us.atgtickets.com/venues/kings-theatre-brooklyn/whats-on/",
+        registeredHosts: "[\"us.atgtickets.com\"]", cadence: "weekly")
+      try Source.insert { Source.Draft(source) }.execute(db)
+      let row = Listing(id: id, sourceID: source.id, stableKey: "kings-theatre:https://us.atgtickets.com/events/run",
+        title: "Run", startsAt: start, rung: .model, capturedBy: .browser)
+      try Listing.insert { Listing.Draft(row) }.execute(db)
+      try Reaction.insert { Reaction.Draft(Reaction(id: UUID(), listingID: id, kind: .booked)) }.execute(db)
+      return source
+    }
+    let html = """
+      <div data-testid="showCard"><h2>Run</h2><p>Fri, May 7 - Sat, May 8, 2027</p>
+      <a href="/events/run/">More info</a></div>
+      """
+    let recorder = EventFetchRecorder()
+    let client = SourceCheckClient(fetch: { url, rendered in
+      if url.path == "/robots.txt" { return FetchedPage(document: "User-agent: *", statusCode: 200, effectiveURL: url) }
+      #expect(!rendered)
+      await recorder.record(url.path)
+      if url.path.contains("whats-on") { return FetchedPage(document: html, statusCode: 200, effectiveURL: url) }
+      let page = """
+        <script type="application/ld+json">{"@type":"Event","name":"Run","startDate":"2027-05-07T20:00:00-04:00","url":"https://us.atgtickets.com/events/run/"}</script>
+        """
+      return FetchedPage(document: page, statusCode: 200, effectiveURL: url)
+    }, fetchWithScript: { _, _ in throw SourceCheckError.fetchFailed("Unexpected render") }, wait: { _ in })
+    let report = try #require(await run(client).first)
+    #expect(report.sourceID == source.id)
+    #expect(report.complete)
+    #expect(await recorder.paths().count == 2)
+    let stored = try await database.read { db in
+      (try Listing.find(id).fetchOne(db), try Reaction.fetchAll(db))
+    }
+    #expect(stored.0?.startsAt == start)
+    #expect(stored.0?.closesAt == start.addingTimeInterval(86_400))
+    #expect(stored.0?.rung == .jsonLD)
+    #expect(stored.1.first?.listingID == id)
+    #expect(stored.1.first?.kind == .booked)
+  }
+
   @Test("An older browser alias never takes a read from the canonical row")
   func canonicalRowWinsOverOlderAlias() async throws {
     let source = try await insertSource()

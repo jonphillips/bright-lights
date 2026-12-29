@@ -269,7 +269,7 @@ public struct ExtractionEngine: Sendable {
       }
     case .eventbriteOrganizer:
       return eventbriteOrganizerListings(document, sourceURL: sourceURL, source: source)
-    case .spacecraftEvents:
+    case .spacecraftEvents, .atgWhatsOn:
       return []
     }
   }
