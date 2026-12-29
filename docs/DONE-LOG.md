@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-29 — Sources keep their shows: reconciliation and Brooklyn Steel (`effort/sources-keep-their-shows-s1`)
+
+- **Result:** Preserve decisions and listing identity across feed and browser captures, guard mass missing marks, and read Brooklyn Steel’s full feed. Improve Union Hall scrolling and check reports.
+- **Verification:** Ran against b172806 (pushed to origin/effort/sources-keep-their-shows-s1). Passed: swift test --package-path BrightLightsLibrary --skip-update --filter equivalentPercentEscapesMatch|encodedFragmentSeparatorsRemainDistinct|differentURLFragmentsDoNotJoin|sameEventFragmentMatchesDespiteStrippedStableKey; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. Package regression tests and report fixture passed; one existing known issue in schema tests.
+- **Waits:** 14 polls (0 short), 1.6M of 10.5M input
+
 ## 2026-12-29 — Device passes pruned (`plan/sources-keep-their-shows`)
 
 - **Result:** 23 gates were owed, over the 20 that requires a prune. 19 remain. No feel gate is 21 days old yet:
