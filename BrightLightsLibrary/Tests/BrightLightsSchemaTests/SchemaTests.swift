@@ -2572,6 +2572,51 @@ struct SchemaTests {
     }
   }
 
+  @Test func twoURLsWithOneTitleAndStartStayTwoShows() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    let prefix = sourceID.uuidString + ":"
+    let start = Date(timeIntervalSince1970: 1_900_000_000)
+    let row = Listing(id: UUID(), sourceID: sourceID, stableKey: prefix + "https://example.com/room-a",
+      title: "Show", startsAt: start, rung: .adapter, capturedBy: .mac)
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(row) }.execute(db)
+      let item = ExtractedListing(stableKey: prefix + "https://example.com/room-b", title: "Show",
+        time: .performance(start), rung: .adapter)
+      let counts = try Listing.reconcile([item], sourceID: sourceID, complete: false, now: .now, makeID: UUID.init, in: db)
+      #expect(counts.new == 1)
+      #expect(try Listing.where { $0.sourceID.eq(sourceID) }.fetchCount(db) == 2)
+    }
+  }
+
+  @Test func aCaptureWithoutLinksKeepsTheFeedsLinks() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    let prefix = sourceID.uuidString + ":"
+    let hash = prefix + String(repeating: "a", count: 64)
+    let start = Date(timeIntervalSince1970: 1_900_000_000)
+    let onSale = Date(timeIntervalSince1970: 1_890_000_000)
+    let link = "https://example.com/tickets"
+    let row = Listing(id: UUID(), sourceID: sourceID, stableKey: hash, title: "Show",
+      startsAt: start, status: .missing, rung: .model, capturedBy: .browser)
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(row) }.execute(db)
+      let fed = ExtractedListing(stableKey: prefix + "1706806", title: "Show", time: .performance(start),
+        eventURL: URL(string: link), ticketURL: URL(string: link), onSaleDate: onSale, rung: .adapter)
+      _ = try Listing.reconcile([fed], sourceID: sourceID, complete: true, now: .now, makeID: UUID.init, in: db)
+      #expect(try Listing.find(row.id).fetchOne(db)?.status == .listed)
+      let captured = ExtractedListing(stableKey: hash, title: "Show", time: .performance(start), rung: .model)
+      let counts = try Listing.reconcile([captured], sourceID: sourceID, capturedBy: .browser, complete: false,
+        now: .now, makeID: UUID.init, in: db)
+      #expect(counts.written == 0)
+      let stored = try Listing.find(row.id).fetchOne(db)
+      #expect(stored?.eventURL == link)
+      #expect(stored?.ticketURL == link)
+      #expect(stored?.onSaleAt == onSale)
+      #expect(stored?.capturedBy == .mac)
+    }
+  }
+
   @Test func fallbackNeverStealsAnExactKeyOrChangesAStoredURL() async throws {
     let sourceID = UUID()
     try await createSource(id: sourceID)

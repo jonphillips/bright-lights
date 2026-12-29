@@ -29,13 +29,14 @@ public extension Listing {
   ) throws -> ListingReconcileCounts {
     let existing = try Listing.where { $0.sourceID.eq(sourceID) }.fetchAll(db)
     let registryID = try Source.find(sourceID).fetchOne(db)?.registryID ?? ""
+    let extractedKeys = Set(extracted.map(\.stableKey))
     var returnedKeys = seenKeys
     var removedIDs = Set<UUID>()
     var counts = ListingReconcileCounts()
     for item in extracted {
       returnedKeys.insert(item.stableKey)
-      let current = try resolveListing(item, extracted: extracted, existing: existing,
-        registryID: registryID, removedIDs: &removedIDs, in: db)
+      let current = try resolveListing(item, extracted: extracted, extractedKeys: extractedKeys,
+        existing: existing, registryID: registryID, removedIDs: &removedIDs, in: db)
       if let current { returnedKeys.insert(current.stableKey) }
 
       let performers = String(decoding: try JSONEncoder().encode(item.performers), as: UTF8.self)
@@ -46,21 +47,25 @@ public extension Listing {
       case let .run(opens, closes): startsAt = opens; closesAt = closes
       }
       let status = ListingStatus(rawValue: item.status.rawValue) ?? .listed
+      // An item keyed by a hash came from a page that gave no link, so it can't clear the ones a feed gave.
+      let known = ExtractionEngine.isHashKey(item.stableKey, sourceID: registryID) ? current : nil
+      let eventURL = item.eventURL?.absoluteString ?? known?.eventURL
+      let ticketURL = item.ticketURL?.absoluteString ?? known?.ticketURL
+      let onSaleAt = item.onSaleDate ?? known?.onSaleAt
       let provenance = current.map {
         capturedBy == .mac || $0.status == .missing ? capturedBy : $0.capturedBy
       } ?? capturedBy
       let contentChanged = current.map {
         $0.title != item.title || $0.performers != performers || $0.room != item.room
-          || $0.eventURL != item.eventURL?.absoluteString
-          || $0.ticketURL != item.ticketURL?.absoluteString || $0.onSaleAt != item.onSaleDate
+          || $0.eventURL != eventURL || $0.ticketURL != ticketURL || $0.onSaleAt != onSaleAt
           || $0.startsAt != startsAt || $0.closesAt != closesAt || $0.capturedBy != provenance
           || ($0.status != status && $0.status != .missing) || $0.status == .missing
       } ?? true
       guard contentChanged else { continue }
       let row = Listing(
         id: current?.id ?? makeID(), sourceID: sourceID, stableKey: current?.stableKey ?? item.stableKey,
-        title: item.title, performers: performers, room: item.room, eventURL: item.eventURL?.absoluteString,
-        ticketURL: item.ticketURL?.absoluteString, onSaleAt: item.onSaleDate,
+        title: item.title, performers: performers, room: item.room, eventURL: eventURL,
+        ticketURL: ticketURL, onSaleAt: onSaleAt,
         startsAt: startsAt, closesAt: closesAt, status: status,
         rung: ExtractionRung(rawValue: item.rung.rawValue) ?? .model,
         capturedBy: provenance, firstSeenAt: current?.firstSeenAt ?? now, updatedAt: now
@@ -118,7 +123,7 @@ public extension Listing {
   }
 
   private static func resolveListing(
-    _ item: ExtractedListing, extracted: [ExtractedListing], existing: [Listing],
+    _ item: ExtractedListing, extracted: [ExtractedListing], extractedKeys: Set<String>, existing: [Listing],
     registryID: String, removedIDs: inout Set<UUID>, in db: Database
   ) throws -> Listing? {
     func titleKey(_ title: String) -> String {
@@ -134,16 +139,19 @@ public extension Listing {
     let keyed = available.filter { $0.stableKey == item.stableKey }.sorted {
       $0.firstSeenAt == $1.firstSeenAt ? $0.id.uuidString < $1.id.uuidString : $0.firstSeenAt < $1.firstSeenAt
     }
-    let sameItems = extracted.filter { titleKey($0.title) == titleKey(item.title) && start($0.time) == start(item.time) }
-    let exactKeys = Set(extracted.map(\.stableKey))
+    // Cheapest tests first: this runs for every item against every row, inside the write transaction.
+    let itemStart = start(item.time)
+    let itemTitle = titleKey(item.title)
+    let itemIsHash = ExtractionEngine.isHashKey(item.stableKey, sourceID: registryID)
     let twins = available.filter { row in
-      row.stableKey != item.stableKey && !exactKeys.contains(row.stableKey)
+      row.startsAt == itemStart && !extractedKeys.contains(row.stableKey)
+        && (itemIsHash || ExtractionEngine.isHashKey(row.stableKey, sourceID: registryID))
+        && titleKey(row.title) == itemTitle
         && compatibleURLs(row: row, item: item, registryID: registryID)
-        && (ExtractionEngine.isHashKey(row.stableKey, sourceID: registryID)
-          || ExtractionEngine.isHashKey(item.stableKey, sourceID: registryID))
-        && titleKey(row.title) == titleKey(item.title) && row.startsAt == start(item.time)
     }
-    let twin = sameItems.count == 1 && twins.count == 1 ? twins.first : nil
+    let isOnlyItem = twins.count == 1
+      && extracted.filter { start($0.time) == itemStart && titleKey($0.title) == itemTitle }.count == 1
+    let twin = isOnlyItem ? twins.first : nil
     guard let current = keyed.first ?? twin else { return nil }
     let losers = Array(keyed.dropFirst()) + (keyed.first != nil ? twin.map { [$0] } ?? [] : [])
     for loser in losers {
