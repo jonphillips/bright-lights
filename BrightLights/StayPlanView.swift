@@ -512,12 +512,12 @@ struct StayPlanView: View {
     saveDismissals(StayCalendarProjection.prunedDismissals(readDismissals(), now: dateNow, calendar: .newYork))
   }
 
-  private func markBooked(_ listingID: UUID) {
+  private func markBooked(_ listingID: UUID, _ night: Date?) {
     guard listings.contains(where: { $0.id == listingID }) else { return }
     let reaction = Reaction(
       id: UUID(), listingID: listingID, kind: .booked,
       note: reactions.first(where: { $0.listingID == listingID })?.note,
-      authorID: UUID(uuidString: currentPersonIDString), updatedAt: dateNow
+      authorID: UUID(uuidString: currentPersonIDString), updatedAt: dateNow, attendsAt: night
     )
     Task {
       do { try await database.write { db in try Reaction.upsertForListing(reaction, in: db) } }

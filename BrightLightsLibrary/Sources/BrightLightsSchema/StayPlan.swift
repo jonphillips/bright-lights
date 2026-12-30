@@ -244,12 +244,13 @@ public struct StayPlanProjection: Sendable {
       reactionsByListing[reaction.listingID] = reaction
     }
     let sourceNames = Dictionary(sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-    return listings.compactMap { listing -> WhatsOnItem? in
+    return listings.compactMap { original -> WhatsOnItem? in
+      let listing = original.asAttending(reactionsByListing[original.id])
       guard let reaction = reactionsByListing[listing.id], reaction.kind == .booked || reaction.kind == .went,
         listing.closesAt == nil, listing.startsAt >= start, listing.startsAt < calendar.date(byAdding: .day, value: 1, to: end)!
       else { return nil }
       return WhatsOnItem(listing: listing, sourceName: sourceNames[listing.sourceID] ?? "Unknown venue", reaction: reaction,
-        badge: reaction.kind == .booked && listing.status != .soldOut ? WhatsOnItem.badge(for: listing, reaction: reaction) : nil)
+        badge: reaction.kind == .booked && listing.status != .soldOut ? WhatsOnItem.badge(for: listing, reaction: reaction) : nil, originalListing: original)
     }
 
   }

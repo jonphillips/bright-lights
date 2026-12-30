@@ -22,11 +22,12 @@ public struct Reaction: Identifiable, Equatable, Sendable {
   public var note: String?
   public var authorID: UUID?
   public var updatedAt: Date
+  public var attendsAt: Date?
 
   public init(id: UUID, listingID: UUID, kind: ReactionKind, note: String? = nil,
-    authorID: UUID? = nil, updatedAt: Date = .now) {
+    authorID: UUID? = nil, updatedAt: Date = .now, attendsAt: Date? = nil) {
     self.id = id; self.listingID = listingID; self.kind = kind; self.note = note
-    self.authorID = authorID; self.updatedAt = updatedAt
+    self.authorID = authorID; self.updatedAt = updatedAt; self.attendsAt = attendsAt
   }
 }
 
@@ -38,25 +39,35 @@ public extension Reaction {
 
   /// Reactions are household state: edits replace the one row for a listing.
   /// Converges any offline duplicates before writing the replacement.
-  static func upsertForListing(_ reaction: Reaction, suggestion: TasteSuggestion? = nil, in db: Database) throws {
+  static func upsertForListing(_ reaction: Reaction, suggestion: TasteSuggestion? = nil, preserveNight: Bool = true, in db: Database) throws {
     let matches = try Reaction.where { $0.listingID.eq(reaction.listingID) }.fetchAll(db)
     let existing = matches.sorted { lhs, rhs in
       if lhs.updatedAt != rhs.updatedAt { return lhs.updatedAt < rhs.updatedAt }
       return lhs.id.uuidString < rhs.id.uuidString
     }
+    let listing = try Listing.find(reaction.listingID).fetchOne(db)
+    let night: Date?
+    if listing?.closesAt != nil && (reaction.kind == .booked || reaction.kind == .went) {
+      let previous = existing.last
+      night = reaction.attendsAt ?? ((preserveNight && (previous?.kind == .booked || previous?.kind == .went)) ? previous?.attendsAt : nil)
+    } else {
+      night = nil
+    }
+    var replacement = reaction
+    replacement.attendsAt = night
     if let survivor = existing.first {
       for duplicate in existing.dropFirst() {
         try Reaction.find(duplicate.id).delete().execute(db)
       }
-      let replacement = Reaction(
+      replacement = Reaction(
         id: survivor.id, listingID: reaction.listingID, kind: reaction.kind,
-        note: reaction.note, authorID: reaction.authorID, updatedAt: reaction.updatedAt
+        note: reaction.note, authorID: reaction.authorID, updatedAt: reaction.updatedAt, attendsAt: night
       )
       try Reaction.upsert { Reaction.Draft(replacement) }.execute(db)
     } else {
-      try Reaction.insert { Reaction.Draft(reaction) }.execute(db)
+      try Reaction.insert { Reaction.Draft(replacement) }.execute(db)
     }
-    try TasteRecord.upsertForReaction(reaction, suggestion: suggestion, in: db)
+    try TasteRecord.upsertForReaction(replacement, suggestion: suggestion, in: db)
   }
 
   @discardableResult
@@ -80,5 +91,17 @@ public extension Reaction {
       }
     }
     return writes
+  }
+}
+
+public extension Listing {
+  /// A reading of the selected performance; the source listing remains a run.
+  func asAttending(_ reaction: Reaction?) -> Listing {
+    guard closesAt != nil, let reaction, reaction.kind == .booked || reaction.kind == .went,
+      let night = reaction.attendsAt else { return self }
+    var listing = self
+    listing.startsAt = night
+    listing.closesAt = nil
+    return listing
   }
 }

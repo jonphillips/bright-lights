@@ -2250,6 +2250,35 @@ struct SchemaTests {
     #expect(bytes[8] >> 6 == 2)
   }
 
+  @Test func attendingNightSurvivesWentAndClearsOnKept() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    var run = try makeListing(sourceID: sourceID, key: "night", title: "Invented Run")
+    run.closesAt = run.startsAt.addingTimeInterval(4 * 86_400)
+    let listing = run
+    let night = listing.startsAt.addingTimeInterval(86_400 + 3600)
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(listing) }.execute(db)
+      func react(_ kind: ReactionKind, night: Date? = nil) throws {
+        try Reaction.upsertForListing(Reaction(id: UUID(), listingID: listing.id, kind: kind, attendsAt: night), in: db)
+      }
+      func stored() throws -> Reaction? { try Reaction.where { $0.listingID.eq(listing.id) }.fetchOne(db) }
+      try react(.booked, night: night)
+      try react(.went)
+      #expect(try stored()?.attendsAt == night)
+      let record = try #require(try TasteRecord.fetchAll(db).first { $0.stableKey == "night" })
+      #expect(record.startsAt == night)
+      #expect(record.closesAt == nil)
+      try react(.kept)
+      #expect(try stored()?.attendsAt == nil)
+      let single = Listing(id: UUID(), sourceID: sourceID, stableKey: "single", title: "Single",
+        startsAt: night, rung: .model, capturedBy: .mac)
+      try Listing.insert { Listing.Draft(single) }.execute(db)
+      try Reaction.upsertForListing(Reaction(id: UUID(), listingID: single.id, kind: .booked, attendsAt: night), in: db)
+      #expect(try Reaction.where { $0.listingID.eq(single.id) }.fetchOne(db)?.attendsAt == nil)
+    }
+  }
+
   @Test func reactionsUpsertTasteRecordAndPreserveFirstDecisionTime() async throws {
     let sourceID = UUID()
     try await createSource(id: sourceID)

@@ -13,7 +13,7 @@ struct CalendarEventRow: View {
   let tintHex: String?
   let openEvent: () -> Void
   var openInCalendar: (() -> Void)? = nil
-  var markBooked: ((UUID) -> Void)? = nil
+  var markBooked: ((UUID, Date?) -> Void)? = nil
   var addPlace: ((String) -> Void)? = nil
   var dismiss: (() -> Void)? = nil
 
@@ -47,7 +47,7 @@ struct CalendarEventRow: View {
         switch offer {
         case let .markBooked(listingID):
           if let markBooked {
-            Button("Link to \(row.linkedListingTitle ?? "show")") { markBooked(listingID) }.buttonStyle(.bordered)
+            Button("Link to \(row.linkedListingTitle ?? "show")") { markBooked(listingID, row.start) }.buttonStyle(.bordered)
           }
         case let .addPlace(venue):
           if let addPlace { Button("Add \(venue)") { addPlace(venue) }.buttonStyle(.bordered) }

@@ -513,6 +513,11 @@ private actor S4CallLog {
       startsAt: date(12, 18), status: .cancelled, rung: .model, capturedBy: .mac)
     let bookedRun = Listing(id: UUID(), sourceID: sourceID, stableKey: "booked-run", title: "Invented Booked Play",
       startsAt: date(11), closesAt: date(13), rung: .model, capturedBy: .mac)
+    let distant = Listing(id: UUID(), sourceID: sourceID, stableKey: "distant", title: "Invented Festival Set",
+      performers: "[\"Ada Example\"]", startsAt: now.addingTimeInterval(70 * 86_400),
+      closesAt: now.addingTimeInterval(73 * 86_400), rung: .model, capturedBy: .mac)
+    let attendedRun = Listing(id: UUID(), sourceID: sourceID, stableKey: "attended", title: "Invented Selected Run",
+      startsAt: date(20), closesAt: date(22), rung: .model, capturedBy: .mac)
     let untimed = Listing(id: UUID(), sourceID: sourceID, stableKey: "untimed", title: "Invented Untimed Show",
       startsAt: date(12), rung: .model, capturedBy: .mac)
     try await queue.write { db in
@@ -525,11 +530,13 @@ private actor S4CallLog {
       try StayPlanItem.insert { StayPlanItem.Draft(StayPlanItem(id: UUID(), stayID: currentStayID, placeID: pinned.id,
         day: date(11), meal: .dinner, createdAt: now, updatedAt: now))
         StayPlanItem.Draft(StayPlanItem(id: UUID(), stayID: currentStayID, placeID: undated.id, createdAt: now, updatedAt: now)) }.execute(db)
-      for listing in [booked, kept, untouched, passed, missing, run, cancelled, bookedRun, untimed] { try Listing.insert { Listing.Draft(listing) }.execute(db) }
+      for listing in [booked, kept, untouched, passed, missing, run, cancelled, bookedRun, untimed, distant, attendedRun] { try Listing.insert { Listing.Draft(listing) }.execute(db) }
       for (listing, kind) in [(booked, ReactionKind.booked), (kept, .kept), (passed, .pass), (missing, .booked),
         (cancelled, .booked), (bookedRun, .booked), (untimed, .booked)] {
         try Reaction.insert { Reaction.Draft(Reaction(id: UUID(), listingID: listing.id, kind: kind, updatedAt: now)) }.execute(db)
       }
+      try Reaction.insert { Reaction.Draft(Reaction(id: UUID(), listingID: attendedRun.id, kind: .booked,
+        updatedAt: now, attendsAt: date(21, 19, 30))) }.execute(db)
       try Reaction.insert { Reaction.Draft(Reaction(id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
         listingID: kept.id, kind: .pass, updatedAt: now))
         Reaction.Draft(Reaction(id: UUID(uuidString: "ffffffff-ffff-ffff-ffff-ffffffffffff")!,
@@ -544,6 +551,20 @@ private actor S4CallLog {
     let snapshotURL = directory.appendingPathComponent("snapshot.sqlite")
     try BrightLightsChatSnapshot.write(from: queue, to: snapshotURL)
     let server = BrightLightsMCPServer.make(databaseURL: snapshotURL, now: { now })
+
+    let performer = try await call("find_listings", arguments: ["title": "ada example"], on: server)
+    #expect(performer.contains("Invented Festival Set"))
+    let nextPlan = try await call("get_stay", arguments: ["stay": "next"], on: server)
+    let nextObject = try #require(try JSONSerialization.jsonObject(with: Data(nextPlan.utf8)) as? [String: Any])
+    let nextStayObject = try #require(nextObject["stay"] as? [String: Any])
+    let nextDays = try #require(nextStayObject["days"] as? [[String: Any]])
+    let selectedDay = try #require(nextDays.first { $0["date"] as? String == "2027-03-21" })
+    let selectedBookings = try #require(selectedDay["booked"] as? [[String: Any]])
+    #expect(selectedBookings.first?["title"] as? String == "Invented Selected Run")
+    #expect(selectedBookings.first?["time"] as? String == "19:30")
+    let named = try await call("find_listings", arguments: ["title": "invented unreacted"], on: server)
+    #expect(named.contains("Invented Unreacted Show"))
+    #expect(!named.contains("Invented Booked Show"))
 
     for (request, expectedArrival) in [("current", "2027-03-10"), ("2027-03-11", "2027-03-10"),
       ("next", "2027-03-20"), ("2027-03-21", "2027-03-20")] {

@@ -28,6 +28,9 @@ public enum BrightLightsDatabaseMigrations {
     registerArtistPlaysV22(on: &migrator)
     registerApartmentV23(on: &migrator)
     registerTryForTableV24(on: &migrator)
+    migrator.registerMigration("Add attending night v25") { db in
+      try db.execute(sql: "ALTER TABLE \"reactions\" ADD COLUMN \"attendsAt\" TEXT")
+    }
     return migrator
   }
 

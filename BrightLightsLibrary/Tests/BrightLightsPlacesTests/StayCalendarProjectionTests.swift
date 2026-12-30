@@ -52,6 +52,20 @@ import Testing
     )
   }
 
+  @Test func calendarMatchesRunByNameOnlyInsideItsDates() {
+    let hall = source(UUID(), "Invented Hall")
+    let run = Listing(id: UUID(), sourceID: hall.id, stableKey: "run", title: "Invented Play",
+      performers: "[\"Invented Performer\"]", startsAt: date(1), closesAt: date(3), rung: .model, capturedBy: .mac)
+    let events = [event("match", "Invented Performer", start: date(2, 19, 30)),
+      event("venue", "Dinner", start: date(2, 19), location: "Invented Hall"),
+      event("outside", "Invented Play", start: date(4, 19))]
+    let reaction = Reaction(id: UUID(), listingID: run.id, kind: .booked)
+    let result = projection(.events(events), stay: stay(), listings: [run], reactions: [reaction], sources: [hall])
+    #expect(result.days[1].events.first { $0.event.id == "match" }?.offer == .markBooked(run.id))
+    #expect(result.days[1].events.first { $0.event.id == "venue" }?.matchedListingID == nil)
+    #expect(result.days[3].events.first?.matchedListingID == nil)
+  }
+
   @Test func dateOnlyListingMatchesTitleButNotVenueAlone() {
     let current = stay()
     let hall = source(UUID(), "Invented Hall")

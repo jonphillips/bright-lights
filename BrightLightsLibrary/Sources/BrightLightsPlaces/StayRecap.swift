@@ -103,12 +103,12 @@ public struct StayRecap: Equatable, Sendable {
     let before = visits.filter { calendar.startOfDay(for: $0.day) < start }
     let placesByID = Dictionary(places.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     let reactionByListing = Dictionary(grouping: reactions, by: \.listingID)
-      .compactMapValues { WhatsOnProjection.latestReaction(in: $0)?.kind }
+      .compactMapValues { WhatsOnProjection.latestReaction(in: $0) }
     let archived = archivedRecords(tasteRecords, listings: listings, sources: sources,
       householdID: stay.householdID, days: start...end, calendar: calendar)
-    let liveShows = listings.filter { listing in
+    let liveShows = listings.map { $0.asAttending(reactionByListing[$0.id]) }.filter { listing in
       let day = calendar.startOfDay(for: listing.startsAt)
-      return start <= day && day <= end && reactionByListing[listing.id] == .went
+      return start <= day && day <= end && reactionByListing[listing.id]?.kind == .went
     }.map { (date: $0.startsAt, row: Show(listing: $0)) }
     let archivedShows = archived.filter { $0.kind == .went }.map { (date: $0.startsAt, row: Show(record: $0)) }
     let shows = (liveShows + archivedShows).sorted {
@@ -138,7 +138,7 @@ public struct StayRecap: Equatable, Sendable {
       firstVisitedLater: Set(visits.map(\.placeID)).subtracting(visitedByEnd))
     let liveGotAway = listings.filter { listing in
       let day = calendar.startOfDay(for: listing.startsAt)
-      return start <= day && day <= end && reactionByListing[listing.id] == .interested
+      return start <= day && day <= end && reactionByListing[listing.id]?.kind == .interested
     }.map { (date: $0.startsAt, row: GotAway(listing: $0)) }
     let archivedGotAway = archived.filter { $0.kind == .interested }.map { (date: $0.startsAt, row: GotAway(record: $0)) }
     let gotAway = (liveGotAway + archivedGotAway).sorted {

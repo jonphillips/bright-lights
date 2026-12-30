@@ -618,6 +618,7 @@ struct ListingDetailView: View {
   @FetchAll(ArtistPlay.canonical) private var artistPlays
   @State private var note: String
   @State private var tasteNoteDestination: TasteNoteDestination?
+  @State private var choosingNight = false
   @State private var showingError = false
   @State private var errorMessage = ""
   @Shared(.currentPersonID) private var currentPersonIDString
@@ -659,7 +660,10 @@ struct ListingDetailView: View {
       }
       Section("Your reaction") {
         ForEach([ReactionKind.kept, .interested, .booked, .went, .pass], id: \.self) { kind in
-          Button { save(kind) } label: {
+          Button {
+            if kind == .booked && item.originalListing.closesAt != nil { choosingNight = true }
+            else { save(kind) }
+          } label: {
             HStack {
               Text(kind.title)
               Spacer()
@@ -668,6 +672,9 @@ struct ListingDetailView: View {
           }
           .accessibilityAddTraits(currentReaction?.kind == kind ? .isSelected : [])
           .disabled(kind == .went && item.listing.startsAt > .now)
+        }
+        if item.originalListing.closesAt != nil && (currentReaction?.kind == .booked || currentReaction?.kind == .went) {
+          Button("Your night") { choosingNight = true }
         }
         TextField("Note", text: $note, axis: .vertical)
         if currentReaction == nil {
@@ -702,6 +709,11 @@ struct ListingDetailView: View {
       }
     }
     .navigationTitle(item.listing.title)
+    .sheet(isPresented: $choosingNight) {
+      BookingNightSheet(listing: item.originalListing, selected: currentReaction?.attendsAt) { night in
+        save(currentReaction?.kind == .went ? .went : .booked, night: night, preserveNight: false)
+      }
+    }
     .sheet(item: $tasteNoteDestination) { destination in
       NavigationStack { TasteNoteEditorView(destination: destination) }
     }
@@ -721,16 +733,16 @@ struct ListingDetailView: View {
     listingPeople.first(where: { Optional($0.id) == note.authorID })?.displayName ?? "Unknown"
   }
 
-  private func save(_ kind: ReactionKind) {
+  private func save(_ kind: ReactionKind, night: Date? = nil, preserveNight: Bool = true) {
     @Dependency(\.defaultDatabase) var database
     let reaction = Reaction(
       id: currentReaction?.id ?? UUID(), listingID: item.listing.id, kind: kind,
       note: note.isEmpty ? nil : note,
       authorID: UUID(uuidString: currentPersonIDString),
-      updatedAt: .now
+      updatedAt: .now, attendsAt: night
     )
     Task {
-      do { try await database.write { db in try Reaction.upsertForListing(reaction, in: db) } }
+      do { try await database.write { db in try Reaction.upsertForListing(reaction, preserveNight: preserveNight, in: db) } }
       catch { errorMessage = error.localizedDescription; showingError = true }
     }
   }
