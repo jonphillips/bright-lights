@@ -18,4 +18,27 @@ import Testing
     }
     #expect(PlaceListProjection(entries: entries, places: places).rows.map(\.entry.nameAsListed) == expected)
   }
+  @Test func listNamesCompareWholeWordsAndIgnoreFormatting() {
+    for (place, listed) in [("Arthur", "arthur"), ("Invented Bakery", "Invented Bakery Greenpoint"),
+      ("The Café", "Cafe"), ("A & B", "A B")] {
+      #expect(!PlaceListNames.differ(place: place, listed: listed))
+    }
+    #expect(PlaceListNames.differ(place: "Bom", listed: "Bombay Kitchen"))
+    #expect(PlaceListNames.starsAvailable(ratings: []))
+    #expect(PlaceListNames.starsAvailable(ratings: ["★", "★★"]))
+    #expect(!PlaceListNames.starsAvailable(ratings: ["8.4"]))
+  }
+
+  @Test func currentEntriesSortByPlaceName() {
+    let now = Date(timeIntervalSince1970: 1_900_000_000)
+    let household = UUID()
+    let places = ["Alpha", "Zebra"].map {
+      Place(id: UUID(), householdID: household, name: $0, latitude: 40.7, longitude: -73.9)
+    }
+    let entries = zip(places, ["Z printed", "A printed"]).map { place, name in
+      PlaceListEntry(id: UUID(), listID: household, placeID: place.id, rank: nil,
+        nameAsListed: name, firstSeenOn: now, createdAt: now, updatedAt: now)
+    }
+    #expect(PlaceListProjection(entries: entries, places: places).rows.map(\.place.name) == ["Alpha", "Zebra"])
+  }
 }

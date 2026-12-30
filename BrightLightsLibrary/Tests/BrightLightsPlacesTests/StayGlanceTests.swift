@@ -143,4 +143,40 @@ import Testing
     let days = StayGlance.days(plan: plan, calendar: calendar, newYork: ny)
     expectNoDifference(days.first?.items, [.event(title: "Lilia", time: reservation)])
   }
+  @Test func calendarAndTablesCountOnceAndRemoveOptionsAndPlaces() {
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(12), departure: .booked(date(15)))
+    let listing = Listing(id: UUID(), sourceID: UUID(), stableKey: "option", title: "Invented Show",
+      startsAt: date(12, 19), rung: .model, capturedBy: .mac)
+    let went = Listing(id: UUID(), sourceID: UUID(), stableKey: "went", title: "Invented Past Show",
+      startsAt: date(13, 19), rung: .model, capturedBy: .mac)
+    let reactions = [Reaction(id: UUID(), listingID: listing.id, kind: .kept),
+      Reaction(id: UUID(), listingID: went.id, kind: .went)]
+    let places = ["Invented Cafe", "Invented Table"].map {
+      Place(id: UUID(), householdID: stay.householdID, name: $0, latitude: 40.7, longitude: -73.9)
+    }
+    let pins = places.map { StayPlanItem(id: UUID(), stayID: stay.id, placeID: $0.id, day: date(12)) }
+    let outcome = TableOutcome(id: UUID(), stayID: stay.id, placeID: places[1].id, outcome: .booked,
+      createdAt: date(10), updatedAt: date(10))
+    func event(_ id: String, _ title: String, _ start: Date) -> CalendarObservedEvent {
+      CalendarObservedEvent(id: id, title: title, temporal: .absolute(start: start,
+        end: start.addingTimeInterval(3600), timeZone: ny.timeZone), calendarTitle: "Shared")
+    }
+    let events = [event("show", listing.title, date(12, 19)), event("cafe", "Dinner at Invented Cafe", date(12, 18)),
+      event("hotel", "Invented Hotel", date(12, 15)),
+      CalendarObservedEvent(id: "trip", title: "NYC", temporal: .allDay(
+        start: CalendarCivilDate(year: 2027, month: 1, day: 12)!,
+        endExclusive: CalendarCivilDate(year: 2027, month: 1, day: 15)!), calendarTitle: "Shared"),
+      CalendarObservedEvent(id: "two", title: "Invented Festival", temporal: .allDay(
+        start: CalendarCivilDate(year: 2027, month: 1, day: 14)!,
+        endExclusive: CalendarCivilDate(year: 2027, month: 1, day: 16)!), calendarTitle: "Shared")]
+    let plan = StayPlanProjection(stay: stay, stays: [stay], places: places, planItems: pins, visits: [],
+      listings: [listing, went], sources: [], reactions: reactions, now: date(10), calendar: ny)
+    let calendar = StayCalendarProjection(read: .events(events), stay: stay, plan: plan, places: places,
+      listings: [listing, went], sources: [], reactions: reactions, dismissed: [], calendar: ny)
+    let summary = StayGlance.summary(plan: plan, calendar: calendar, outcomes: [outcome])
+    #expect(summary.booked == 5)
+    #expect(summary.options == 0)
+    #expect(summary.places == 0)
+    #expect(StayGlance.days(plan: plan, calendar: calendar, newYork: ny).first?.optionCount == 0)
+  }
 }

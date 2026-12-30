@@ -87,7 +87,6 @@ struct StayWindowsTests {
       stay(date(1, 29), .tentative(date(2, 3))),
       stay(date(3, 12), .open)
     ]
-    let upcoming = ComingUpStay.upcoming(stays: stays, listings: [], sources: [], reactions: [], now: date(1, 25), calendar: ny)
-    expectNoDifference(upcoming.map { StayWindows.title($0.stay, calendar: ny) }, ["Jan 29–Feb 3?", "Mar 12 →"])
+    expectNoDifference(stays.map { StayWindows.title($0, calendar: ny) }, ["Jan 29–Feb 3?", "Mar 12 →"])
   }
 }

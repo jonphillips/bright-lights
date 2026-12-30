@@ -20,6 +20,7 @@ public struct StayCalendarProjection: Sendable {
     public let matchedPlaceID: UUID?
     public let offer: Offer?
     public var reservationVenue: String? = nil
+    public var linkedListingTitle: String? = nil
     public var id: String { event.id + "|" + event.temporal.identityDescription }
   }
 
@@ -99,7 +100,8 @@ public struct StayCalendarProjection: Sendable {
             event: event, start: Self.start(for: event.temporal, calendar: newYork),
             isAllDay: event.isAllDay, matchedListingID: isDismissed ? nil : candidates.listingID,
             matchedPlaceID: isDismissed ? nil : candidates.placeID, offer: offer,
-            reservationVenue: Self.reservationVenue(for: event)
+            reservationVenue: Self.reservationVenue(for: event),
+            linkedListingTitle: candidates.listingID.flatMap { id in listed.first { $0.id == id }?.title }
           ))
         }
       }

@@ -47,7 +47,7 @@ struct CalendarEventRow: View {
         switch offer {
         case let .markBooked(listingID):
           if let markBooked {
-            Button("Mark booked") { markBooked(listingID) }.buttonStyle(.bordered)
+            Button("Link to \(row.linkedListingTitle ?? "show")") { markBooked(listingID) }.buttonStyle(.bordered)
           }
         case let .addPlace(venue):
           if let addPlace { Button("Add \(venue)") { addPlace(venue) }.buttonStyle(.bordered) }

@@ -370,6 +370,16 @@ private struct PlaceListDetailView: View {
     openFilterRaw.isEmpty ? nil : PlaceFilter.OpenDay(storedValue: openFilterRaw)
   }
   private var openFilterTitle: String { openDay.map { "Open · \($0.title)" } ?? "Open" }
+  private var listRatings: [String] {
+    allEntries.filter { $0.listID == list?.id && $0.leftOn == nil }.compactMap(\.ratingAsListed)
+  }
+  private var columnTitle: Bool {
+    #if os(iOS)
+      horizontalSizeClass == .regular && UIDevice.current.userInterfaceIdiom == .pad
+    #else
+      false
+    #endif
+  }
   private var placeImageCovers: [UUID: PlaceImageCover] {
     PlaceImageCoverProjection.make(placeImageRows)
   }
@@ -402,7 +412,8 @@ private struct PlaceListDetailView: View {
       model.show(nil)
       router.openList(id)
     }, listContext: list?.id)
-    .navigationTitle(list?.title ?? scopedTitle ?? "Places")
+    .navigationTitle(columnTitle ? "" : (list?.title ?? scopedTitle ?? "Places"))
+    .modifier(ListColumnTitle(enabled: columnTitle))
     .toolbar {
       if let list {
       ToolbarItem(placement: .primaryAction) {
@@ -447,7 +458,7 @@ private struct PlaceListDetailView: View {
       set: { if $0 == nil, case .editEntry = model.destination { model.show(nil) } })) { entry in
       if let list {
         NavigationStack {
-          ListEntryEditor(fields: .init(entry), pages: PlaceListPages.pages(of: list, entries: allEntries.filter { $0.listID == list.id })) { fields in
+          ListEntryEditor(fields: .init(entry), pages: PlaceListPages.pages(of: list, entries: allEntries.filter { $0.listID == list.id }), ratings: listRatings) { fields in
             try await model.editEntry(entryID: entry.id, fields: fields)
           }
         }
@@ -469,7 +480,7 @@ private struct PlaceListDetailView: View {
       if let list {
         NavigationStack {
           ListEntryEditor(fields: .init(nameAsListed: place.name),
-            pages: PlaceListPages.pages(of: list, entries: allEntries.filter { $0.listID == list.id })) { fields in
+            pages: PlaceListPages.pages(of: list, entries: allEntries.filter { $0.listID == list.id }), ratings: listRatings) { fields in
               try await model.addEntry(fields, placeID: place.id, listID: list.id)
             }
         }
@@ -483,6 +494,12 @@ private struct PlaceListDetailView: View {
   private func listPane(score: PlaceListScore, formerRows: [PlaceListEntry], visibleRows: [PlaceDetailRow]) -> some View {
     List {
       Section {
+        if columnTitle {
+          Text(list?.title ?? scopedTitle ?? "Places")
+            .font(.largeTitle.bold())
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("list-column-title")
+        }
         if let list, let url = URL(string: list.pageURL),
           let host = url.host, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
           let displayHost = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
@@ -686,6 +703,17 @@ struct PlaceListMapPane: View {
   }
 }
 
+private struct ListColumnTitle: ViewModifier {
+  let enabled: Bool
+  @ViewBuilder func body(content: Content) -> some View {
+    #if os(iOS)
+      if enabled { content.toolbar(removing: .title) } else { content }
+    #else
+      content
+    #endif
+  }
+}
+
 struct PlaceListRow: View {
   let row: PlaceDetailRow
   let cover: PlaceImageCover?
@@ -702,12 +730,15 @@ struct PlaceListRow: View {
           PlaceImageThumbnail(cover: cover, symbol: row.place.kind.symbol)
           VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
-              Text(row.entry?.nameAsListed ?? row.place.name).font(.headline)
+              Text(row.place.name).font(.headline)
               if let rating = row.entry?.ratingAsListed {
                 Text("· \(rating)").font(.subheadline).foregroundStyle(.secondary)
               }
             }
-            .accessibilityLabel(PlaceListRowText.nameAndRating(name: row.entry?.nameAsListed ?? row.place.name, rating: row.entry?.ratingAsListed))
+            .accessibilityLabel(PlaceListRowText.nameAndRating(name: row.place.name, rating: row.entry?.ratingAsListed))
+            if let entry = row.entry, PlaceListNames.differ(place: row.place.name, listed: entry.nameAsListed) {
+              Text("Listed as \(entry.nameAsListed)").font(.caption).foregroundStyle(.secondary)
+            }
             if let listsLine = row.listsLine {
               Text(listsLine).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }

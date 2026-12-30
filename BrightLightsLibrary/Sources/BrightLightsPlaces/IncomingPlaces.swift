@@ -313,13 +313,13 @@ public struct PlaceListProjection: Sendable {
         let left = $0.entry.mentions ?? 0
         let right = $1.entry.mentions ?? 0
         if left != right { return left > right }
-        return NameOrder.areInIncreasingOrder($0.entry.nameAsListed, $1.entry.nameAsListed)
+        return NameOrder.areInIncreasingOrder($0.place.name, $1.place.name)
       }
       return switch ($0.entry.rank, $1.entry.rank) {
       case let (left?, right?) where left != right: left < right
       case (_?, nil): true
       case (nil, _?): false
-      default: NameOrder.areInIncreasingOrder($0.entry.nameAsListed, $1.entry.nameAsListed)
+      default: NameOrder.areInIncreasingOrder($0.place.name, $1.place.name)
       }
     }
     rows = current
@@ -349,6 +349,31 @@ public struct PlaceListMembership: Identifiable, Equatable, Sendable {
   public var badgeText: String {
     let count = CrowdCount.text(mentions: mentions, coverage: list.coverage)
     return [PlaceListShortName.value(for: list), count ?? rank.map { "#\($0)" }, rating].compactMap { $0 }.joined(separator: " · ")
+  }
+}
+
+public enum PlaceListNames {
+  private static func words(_ name: String) -> [String] {
+    let folded = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+    let words = folded.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
+    return words.first == "the" ? Array(words.dropFirst()) : words
+  }
+
+  public static func differ(place: String, listed: String) -> Bool {
+    let a = words(place), b = words(listed)
+    guard !a.isEmpty, !b.isEmpty else { return a != b }
+    func contains(_ longer: [String], _ shorter: [String]) -> Bool {
+      guard longer.count >= shorter.count else { return false }
+      return (0...(longer.count - shorter.count)).contains { start in
+        longer[start..<(start + shorter.count)].elementsEqual(shorter)
+      }
+    }
+    return !contains(a, b) && !contains(b, a)
+  }
+
+  public static func starsAvailable(ratings: [String]) -> Bool {
+    let nonempty = ratings.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    return nonempty.isEmpty || nonempty.contains { $0.contains("★") }
   }
 }
 

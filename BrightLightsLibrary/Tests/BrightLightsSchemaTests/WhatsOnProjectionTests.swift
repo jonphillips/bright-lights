@@ -93,7 +93,7 @@ struct WhatsOnProjectionTests {
       return
     }
     #expect(daysUntil == 10)
-    #expect(result.whileHere.title == "Next visit")
+    #expect(result.whileHere.title == "Next Visit")
     #expect(group.title == StayWindows.title(next, calendar: ny))
     #expect(group.days.map(\.date) == [date(2027, 3, 20)])
     #expect(group.days.flatMap(\.items).map(\.id) == [arrivalShow.id])
@@ -124,8 +124,8 @@ struct WhatsOnProjectionTests {
       return
     }
     #expect(group.stay?.id == current.id)
-    #expect(group.title == "Current visit")
-    #expect(here.whileHere.title == "Current visit")
+    #expect(group.title == "Current Visit")
+    #expect(here.whileHere.title == "Current Visit")
     for stays in [[], [past]] {
       let result = WhatsOnProjection(listings: [], sources: [], stays: stays, reactions: [], now: now, calendar: ny)
       guard case .noStay = result.whileHere else {
@@ -133,7 +133,7 @@ struct WhatsOnProjectionTests {
         continue
       }
       #expect(result.whileHere.group == nil)
-      #expect(result.whileHere.title == "Next visit")
+      #expect(result.whileHere.title == "Next Visit")
     }
   }
 
@@ -231,26 +231,6 @@ struct WhatsOnProjectionTests {
     let outside = listing("Outside", start: date(2027, 3, 18, 20))
     let result = WhatsOnProjection(listings: [inside, outside], sources: [], stays: [stay], reactions: [], now: now, calendar: ny)
     #expect(result.showEverythingByWeek.flatMap(\.days).flatMap(\.items).map(\.id) == [inside.id, outside.id])
-  }
-
-  @Test func upcomingTripLinksCountOptionsAndRespectTheHorizon() {
-    let now = date(2027, 3, 1, 12)
-    let current = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 2, 28), departure: .booked(date(2027, 3, 2)))
-    let overlap = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 3, 1), departure: .booked(date(2027, 3, 3)))
-    let next = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 4, 30), departure: .tentative(date(2027, 5, 2)))
-    let late = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 5, 1), departure: .open)
-    let past = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 2, 20), departure: .booked(date(2027, 2, 25)))
-    let option = listing("Invented option", start: date(2027, 5, 2, 20))
-    let extra = listing("Invented extra day", start: date(2027, 5, 3, 20))
-    let booked = listing("Invented booking", start: date(2027, 5, 2, 21))
-    let reactions = [Reaction(id: UUID(), listingID: option.id, kind: .kept),
-      Reaction(id: UUID(), listingID: extra.id, kind: .interested),
-      Reaction(id: UUID(), listingID: booked.id, kind: .booked)]
-    let links = ComingUpStay.upcoming(stays: [late, next, past, overlap, current], listings: [option, extra, booked],
-      sources: [], reactions: reactions, now: now, calendar: ny)
-    #expect(links.map(\.id) == [current.id, next.id])
-    #expect(links.map(\.optionCount) == [0, 2])
-    #expect(links.map(\.isCurrent) == [true, false])
   }
 
   @Test func closingDeadlinesCountFutureStaysAndOnSaleWindowIsFourteenDays() {

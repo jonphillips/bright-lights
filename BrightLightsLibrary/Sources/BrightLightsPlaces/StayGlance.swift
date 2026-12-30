@@ -35,12 +35,29 @@ public enum StayGlance {
     public var isEmpty: Bool { booked == 0 && options == 0 && places == 0 }
   }
 
-  public static func summary(plan: StayPlanProjection) -> Summary {
-    Summary(
-      booked: plan.days.reduce(0) { $0 + $1.bookings.filter { $0.reaction?.kind == .booked }.count },
-      options: plan.days.reduce(0) { $0 + $1.options.count } + (plan.extraDay?.items.count ?? 0),
-      places: plan.days.reduce(plan.thisStay.count) { $0 + $1.places.count }
+  public static func summary(
+    plan: StayPlanProjection, calendar: StayCalendarProjection? = nil, outcomes: [TableOutcome] = []
+  ) -> Summary {
+    let events = (calendar?.days.flatMap(\.events) ?? []).filter { countsAsBooking($0) }
+    let eventIDs = Set(events.map(\.id))
+    let matchedListings = Set(events.compactMap(\.matchedListingID))
+    let matchedPlaces = Set(events.compactMap(\.matchedPlaceID))
+    let bookedPlaces = matchedPlaces.union(outcomes.filter { $0.outcome == .booked }.map(\.placeID))
+    let bookedListings = Set(plan.days.flatMap(\.bookings)
+      .filter { $0.reaction?.kind == .booked && !matchedListings.contains($0.id) }.map(\.id))
+    let options = plan.days.flatMap(\.options) + (plan.extraDay?.items ?? [])
+    let places = plan.days.flatMap(\.places) + plan.thisStay
+    return Summary(
+      booked: eventIDs.count + bookedListings.count + Set(places.map(\.place.id)).intersection(bookedPlaces).subtracting(matchedPlaces).count,
+      options: options.filter { !matchedListings.contains($0.id) }.count,
+      places: Set(places.map(\.place.id)).subtracting(bookedPlaces).count
     )
+  }
+
+  private static func countsAsBooking(_ row: StayCalendarProjection.Row) -> Bool {
+    if case let .allDay(start, end) = row.event.temporal,
+      let thirdDay = start.adding(days: 2), end > thirdDay { return false }
+    return true
   }
 
   public static func days(
@@ -72,7 +89,7 @@ public enum StayGlance {
         return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
       }
       items += unmealed.map { .place(name: $0.place.name, meal: nil) }
-      return Day(date: day.date, items: items, optionCount: day.options.count)
+      return Day(date: day.date, items: items, optionCount: day.options.filter { option in !events.contains { $0.matchedListingID == option.id && countsAsBooking($0) } }.count)
     }
   }
 }

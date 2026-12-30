@@ -183,7 +183,7 @@ public enum BookingCalendarPlan {
     BookingOpening.newYorkCalendar.startOfDay(for: date)
   }
 
-  static let laterNightsNote = "Other nights open after this. See Coming up."
+  static let laterNightsNote = "Other nights open after this. See Possible Bookings."
 
   private static func event(key: String, place: Place, target: String, opensAt: Date, note: String?) -> AppEvent? {
     guard let window = place.facts.bookingWindow else { return nil }
