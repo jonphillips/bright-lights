@@ -15,8 +15,8 @@ calendar on every day it shows.*
 *Amended 2026-12-19 (Amendment 3, below, proposed): three heights, one job each. While we're here becomes the stay
 plan for the current or next stay, with a map colored by day; Stays is the season; Coming up is the to-do.*
 
-*Amended 2026-12-30 (Amendment 5, below, proposed): Coming up's line for a stay and Stays' header count what's planned,
-calendar events included.*
+*Amended 2026-12-30 (Amendment 5, below, proposed): Stays is now **All Visits** and Coming up is **Possible Bookings**, which no longer
+lists the stays. Anything on the calendar during a stay counts as booked.*
 
 ## Context
 
@@ -311,29 +311,32 @@ indigo and cyan, orange and brown), and a week's stay uses seven.
   rows once names show, revisit it as a number on both the pin and its row.
 - **Color alone, with a legend.** A legend is a second place to look, and color is the problem.
 
-## Amendment 5 — a stay's line says what's planned (proposed 2026-12-30)
+## Amendment 5 — all visits, possible bookings, and what's booked (proposed 2026-12-30)
 
 ### Context
 
 Jon, 2026-12-30, on Coming up: Feb 23–Mar 1 "has several booked events from our shared calendar, but this list makes me
-think there's only one option. Even though this trip is not marked as definite, I should be able to get an immediate sense
-that we have booked things for that trip." The line counts only options. Stays' header counts as booked only the listings
-we marked Booked (Amendment 3 D6), so it misses the calendar too, while the day boxes under it show those events.
+think there's only one option." Later that day: "if something is from iCal, it should be considered to be booked", and "I keep getting Stays and
+Coming Up somewhat conflated. I think a reordering of the Sidebar and maybe a renaming could help."
+
+Amendment 3 gave each screen one job, but the names don't say the jobs. "Coming up" could be the next stays, and "Stays" sat five rows below it.
+Amendment 3 D5 also meant Coming up to drop its stays, and M14 left a line for each, so the two screens still overlapped.
 
 ### Decision
 
-1. **A stay's summary counts what's planned:** calendar events, listings marked Booked, and places with a booked table or a
-   matching event. An event that matches a listing or a place is one thing with it. "3 planned" replaces "2 booked" in Stays' header.
-   The word is "planned" because the shared calendar also holds things nobody booked, like lunch with a friend.
-2. **Coming up's line for a stay leads with that count and names the first two,** then the options. A count says there's something;
-   the names say what. It's the same whether the departure is booked, tentative or open.
-3. **An all-day event of three days or more isn't counted.** It names the trip itself. That's the length that already makes a calendar
-   event offer a stay (ADR-0019).
-4. **Coming up is still the to-do** (Amendment 3 D5). The line is a link that says enough to be worth tapping, not a stay group:
-   listings and days stay on the trip.
+1. **The names say what's inside** (Jon's). **Stays** becomes **All Visits** and **Coming up** becomes **Possible Bookings**. The sidebar starts Next Visit, All
+   Visits, Possible Bookings: this trip, every trip, then what we could book. The jobs are Amendment 3's.
+2. **Possible Bookings doesn't list the stays.** All Visits is the row above it. What's left is what to act on: what's going on sale, opening
+   for booking, closing, or worth trying for a table.
+3. **An event on a calendar we read, during a stay, is booked** (Jon's). It counts in All Visits' "3 booked · 9 options · 2 places" beside listings marked
+   Booked and tables we got. An event that matches one of those is one thing with it.
+4. **Two kinds of event aren't bookings:** an all-day event of three days or more, which names the trip itself, and Bright Lights' own reminders to book.
+5. **Booked on the calendar isn't written to the listing without a tap.** ADR-0019 rejected that because a wrong match would be invisible, and it still
+   would be. The offer now says **Link to** the show, since the event is already booked and only the link is in question.
+6. **"Stay" is still the word for the thing,** in the code and on buttons like Add to stay. A **visit** to a place is already what Log visit records.
 
 ### Considered and rejected
 
-- **Day boxes in Coming up.** They'd make it a second Stays, which Amendment 3 undid.
+- **"3 planned", with the first two titles, on Coming up's stay lines.** This amendment's first draft. It fixed the count and kept the overlap.
 - **Counting only events that look like reservations.** `reservationVenue` misses a concert or a museum ticket, and an undercount is
   what Jon reported.

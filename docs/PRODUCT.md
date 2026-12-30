@@ -9,10 +9,10 @@ A private app for **Jon and Wendy** (two users, never on the App Store) for thei
 in north Brooklyn. It follows the venues and presenters they care about (indie rock and pop, stand-up, live
 podcasts, talks, Off-Broadway) and answers three questions:
 
-1. **Current visit**, or **Next visit** between stays: the trip. This stay, or the next one, day by day and on a
+1. **Current Visit**, or **Next Visit** between stays: the trip. This stay, or the next one, day by day and on a
    map: what's fixed, what we picked, and is it worth staying an extra day? (M14)
-2. **Coming up:** the to-do. What goes on sale, closes or needs booking before the next stay?
-3. **When should we come next?** The season, on Stays: the shape of the next months, and which week holds the
+2. **Possible Bookings:** the to-do. What goes on sale, closes or needs booking before the next stay?
+3. **When should we come next?** The season, on All Visits: the shape of the next months, and which week holds the
    most things we'd love that are only on then? (M12, M14)
 
 It lays a stay out by day and place but doesn't schedule it: no stops in order, no route, no timing
@@ -43,7 +43,7 @@ book and edit stays. There's no voting, ownership or private items. The schema i
 
 ## Platforms
 
-iPad first for planning: Coming up, Rounds and the browser. iPhone for use on the go: tonight, tomorrow, and what's
+iPad first for planning: Possible Bookings, Rounds and the browser. iPhone for use on the go: tonight, tomorrow, and what's
 booked. A Mac build exists mainly so the always-on Mac mini can check sources. Decided in
 [ADR-0001](decisions/0001-house-stack-and-targets.md).
 
@@ -55,7 +55,7 @@ Sources seeded from the survey; automated checks on the Mac; the extraction engi
 
 ## Later (M2 and beyond)
 
-- **When to come next (M12):** the Stays screen suggests up to three weeks from what's only on then, scored by the
+- **When to come next (M12):** the All Visits screen suggests up to three weeks from what's only on then, scored by the
   app from our reactions and taste counts, with home commitments on the calendar ruling weeks out. A tap adds the
   stay ([ADR-0020](decisions/0020-when-to-come-next.md)).
 - **Artists Jon plays:** Vinyl Fever, on the mini, writes the artists Jon plays, and the mini matches them to

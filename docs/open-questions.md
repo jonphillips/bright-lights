@@ -26,7 +26,7 @@
   have a sense of that … i don't want to include things booked in Chapel Hill"). Stays already offers a stay for a flight to New
   York or an all-day New York event of three days or more, but a lone dinner or show offers nothing. The candidate: an event outside every stay that
   matches one of our places or listings (`StayCalendarProjection.hasMatchingCandidate`), or that's on My New York calendar, offers
-  "Add a stay around …" on Stays. Chapel Hill events match neither. Decide after Coming up's planned count has been used for a few weeks.
+  "Add a stay around …" on Stays. Chapel Hill events match neither. Decide after All Visits' booked count has been used for a few weeks.
 - **A chat stages a booking** (2026-12-30). ChatGPT read Jon's Ticketmaster email for the date, time and seats, and suggested that Bright Lights read
   Gmail. The app won't (ADR-0002 A3). The candidate keeps the pattern we have: a `stage_booking` tool, where the chat offers
   a listing, its night and the seats, and Jon accepts it in the app. Decide after booked-and-list-names S2, from how often the calendar
