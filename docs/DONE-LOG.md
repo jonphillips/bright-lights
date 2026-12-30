@@ -3,6 +3,15 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-30 — Device passes: crowd-lists, and part of lists (`plan/booked-and-list-names`)
+
+- **Passed by Jon, on the iPad:** **crowd-lists**. The r/FoodNYC thread is in Lists with 139 places, its mention counts, dishes and map.
+- **Partly passed:** **lists**. Michelin holds both pages (71 restaurants), and Same place as… joined its Arthur to ours. Wendy's
+  phone, the Eater, Infatuation and Times steps are still owed. The ★ step couldn't be done, because the keyboard has no ★, so
+  it moves to booked-and-list-names' gate.
+- **Found:** a list row keeps the printed name after a join, a long list title runs over the map, and Coming up leaves out what's
+  booked on the calendar. All three are in [booked-and-list-names](efforts/booked-and-list-names.md).
+
 ## 2026-12-29 — A show with no stated time says so (`effort/time-not-stated-s1`)
 
 - **Result:** Date-only shows stay visible through their New York day and show that the time is not stated. Known times survive incomplete captures, and matching capture twins merge.

@@ -10,6 +10,9 @@ lifted from Galavant and from M10 S4 into jon-platform's `CalendarKit` (jon-plat
 *Amended 2026-12-28 (Amendment 3, below, proposed): a second calendar, for one person's New York events, read beside
 the shared one.*
 
+*Extended 2026-12-30 by [ADR-0008 Amendment 5](0008-the-stay-plan.md) (proposed): an event during a stay counts as booked, and the offer to mark
+its listing reads "Link to …". It still takes a tap.*
+
 ## Context
 
 Jon, 2026-12-11: stays should line up with "tickets, reservations that end up on our iCal". Tickets, Resy and
