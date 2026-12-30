@@ -23,6 +23,7 @@ import Testing
       ("The Café", "Cafe"), ("A & B", "A B")] {
       #expect(!PlaceListNames.differ(place: place, listed: listed))
     }
+    #expect(!PlaceListNames.differ(place: "D’Angelo Cafe", listed: "DAngelo Cafe"))
     #expect(PlaceListNames.differ(place: "Bom", listed: "Bombay Kitchen"))
     #expect(PlaceListNames.starsAvailable(ratings: []))
     #expect(PlaceListNames.starsAvailable(ratings: ["★", "★★"]))
@@ -40,5 +41,8 @@ import Testing
         nameAsListed: name, firstSeenOn: now, createdAt: now, updatedAt: now)
     }
     #expect(PlaceListProjection(entries: entries, places: places).rows.map(\.place.name) == ["Alpha", "Zebra"])
+    var crowd = entries
+    for index in crowd.indices { crowd[index].mentions = 2 }
+    #expect(PlaceListProjection(entries: crowd, places: places).rows.map(\.place.name) == ["Alpha", "Zebra"])
   }
 }

@@ -39,7 +39,7 @@ public enum StayGlance {
     plan: StayPlanProjection, calendar: StayCalendarProjection? = nil, outcomes: [TableOutcome] = []
   ) -> Summary {
     let events = (calendar?.days.flatMap(\.events) ?? []).filter { countsAsBooking($0) }
-    let eventIDs = Set(events.map(\.id))
+    let eventIDs = Set(events.filter { $0.matchedListingID == nil }.map(\.id))
     let matchedListings = Set(events.compactMap(\.matchedListingID))
     let matchedPlaces = Set(events.compactMap(\.matchedPlaceID))
     let bookedPlaces = matchedPlaces.union(outcomes.filter { $0.outcome == .booked }.map(\.placeID))
@@ -48,7 +48,7 @@ public enum StayGlance {
     let options = plan.days.flatMap(\.options) + (plan.extraDay?.items ?? [])
     let places = plan.days.flatMap(\.places) + plan.thisStay
     return Summary(
-      booked: eventIDs.count + bookedListings.count + Set(places.map(\.place.id)).intersection(bookedPlaces).subtracting(matchedPlaces).count,
+      booked: eventIDs.count + matchedListings.count + bookedListings.count + Set(places.map(\.place.id)).intersection(bookedPlaces).subtracting(matchedPlaces).count,
       options: options.filter { !matchedListings.contains($0.id) }.count,
       places: Set(places.map(\.place.id)).subtracting(bookedPlaces).count
     )

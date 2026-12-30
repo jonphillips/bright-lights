@@ -371,7 +371,9 @@ private struct PlaceListDetailView: View {
   }
   private var openFilterTitle: String { openDay.map { "Open · \($0.title)" } ?? "Open" }
   private var listRatings: [String] {
-    allEntries.filter { $0.listID == list?.id && $0.leftOn == nil }.compactMap(\.ratingAsListed)
+    guard let list else { return [] }
+    return PlaceListSurvivors.entriesBySurvivor(lists: allLists, entries: allEntries)[list.id, default: []]
+      .filter { $0.leftOn == nil }.compactMap(\.ratingAsListed)
   }
   private var columnTitle: Bool {
     #if os(iOS)

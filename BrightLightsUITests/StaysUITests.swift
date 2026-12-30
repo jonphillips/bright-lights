@@ -277,6 +277,7 @@ final class StaysUITests: BrightLightsUITestCase {
     XCTAssertFalse(app.buttons.matching(booked).firstMatch.exists, app.debugDescription)
     offer.tap()
     XCTAssertTrue(offer.waitForNonExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.buttons.matching(booked).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
     selectSidebar("All Visits", in: app)
     let card = app.descendants(matching: .any)["stay-card-00000000-0000-4000-8000-000000000701"].firstMatch
     XCTAssertTrue(card.waitForExistence(timeout: 10), app.debugDescription)
@@ -523,7 +524,8 @@ final class StaysUITests: BrightLightsUITestCase {
   }
 
   func testPossibleBookingsListsDeadlinesWithoutStays() {
-    let app = launchCalendarApp(["-BrightLightsTripPlanUITest"])
+    let seedDate = Date()
+    let app = launchCalendarApp(["-BrightLightsTripPlanUITest"], seedDate: seedDate)
     selectSidebar("Possible Bookings", in: app)
     let header = app.staticTexts["Deadlines"]
     let sale = app.descendants(matching: .any).matching(NSPredicate(
@@ -532,7 +534,18 @@ final class StaysUITests: BrightLightsUITestCase {
     XCTAssertTrue(header.waitForExistence(timeout: 10), app.debugDescription)
     XCTAssertTrue(sale.exists, app.debugDescription)
     XCTAssertLessThan(header.frame.minY, sale.frame.minY, app.debugDescription)
-    XCTAssertFalse(app.descendants(matching: .any)["coming-up-stay-00000000-0000-4000-8000-000000000701"].exists)
+    var ny = Calendar(identifier: .gregorian)
+    ny.timeZone = TimeZone(identifier: "America/New_York")!
+    let arrival = ny.date(byAdding: .day, value: 10, to: ny.startOfDay(for: seedDate))!
+    let departure = ny.date(byAdding: .day, value: 5, to: arrival)!
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = ny.timeZone
+    formatter.dateFormat = "MMM d"
+    let end = ny.isDate(arrival, equalTo: departure, toGranularity: .month)
+      ? String(ny.component(.day, from: departure)) : formatter.string(from: departure)
+    let title = "\(formatter.string(from: arrival))–\(end)"
+    XCTAssertFalse(app.staticTexts[title].exists, app.debugDescription)
   }
 
   func testStaysSaysWhenNoWeekStandsOut() {

@@ -162,7 +162,8 @@ import Testing
         end: start.addingTimeInterval(3600), timeZone: ny.timeZone), calendarTitle: "Shared")
     }
     let events = [event("show", listing.title, date(12, 19)), event("cafe", "Dinner at Invented Cafe", date(12, 18)),
-      event("hotel", "Invented Hotel", date(12, 15)),
+      CalendarObservedEvent(id: "hotel", title: "Invented Hotel", temporal: .absolute(
+        start: date(12, 15), end: date(15, 15), timeZone: ny.timeZone), calendarTitle: "Shared"),
       CalendarObservedEvent(id: "trip", title: "NYC", temporal: .allDay(
         start: CalendarCivilDate(year: 2027, month: 1, day: 12)!,
         endExclusive: CalendarCivilDate(year: 2027, month: 1, day: 15)!), calendarTitle: "Shared"),
@@ -178,5 +179,20 @@ import Testing
     #expect(summary.options == 0)
     #expect(summary.places == 0)
     #expect(StayGlance.days(plan: plan, calendar: calendar, newYork: ny).first?.optionCount == 0)
+  }
+  @Test func matchedBookedListingAndMultipleEventsCountOnce() {
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(12), departure: .booked(date(13)))
+    let listing = Listing(id: UUID(), sourceID: UUID(), stableKey: "show", title: "Invented Show",
+      startsAt: date(12, 19), rung: .model, capturedBy: .mac)
+    let reactions = [Reaction(id: UUID(), listingID: listing.id, kind: .booked)]
+    let plan = StayPlanProjection(stay: stay, stays: [stay], places: [], planItems: [], visits: [],
+      listings: [listing], sources: [], reactions: reactions, now: date(10), calendar: ny)
+    let events = [date(12, 18).addingTimeInterval(2700), date(12, 19)].enumerated().map { index, start in
+      CalendarObservedEvent(id: "show-\(index)", title: listing.title, temporal: .absolute(
+        start: start, end: start.addingTimeInterval(3600), timeZone: ny.timeZone), calendarTitle: "Shared")
+    }
+    let calendar = StayCalendarProjection(read: .events(events), stay: stay, plan: plan, places: [],
+      listings: [listing], sources: [], reactions: reactions, dismissed: [], calendar: ny)
+    #expect(StayGlance.summary(plan: plan, calendar: calendar).booked == 1)
   }
 }

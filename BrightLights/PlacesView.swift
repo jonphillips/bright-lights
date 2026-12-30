@@ -1457,7 +1457,8 @@ struct PlaceDetailView: View {
         }.sorted(by: PlaceList.order)
         Section("Lists") {
           ForEach(ordered) { membership in
-            if let entry = allListEntries.first(where: { $0.listID == membership.list.id && $0.placeID == place.id && $0.leftOn == nil }) {
+            if let entry = PlaceListSurvivors.entriesBySurvivor(lists: allLists, entries: allListEntries)[membership.list.id]?
+              .first(where: { $0.placeID == place.id && $0.leftOn == nil }) {
               membershipEntry(entry, listID: membership.list.id, title: membership.badgeText)
             }
           }
@@ -1703,7 +1704,7 @@ struct PlaceDetailView: View {
       }
     }
     .sheet(item: $editingListEntry) { entry in
-      let entries = allListEntries.filter { $0.listID == entry.listID }
+      let entries = PlaceListSurvivors.entriesBySurvivor(lists: allLists, entries: allListEntries)[entry.listID, default: []]
       NavigationStack {
         ListEntryEditor(fields: .init(entry),
           pages: allLists.first(where: { $0.id == entry.listID }).map { PlaceListPages.pages(of: $0, entries: entries) } ?? [],

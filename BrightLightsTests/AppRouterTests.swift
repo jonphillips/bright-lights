@@ -6,7 +6,11 @@ import Testing
 @MainActor
 struct AppRouterTests {
   @Test func listsFollowsPlacesInSidebarAndPhoneTabs() {
-    #expect(AppScreen.sidebarOrder.firstIndex(of: .lists) == AppScreen.sidebarOrder.firstIndex(of: .places)! + 1)
+    #expect(AppScreen.sidebarOrder == [.whileHere, .stays, .comingUp, .places, .lists, .new, .capture, .settings])
+    #expect(Set(AppScreen.sidebarOrder) == Set(AppScreen.allCases))
+    #expect(AppScreen.sidebarOrder.count == AppScreen.allCases.count)
+    #expect(AppScreen.sidebarOrder.map { $0.title(visit: .noStay) } ==
+      ["Next Visit", "All Visits", "Possible Bookings", "Places", "Lists", "Events to Review", "Capture", "Settings"])
     #expect(PhoneTab.all == [.screen(.whileHere), .screen(.places), .screen(.lists), .screen(.comingUp), .more])
     let screens = PhoneTab.all.compactMap { tab -> AppScreen? in
       if case let .screen(screen) = tab { screen } else { nil }

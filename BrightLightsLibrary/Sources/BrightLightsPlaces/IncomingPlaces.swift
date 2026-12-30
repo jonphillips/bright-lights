@@ -355,7 +355,8 @@ public struct PlaceListMembership: Identifiable, Equatable, Sendable {
 public enum PlaceListNames {
   private static func words(_ name: String) -> [String] {
     let folded = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-    let words = folded.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
+    let unquoted = folded.replacingOccurrences(of: "’", with: "").replacingOccurrences(of: "'", with: "")
+    let words = unquoted.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
     return words.first == "the" ? Array(words.dropFirst()) : words
   }
 
