@@ -3,6 +3,13 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-30 — What's booked, and our names on lists (`effort/booked-and-list-names-s1`)
+
+- **Result:** Renamed and reordered the visit screens, counted calendar and table bookings in stay summaries, and showed place names with editable list ratings and iPad column titles.
+- **Verification:** Ran against 49b2dce (pushed to origin/effort/booked-and-list-names-s1). Passed: scripts/app-tests --all; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled YES -parallel-testing-worker-count 3; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
+- **Waits:** 82 polls (1 short), 13.0M of 33.1M input
+- **Owed:** booked-and-list-names S1's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-30 — Device passes: crowd-lists, and part of lists (`plan/booked-and-list-names`)
 
 - **Passed by Jon, on the iPad:** **crowd-lists**. The r/FoodNYC thread is in Lists with 139 places, its mention counts, dishes and map.
