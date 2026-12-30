@@ -21,6 +21,7 @@ about it, and edit any entry. **Edit Rating…** becomes **Edit Entry…**.*
 lists first, is the first card in the Lists gallery. It's computed and never stored.*
 *Amended 2026-12-30 (Amendment 7, below, proposed): a list shows a place under our name for it, and says what the list
 called it only when that's really different. ★ is a tap when editing an entry.*
+*Amended 2026-12-30 (Amendment 8, below, proposed): a list shows its publisher's icon, the site icon its page names.*
 *Extended 2026-12-13 by [ADR-0014 Amendment 4](0014-chat-stages-places.md#amendment-4--a-chat-can-stage-a-crowd-list-proposed-2026-12-13):
 a chat can stage a discussion it read, such as a Reddit thread, as a **crowd list**, sorted by mentions and unranked.*
 
@@ -340,3 +341,28 @@ missed: "I don't know how to type it to add it."
 - **Rewriting the printed name when places are joined.** The re-import would undo it, and matching depends on it.
 - **Showing both names on every row.** Most differ only by case or a neighborhood, so the line would be noise.
 - **A stars field with a number.** Lists rate in their own terms: 8.4, 4.5/5, ★★.
+
+## Amendment 8 — The publisher's icon (proposed 2026-12-30)
+
+**Why.** Jon, 2026-12-30, on the Lists page: "Include a header logo from the scraped list". Two of the ten lists there are titled "Greenpoint Best Restaurants",
+and only small gray text says which is Eater's. A mark is quicker to find than a name.
+
+What the pages offer, checked that day: The Infatuation, Eater and Michelin name a square touch icon (180, 180 and 60 px), and Reddit a 64 px site icon. Michelin's header logo is
+an SVG, and no header logo was found in the other pages' HTML. The Times refused the check, so its icon is unknown until its page is opened in Capture.
+
+**Decision.**
+
+1. **A list keeps its publisher's icon,** the site icon its page names, in a new nullable column, `placeLists.publisherIcon`. It's stored and synced, as pictures are (ADR-0012), so
+   Wendy sees it without having opened the page.
+2. **It comes only from a page Jon has opened** in the in-app browser, at import or when a list with no icon has its page opened again. It's one or two small requests for what a browser
+   loads with that page. D6 still holds: nothing automated fetches a list.
+3. **One icon serves every list from the same site.** A subreddit's list has Reddit's icon, and its name says which subreddit.
+4. **Finding it is deterministic.** The page's `<link>` tags name it, and no model is asked.
+
+**Rejected:**
+
+- **The header's wide logo.** It's the more recognizable mark, but it's usually an SVG, which ImageIO can't read, or it isn't in the HTML. Photographing it out of the web view would need a rule for
+  each site, and a wide logo has a different width on every card.
+- **Shipping the logos in the app.** The repo is public, and each new publisher would need a build.
+- **An icon service,** such as Google's favicon address. It would tell a third party which sites Jon reads.
+- **A publishers table.** One small image on each list is simpler than a second synced record to keep joined.
