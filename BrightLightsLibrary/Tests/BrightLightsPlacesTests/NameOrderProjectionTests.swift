@@ -1,4 +1,4 @@
-import BrightLightsPlaces
+@testable import BrightLightsPlaces
 import BrightLightsSchema
 import Foundation
 import Testing
@@ -27,11 +27,19 @@ import Testing
     #expect(!PlaceListNames.differ(place: "L’Artusi", listed: "L Artusi"))
     #expect(PlaceListNames.differ(place: "O’Malley’s Pub", listed: "Malley’s Pub"))
     #expect(!PlaceListNames.differ(place: "'The Café'", listed: "Cafe Greenpoint"))
-    #expect(PlaceListNames.differ(place: "Lantern", listed: Array(repeating: "Cafe", count: 400).joined(separator: " ")))
+    #expect(!PlaceListNames.differ(place: "Cafe Cafe", listed: "Cybercafe Cafe Cafe"))
     #expect(PlaceListNames.differ(place: "Bom", listed: "Bombay Kitchen"))
     #expect(PlaceListNames.starsAvailable(ratings: []))
     #expect(PlaceListNames.starsAvailable(ratings: ["★", "★★"]))
     #expect(!PlaceListNames.starsAvailable(ratings: ["8.4"]))
+  }
+
+  @Test func searchWorkIsBoundedAndOverlapsAreChecked() {
+    let text = Array(String(repeating: "aaaa", count: 400).utf8)
+    let target = Array("aaa".utf8)
+    let result = PlaceListNames.contains(text, target: target, starts: [1], ends: [4])
+    #expect(result.found)
+    #expect(result.comparisons < 4 * (text.count + target.count))
   }
 
   @Test func currentEntriesSortByPlaceName() {

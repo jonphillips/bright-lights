@@ -363,6 +363,40 @@ public enum PlaceListNames {
     return words.first == "the" ? Array(words.dropFirst()) : words
   }
 
+  /// Searches UTF-8 bytes while accepting matches only at original word boundaries.
+  static func contains(_ text: [UInt8], target: [UInt8], starts: Set<Int>, ends: Set<Int>) -> (found: Bool, comparisons: Int) {
+    guard !target.isEmpty else { return (false, 0) }
+    var prefix = Array(repeating: 0, count: target.count)
+    var matched = 0, comparisons = 0
+    if target.count > 1 {
+      for index in 1..<target.count {
+        while matched > 0 {
+          comparisons += 1
+          if target[index] == target[matched] { break }
+          matched = prefix[matched - 1]
+        }
+        comparisons += 1
+        if target[index] == target[matched] { matched += 1 }
+        prefix[index] = matched
+      }
+    }
+    matched = 0
+    for (index, byte) in text.enumerated() {
+      while matched > 0 {
+        comparisons += 1
+        if byte == target[matched] { break }
+        matched = prefix[matched - 1]
+      }
+      comparisons += 1
+      if byte == target[matched] { matched += 1 }
+      if matched == target.count {
+        if starts.contains(index + 1 - matched) && ends.contains(index + 1) { return (true, comparisons) }
+        matched = prefix[matched - 1]
+      }
+    }
+    return (false, comparisons)
+  }
+
   public static func differ(place: String, listed: String) -> Bool {
     func render(_ words: [String], apostrophe: String) -> (String, Set<Int>, Set<Int>) {
       var text = "", starts: Set<Int> = [], ends: Set<Int> = []
@@ -385,12 +419,8 @@ public enum PlaceListNames {
       for variant in ["", " "] {
         let (text, starts, ends) = render(longer, apostrophe: variant)
         for target in targets where !target.isEmpty {
-          var search = text.startIndex..<text.endIndex
-          while let range = text.range(of: target, range: search) {
-            let start = text[..<range.lowerBound].utf8.count
-            let end = start + text[range].utf8.count
-            if starts.contains(start) && ends.contains(end) { return true }
-            search = range.upperBound..<text.endIndex
+          if PlaceListNames.contains(Array(text.utf8), target: Array(target.utf8), starts: starts, ends: ends).found {
+            return true
           }
         }
       }
