@@ -665,7 +665,9 @@ struct ListingDetailView: View {
               Spacer()
               if currentReaction?.kind == kind { Image(systemName: "checkmark.circle.fill") }
             }
-          }.disabled(kind == .went && item.listing.startsAt > .now)
+          }
+          .accessibilityAddTraits(currentReaction?.kind == kind ? .isSelected : [])
+          .disabled(kind == .went && item.listing.startsAt > .now)
         }
         TextField("Note", text: $note, axis: .vertical)
         if currentReaction == nil {

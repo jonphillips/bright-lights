@@ -277,7 +277,12 @@ final class StaysUITests: BrightLightsUITestCase {
     XCTAssertFalse(app.buttons.matching(booked).firstMatch.exists, app.debugDescription)
     offer.tap()
     XCTAssertTrue(offer.waitForNonExistence(timeout: 10), app.debugDescription)
-    XCTAssertTrue(app.buttons.matching(booked).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+    let listing = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fictional Stay Option")).firstMatch
+    XCTAssertTrue(listing.waitForExistence(timeout: 10), app.debugDescription)
+    listing.tap()
+    let reaction = app.buttons["Booked"]
+    XCTAssertTrue(reaction.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(reaction.isSelected, app.debugDescription)
     selectSidebar("All Visits", in: app)
     let card = app.descendants(matching: .any)["stay-card-00000000-0000-4000-8000-000000000701"].firstMatch
     XCTAssertTrue(card.waitForExistence(timeout: 10), app.debugDescription)
