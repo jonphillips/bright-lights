@@ -1,6 +1,6 @@
-# Next Up — Which night we're going
+# Next Up — The Lists page, redesigned
 
-**Slices:** effort `booked-and-list-names` · S2
-**Briefs:** [docs/efforts/booked-and-list-names.md](efforts/booked-and-list-names.md)
+**Slices:** effort `lists-gallery`
+**Briefs:** [docs/efforts/lists-gallery.md](efforts/lists-gallery.md)
 **Done when:** per the brief
 **Owed:** see [device-passes.md](device-passes.md)
