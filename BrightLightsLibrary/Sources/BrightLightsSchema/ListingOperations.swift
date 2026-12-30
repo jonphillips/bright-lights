@@ -112,7 +112,7 @@ public extension Listing {
   ) throws -> ListingReconcileCounts {
     var counts = ListingReconcileCounts()
     let live = try Listing.where { $0.sourceID.eq(sourceID) }.fetchAll(db).filter {
-      $0.capturedBy == .mac && $0.status != .missing && ($0.end > now || $0.end == now)
+      $0.capturedBy == .mac && $0.status != .missing && ($0.closesAt ?? $0.startsAt) > now
     }
     let missing = live.filter { !returnedKeys.contains($0.stableKey) }
     // Since 2026-11-26 this would stop 9 checks, none valid; the largest honest change was 13% of 445.

@@ -363,6 +363,17 @@ import Testing
     #expect(result.warnings.isEmpty)
   }
 
+  @Test func modelReadsMidnightAsDateOnlyAndKeepsShortHours() async throws {
+    let output = #"{"listings":[{"title":"Midnight","startsAt":"2026-12-04T00:00:00"},{"title":"Short hour","startsAt":"2026-12-04T7:30:00"}]}"#
+    let result = try await withDependencies {
+      $0.modelClient = StubModelClient.constant(output)
+    } operation: {
+      try await ExtractionEngine().extract(.html("<main>Shows</main>"), sourceURL: sourceURL, source: .init(id: "midnight"))
+    }
+    let midnight = try #require(ISO8601DateFormatter().date(from: "2026-12-04T05:00:00Z"))
+    #expect(result.listings.map(\.time) == [.day(midnight), .performance(midnight.addingTimeInterval(7.5 * 3600))])
+  }
+
   @Test func modelDropsClosedNightsAndClockOnlyStarts() async throws {
     let output = #"{"listings":[{"title":"Closed","startsAt":"2026-12-04"},{"title":"Closed for a Private Event","startsAt":"2026-12-05"},{"title":"Closed Captions Live","startsAt":"2026-12-06"},{"title":"Clock only","startsAt":"7:00 PM"}]}"#
     let result = try await withDependencies {

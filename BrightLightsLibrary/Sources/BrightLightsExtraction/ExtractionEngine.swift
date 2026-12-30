@@ -315,7 +315,7 @@ public struct ExtractionEngine: Sendable {
     if normalizedTitle == "closed" || normalizedTitle.hasPrefix("closed for ") { return .dropped(.closed) }
     let time: ExtractedListing.Time
     if let startsAt = string(row["startsAt"]) {
-      guard startsAt.range(of: #"^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)?$"#, options: .regularExpression) != nil,
+      guard startsAt.range(of: #"^\d{4}-\d{2}-\d{2}(?:T\d{1,2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)?$"#, options: .regularExpression) != nil,
         let start = parseModelDate(startsAt) else { return .dropped(.invalidDate) }
       time = .fromStart(start)
     } else if let opens = string(row["opensAt"]).flatMap(parseModelDate),
@@ -374,11 +374,6 @@ public struct ExtractionEngine: Sendable {
       of: #"(?:Z|[+-]\d{2}:?\d{2})$"#, with: "", options: .regularExpression
     )
     return parseDate(localValue)
-  }
-
-  private static func parseModelStart(_ value: String) -> Date? {
-    guard value.contains("T") else { return nil }
-    return parseModelDate(value)
   }
 
   private static func performerNames(in text: String) -> [String] {

@@ -34,11 +34,11 @@ enum ListingDisplay {
   }
 
   static func listingDate(_ listing: Listing) -> String {
+    let day = Date.FormatStyle(date: .complete, time: .omitted, timeZone: newYorkTimeZone)
     switch listing.time {
-    case .day:
-      return listing.startsAt.formatted(Date.FormatStyle(timeZone: newYorkTimeZone).weekday(.wide).month(.wide).day().year()) + " · time not stated"
-    case .performance: return newYorkDateTime(listing.startsAt)
-    case let .run(opens, closes): return "\(newYorkDateTime(opens)) – \(newYorkDateTime(closes))"
+    case let .day(date): return date.formatted(day) + " · time not stated"
+    case let .performance(date): return newYorkDateTime(date)
+    case let .run(opens, closes): return "\(opens.formatted(day)) – \(closes.formatted(day))"
     }
   }
 

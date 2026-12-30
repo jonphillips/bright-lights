@@ -354,7 +354,7 @@ private enum ClearedListingRows {
     let latest = Dictionary(grouping: reactions, by: \.listingID)
       .compactMapValues { WhatsOnProjection.latestReaction(in: $0) }
     let clearedIDs = Set(latest.values.filter { $0.kind == .cleared }.map(\.listingID))
-    return listings.filter { clearedIDs.contains($0.id) && $0.end >= now }
+    return listings.filter { clearedIDs.contains($0.id) && $0.isUpcoming(at: now) }
   }
 
   static func latestReaction(for listingID: Listing.ID, in reactions: [Reaction]) -> Reaction? {
