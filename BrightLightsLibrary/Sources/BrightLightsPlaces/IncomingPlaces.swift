@@ -353,24 +353,34 @@ public struct PlaceListMembership: Identifiable, Equatable, Sendable {
 }
 
 public enum PlaceListNames {
-  private static func words(_ name: String, joinApostrophes: Bool) -> [String] {
+  private static func words(_ name: String) -> [String] {
     let folded = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-    let unquoted = folded.replacingOccurrences(of: "’", with: joinApostrophes ? "" : " ")
-      .replacingOccurrences(of: "'", with: joinApostrophes ? "" : " ")
-    let words = unquoted.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
+      .replacingOccurrences(of: "’", with: "'")
+    let cleaned = folded.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) || $0 == "'" ? String($0) : " " }.joined()
+    let words = cleaned.split(whereSeparator: \.isWhitespace).map(String.init)
     return words.first == "the" ? Array(words.dropFirst()) : words
   }
 
   public static func differ(place: String, listed: String) -> Bool {
-    func contains(_ longer: [String], _ shorter: [String]) -> Bool {
-      guard longer.count >= shorter.count, !shorter.isEmpty else { return longer == shorter }
-      return (0...(longer.count - shorter.count)).contains { start in
-        longer[start..<(start + shorter.count)].elementsEqual(shorter)
-      }
+    func forms(_ words: [String]) -> Set<String> {
+      let phrase = words.joined(separator: " ")
+      return Set(["", " "].map { replacement in
+        phrase.replacingOccurrences(of: "'", with: replacement)
+          .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+      })
     }
-    let a = [false, true].map { words(place, joinApostrophes: $0) }
-    let b = [false, true].map { words(listed, joinApostrophes: $0) }
-    return !a.contains { left in b.contains { contains(left, $0) || contains($0, left) } }
+    func contains(_ longer: [String], _ shorter: [String]) -> Bool {
+      guard !shorter.isEmpty else { return longer.isEmpty }
+      let target = forms(shorter)
+      for start in longer.indices {
+        for end in (start + 1)...longer.count {
+          if !forms(Array(longer[start..<end])).isDisjoint(with: target) { return true }
+        }
+      }
+      return false
+    }
+    let a = words(place), b = words(listed)
+    return !contains(a, b) && !contains(b, a)
   }
 
   public static func starsAvailable(ratings: [String]) -> Bool {

@@ -32,7 +32,10 @@ struct ListEntryEditor: View {
       }
       TextField("Rank", value: $fields.rank, format: .number)
       Section("Rating") {
-        TextField("Rating", text: text(\.ratingAsListed), prompt: Text("★, 8.4, 4.5/5"))
+        TextField("Rating", text: Binding(get: { fields.ratingAsListed ?? "" }, set: {
+          fields.ratingAsListed = $0
+          fields.ratingEdited = true
+        }), prompt: Text("★, 8.4, 4.5/5"))
           .accessibilityIdentifier("list-entry-rating")
         if PlaceListNames.starsAvailable(ratings: ratings) {
           HStack {
@@ -40,6 +43,7 @@ struct ListEntryEditor: View {
               let stars = String(repeating: "★", count: count)
               Button {
                 fields.ratingAsListed = fields.ratingAsListed == stars ? nil : stars
+                fields.ratingEdited = true
               } label: {
                 Text(stars).foregroundStyle(fields.ratingAsListed == stars ? Color.accentColor : Color.secondary)
                   .frame(maxWidth: .infinity)
