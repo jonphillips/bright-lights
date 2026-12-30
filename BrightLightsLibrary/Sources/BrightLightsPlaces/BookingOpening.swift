@@ -74,7 +74,7 @@ public struct BookingOpening: Equatable, Identifiable, Sendable {
       .opening(forMealOn: openingDay, mealTime: mealTime, in: timeZone, now: now)
   }
 
-  /// Coming up keeps a passed opening ("Booking open now") until the stay starts.
+  /// Possible Bookings keeps a passed opening ("Booking open now") until the stay starts.
   public func isShownInComingUp(now: Date) -> Bool {
     !hasPassed || now < Self.newYorkCalendar.startOfDay(for: stay.arrivesOn)
   }
@@ -87,7 +87,7 @@ public struct BookingOpening: Equatable, Identifiable, Sendable {
     }
   }
 
-  /// Coming up's row: "Book Lilia · opens Fri Feb 13, 9:00 AM for Sat Mar 14", or "Booking open now · …".
+  /// Possible Bookings's row: "Book Lilia · opens Fri Feb 13, 9:00 AM for Sat Mar 14", or "Booking open now · …".
   public func comingUpLabel(deviceTimeZone: TimeZone = .current, locale: Locale = .current) -> String {
     if hasPassed { return "Booking open now · \(place.name) \(targetDescription)" }
     return "Book \(place.name) · opens \(openingDescription(deviceTimeZone: deviceTimeZone, locale: locale)) \(targetDescription)"

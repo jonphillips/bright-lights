@@ -487,6 +487,12 @@ private func seedDossierUITestData(householdID: UUID, in db: Database) throws {
       blurb: "A fictional recommendation from the guide.", firstSeenOn: now, createdAt: now, updatedAt: now)
     try PlaceListEntry.upsert { PlaceListEntry.Draft(entry) }.execute(db)
   }
+  if ProcessInfo.processInfo.arguments.contains("-BrightLightsListNamesUITest") {
+    let rated = PlaceListEntry(id: PlaceListEntry.id(listID: id(611), placeID: places[2].id), listID: id(611),
+      placeID: places[2].id, rank: nil, nameAsListed: places[2].name, ratingAsListed: "8.4",
+      firstSeenOn: now, createdAt: now, updatedAt: now)
+    try PlaceListEntry.upsert { PlaceListEntry.Draft(rated) }.execute(db)
+  }
   if ProcessInfo.processInfo.arguments.contains("-BrightLightsSeveralListsUITest") {
     // A second untried place and a tried one on both guides, so Not yet has something to drop.
     let tried = Place(id: id(615), householdID: householdID, name: "Heron Room", latitude: 40.72, longitude: -73.93,

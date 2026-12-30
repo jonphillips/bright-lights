@@ -147,7 +147,7 @@ final class StaysUITests: BrightLightsUITestCase {
     XCTAssertTrue(summary.label.contains("1 booked"), app.debugDescription)
   }
 
-  func testComingUpOpensNextTrip() {
+  func testAllVisitsOpensNextTrip() {
     let seedDate = Date()
     let app = launchSeededApp(extraArguments: ["-BrightLightsNextStayUITest"], staySeedDate: seedDate)
     selectSidebar("All Visits", in: app)
@@ -170,7 +170,7 @@ final class StaysUITests: BrightLightsUITestCase {
     XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10), app.debugDescription)
   }
 
-  func testComingUpTripMapOpensWithItsPlacesInView() {
+  func testTripMapOpensWithItsPlacesInView() {
     XCUIDevice.shared.orientation = .landscapeLeft
     defer { XCUIDevice.shared.orientation = .portrait }
     let app = launchSeededApp(extraArguments: ["-BrightLightsNextStayUITest", "-BrightLightsTripMapFrameUITest"],
@@ -496,7 +496,7 @@ final class StaysUITests: BrightLightsUITestCase {
     XCTAssertTrue(booked.waitForExistence(timeout: 10), app.debugDescription)
   }
 
-  func testNotThisTimeInComingUpOffersTryAfterAll() {
+  func testNotThisTimeInPossibleBookingsOffersTryAfterAll() {
     let app = launchSeededApp(
       extraArguments: ["-BrightLightsNextStayUITest", "-BrightLightsTableTryUITest"], staySeedDate: Date())
     selectSidebar("Possible Bookings", in: app)
@@ -550,7 +550,10 @@ final class StaysUITests: BrightLightsUITestCase {
     let end = ny.isDate(arrival, equalTo: departure, toGranularity: .month)
       ? String(ny.component(.day, from: departure)) : formatter.string(from: departure)
     let title = "\(formatter.string(from: arrival))–\(end)"
-    XCTAssertFalse(app.staticTexts[title].exists, app.debugDescription)
+    let stays = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", title))
+    XCTAssertEqual(stays.count, 0, app.debugDescription)
+    selectSidebar("All Visits", in: app)
+    XCTAssertTrue(stays.firstMatch.waitForExistence(timeout: 10), "The stay's title is \(title)")
   }
 
   func testStaysSaysWhenNoWeekStandsOut() {

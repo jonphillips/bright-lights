@@ -18,6 +18,34 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     app.buttons["Save"].tap()
     let rated = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "The Fable Room", "★★")).firstMatch
     XCTAssertTrue(rated.waitForExistence(timeout: 10), app.debugDescription)
+    let title = app.staticTexts["list-column-title"]
+    XCTAssertEqual(title.label, "Fictional Supper Guide")
+    XCTAssertFalse(app.navigationBars.staticTexts["Fictional Supper Guide"].exists, "The column has the title, so the bar doesn't")
+  }
+
+  func testDossierEditOffersStarsByTheWholeListsRatings() {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let app = launchSeededApp(extraArguments: ["-BrightLightsDossierUITest", "-BrightLightsListNamesUITest"])
+    selectSidebar("Places", in: app)
+    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "The Fable Room")).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    row.tap()
+    // Neither guide rates this place. The Night Guide rates another one 8.4, and the Supper Guide rates none.
+    for (list, offersStars) in [(611, false), (610, true)] {
+      let badge = app.buttons[String(format: "place-list-badge-00000000-0000-4000-8000-%012d", list)]
+      XCTAssertTrue(badge.waitForExistence(timeout: 10), app.debugDescription)
+      let detail = app.descendants(matching: .any)["place-detail-sheet"].firstMatch
+      for _ in 0..<4 where !badge.isHittable { detail.swipeUp() }
+      badge.press(forDuration: 1)
+      let edit = app.buttons["Edit Entry…"]
+      XCTAssertTrue(edit.waitForExistence(timeout: 10), app.debugDescription)
+      edit.tap()
+      XCTAssertTrue(app.textFields["list-entry-rating"].waitForExistence(timeout: 10), app.debugDescription)
+      XCTAssertEqual(app.buttons["★★"].waitForExistence(timeout: 2), offersStars, app.debugDescription)
+      app.buttons["Cancel"].firstMatch.tap()
+      XCTAssertTrue(app.textFields["list-entry-rating"].waitForNonExistence(timeout: 10), app.debugDescription)
+    }
   }
 
   func testTryingForTableFromDetailAndFilter() {
@@ -182,7 +210,7 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     selectSidebar("Lists", in: app)
 
     app.staticTexts[secondListTitle].tap()
-    XCTAssertTrue(app.descendants(matching: .any)["list-column-title"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.navigationBars[secondListTitle].waitForExistence(timeout: 10), app.debugDescription)
     app.navigationBars.buttons["BackButton"].tap()
     XCTAssertTrue(app.navigationBars["Lists"].waitForExistence(timeout: 10), app.debugDescription)
   }
@@ -215,7 +243,7 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
       (abs(card.frame.minY - firstList.frame.minY) < card.frame.height && card.frame.minX < firstList.frame.minX),
       app.debugDescription)
     card.tap()
-    XCTAssertTrue(app.descendants(matching: .any)["list-column-title"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.navigationBars["On several lists"].waitForExistence(timeout: 10), app.debugDescription)
     let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
       "The Fable Room", "On 2 lists:")).firstMatch
     let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.42, dy: 0.76))
@@ -277,7 +305,7 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     let card = app.descendants(matching: .any)["several-lists-card"].firstMatch
     XCTAssertTrue(card.waitForExistence(timeout: 10), app.debugDescription)
     card.tap()
-    XCTAssertTrue(app.descendants(matching: .any)["list-column-title"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.navigationBars["On several lists"].waitForExistence(timeout: 10), app.debugDescription)
     return app
   }
 
@@ -299,7 +327,7 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     let app = launchSeededApp(extraArguments: ["-BrightLightsNavigationCrashTest"])
     selectSidebar("Lists", in: app)
     app.staticTexts[listTitle].tap()
-    XCTAssertTrue(app.descendants(matching: .any)["list-column-title"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.navigationBars[listTitle].waitForExistence(timeout: 10), app.debugDescription)
     markPlaceLater(in: app)
     app.staticTexts[mapPlaceTitle].tap()
     openPlaceFromCard(in: app)
@@ -311,7 +339,7 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     let app = launchSeededApp(extraArguments: ["-BrightLightsNavigationCrashTest"])
     selectSidebar("Lists", in: app)
     app.staticTexts[listTitle].tap()
-    XCTAssertTrue(app.descendants(matching: .any)["list-column-title"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.navigationBars[listTitle].waitForExistence(timeout: 10), app.debugDescription)
     markPlaceLater(in: app)
 
     let pin = app.buttons["lists-map-pin-\(testPlaceID)"]

@@ -414,7 +414,7 @@ private struct PlaceListDetailView: View {
       model.show(nil)
       router.openList(id)
     }, listContext: list?.id)
-    .navigationTitle(columnTitle ? "" : (list?.title ?? scopedTitle ?? "Places"))
+    .navigationTitle(list?.title ?? scopedTitle ?? "Places")
     .modifier(ListColumnTitle(enabled: columnTitle))
     .toolbar {
       if let list {
@@ -705,11 +705,12 @@ struct PlaceListMapPane: View {
   }
 }
 
+/// Takes the title out of the bar when the column shows it. The bar keeps its name for Back and accessibility.
 private struct ListColumnTitle: ViewModifier {
   let enabled: Bool
-  @ViewBuilder func body(content: Content) -> some View {
+  func body(content: Content) -> some View {
     #if os(iOS)
-      if enabled { content.toolbar(removing: .title) } else { content }
+      content.toolbar(removing: enabled ? .title : nil).navigationBarTitleDisplayMode(enabled ? .inline : .automatic)
     #else
       content
     #endif

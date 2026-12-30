@@ -3,7 +3,7 @@ import BrightLightsSchema
 import Sharing
 import SwiftUI
 
-/// A try in Coming up: the next night to open, and what's already open. Tapping books, else shows the place.
+/// A try in Possible Bookings: the next night to open, and what's already open. Tapping books, else shows the place.
 struct TableTryRow: View {
   let tableTry: TableTry
   let now: Date

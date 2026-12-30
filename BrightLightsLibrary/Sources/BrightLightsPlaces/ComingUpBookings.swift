@@ -1,7 +1,7 @@
 import CalendarKit
 import Foundation
 
-/// The rows to show in Coming up. Stay plans and calendar reconciliation use the original openings.
+/// The rows to show in Possible Bookings. Stay plans and calendar reconciliation use the original openings.
 public struct ComingUpBookings: Equatable, Sendable {
   public enum Waiting: Equatable, Identifiable, Sendable {
     case pin(BookingOpening)

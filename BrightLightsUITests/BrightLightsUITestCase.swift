@@ -37,7 +37,7 @@ class BrightLightsUITestCase: XCTestCase {
     let badge = app.buttons["place-list-badge-\(testListID)"]
     XCTAssertTrue(badge.waitForExistence(timeout: 10), app.debugDescription)
     badge.tap()
-    XCTAssertTrue(app.descendants(matching: .any)["list-column-title"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.navigationBars[listTitle].waitForExistence(timeout: 10), app.debugDescription)
     XCTAssertEqual(app.state, .runningForeground)
   }
 
@@ -45,7 +45,7 @@ class BrightLightsUITestCase: XCTestCase {
     app.navigationBars.buttons["BackButton"].tap()
     XCTAssertTrue(app.navigationBars["Lists"].waitForExistence(timeout: 10), app.debugDescription)
     app.staticTexts[secondListTitle].tap()
-    XCTAssertTrue(app.descendants(matching: .any)["list-column-title"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.navigationBars[secondListTitle].waitForExistence(timeout: 10), app.debugDescription)
     XCTAssertEqual(app.state, .runningForeground)
   }
 

@@ -1356,7 +1356,6 @@ struct PlaceDetailView: View {
   @State private var showingMerge = false
   @State private var addingList: PlaceList?
   @State private var editingListEntry: PlaceListEntry?
-  @State private var listsModel = ListsModel()
   @State private var confirmingHoursReset = false
   @State private var errorMessage: String?
   @State private var isEditing = false
@@ -1704,13 +1703,8 @@ struct PlaceDetailView: View {
       }
     }
     .sheet(item: $editingListEntry) { entry in
-      let entries = PlaceListSurvivors.entriesBySurvivor(lists: allLists, entries: allListEntries)[entry.listID, default: []]
-      NavigationStack {
-        ListEntryEditor(fields: .init(entry),
-          pages: allLists.first(where: { $0.id == entry.listID }).map { PlaceListPages.pages(of: $0, entries: entries) } ?? [],
-          ratings: entries.filter { $0.leftOn == nil }.compactMap(\.ratingAsListed)) { fields in
-          try await listsModel.editEntry(entryID: entry.id, fields: fields)
-        }
+      if let list = allLists.first(where: { $0.id == entry.listID }) {
+        NavigationStack { EditListEntryEditor(list: list, entry: entry) }
       }
     }
     .sheet(item: $addingList) { list in
@@ -2286,6 +2280,28 @@ struct PlaceMapFilterKey: Equatable {
 }
 
 /// Add to list… from a place: the page choices come from every entry on the list, not only this place's.
+/// Reads the whole list for its ratings and pages: the dossier's own entries are only this place's.
+private struct EditListEntryEditor: View {
+  let list: PlaceList
+  let entry: PlaceListEntry
+  @FetchAll private var entries: [PlaceListEntry]
+  @State private var model = ListsModel()
+
+  init(list: PlaceList, entry: PlaceListEntry) {
+    self.list = list
+    self.entry = entry
+    let listID = list.id
+    _entries = FetchAll(PlaceListEntry.where { $0.listID.eq(listID) })
+  }
+
+  var body: some View {
+    ListEntryEditor(fields: .init(entry), pages: PlaceListPages.pages(of: list, entries: entries),
+      ratings: entries.filter { $0.leftOn == nil }.compactMap(\.ratingAsListed)) { fields in
+      try await model.editEntry(entryID: entry.id, fields: fields)
+    }
+  }
+}
+
 private struct AddToListEditor: View {
   let list: PlaceList
   let place: Place

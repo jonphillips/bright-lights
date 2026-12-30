@@ -13,12 +13,12 @@
   so a solo trip shows for Wendy as "our" stay, counts for table openings, and shapes When to come next. The candidate is
   an optional "who" on a stay (a schema change). Decide after a solo trip or two, from what felt wrong on either device.
 - **Interested in a listing we'll be away for** (Jon, 2026-12-09). For now: keep it in Events to Review if we'd go were we in
-  town. It's a real taste signal, and it feeds "When should we come next?". Coming up shows only what falls inside a
+  town. It's a real taste signal, and it feeds "When should we come next?". Possible Bookings shows only what falls inside a
   stay once the next stay is entered, so it drops out without a reaction. Pass is wrong for it, since pass records
   a no. If these still linger, the candidate is a "Would go, but away" reaction that hides like pass and counts
   like a keep. Decide after a month of real stays.
   - **Asked again 2026-12-10,** with "I also want it to go away." Same answer: keep it, or mark it Interested.
-    It leaves Coming up once the next stay is entered. One place it can still linger is the deadlines (on sale
+    It leaves Possible Bookings once the next stay is entered. One place it can still linger is the deadlines (on sale
     soon, closing soon), which show any listing not passed or cleared, whatever the stays. If that's where it
     nags, the fix is to drop picked listings that fall outside every stay from the deadlines, with no new
     reaction. Jon says where it lingers, and that decides it.

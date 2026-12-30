@@ -353,82 +353,27 @@ public struct PlaceListMembership: Identifiable, Equatable, Sendable {
 }
 
 public enum PlaceListNames {
-  private static func words(_ name: String) -> [String] {
+  /// Whether a list's printed name is really different from ours, beyond case, accents, punctuation, a leading "The",
+  /// or extra words on one side. Only whole words count: "Bom" isn't in "Bombay Kitchen".
+  public static func differ(place: String, listed: String) -> Bool {
+    let place = spellings(place), listed = spellings(listed)
+    // A space may stand in for an apostrophe on one side ("L Artusi", "L'Artusi"). On both, "Malley's" would be in "O'Malley's".
+    return ![(place.joined, listed.joined), (place.joined, listed.spaced), (place.spaced, listed.joined)].contains {
+      !$0.isEmpty && !$1.isEmpty && ($0.contains($1) || $1.contains($0))
+    }
+  }
+
+  /// The name's words between single spaces, with each apostrophe dropped or read as a space.
+  private static func spellings(_ name: String) -> (joined: String, spaced: String) {
     let folded = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
       .replacingOccurrences(of: "’", with: "'")
-      .precomposedStringWithCanonicalMapping
-    let cleaned = folded.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) || $0 == "'" ? String($0) : " " }.joined()
-    let words = cleaned.split(whereSeparator: \.isWhitespace).map {
-      String($0).trimmingCharacters(in: CharacterSet(charactersIn: "'"))
-    }.filter { !$0.isEmpty }
-    return words.first == "the" ? Array(words.dropFirst()) : words
-  }
-
-  /// Searches UTF-8 bytes while accepting matches only at original word boundaries.
-  static func contains(_ text: [UInt8], target: [UInt8], starts: Set<Int>, ends: Set<Int>) -> (found: Bool, comparisons: Int) {
-    guard !target.isEmpty else { return (false, 0) }
-    var prefix = Array(repeating: 0, count: target.count)
-    var matched = 0, comparisons = 0
-    if target.count > 1 {
-      for index in 1..<target.count {
-        while matched > 0 {
-          comparisons += 1
-          if target[index] == target[matched] { break }
-          matched = prefix[matched - 1]
-        }
-        comparisons += 1
-        if target[index] == target[matched] { matched += 1 }
-        prefix[index] = matched
-      }
+    func spelling(apostrophe: String) -> String {
+      let words = folded.replacingOccurrences(of: "'", with: apostrophe).precomposedStringWithCanonicalMapping
+        .components(separatedBy: .alphanumerics.inverted).filter { !$0.isEmpty }
+      let named = words.first == "the" ? words.dropFirst() : words[...]
+      return named.isEmpty ? "" : " \(named.joined(separator: " ")) "
     }
-    matched = 0
-    for (index, byte) in text.enumerated() {
-      while matched > 0 {
-        comparisons += 1
-        if byte == target[matched] { break }
-        matched = prefix[matched - 1]
-      }
-      comparisons += 1
-      if byte == target[matched] { matched += 1 }
-      if matched == target.count {
-        if starts.contains(index + 1 - matched) && ends.contains(index + 1) { return (true, comparisons) }
-        matched = prefix[matched - 1]
-      }
-    }
-    return (false, comparisons)
-  }
-
-  public static func differ(place: String, listed: String) -> Bool {
-    func render(_ words: [String], apostrophe: String) -> (String, Set<Int>, Set<Int>) {
-      var text = "", starts: Set<Int> = [], ends: Set<Int> = []
-      var offset = 0
-      for word in words {
-        let part = word.replacingOccurrences(of: "'", with: apostrophe)
-          .split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        guard !part.isEmpty else { continue }
-        if !text.isEmpty { text += " "; offset += 1 }
-        starts.insert(offset)
-        text += part
-        offset += part.utf8.count
-        ends.insert(offset)
-      }
-      return (text, starts, ends)
-    }
-    func contains(_ longer: [String], _ shorter: [String]) -> Bool {
-      guard !shorter.isEmpty else { return longer.isEmpty }
-      let targets = Set(["", " "].map { render(shorter, apostrophe: $0).0 })
-      for variant in ["", " "] {
-        let (text, starts, ends) = render(longer, apostrophe: variant)
-        for target in targets where !target.isEmpty {
-          if PlaceListNames.contains(Array(text.utf8), target: Array(target.utf8), starts: starts, ends: ends).found {
-            return true
-          }
-        }
-      }
-      return false
-    }
-    let a = words(place), b = words(listed)
-    return !contains(a, b) && !contains(b, a)
+    return (spelling(apostrophe: ""), spelling(apostrophe: " "))
   }
 
   public static func starsAvailable(ratings: [String]) -> Bool {
