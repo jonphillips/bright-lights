@@ -53,11 +53,23 @@ public struct Listing: Identifiable, Equatable, Sendable {
     self.firstSeenAt = firstSeenAt; self.updatedAt = updatedAt
   }
 
+  /// The exclusive end of a date-only listing or run, or the start of a timed show.
+  public var end: Date {
+    if let closesAt { return ExtractedListing.Time.endOfNewYorkDay(closesAt) }
+    if case .day = time { return ExtractedListing.Time.endOfNewYorkDay(startsAt) }
+    return startsAt
+  }
+
+  public func isUpcoming(at date: Date) -> Bool {
+    if case .performance = time { return startsAt >= date }
+    return end > date
+  }
+
   public var time: ExtractedListing.Time {
-    get { closesAt.map { .run(opens: startsAt, closes: $0) } ?? .performance(startsAt) }
+    get { closesAt.map { .run(opens: startsAt, closes: $0) } ?? .fromStart(startsAt) }
     set {
       switch newValue {
-      case let .performance(start): startsAt = start; closesAt = nil
+      case let .day(start), let .performance(start): startsAt = start; closesAt = nil
       case let .run(opens, closes): startsAt = opens; closesAt = closes
       }
     }

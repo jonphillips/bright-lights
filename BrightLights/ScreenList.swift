@@ -292,7 +292,7 @@ struct ScreenList: View {
   }
 
   private func metadata(for listing: Listing, source: Source?) -> String {
-    var parts = [source?.name, ListingDisplay.newYorkDateTime(listing.startsAt)].compactMap { $0 }
+    var parts = [source?.name, ListingDisplay.listingDate(listing)].compactMap { $0 }
     if let room = listing.room, !room.isEmpty { parts.append(room) }
     return parts.joined(separator: " · ")
   }

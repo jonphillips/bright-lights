@@ -3,7 +3,7 @@
 Status: Ready
 Summary: A show whose page gives only a date reads "time not stated" instead of 12:00 AM, and stays in What's On for the whole day instead of vanishing at 2 AM. A time we already know is never replaced by a missing one. A venue's "Closed" nights stop appearing as shows, and capturing one event page no longer adds its show twice. No schema change.
 
-**Implements:** [ADR-0004 Amendment 2](../decisions/0004-one-extraction-engine.md). One dispatch, one PR. Takes both open bugs,
+**Implements:** [ADR-0004 Amendment 2](../../decisions/0004-one-extraction-engine.md). One dispatch, one PR. Takes both open bugs,
 **model-midnight** and **event-page-twin**. Every fixture is invented.
 
 - [ ] **S1** — Time not stated, and one show per capture

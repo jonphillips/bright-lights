@@ -15,7 +15,7 @@ extension ExtractionEngine {
       let listings = Self.adapterListings(
         adapter, document: document, sourceURL: sourceURL, source: source
       )
-      if !listings.isEmpty { return .init(listings: Self.deduplicated(listings), warnings: warnings) }
+      if !listings.isEmpty { return .init(listings: Self.deduplicated(listings, sourceID: source.id), warnings: warnings) }
       warnings.append("The \(adapter.rawValue) adapter found no usable listings.")
     }
 
@@ -29,7 +29,7 @@ extension ExtractionEngine {
       let listings = jsonLDEvents.compactMap {
         Self.listing(from: $0, sourceURL: sourceURL, source: source, rung: .jsonLD)
       }
-      if !listings.isEmpty { return .init(listings: Self.deduplicated(listings), warnings: warnings) }
+      if !listings.isEmpty { return .init(listings: Self.deduplicated(listings, sourceID: source.id), warnings: warnings) }
       warnings.append("JSON-LD Event data was present but did not contain usable listings.")
     }
 
@@ -39,7 +39,7 @@ extension ExtractionEngine {
     if modelResult.truncatedParts > 0 {
       warnings.append("Model output hit the token limit; some listings may be missing.")
     }
-    return .init(listings: Self.deduplicated(modelResult.listings), warnings: warnings, complete: modelResult.complete)
+    return .init(listings: Self.deduplicated(modelResult.listings, sourceID: source.id), warnings: warnings, complete: modelResult.complete)
   }
 }
 

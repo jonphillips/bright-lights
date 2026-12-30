@@ -7,7 +7,7 @@ import Foundation
 public enum StayGlance {
   public enum Item: Equatable, Sendable {
     case event(title: String, time: Date?)
-    case booking(title: String, time: Date, badge: String? = nil)
+    case booking(title: String, time: Date?, badge: String? = nil)
     case place(name: String, meal: Meal?)
   }
 
@@ -56,7 +56,12 @@ public enum StayGlance {
       var items: [Item] = timeline.map { row in
         switch row {
         case let .calendar(event): .event(title: event.event.title, time: event.start)
-        case let .booking(item, _): .booking(title: item.listing.title, time: item.listing.startsAt, badge: item.badge)
+        case let .booking(item, event):
+          if case .day = item.listing.time {
+            .booking(title: item.listing.title, time: event?.start, badge: item.badge)
+          } else {
+            .booking(title: item.listing.title, time: item.listing.startsAt, badge: item.badge)
+          }
         case let .place(item, event):
           event.map { .event(title: item.place.name, time: $0.start) } ?? .place(name: item.place.name, meal: item.item.meal)
         case let .reservation(event, place): .event(title: place.name, time: event.start)

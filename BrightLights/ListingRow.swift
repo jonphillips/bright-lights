@@ -56,6 +56,7 @@ struct ListingRow: View {
     if let close = item.listing.closesAt {
       return "Through " + close.formatted(Date.FormatStyle(timeZone: TimeZone(identifier: "America/New_York")!).month(.abbreviated).day())
     }
+    if case .day = item.listing.time { return "Time not stated" }
     return nyTime(item.listing.startsAt) + (TimeZone.current.identifier == "America/New_York" ? "" : " ET")
   }
   private var dateLine: some View {

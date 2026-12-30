@@ -133,7 +133,7 @@ private struct GlanceFormat {
     switch item {
     case let .event(title, time): time.map { "\(shortTime($0)) \(title)" } ?? title
     case let .booking(title, time, badge):
-      "\(shortTime(time)) \([badge, title].compactMap { $0 }.joined(separator: " · "))"
+      [time.map(shortTime), [badge, title].compactMap { $0 }.joined(separator: " · ")].compactMap { $0 }.joined(separator: " ")
     case let .place(name, _): name
     }
   }
@@ -159,7 +159,8 @@ private struct GlanceFormat {
       switch item {
       case let .event(title, time): time.map { "\($0.formatted(style.hour().minute())) \(title)" } ?? title
       case let .booking(title, time, badge):
-        "\(time.formatted(style.hour().minute())) \([badge, title].compactMap { $0 }.joined(separator: " · "))"
+        [time.map { $0.formatted(style.hour().minute()) }, [badge, title].compactMap { $0 }.joined(separator: " · ")]
+          .compactMap { $0 }.joined(separator: " ")
       case let .place(name, _): name
       }
     }

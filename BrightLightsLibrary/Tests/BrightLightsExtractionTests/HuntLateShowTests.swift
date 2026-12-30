@@ -22,7 +22,7 @@ import Testing
     #expect(encoded.title == "Invented & Friends")
     let dateOnly = try await extract(#"{"@type":"Event","name":"Invented Day","startDate":"2027-01-09","endDate":"2027-01-09"}"#)
     let midnight = try date("2027-01-09T05:00:00Z")
-    #expect(dateOnly.time == .performance(midnight))
+    #expect(dateOnly.time == .day(midnight))
     let sameDayEnd = try await extract(#"{"@type":"Event","name":"Invented Evening","startDate":"2027-01-09T20:00:00-05:00","endDate":"2027-01-09"}"#)
     #expect(sameDayEnd.time == .performance(try date("2027-01-10T01:00:00Z")))
     let shortHour = try await extract(#"{"@type":"Event","name":"Invented Set","startDate":"2027-01-09T22:30","endDate":"2027-01-10T0:30"}"#)
@@ -44,6 +44,33 @@ import Testing
         """)
       #expect(event.time == .run(opens: start, closes: try date(expected)))
     }
+  }
+
+  @Test func twinsPreserveOffersAndDistinctRoomsAndURLs() async throws {
+    let date = "2027-01-09T19:00:00-05:00"
+    let linked = #"{"@type":"Event","name":"Show","startDate":"\#(date)","url":"https://example.com/show"}"#
+    let hash = #"{"@type":"Event","name":"Show","startDate":"\#(date)","offers":{"url":"https://example.com/tickets"}}"#
+    let result = try await ExtractionEngine().extract(.json("[\(linked),\(hash)]"), sourceURL: url, source: .init(id: "sample"))
+    let merged = try #require(result.listings.first)
+    #expect(result.listings.count == 1)
+    #expect(merged.eventURL?.absoluteString == "https://example.com/show")
+    #expect(merged.ticketURL?.absoluteString == "https://example.com/tickets")
+    let roomA = #"{"@type":"Event","name":"Show","startDate":"\#(date)","location":{"name":"Room A"}}"#
+    let roomB = #"{"@type":"Event","name":"Show","startDate":"\#(date)","location":{"name":"Room B"}}"#
+    let rooms = try await ExtractionEngine().extract(.json("[\(linked),\(roomA),\(roomB)]"), sourceURL: url, source: .init(id: "sample"))
+    #expect(rooms.listings.count == 3)
+    let hexURL = "https://example.com/:sha256:" + String(repeating: "a", count: 64)
+    let other = #"{"@type":"Event","name":"Show","startDate":"\#(date)","url":"\#(hexURL)"}"#
+    let urls = try await ExtractionEngine().extract(.json("[\(linked),\(other)]"), sourceURL: url, source: .init(id: "sample"))
+    #expect(urls.listings.count == 2)
+  }
+
+  @Test func adapterMidnightIsDateOnly() async throws {
+    let json = #"{"records":[{"fields":{"Event":"Invented Show","google_start_time":"2027-02-04T05:00:00Z"}}]}"#
+    let result = try await ExtractionEngine().extract(.json(json), sourceURL: url,
+      source: .init(id: "sample", adapter: .caveatJSON))
+    let listing = try #require(result.listings.first)
+    #expect(listing.time == .day(try date("2027-02-04T05:00:00Z")))
   }
 
   @Test func entitiesDecodeWithoutChangingTheKeyOrURLs() async throws {

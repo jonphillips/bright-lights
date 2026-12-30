@@ -655,7 +655,7 @@ struct ListingDetailView: View {
           let line = ArtistPlaysLine.line(for: item.listing, plays: artistPlays.filter { $0.householdID == householdID }) {
           Text(line).font(.caption).foregroundStyle(.secondary)
         }
-        LabeledContent("When", value: item.listing.closesAt.map { "\(ListingDisplay.newYorkDateTime(item.listing.startsAt)) – \(ListingDisplay.newYorkDateTime($0))" } ?? ListingDisplay.newYorkDateTime(item.listing.startsAt))
+        LabeledContent("When", value: ListingDisplay.listingDate(item.listing))
           .modifier(ListingGettingHome(listing: item.listing, style: .listingDetail))
         LabeledContent("Status", value: item.badge ?? item.listing.status.rawValue.capitalized)
         if let onSale = item.listing.onSaleAt { LabeledContent("On sale", value: ListingDisplay.newYorkDateTime(onSale)) }

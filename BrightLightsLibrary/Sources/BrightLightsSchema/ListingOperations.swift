@@ -96,7 +96,12 @@ public extension Listing {
     if calendarAuthoritative, capturedBy == .browser, let current, current.capturedBy == .mac, let end = current.closesAt {
       return (current.startsAt, end, current.rung)
     }
+    if case let .day(date) = item.time, let current, current.closesAt == nil,
+      case .performance = current.time, ExtractedListing.Time.startOfNewYorkDay(current.startsAt) == date {
+      return (current.startsAt, nil, current.rung)
+    }
     switch item.time {
+    case let .day(date): return (date, nil, rung)
     case let .run(opens, closes): return (opens, closes, rung)
     case let .performance(date): return (date, nil, rung)
     }
@@ -146,7 +151,7 @@ public extension Listing {
     }
     func start(_ time: ExtractedListing.Time) -> Date {
       switch time {
-      case let .performance(date): date
+      case let .day(date), let .performance(date): date
       case let .run(opens, _): opens
       }
     }

@@ -2772,6 +2772,53 @@ struct SchemaTests {
     }
   }
 
+  @Test func dateOnlyReconciliationPreservesKnownTimeOnSameDay() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    let day = Date(timeIntervalSince1970: 1_799_294_400)
+    let start = ExtractedListing.Time.startOfNewYorkDay(day)
+    let timed = start.addingTimeInterval(19.5 * 3600)
+    let key = sourceID.uuidString + ":https://example.com/show"
+    let row = Listing(id: UUID(), sourceID: sourceID, stableKey: key, title: "Show", startsAt: timed,
+      rung: .adapter, capturedBy: .mac)
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(row) }.execute(db)
+      let item = ExtractedListing(stableKey: key, title: "Show", time: .day(start), rung: .model)
+      _ = try Listing.reconcile([item], sourceID: sourceID, complete: false, now: start, makeID: UUID.init, in: db)
+      let preserved = try #require(try Listing.find(row.id).fetchOne(db))
+      #expect(preserved.startsAt == timed)
+      #expect(preserved.rung == .adapter)
+      var moved = item
+      moved.time = .day(ExtractedListing.Time.endOfNewYorkDay(start))
+      _ = try Listing.reconcile([moved], sourceID: sourceID, complete: false, now: start, makeID: UUID.init, in: db)
+      let updated = try #require(try Listing.find(row.id).fetchOne(db))
+      #expect(updated.time == moved.time)
+      var filled = moved
+      filled.time = .performance(ExtractedListing.Time.endOfNewYorkDay(start).addingTimeInterval(20 * 3600))
+      _ = try Listing.reconcile([filled], sourceID: sourceID, complete: false, now: start, makeID: UUID.init, in: db)
+      let timedRow = try #require(try Listing.find(row.id).fetchOne(db))
+      #expect(timedRow.time == filled.time)
+      #expect(timedRow.rung == .model)
+    }
+  }
+
+  @Test func showsOnTheirLastDayAreNotMarkedMissing() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    let day = ExtractedListing.Time.startOfNewYorkDay(Date(timeIntervalSince1970: 1_799_294_400))
+    let untimed = try makeListing(sourceID: sourceID, key: "untimed", title: "Untimed", date: day)
+    let run = Listing(id: UUID(), sourceID: sourceID, stableKey: "run", title: "Run",
+      startsAt: day.addingTimeInterval(-7 * 86_400), closesAt: day, rung: .adapter, capturedBy: .mac)
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(untimed); Listing.Draft(run) }.execute(db)
+      let counts = try Listing.reconcile([extracted("other", title: "Other")], sourceID: sourceID,
+        complete: true, now: day.addingTimeInterval(12 * 3600), makeID: UUID.init, in: db)
+      #expect(counts.markedMissing == 0)
+      #expect(try Listing.find(untimed.id).fetchOne(db)?.status == .listed)
+      #expect(try Listing.find(run.id).fetchOne(db)?.status == .listed)
+    }
+  }
+
   private func makeListing(
     sourceID: UUID, key: String, title: String, date: Date = Date(timeIntervalSince1970: 1_900_000_000),
     rung: ExtractionRung = .adapter, firstSeenAt: Date = Date(timeIntervalSince1970: 1_700_000_000)

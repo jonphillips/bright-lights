@@ -2,6 +2,7 @@ import Foundation
 
 public struct ExtractedListing: Codable, Sendable, Equatable, Identifiable {
   public enum Time: Codable, Sendable, Equatable {
+    case day(Date)
     case performance(Date)
     case run(opens: Date, closes: Date)
   }
@@ -125,5 +126,24 @@ public enum PageDocument: Sendable, Equatable {
     switch self {
     case let .html(value), let .json(value): value
     }
+  }
+}
+
+public extension ExtractedListing.Time {
+  static func fromStart(_ date: Date) -> Self {
+    // A real midnight performance also reads as time not stated (ADR-0004 A2).
+    date == startOfNewYorkDay(date) ? .day(date) : .performance(date)
+  }
+
+  static func startOfNewYorkDay(_ date: Date) -> Date {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/New_York")!
+    return calendar.startOfDay(for: date)
+  }
+
+  static func endOfNewYorkDay(_ date: Date) -> Date {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/New_York")!
+    return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: date))!
   }
 }

@@ -68,6 +68,16 @@ public struct TastePrompt: Sendable {
     return date.formatted(style)
   }
 
+  private static func formattedListingDate(_ listing: Listing) -> String {
+    guard case .performance = listing.time else {
+      var style = Date.FormatStyle(date: .abbreviated, time: .omitted).weekday(.abbreviated)
+      style.locale = Locale(identifier: "en_US_POSIX")
+      style.timeZone = TimeZone(identifier: "America/New_York")!
+      return listing.startsAt.formatted(style)
+    }
+    return formattedDate(listing.startsAt)
+  }
+
   private struct PromptRow: Encodable {
     let index: Int
     let title: String
@@ -120,7 +130,7 @@ public struct TastePrompt: Sendable {
         return PromptRow(
           index: offset + 1, title: listing.title,
           performers: TasteCounts.performerNames(listing.performers), room: listing.room,
-          date: formattedDate(listing.startsAt),
+          date: formattedListingDate(listing),
           source: source.name,
           evidence: counts.evidence(for: listing, sourceRegistryID: source.registryID).map(\.line) + [artistLine].compactMap { $0 }
         )

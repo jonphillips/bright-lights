@@ -9,4 +9,3 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [time-not-stated](time-not-stated.md) | ADR-0004 Amendment 2 | Ready |

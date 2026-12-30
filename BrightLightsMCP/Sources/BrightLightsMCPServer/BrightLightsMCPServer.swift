@@ -34,7 +34,7 @@ private struct StayPlaceOutput: Encodable, Sendable {
   var name: String; var address: String?; var neighborhood: String?; var meal: String?; var visited: Bool
 }
 private struct StayBookingOutput: Encodable, Sendable {
-  var title: String; var venue: String; var area: String; var room: String?; var time: String
+  var title: String; var venue: String; var area: String; var room: String?; var time: String?
   /// "Cancelled" or "No longer listed", as the trip shows it.
   var warning: String?
 }
@@ -59,7 +59,7 @@ private struct StayDetailsOutput: Encodable, Sendable {
   var booked_runs: [StayRunOutput]; var undated: [StayPlaceOutput]
 }
 private struct ListingOutput: Encodable, Sendable {
-  var title: String; var venue: String; var area: String; var room: String?; var date: String; var time: String
+  var title: String; var venue: String; var area: String; var room: String?; var date: String; var time: String?
   var runs_through: String?; var reaction: String?; var sold_out: Bool; var on_sale: String?; var ticket_url: String?
 }
 private struct ListingsResult: Encodable, Sendable { var listings: [ListingOutput]; var total: Int; var note: String? }
@@ -295,13 +295,13 @@ public enum BrightLightsMCPServer {
           ? "Showing the first 40 of \(selection.places.count) matches. Narrow the filter to see more." : nil
         return .json(PlacesResult(places: outputs, total: selection.places.count, note: note))
       },
-      tool("get_stay", "Get the current or next stay, its booked shows and runs, and pinned places. A warning means a booked show was cancelled or is no longer listed. Call first for stay or day questions. Pass a booked listing's venue to find_places's near.",
+      tool("get_stay", "Get the current or next stay, its booked shows and runs, and pinned places. A missing time means the show has no stated time. A warning means a booked show was cancelled or is no longer listed. Call first for stay or day questions. Pass a booked listing's venue to find_places's near.",
         schema: schema(["stay": .object(["type": .string("string"),
           "description": .string("current, next, or a date (yyyy-MM-dd) within a stay. Default: the current stay, else the next.")])], required: [])) { input in
         let payload = try Self.decode(StayInput.self, from: input)
         return try read { db in try Self.getStay(payload, in: db, now: now()) }
       },
-      tool("find_listings", "Find listings we've reacted to (kept, interested, booked, went) in a date window; everything adds the rest of What's on. Default window: the current stay, else the next, else two weeks from today.", schema: schema([
+      tool("find_listings", "Find listings we've reacted to (kept, interested, booked, went) in a date window; everything adds the rest of What's on. A missing time means no time was stated. Default window: the current stay, else the next, else two weeks from today.", schema: schema([
         "from": .object(["type": .string("string"), "description": .string("First day, yyyy-MM-dd.")]),
         "to": .object(["type": .string("string"), "description": .string("Last day, yyyy-MM-dd, inclusive. At most 62 days.")]),
         "everything": .object(["type": .string("boolean"), "description": .string("Include listings with no reaction.")])
@@ -760,7 +760,7 @@ public enum BrightLightsMCPServer {
     }
     func bookingOutput(_ item: WhatsOnItem) -> StayBookingOutput {
       StayBookingOutput(title: item.listing.title, venue: item.sourceName, area: sourceByID[item.listing.sourceID]?.area ?? "", room: item.listing.room,
-        time: timeOnly(item.listing.startsAt), warning: item.badge)
+        time: listingTime(item.listing), warning: item.badge)
     }
     let bookedRuns = projection.running.filter { $0.reaction?.kind == .booked }.map { item in
       StayRunOutput(title: item.listing.title, venue: item.sourceName, area: sourceByID[item.listing.sourceID]?.area ?? "",
@@ -817,12 +817,17 @@ public enum BrightLightsMCPServer {
     let result = listings.prefix(60).map { listing -> ListingOutput in
       let source = sourceByID[listing.sourceID]
       return ListingOutput(title: listing.title, venue: source?.name ?? "Unknown venue", area: source?.area ?? "",
-        room: listing.room, date: dateOnly(listing.startsAt), time: timeOnly(listing.startsAt),
+        room: listing.room, date: dateOnly(listing.startsAt), time: listingTime(listing),
         runs_through: listing.closesAt.map(dateOnly), reaction: latest[listing.id]?.kind.rawValue,
         sold_out: listing.status == .soldOut, on_sale: listing.onSaleAt.flatMap { $0 > now ? dateOnly($0) : nil }, ticket_url: listing.ticketURL)
     }
     return .json(ListingsResult(listings: result, total: allCount,
       note: allCount > result.count ? "Showing 60 of \(allCount). Narrow the date window." : nil))
+  }
+
+  private static func listingTime(_ listing: Listing) -> String? {
+    guard case .performance = listing.time else { return nil }
+    return timeOnly(listing.startsAt)
   }
 
   private static func nearbyPlacesResult(

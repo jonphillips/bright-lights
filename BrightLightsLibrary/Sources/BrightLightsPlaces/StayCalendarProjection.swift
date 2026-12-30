@@ -208,8 +208,13 @@ public struct StayCalendarProjection: Sendable {
     let eventStart = start(for: event.temporal, calendar: calendar)
     let listingCandidates = listings.filter { listing in
       guard let eventStart, calendar.isDate(listing.startsAt, inSameDayAs: day),
-        calendar.isDate(eventStart, inSameDayAs: day), abs(listing.startsAt.timeIntervalSince(eventStart)) <= 60 * 60
+        calendar.isDate(eventStart, inSameDayAs: day)
       else { return false }
+      if case .day = listing.time {
+        let names = [listing.title, firstPerformer(listing.performers)].compactMap { $0 }.map(normalized).filter { !$0.isEmpty }
+        return names.contains { name in texts.contains(where: { containsWords(name, in: $0) }) }
+      }
+      guard abs(listing.startsAt.timeIntervalSince(eventStart)) <= 60 * 60 else { return false }
       let names = [sourceNames[listing.sourceID], listing.room, listing.title, firstPerformer(listing.performers)]
         .compactMap { $0 }.map(normalized).filter { !$0.isEmpty }
       return names.contains { name in texts.contains(where: { containsWords(name, in: $0) }) }
@@ -276,7 +281,10 @@ public struct StayCalendarProjection: Sendable {
     let bookingRows = bookings.map { item in
       let event = ordered.first { $0.matchedListingID == item.listing.id && !consumed.contains($0.id) }
       for match in ordered where match.matchedListingID == item.listing.id { consumed.insert(match.id) }
-      return Positioned(row: .booking(item, event: event), date: item.listing.startsAt, rank: 1, tieBreak: item.listing.title)
+      let date: Date
+      if case .day = item.listing.time { date = event?.start ?? item.listing.startsAt }
+      else { date = item.listing.startsAt }
+      return Positioned(row: .booking(item, event: event), date: date, rank: 1, tieBreak: item.listing.title)
     }
     let placeRows = places.compactMap { item -> Positioned? in
       let event = ordered.first { $0.matchedPlaceID == item.place.id && !consumed.contains($0.id) }

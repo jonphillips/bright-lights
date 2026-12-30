@@ -348,8 +348,8 @@ import Testing
     #expect(result.warnings.contains("JSON-LD parsing failed; continuing to the next rung."))
   }
 
-  @Test("model performance requires a complete local start time")
-  func modelRejectsDateOnlyPerformance() async throws {
+  @Test("model preserves date-only performances")
+  func modelAcceptsDateOnlyPerformance() async throws {
     let output = #"{"listings":[{"title":"Missing time","performers":[],"room":"Room","startsAt":"2026-12-04","opensAt":"","closesAt":"","eventURL":"","ticketURL":"","onSaleDate":"","status":"listed"}]}"#
     let result = try await withDependencies {
       $0.modelClient = StubModelClient.constant(output)
@@ -357,8 +357,33 @@ import Testing
       try await ExtractionEngine().extract(.html("<main>Missing time</main>"), sourceURL: sourceURL,
         source: .init(id: "missing-time"))
     }
-    #expect(result.listings.isEmpty)
-    #expect(result.warnings.contains("Dropped 1 model listings with date-only starts"))
+    let listing = try #require(result.listings.first)
+    let date = try #require(ISO8601DateFormatter().date(from: "2026-12-04T05:00:00Z"))
+    #expect(listing.time == .day(date))
+    #expect(result.warnings.isEmpty)
+  }
+
+  @Test func modelReadsMidnightAsDateOnlyAndKeepsShortHours() async throws {
+    let output = #"{"listings":[{"title":"Midnight","startsAt":"2026-12-04T00:00:00"},{"title":"Short hour","startsAt":"2026-12-04T7:30:00"}]}"#
+    let result = try await withDependencies {
+      $0.modelClient = StubModelClient.constant(output)
+    } operation: {
+      try await ExtractionEngine().extract(.html("<main>Shows</main>"), sourceURL: sourceURL, source: .init(id: "midnight"))
+    }
+    let midnight = try #require(ISO8601DateFormatter().date(from: "2026-12-04T05:00:00Z"))
+    #expect(result.listings.map(\.time) == [.day(midnight), .performance(midnight.addingTimeInterval(7.5 * 3600))])
+  }
+
+  @Test func modelDropsClosedNightsAndClockOnlyStarts() async throws {
+    let output = #"{"listings":[{"title":"Closed","startsAt":"2026-12-04"},{"title":"Closed for a Private Event","startsAt":"2026-12-05"},{"title":"Closed Captions Live","startsAt":"2026-12-06"},{"title":"Clock only","startsAt":"7:00 PM"}]}"#
+    let result = try await withDependencies {
+      $0.modelClient = StubModelClient.constant(output)
+    } operation: {
+      try await ExtractionEngine().extract(.html("<main>Shows</main>"), sourceURL: sourceURL, source: .init(id: "closed"))
+    }
+    #expect(result.listings.map(\.title) == ["Closed Captions Live"])
+    #expect(result.warnings.contains("Dropped 2 closed nights"))
+    #expect(result.warnings.contains("Dropped 1 model listings with invalid dates or times"))
   }
 
   @Test("artist-only model rows keep the artists as their title")

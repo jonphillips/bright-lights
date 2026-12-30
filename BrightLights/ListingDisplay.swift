@@ -33,6 +33,15 @@ enum ListingDisplay {
     return TimeZone.current.identifier == "America/New_York" ? value : value + " ET"
   }
 
+  static func listingDate(_ listing: Listing) -> String {
+    let day = Date.FormatStyle(date: .complete, time: .omitted, timeZone: newYorkTimeZone)
+    switch listing.time {
+    case let .day(date): return date.formatted(day) + " · time not stated"
+    case let .performance(date): return newYorkDateTime(date)
+    case let .run(opens, closes): return "\(opens.formatted(day)) – \(closes.formatted(day))"
+    }
+  }
+
   static func performerNames(_ json: String) -> String {
     TasteCounts.performerNames(json).joined(separator: ", ")
   }
