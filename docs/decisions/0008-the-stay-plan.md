@@ -15,6 +15,9 @@ calendar on every day it shows.*
 *Amended 2026-12-19 (Amendment 3, below, proposed): three heights, one job each. While we're here becomes the stay
 plan for the current or next stay, with a map colored by day; Stays is the season; Coming up is the to-do.*
 
+*Amended 2026-12-30 (Amendment 5, below, proposed): Coming up's line for a stay and Stays' header count what's planned,
+calendar events included.*
+
 ## Context
 
 Jon wants a calendar view of an upcoming stay that can hold things to do as well as shows, and he doesn't want to
@@ -307,3 +310,30 @@ indigo and cyan, orange and brown), and a week's stay uses seven.
   the letters alone, and its number promises the order D4 rejected. If a busy day's pins prove hard to match to their
   rows once names show, revisit it as a number on both the pin and its row.
 - **Color alone, with a legend.** A legend is a second place to look, and color is the problem.
+
+## Amendment 5 — a stay's line says what's planned (proposed 2026-12-30)
+
+### Context
+
+Jon, 2026-12-30, on Coming up: Feb 23–Mar 1 "has several booked events from our shared calendar, but this list makes me
+think there's only one option. Even though this trip is not marked as definite, I should be able to get an immediate sense
+that we have booked things for that trip." The line counts only options. Stays' header counts as booked only the listings
+we marked Booked (Amendment 3 D6), so it misses the calendar too, while the day boxes under it show those events.
+
+### Decision
+
+1. **A stay's summary counts what's planned:** calendar events, listings marked Booked, and places with a booked table or a
+   matching event. An event that matches a listing or a place is one thing with it. "3 planned" replaces "2 booked" in Stays' header.
+   The word is "planned" because the shared calendar also holds things nobody booked, like lunch with a friend.
+2. **Coming up's line for a stay leads with that count and names the first two,** then the options. A count says there's something;
+   the names say what. It's the same whether the departure is booked, tentative or open.
+3. **An all-day event of three days or more isn't counted.** It names the trip itself. That's the length that already makes a calendar
+   event offer a stay (ADR-0019).
+4. **Coming up is still the to-do** (Amendment 3 D5). The line is a link that says enough to be worth tapping, not a stay group:
+   listings and days stay on the trip.
+
+### Considered and rejected
+
+- **Day boxes in Coming up.** They'd make it a second Stays, which Amendment 3 undid.
+- **Counting only events that look like reservations.** `reservationVenue` misses a concert or a museum ticket, and an undercount is
+  what Jon reported.

@@ -19,6 +19,8 @@ each entry remembers its page, and re-importing a page retires only that page's 
 about it, and edit any entry. **Edit Rating…** becomes **Edit Entry…**.*
 *Amended 2026-12-19 (Amendment 6, below, proposed): **On several lists**, the places on two or more lists, most
 lists first, is the first card in the Lists gallery. It's computed and never stored.*
+*Amended 2026-12-30 (Amendment 7, below, proposed): a list shows a place under our name for it, and says what the list
+called it only when that's really different. ★ is a tap when editing an entry.*
 *Extended 2026-12-13 by [ADR-0014 Amendment 4](0014-chat-stages-places.md#amendment-4--a-chat-can-stage-a-crowd-list-proposed-2026-12-13):
 a chat can stage a discussion it read, such as a Reddit thread, as a **crowd list**, sorted by mentions and unranked.*
 
@@ -313,3 +315,28 @@ Places names every list it's on, one place at a time.
 
 **Consequence.** A list's next edition at its own URL (see `open-questions.md`) would count a place twice, once on
 each edition. **Retire list** is the fix there, when that edition lands.
+
+## Amendment 7 — Our name on the row, and a star to tap (proposed 2026-12-30)
+
+**Why.** Jon, 2026-12-30: the Michelin list's Arthur was matched to the wrong place, so Jon joined it to ours with Same place as…, and the
+row still read "arthur", the way Michelin prints it: "That lowercase is displayed and I can't edit." D9 shows the name as
+printed. The printed name can be edited (Amendment 5), but the next re-import writes it back. Arthur had also just won a star that the reading
+missed: "I don't know how to type it to add it."
+
+**Decision.**
+
+1. **A list's row shows the place's name.** Once an entry is a place (D2), it's the same place on every list, on the map and in Places, so
+   it has one name, and editing the place changes it everywhere. This replaces D9 for the name only. The details line, the
+   rating and the blurb are still shown in the list's words.
+2. **"Listed as …" shows when the two names really differ,** beyond case, accents, punctuation, a leading "The", or extra words on one
+   side. That keeps a wrong match visible, which is how Jon caught this one.
+3. **The printed name is still stored, and is still how a re-import finds the entry** (Amendment 5 D4).
+4. **★, ★★ and ★★★ are buttons in the entry's form,** on a list that rates in stars or has no ratings yet. The rating is still text in the
+   list's terms, so this changes how it's entered, not what's stored.
+5. **Edit Entry… also opens from the place's Lists section,** since that's where a missing star gets noticed.
+
+**Rejected:**
+
+- **Rewriting the printed name when places are joined.** The re-import would undo it, and matching depends on it.
+- **Showing both names on every row.** Most differ only by case or a neighborhood, so the line would be noise.
+- **A stars field with a number.** Lists rate in their own terms: 8.4, 4.5/5, ★★.

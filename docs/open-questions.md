@@ -22,6 +22,11 @@
     soon, closing soon), which show any listing not passed or cleared, whatever the stays. If that's where it
     nags, the fix is to drop picked listings that fall outside every stay from the deadlines, with no new
     reaction. Jon says where it lingers, and that decides it.
+- **Booked for days with no stay yet** (Jon, 2026-12-30: "if things are booked and no trip is defined yet, I think I should also
+  have a sense of that … i don't want to include things booked in Chapel Hill"). Stays already offers a stay for a flight to New
+  York or an all-day New York event of three days or more, but a lone dinner or show offers nothing. The candidate: an event outside every stay that
+  matches one of our places or listings (`StayCalendarProjection.hasMatchingCandidate`), or that's on My New York calendar, offers
+  "Add a stay around …" on Stays. Chapel Hill events match neither. Decide after Coming up's planned count has been used for a few weeks.
 - **Editorial signal.** How does a critic's pick attach to a listing? For places, ADR-0011's lists answer it: a
   list Jon reads under his own subscription is imported from the in-app browser. Listings are still open.
 - **Booking windows, and menu and booking links** moved into M10, chat refresh and booking (ADR-0018, 2026-12-07):
