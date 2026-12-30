@@ -51,13 +51,13 @@ extension ExtractionEngine {
   ) -> [ExtractedListing] {
     if let adapter = source.adapter {
       let listings = Self.adapterListings(adapter, document: document, sourceURL: sourceURL, source: source)
-      if !listings.isEmpty { return Self.deduplicated(listings) }
+      if !listings.isEmpty { return Self.deduplicated(listings, sourceID: source.id) }
     }
     guard let events = try? Self.jsonLDEvents(in: document) else { return [] }
-    return Self.deduplicated(events.compactMap { Self.listing(from: $0, source: source, rung: .jsonLD) })
+    return Self.deduplicated(events.compactMap { Self.listing(from: $0, source: source, rung: .jsonLD) }, sourceID: source.id)
   }
 
-  static func deduplicated(_ listings: [ExtractedListing]) -> [ExtractedListing] {
+  static func deduplicated(_ listings: [ExtractedListing], sourceID: String) -> [ExtractedListing] {
     var seenKeys = Set<String>()
     let unique = listings.filter { seenKeys.insert($0.stableKey).inserted }
     func start(_ time: ExtractedListing.Time) -> Date {
@@ -73,21 +73,23 @@ extension ExtractionEngine {
       guard let lhs, let rhs else { return true }
       return title(lhs) == title(rhs)
     }
+    func matches(_ hash: ExtractedListing, _ keyed: ExtractedListing) -> Bool {
+      title(keyed.title) == title(hash.title) && start(keyed.time) == start(hash.time)
+        && compatible(keyed.room, hash.room)
+    }
+    let hashes = unique.indices.filter { isHashKey(unique[$0].stableKey, sourceID: sourceID) }
+    let keyed = unique.indices.filter { !isHashKey(unique[$0].stableKey, sourceID: sourceID) }
     var result = unique
     var dropped = Set<Int>()
-    for index in unique.indices where isHashKey(unique[index].stableKey, sourceID: String(unique[index].stableKey.split(separator: ":").dropLast().joined(separator: ":"))) {
+    for index in hashes {
+      let candidates = keyed.filter { matches(unique[index], unique[$0]) }
+      guard candidates.count == 1, let match = candidates.first,
+        hashes.filter({ matches(unique[$0], unique[match]) }).count == 1 else { continue }
       let hash = unique[index]
-      let matches = unique.indices.filter { other in
-        guard other != index, !dropped.contains(other) else { return false }
-        let candidate = unique[other]
-        let sourceID = candidate.stableKey.split(separator: ":").dropLast().joined(separator: ":")
-        return !isHashKey(candidate.stableKey, sourceID: sourceID)
-          && title(candidate.title) == title(hash.title) && start(candidate.time) == start(hash.time)
-          && compatible(candidate.room, hash.room)
-      }
-      guard matches.count == 1, let match = matches.first else { continue }
       if result[match].room == nil { result[match].room = hash.room }
-      if result[match].ticketURL == nil { result[match].ticketURL = hash.ticketURL }
+      if result[match].ticketURL == nil || result[match].ticketURL == result[match].eventURL {
+        if let ticket = hash.ticketURL { result[match].ticketURL = ticket }
+      }
       if result[match].onSaleDate == nil { result[match].onSaleDate = hash.onSaleDate }
       if result[match].performers.isEmpty { result[match].performers = hash.performers }
       if result[match].status == .listed { result[match].status = hash.status }

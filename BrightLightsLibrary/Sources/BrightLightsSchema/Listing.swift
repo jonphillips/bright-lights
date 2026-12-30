@@ -60,6 +60,11 @@ public struct Listing: Identifiable, Equatable, Sendable {
     return startsAt
   }
 
+  public func isUpcoming(at date: Date) -> Bool {
+    if case .performance = time { return startsAt >= date }
+    return end > date
+  }
+
   public var time: ExtractedListing.Time {
     get { closesAt.map { .run(opens: startsAt, closes: $0) } ?? .fromStart(startsAt) }
     set {

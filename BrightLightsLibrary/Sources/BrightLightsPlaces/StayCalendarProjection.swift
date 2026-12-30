@@ -281,7 +281,10 @@ public struct StayCalendarProjection: Sendable {
     let bookingRows = bookings.map { item in
       let event = ordered.first { $0.matchedListingID == item.listing.id && !consumed.contains($0.id) }
       for match in ordered where match.matchedListingID == item.listing.id { consumed.insert(match.id) }
-      return Positioned(row: .booking(item, event: event), date: event?.start ?? item.listing.startsAt, rank: 1, tieBreak: item.listing.title)
+      let date: Date
+      if case .day = item.listing.time { date = event?.start ?? item.listing.startsAt }
+      else { date = item.listing.startsAt }
+      return Positioned(row: .booking(item, event: event), date: date, rank: 1, tieBreak: item.listing.title)
     }
     let placeRows = places.compactMap { item -> Positioned? in
       let event = ordered.first { $0.matchedPlaceID == item.place.id && !consumed.contains($0.id) }

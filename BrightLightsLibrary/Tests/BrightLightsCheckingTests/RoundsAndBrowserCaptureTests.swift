@@ -70,6 +70,54 @@ struct RoundsAndBrowserCaptureTests {
     #expect(rows.count == 1)
   }
 
+  @Test func browserRecaptureFoldsStoredTwinAndKeepsReaction() async throws {
+    let householdID = try await database.write { try Household.ensureDefault(in: $0, sharing: { _ in .private }).id }
+    let source = Source(id: UUID(), householdID: householdID, registryID: "invented-recapture", name: "Invented Hall",
+      type: "venue", priority: "", area: "", mode: .manual, method: "browser",
+      listingURL: "https://hall.example/calendar", registeredHosts: "[]", cadence: "weekly")
+    try await database.write { db in try Source.insert { Source.Draft(source) }.execute(db) }
+    let pageURL = URL(string: source.listingURL)!
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    func page(_ events: String) -> String { "<script type=\"application/ld+json\">[\(events)]</script>" }
+    let hash = #"{"@type":"Event","name":"Invented Show","startDate":"2027-02-04T19:00:00-05:00"}"#
+    let linked = #"{"@type":"Event","name":"Invented Show","startDate":"2027-02-04T19:00:00-05:00","url":"https://hall.example/show"}"#
+    let capture = BrowserCapture()
+    let first = try await capture.capture(source: source, pageURL: pageURL, html: page(hash), in: database, now: now)
+    #expect(first.newListings == 1)
+    let hashRow = try await database.read { db in try #require(try Listing.where { $0.sourceID.eq(source.id) }.fetchOne(db)) }
+    let keyed = Listing(id: UUID(), sourceID: source.id, stableKey: source.registryID + ":https://hall.example/show",
+      title: hashRow.title, startsAt: hashRow.startsAt, rung: .jsonLD, capturedBy: .browser)
+    let reaction = Reaction(id: UUID(), listingID: hashRow.id, kind: .booked, updatedAt: now)
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(keyed) }.execute(db)
+      try Reaction.insert { Reaction.Draft(reaction) }.execute(db)
+    }
+    _ = try await capture.capture(source: source, pageURL: pageURL, html: page(linked), in: database, now: now, refreshCompleted: true)
+    let stored = try await database.read { db in
+      (try Listing.where { $0.sourceID.eq(source.id) }.fetchAll(db), try Reaction.find(reaction.id).fetchOne(db))
+    }
+    #expect(stored.0.count == 1)
+    #expect(stored.1?.listingID == keyed.id)
+  }
+
+  @Test func browserCaptureKeepsAmbiguousAndDistinctLinks() async throws {
+    let householdID = try await database.write { try Household.ensureDefault(in: $0, sharing: { _ in .private }).id }
+    let source = Source(id: UUID(), householdID: householdID, registryID: "invented-ambiguous", name: "Invented Hall",
+      type: "venue", priority: "", area: "", mode: .manual, method: "browser",
+      listingURL: "https://hall.example/calendar", registeredHosts: "[]", cadence: "weekly")
+    try await database.write { db in try Source.insert { Source.Draft(source) }.execute(db) }
+    let html = """
+      <script type="application/ld+json">
+      [{"@type":"Event","name":"Show","startDate":"2027-02-04T19:00:00-05:00","url":"https://hall.example/a"},
+       {"@type":"Event","name":"Show","startDate":"2027-02-04T19:00:00-05:00","url":"https://hall.example/b"},
+       {"@type":"Event","name":"Show","startDate":"2027-02-04T19:00:00-05:00"}]
+      </script>
+      """
+    let report = try await BrowserCapture().capture(source: source, pageURL: URL(string: source.listingURL)!,
+      html: html, in: database, now: Date(timeIntervalSince1970: 1_800_000_000))
+    #expect(report.newListings == 3)
+  }
+
   @Test func atgCalendarIsReadByMac() async throws {
     let householdID = try await database.write { try Household.ensureDefault(in: $0, sharing: { _ in .private }).id }
     let source = Source(id: UUID(), householdID: householdID, registryID: "kings-theatre", name: "Kings Theatre",

@@ -260,7 +260,7 @@ public struct WhatsOnProjection: Sendable {
     }
   }
 
-  private static func isOn(_ listing: Listing, at now: Date, calendar: Calendar) -> Bool {
+  static func isOn(_ listing: Listing, at now: Date, calendar: Calendar) -> Bool {
     if listing.closesAt != nil { return listing.end > now }
     if case .day = listing.time { return listing.end > now }
     return listing.startsAt >= now.addingTimeInterval(-2 * 60 * 60)

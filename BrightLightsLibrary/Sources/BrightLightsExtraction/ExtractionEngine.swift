@@ -37,8 +37,12 @@ enum ExtractedListingFactory {
       guard let sourceURL else { return URL(string: value) }
       return URL(string: value, relativeTo: sourceURL)?.absoluteURL
     }
+    let normalizedTime: ExtractedListing.Time
+    if case let .performance(date) = time { normalizedTime = .fromStart(date) }
+    else { normalizedTime = time }
     return ExtractedListing(stableKey: key, title: normalize(title), performers: performers,
-      room: room, time: time, eventURL: resolvedEventURL, ticketURL: ticketURL.flatMap(URL.init(string:)),
+      room: room, time: normalizedTime, eventURL: resolvedEventURL,
+      ticketURL: ticketURL.flatMap { URL(string: $0, relativeTo: sourceURL)?.absoluteURL },
       onSaleDate: onSaleDate, status: status, rung: rung)
   }
 

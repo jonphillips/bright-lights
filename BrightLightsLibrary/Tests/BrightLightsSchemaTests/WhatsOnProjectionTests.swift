@@ -1,5 +1,5 @@
 import Foundation
-import BrightLightsSchema
+@testable import BrightLightsSchema
 import Testing
 
 @Suite
@@ -27,11 +27,18 @@ struct WhatsOnProjectionTests {
     let source = Source(id: sourceID, householdID: UUID(), registryID: "sample", name: "Venue", type: "venue",
       priority: "", area: "", mode: .manual, method: "", listingURL: "https://example.com", registeredHosts: "[]", cadence: "")
     let late = date(2027, 3, 14, 23)
-    let projection = WhatsOnProjection(listings: [unknown, timed], sources: [source], stays: [stay], reactions: [], now: late, calendar: ny)
+    let kept = Reaction(id: UUID(), listingID: unknown.id, kind: .kept)
+    let projection = WhatsOnProjection(listings: [unknown, timed], sources: [source], stays: [stay], reactions: [kept], now: late, calendar: ny)
     #expect(projection.whileHere.group?.days.flatMap(\.items).map(\.listing.title) == ["Date only"])
-    let tomorrow = WhatsOnProjection(listings: [unknown], sources: [source], stays: [], reactions: [],
-      now: date(2027, 3, 15), calendar: ny)
-    #expect(tomorrow.showEverythingByWeek.isEmpty)
+    #expect(projection.showEverythingByWeek.flatMap(\.days).flatMap(\.items).map(\.listing.title).contains("Date only"))
+    #expect(WhatsOnProjection.isOn(unknown, at: late, calendar: ny))
+    #expect(!WhatsOnProjection.isOn(unknown, at: date(2027, 3, 15), calendar: ny))
+    let run = listing("Run", start: date(2027, 3, 12), close: day, sourceID: sourceID)
+    #expect(WhatsOnProjection.isOn(run, at: late, calendar: ny))
+    let review = NewProjection(listings: [unknown, run], sources: [source], reactions: [], tasteRecordIDs: [], now: late)
+    #expect(review.total == 2)
+    let after = NewProjection(listings: [unknown, run], sources: [source], reactions: [], tasteRecordIDs: [], now: date(2027, 3, 15))
+    #expect(after.total == 0)
   }
 
   @Test func bookedTentativeAndOpenStayBoundaries() {

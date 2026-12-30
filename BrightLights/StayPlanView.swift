@@ -194,7 +194,7 @@ struct StayPlanView: View {
                         }
                         VStack(alignment: .leading, spacing: 3) {
                           Text(item.listing.title).font(.headline)
-                          Text("\(event?.start.map(ListingDisplay.newYorkDateTime) ?? ListingDisplay.listingDate(item.listing)) · \(item.sourceName)")
+                          Text("\(bookingDate(item.listing, event: event)) · \(item.sourceName)")
                             .font(.subheadline).foregroundStyle(.secondary)
                             .modifier(ListingGettingHome(listing: item.listing, style: .row))
                           if let badge = item.badge { Text(badge).font(.caption).foregroundStyle(.orange) }
@@ -1156,4 +1156,9 @@ private func nyWeekdayDate(_ date: Date) -> String {
 
 private func nyDate(_ date: Date) -> String {
   date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: Calendar.newYork.timeZone))
+}
+
+private func bookingDate(_ listing: Listing, event: StayCalendarProjection.Row?) -> String {
+  if case .day = listing.time, let start = event?.start { return ListingDisplay.newYorkDateTime(start) }
+  return ListingDisplay.listingDate(listing)
 }

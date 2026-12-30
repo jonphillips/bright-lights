@@ -46,6 +46,33 @@ import Testing
     }
   }
 
+  @Test func twinsPreserveOffersAndDistinctRoomsAndURLs() async throws {
+    let date = "2027-01-09T19:00:00-05:00"
+    let linked = #"{"@type":"Event","name":"Show","startDate":"\#(date)","url":"https://example.com/show"}"#
+    let hash = #"{"@type":"Event","name":"Show","startDate":"\#(date)","offers":{"url":"https://example.com/tickets"}}"#
+    let result = try await ExtractionEngine().extract(.json("[\(linked),\(hash)]"), sourceURL: url, source: .init(id: "sample"))
+    let merged = try #require(result.listings.first)
+    #expect(result.listings.count == 1)
+    #expect(merged.eventURL?.absoluteString == "https://example.com/show")
+    #expect(merged.ticketURL?.absoluteString == "https://example.com/tickets")
+    let roomA = #"{"@type":"Event","name":"Show","startDate":"\#(date)","location":{"name":"Room A"}}"#
+    let roomB = #"{"@type":"Event","name":"Show","startDate":"\#(date)","location":{"name":"Room B"}}"#
+    let rooms = try await ExtractionEngine().extract(.json("[\(linked),\(roomA),\(roomB)]"), sourceURL: url, source: .init(id: "sample"))
+    #expect(rooms.listings.count == 3)
+    let hexURL = "https://example.com/:sha256:" + String(repeating: "a", count: 64)
+    let other = #"{"@type":"Event","name":"Show","startDate":"\#(date)","url":"\#(hexURL)"}"#
+    let urls = try await ExtractionEngine().extract(.json("[\(linked),\(other)]"), sourceURL: url, source: .init(id: "sample"))
+    #expect(urls.listings.count == 2)
+  }
+
+  @Test func adapterMidnightIsDateOnly() async throws {
+    let json = #"{"records":[{"fields":{"Event":"Invented Show","google_start_time":"2027-02-04T05:00:00Z"}}]}"#
+    let result = try await ExtractionEngine().extract(.json(json), sourceURL: url,
+      source: .init(id: "sample", adapter: .caveatJSON))
+    let listing = try #require(result.listings.first)
+    #expect(listing.time == .day(try date("2027-02-04T05:00:00Z")))
+  }
+
   @Test func entitiesDecodeWithoutChangingTheKeyOrURLs() async throws {
     let event = try await extract(#"{"@type":"Event","name":"Invented &amp; Friends","startDate":"2027-01-09T20:00:00-05:00","location":{"name":"Room &amp; Hall"},"performer":{"name":"A &amp; B"},"offers":{"url":"https://example.com/?a=1&amp;b=2"}}"#)
     #expect(event.title == "Invented & Friends")
