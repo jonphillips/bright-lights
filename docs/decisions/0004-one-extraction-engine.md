@@ -7,6 +7,9 @@ Mac's checks and the in-app browser both use it.*
 *Amended 2026-11-18 (Amendment 1, below) after the M1 S1 review: the adapter now runs before JSON-LD, the model rung
 uses an explicit list of excluded hosts, and keys are deduplicated and namespaced by source.*
 
+*Amended 2026-12-29 (Amendment 2, below, proposed): a show whose page gives a date and no time is kept, and says its time
+isn't stated.*
+
 ## Context
 
 The survey found 14 distinct ways to read the 24 core sources. A few are structured: schema.org Event JSON-LD (Bell
@@ -68,3 +71,23 @@ engine as merged follows this amendment.
 6. **Model output without a full date-time is rejected and counted.** A clock-only start is dropped, never treated
    as midnight or today.
 
+## Amendment 2 — a date without a time (proposed 2026-12-29)
+
+Amendment 1's item 6 rejected a model row with no clock time, so that a missing time would never read as midnight. It did anyway.
+Told that a date alone is invalid, the model writes midnight or leaves the show out. JSON-LD with a date-only start was
+always stored as midnight. On 2026-12-29, 56 of 2,585 listings started at exactly midnight, and by their titles none was a midnight
+show. They read "12:00 AM", and left What's On at 2 AM on the day of the show.
+
+- **D1 — Midnight means the time isn't stated.** A single performance that starts at exactly 12:00 AM in New York is a day, not a
+  time. The app says "time not stated" and keeps the show until that day ends. This holds for every rung and for rows already
+  stored. A real midnight show loses its time this way. We accept that: its event page is one tap away, and none has been seen.
+- **D2 — A date alone is a listing** (replaces item 6 for dates). The model returns the date and nothing invented, and the show is kept. A
+  clock time with no date is still dropped.
+- **D3 — A missing time never replaces a known one** on the same day. An event page may give the time that the calendar page leaves out,
+  and the next look at the calendar mustn't erase it.
+- **D4 — One capture names a show once.** ADR-0002 Amendment 2's D3 joins a listing that has no identity of its own to a stored row. The same
+  rule now applies between two items on one page, before anything is stored.
+
+**Rejected:** a synced "time unknown" column, because it needs a permanent CloudKit field and a Production deploy to say what midnight
+already says; and following event pages for these shows (ADR-0003 Amendment 2), because most of the shows left, now that
+Kings Theatre's are read that way, come from 92NY and the Strand, which we can't read automatically.
