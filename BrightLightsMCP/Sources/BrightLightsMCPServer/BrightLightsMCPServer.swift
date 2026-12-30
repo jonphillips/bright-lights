@@ -812,6 +812,7 @@ public enum BrightLightsMCPServer {
         .split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
     }
     let query = words(title ?? "")
+    guard !hasTitle || !query.isEmpty else { throw ReadError("title needs at least one word.") }
     let listings = try Listing.canonical.fetchAll(db).map { $0.asAttending(latest[$0.id]) }.filter { listing in
       if hasTitle {
         let performers = (try? JSONDecoder().decode([String].self, from: Data(listing.performers.utf8))) ?? []

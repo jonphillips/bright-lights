@@ -123,6 +123,7 @@ struct BookingNightSheet: View {
   let selected: Date?
   let save: (Date?) -> Void
   @FetchAll private var stays: [Stay]
+  @Dependency(\.date.now) private var now
   @Environment(\.dismiss) private var dismiss
   @State private var day: Date = .now
   @State private var hasTime = false
@@ -172,7 +173,7 @@ struct BookingNightSheet: View {
       }
     }
     .onAppear {
-      let today = calendar.startOfDay(for: .now)
+      let today = calendar.startOfDay(for: now)
       day = selected.map { calendar.startOfDay(for: $0) }
         ?? days.first(where: { date in date >= today && stays.contains {
           calendar.startOfDay(for: $0.arrivesOn) <= date && StayWindows.lastDay(of: $0, calendar: calendar) >= date

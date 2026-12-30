@@ -157,17 +157,18 @@ public struct NextStayWindows: Sendable {
   }
 
   private static func listingItems(in window: Window, horizon: Date, context: ScoringContext) -> [Item] {
-    context.listings.compactMap { listing in
+    context.listings.compactMap { original in
+      let reaction = context.reactions[original.id]
+      let listing = original.asAttending(reaction)
       guard listing.status == .listed || listing.status == .soldOut,
         let source = context.sources[listing.sourceID] else { return nil }
-      let reaction = context.reactions[listing.id]
       guard reaction?.kind.isHidden != true, overlaps(listing, window: window, calendar: context.calendar),
         let weight = listingWeight(listing, reaction: reaction, source: source, taste: context.taste) else { return nil }
       let nightly = source.cadence.lowercased() == "nightly"
       guard !nightly || reaction != nil else { return nil }
       if let close = listing.closesAt, context.calendar.startOfDay(for: close) >= horizon { return nil }
       let reason = listingReason(listing, calendar: context.calendar)
-      return Item(value: .listing(listing), weight: weight, reason: reason, isClosing: listing.closesAt != nil,
+      return Item(value: .listing(original), weight: weight, reason: reason, isClosing: listing.closesAt != nil,
         date: listing.closesAt ?? listing.startsAt)
     }
   }

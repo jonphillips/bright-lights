@@ -122,13 +122,17 @@ public struct StayCalendarProjection: Sendable {
   }
 
   /// Whether an event names any listing or place. Home commitment filtering uses the same candidate search as the
-  /// stay plan, but considers every canonical listing rather than only listings with a household reaction.
+  /// stay plan, but considers every canonical performance rather than only listings with a household reaction. A run
+  /// matches by name alone on any of its days, so it counts only when we picked it.
   public static func hasMatchingCandidate(
-    event: CalendarObservedEvent, places: [Place], listings: [Listing], sources: [Source], calendar: Calendar
+    event: CalendarObservedEvent, places: [Place], listings: [Listing], sources: [Source],
+    reactions: [Reaction] = [], calendar: Calendar
   ) -> Bool {
     var newYork = calendar
     newYork.timeZone = TimeZone(identifier: "America/New_York") ?? calendar.timeZone
     let sourceNames = Dictionary(sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+    let latest = Dictionary(grouping: reactions, by: \.listingID).compactMapValues(WhatsOnProjection.latestReaction(in:))
+    let listings = listings.map { $0.asAttending(latest[$0.id]) }.filter { $0.closesAt == nil || latest[$0.id]?.kind.isPicked == true }
     return Self.days(for: event.temporal, calendar: newYork).contains { day in
       let candidates = Self.matchingCandidates(
         event: event, day: day, places: places, listings: listings, sourceNames: sourceNames, calendar: newYork

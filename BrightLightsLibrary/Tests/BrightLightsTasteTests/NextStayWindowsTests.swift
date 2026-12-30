@@ -257,6 +257,19 @@ struct NextStayWindowsTests {
     #expect(result.candidates.first?.stretch == nil)
   }
 
+  @Test func aBookedRunWithANightCountsOnlyOnThatNight() {
+    let source = source(cadence: "weekly")
+    let run = listing(source: source, title: "Invented run", date: date(2027, 2, 1), closesAt: date(2027, 3, 20))
+    let reaction = Reaction(id: UUID(), listingID: run.id, kind: .booked, updatedAt: date(2026, 12, 1),
+      attendsAt: date(2027, 2, 11))
+    let result = make(listings: [run], sources: [source], reactions: [reaction])
+
+    #expect(!result.candidates.isEmpty)
+    #expect(result.candidates.allSatisfy { $0.start <= date(2027, 2, 11) && $0.end >= date(2027, 2, 11) })
+    #expect(result.candidates.first?.items.first?.reason == "Invented run, Feb 11 · only then")
+    #expect(result.candidates.first?.items.first?.isClosing == false)
+  }
+
   private func make(
     listings: [Listing], sources: [Source], reactions: [Reaction] = [], tasteRecords: [TasteRecord] = [], places: [Place] = []
   ) -> NextStayWindows {

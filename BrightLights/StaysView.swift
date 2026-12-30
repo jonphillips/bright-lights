@@ -165,7 +165,7 @@ struct StaysView: View {
     NextStayWindows.make(
       listings: listings, sources: sources, reactions: reactions, tasteRecords: tasteRecords,
       places: places, stays: stays, blockedDays: HomeCommitments.blockedDays(
-        from: upcomingPair.shared, listings: listings, places: places, sources: sources, calendar: .newYork
+        from: upcomingPair.shared, listings: listings, places: places, sources: sources, reactions: reactions, calendar: .newYork
       ), today: dateNow, calendar: .newYork
     )
   }
@@ -435,7 +435,10 @@ private struct NextStayCandidateView: View {
         let sourceName = sources.first(where: { $0.id == listing.sourceID })?.name ?? "Unknown venue"
         let reaction = WhatsOnProjection.latestReaction(in: reactions.filter { $0.listingID == listing.id })
         NavigationLink {
-          ListingDetailView(item: WhatsOnItem(listing: listing, sourceName: sourceName, reaction: reaction, badge: nil))
+          ListingDetailView(item: WhatsOnItem(
+            listing: listing.asAttending(reaction), sourceName: sourceName, reaction: reaction, badge: nil,
+            originalListing: listing
+          ))
         } label: {
           Text(item.reason)
         }
