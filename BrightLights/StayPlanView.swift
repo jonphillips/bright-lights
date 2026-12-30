@@ -458,8 +458,8 @@ struct StayPlanView: View {
   private func recapListingItem(_ listing: Listing) -> WhatsOnItem {
     let reaction = WhatsOnProjection.latestReaction(in: reactions.filter { $0.listingID == listing.id })
     return WhatsOnItem(
-      listing: listing, sourceName: sources.first(where: { $0.id == listing.sourceID })?.name ?? "Unknown venue",
-      reaction: reaction, badge: nil
+      listing: listing.asAttending(reaction), sourceName: sources.first(where: { $0.id == listing.sourceID })?.name ?? "Unknown venue",
+      reaction: reaction, badge: nil, originalListing: listing
     )
   }
 
@@ -512,12 +512,12 @@ struct StayPlanView: View {
     saveDismissals(StayCalendarProjection.prunedDismissals(readDismissals(), now: dateNow, calendar: .newYork))
   }
 
-  private func markBooked(_ listingID: UUID) {
+  private func markBooked(_ listingID: UUID, _ night: Date?) {
     guard listings.contains(where: { $0.id == listingID }) else { return }
     let reaction = Reaction(
       id: UUID(), listingID: listingID, kind: .booked,
       note: reactions.first(where: { $0.listingID == listingID })?.note,
-      authorID: UUID(uuidString: currentPersonIDString), updatedAt: dateNow
+      authorID: UUID(uuidString: currentPersonIDString), updatedAt: dateNow, attendsAt: night
     )
     Task {
       do { try await database.write { db in try Reaction.upsertForListing(reaction, in: db) } }

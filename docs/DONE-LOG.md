@@ -3,6 +3,13 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-30 — Which night we’re going (`effort/booked-and-list-names-s2`)
+
+- **Result:** Runs can remember the night we booked or went, and chat can find shows by title or performer.
+- **Verification:** Ran against e0ed382 (pushed to origin/effort/booked-and-list-names-s2). Passed: scripts/app-tests StaysUITests; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled YES -parallel-testing-worker-count 3 -only-testing:BrightLightsTests -only-testing:Bright; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -only-testing:BrightLightsUITests/StaysUITests/testBookingARunPlacesItOnTheSelectedDay. Failed: none. scripts/verify passed: 91 simulator tests, package checks, lint and builds. One existing known issue.
+- **Waits:** 21 polls (0 short), 2.9M of 13.6M input
+- **Owed:** booked-and-list-names S2's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-30 — What's booked, and our names on lists (`effort/booked-and-list-names-s1`)
 
 - **Result:** Renamed and reordered the visit screens, counted calendar and table bookings in stay summaries, and showed place names with editable list ratings and iPad column titles.
@@ -17,7 +24,7 @@ History, newest first. The PR that completes a dispatch adds its entry naming it
   phone, the Eater, Infatuation and Times steps are still owed. The ★ step couldn't be done, because the keyboard has no ★, so
   it moves to booked-and-list-names' gate.
 - **Found:** a list row keeps the printed name after a join, a long list title runs over the map, and Coming up leaves out what's
-  booked on the calendar. All three are in [booked-and-list-names](efforts/booked-and-list-names.md).
+  booked on the calendar. All three are in [booked-and-list-names](efforts/archive/booked-and-list-names.md).
 
 ## 2026-12-29 — A show with no stated time says so (`effort/time-not-stated-s1`)
 

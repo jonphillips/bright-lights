@@ -18,6 +18,7 @@ public enum WhatsOnFilter: String, CaseIterable, Hashable, Sendable {
 
 public struct WhatsOnItem: Identifiable, Sendable {
   public let listing: Listing
+  public let originalListing: Listing
   public let sourceName: String
   public let reaction: Reaction?
   public let badge: String?
@@ -32,7 +33,8 @@ public struct WhatsOnItem: Identifiable, Sendable {
     }
   }
 
-  public init(listing: Listing, sourceName: String, reaction: Reaction?, badge: String?) {
+  public init(listing: Listing, sourceName: String, reaction: Reaction?, badge: String?, originalListing: Listing? = nil) {
+    self.originalListing = originalListing ?? listing
     self.listing = listing
     self.sourceName = sourceName
     self.reaction = reaction
@@ -163,8 +165,8 @@ public struct WhatsOnProjection: Sendable {
     let sourceNames = Dictionary(sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
     return listings.map { listing in
       let reaction = latestReaction[listing.id]
-      return WhatsOnItem(listing: listing, sourceName: sourceNames[listing.sourceID] ?? "Unknown venue",
-        reaction: reaction, badge: WhatsOnItem.badge(for: listing, reaction: reaction))
+      return WhatsOnItem(listing: listing.asAttending(reaction), sourceName: sourceNames[listing.sourceID] ?? "Unknown venue",
+        reaction: reaction, badge: WhatsOnItem.badge(for: listing, reaction: reaction), originalListing: listing)
     }
   }
 

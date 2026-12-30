@@ -29,7 +29,7 @@ private struct FindPlacesInput: Decodable, Sendable {
   var within: Int?
 }
 private struct StayInput: Decodable, Sendable { var stay: String? }
-private struct ListingsInput: Decodable, Sendable { var from: String?; var to: String?; var everything: Bool? }
+private struct ListingsInput: Decodable, Sendable { var title: String?; var from: String?; var to: String?; var everything: Bool? }
 private struct StayPlaceOutput: Encodable, Sendable {
   var name: String; var address: String?; var neighborhood: String?; var meal: String?; var visited: Bool
 }
@@ -215,7 +215,7 @@ public enum BrightLightsMCPServer {
 
   Call get_vocabulary first for labels. For a refresh, call places_to_refresh, look each place up, call stage_place_updates without asking, then offer the next batch. If staging fails, print BL-REFRESH v1 on a line followed by the same JSON. Use existing labels; invent no facets. Give each suggested place a reason. Never use generated, stock, or search-result images. Call stage_places instead of printing the set.
 
-  Call get_stay first for anything about a stay or a day. Use find_places with near for walking times; never guess them, and say when a time is estimated. For a given day, pass open_on; unknown hours are not closed, so say to check whether a place is open. Answers are text. Nothing is pinned from chat; Jon pins in the app. For places on several of our lists, call find_places with several_lists: true, adding not_yet: true for untried ones; they come back most lists first.
+  For a named show, use find_listings with title; never guess its month. Calendar events are absent from get_stay. For festival shows use the room for find_places near. Call get_stay first for anything about a stay or a day. Use find_places with near for walking times; never guess them, and say when a time is estimated. For a given day, pass open_on; unknown hours are not closed, so say to check whether a place is open. Answers are text. Nothing is pinned from chat; Jon pins in the app. For places on several of our lists, call find_places with several_lists: true, adding not_yet: true for untried ones; they come back most lists first.
 
   Stage one complete BL-PLACES v1 text. Example:
   BL-PLACES v1
@@ -295,15 +295,16 @@ public enum BrightLightsMCPServer {
           ? "Showing the first 40 of \(selection.places.count) matches. Narrow the filter to see more." : nil
         return .json(PlacesResult(places: outputs, total: selection.places.count, note: note))
       },
-      tool("get_stay", "Get the current or next stay, its booked shows and runs, and pinned places. A missing time means the show has no stated time. A warning means a booked show was cancelled or is no longer listed. Call first for stay or day questions. Pass a booked listing's venue to find_places's near.",
+      tool("get_stay", "Get the current or next stay, its booked shows and runs, and pinned places. A missing time means the show has no stated time. A warning means a booked show was cancelled or is no longer listed. Call first for stay or day questions. Calendar events are not included, so a missing show may still be on your calendar. For a festival show, pass its room to find_places’s near; otherwise pass the venue.",
         schema: schema(["stay": .object(["type": .string("string"),
           "description": .string("current, next, or a date (yyyy-MM-dd) within a stay. Default: the current stay, else the next.")])], required: [])) { input in
         let payload = try Self.decode(StayInput.self, from: input)
         return try read { db in try Self.getStay(payload, in: db, now: now()) }
       },
-      tool("find_listings", "Find listings we've reacted to (kept, interested, booked, went) in a date window; everything adds the rest of What's on. A missing time means no time was stated. Default window: the current stay, else the next, else two weeks from today.", schema: schema([
+      tool("find_listings", "Find listings by date or title. To find a show by name, search by title and never guess its month. Title searches include all upcoming listings unless dates are given. Without title, find reacted listings; everything adds the rest of What's on. A missing time means no time was stated. Default window: the current stay, else the next, else two weeks from today.", schema: schema([
+        "title": .object(["type": .string("string"), "description": .string("Words in the title or performers. Search without dates to find any upcoming show.")]),
         "from": .object(["type": .string("string"), "description": .string("First day, yyyy-MM-dd.")]),
-        "to": .object(["type": .string("string"), "description": .string("Last day, yyyy-MM-dd, inclusive. At most 62 days.")]),
+        "to": .object(["type": .string("string"), "description": .string("Last day, yyyy-MM-dd, inclusive. At most 62 days without a title.")]),
         "everything": .object(["type": .string("boolean"), "description": .string("Include listings with no reaction.")])
       ], required: [])) { input in
         let payload = try Self.decode(ListingsInput.self, from: input)
@@ -791,27 +792,40 @@ public enum BrightLightsMCPServer {
       if let next { return StayRules.departureDate(next.departure, arrival: next.arrivesOn, calendar: calendar) }
       return calendar.date(byAdding: .day, value: 13, to: today)!
     }()
+    let title = input.title?.trimmingCharacters(in: .whitespacesAndNewlines)
+    let hasTitle = title?.isEmpty == false
     let from = try input.from.map { value -> Date in
       guard let date = parseDate(value) else { throw ReadError("from must be a date in yyyy-MM-dd format.") }; return calendar.startOfDay(for: date)
-    } ?? calendar.startOfDay(for: defaultStart)
+    } ?? (hasTitle ? today : calendar.startOfDay(for: defaultStart))
     let to = try input.to.map { value -> Date in
       guard let date = parseDate(value) else { throw ReadError("to must be a date in yyyy-MM-dd format.") }; return calendar.startOfDay(for: date)
-    } ?? calendar.startOfDay(for: defaultEnd)
+    } ?? (hasTitle ? Date.distantFuture : calendar.startOfDay(for: defaultEnd))
     guard to >= from else { throw ReadError("to must be on or after from.") }
-    guard (calendar.dateComponents([.day], from: from, to: to).day ?? 0) < 62 else { throw ReadError("The listing window can't be longer than 62 days.") }
+    guard hasTitle || (calendar.dateComponents([.day], from: from, to: to).day ?? 0) < 62 else { throw ReadError("The listing window can't be longer than 62 days.") }
     let sources = try Source.where { $0.householdID.eq(household.id) }.fetchAll(db)
     let sourceByID = Dictionary(sources.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
     let reactions = try Reaction.fetchAll(db)
     // What's on's own rule for a listing's reaction: the latest, ties broken by ID.
     let latest = Dictionary(grouping: reactions, by: \.listingID).compactMapValues(WhatsOnProjection.latestReaction(in:))
-    let listings = try Listing.canonical.fetchAll(db).filter { listing in
+    func words(_ text: String) -> [String] {
+      text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+        .split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+    }
+    let query = words(title ?? "")
+    guard !hasTitle || !query.isEmpty else { throw ReadError("title needs at least one word.") }
+    let listings = try Listing.canonical.fetchAll(db).map { $0.asAttending(latest[$0.id]) }.filter { listing in
+      if hasTitle {
+        let performers = (try? JSONDecoder().decode([String].self, from: Data(listing.performers.utf8))) ?? []
+        let searchable = words(([listing.title] + performers).joined(separator: " "))
+        guard query.allSatisfy({ searchable.contains($0) }) else { return false }
+      }
       let starts = calendar.startOfDay(for: listing.startsAt)
       // A run that opened before the window and is still on inside it crosses, as it does in What's on.
       let overlaps = starts <= to && (starts >= from || listing.closesAt.map { calendar.startOfDay(for: $0) >= from } ?? false)
       return overlaps
         && (listing.status == .listed || listing.status == .soldOut)
         && WhatsOnProjection.isVisibleInWhatsOn(listing, reaction: latest[listing.id], now: now, calendar: calendar)
-        && (input.everything == true || latest[listing.id]?.kind.isPicked == true)
+        && (hasTitle || input.everything == true || latest[listing.id]?.kind.isPicked == true)
     }.sorted { $0.startsAt < $1.startsAt }
     let allCount = listings.count
     let result = listings.prefix(60).map { listing -> ListingOutput in

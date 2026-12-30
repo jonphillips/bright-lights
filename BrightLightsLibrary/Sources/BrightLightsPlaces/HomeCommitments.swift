@@ -7,7 +7,8 @@ import Foundation
 public enum HomeCommitments {
   /// Maps each New York day to the earliest home commitment's title on that day.
   public static func blockedDays(
-    from read: CalendarRead, listings: [Listing], places: [Place], sources: [Source], calendar: Calendar
+    from read: CalendarRead, listings: [Listing], places: [Place], sources: [Source],
+    reactions: [Reaction] = [], calendar: Calendar
   ) -> [Date: String] {
     guard case let .events(events) = read else { return [:] }
     var newYork = calendar
@@ -16,7 +17,7 @@ public enum HomeCommitments {
       event.availability == .busy && !event.isRecurring && !isBrightLightsEvent(event)
         && !StayCalendarSuggestions.isNewYorkEvent(event)
         && !StayCalendarProjection.hasMatchingCandidate(
-          event: event, places: places, listings: listings, sources: sources, calendar: newYork
+          event: event, places: places, listings: listings, sources: sources, reactions: reactions, calendar: newYork
         )
     }
     let dated = commitments.flatMap { event in

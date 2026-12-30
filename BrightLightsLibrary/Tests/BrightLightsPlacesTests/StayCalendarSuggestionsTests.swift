@@ -179,6 +179,29 @@ import Testing
     #expect(result[date(13)] == nil)
   }
 
+  @Test func aRunNobodyPickedDoesNotExcuseAHomeCommitment() {
+    let run = Listing(id: UUID(), sourceID: UUID(), stableKey: "run", title: "Springfield",
+      startsAt: date(1), closesAt: date(28), rung: .model, capturedBy: .mac)
+    let trip = CalendarObservedEvent(
+      id: "trip", title: "Springfield trip", startDate: date(12, 9), endDate: date(12, 11), isAllDay: false,
+      calendarTitle: "Home", calendar: ny, availability: .busy
+    )
+    let result = HomeCommitments.blockedDays(
+      from: .events([trip]), listings: [run], places: [], sources: [], calendar: ny
+    )
+    #expect(result[date(12)] == "Springfield trip")
+
+    func blocked(_ reaction: Reaction) -> [Date: String] {
+      HomeCommitments.blockedDays(
+        from: .events([trip]), listings: [run], places: [], sources: [], reactions: [reaction], calendar: ny
+      )
+    }
+    #expect(blocked(Reaction(id: UUID(), listingID: run.id, kind: .kept)).isEmpty)
+    #expect(blocked(Reaction(id: UUID(), listingID: run.id, kind: .booked, attendsAt: date(12, 9))).isEmpty)
+    // Booked for another night, so this event isn't the show.
+    #expect(blocked(Reaction(id: UUID(), listingID: run.id, kind: .booked, attendsAt: date(14, 19)))[date(12)] != nil)
+  }
+
   @Test func aWeekHoldingOnlyNewYorkEventsBlocksNoDay() {
     let flightIn = CalendarObservedEvent(
       id: "flight", title: "Flight BOS to JFK", startDate: date(16, 9), endDate: date(16, 11), isAllDay: false,

@@ -268,6 +268,39 @@ final class StaysUITests: BrightLightsUITestCase {
     XCTAssertEqual(show.frame.minY, scrolledTo, accuracy: 40, app.debugDescription)
   }
 
+  func testBookingARunPlacesItOnTheSelectedDay() {
+    let seedDate = Date()
+    let app = launchSeededApp(extraArguments: ["-BrightLightsNextStayUITest", "-BrightLightsRunNightUITest"], staySeedDate: seedDate)
+    selectSidebar("Next Visit", in: app)
+    let run = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fictional Run")).firstMatch
+    XCTAssertTrue(run.waitForExistence(timeout: 10), app.debugDescription)
+    run.tap()
+    let booked = app.buttons["Booked"]
+    XCTAssertTrue(booked.waitForExistence(timeout: 10), app.debugDescription)
+    booked.tap()
+    let day = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Day,")).firstMatch
+    XCTAssertTrue(day.waitForExistence(timeout: 10), app.debugDescription)
+    day.tap()
+    var ny = Calendar(identifier: .gregorian)
+    ny.timeZone = TimeZone(identifier: "America/New_York")!
+    let second = ny.date(byAdding: .day, value: 11, to: ny.startOfDay(for: seedDate))!
+    let label = second.formatted(Date.FormatStyle(timeZone: ny.timeZone).weekday(.wide).month().day())
+    let choice = app.buttons[label]
+    XCTAssertTrue(choice.waitForExistence(timeout: 10), app.debugDescription)
+    choice.tap()
+    app.buttons["Save"].tap()
+    selectSidebar("All Visits", in: app)
+    let card = app.descendants(matching: .any)["stay-card-00000000-0000-4000-8000-000000000701"].firstMatch
+    XCTAssertTrue(card.waitForExistence(timeout: 10), app.debugDescription)
+    card.tap()
+    let section = app.descendants(matching: .any)["stay-plan-day-\(Int(second.timeIntervalSince1970))"].firstMatch
+    XCTAssertTrue(section.waitForExistence(timeout: 10), app.debugDescription)
+    let dateLabel = second.formatted(Date.FormatStyle(date: .complete, time: .omitted, timeZone: ny.timeZone))
+    let booking = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@ AND label CONTAINS[c] %@",
+      "Fictional Run", dateLabel, "time not stated")).firstMatch
+    XCTAssertTrue(booking.waitForExistence(timeout: 10), app.debugDescription)
+  }
+
   func testMarkBookedBooksTheMatchedListing() {
     let app = launchCalendarApp(["-BrightLightsMarkBookedUITest"])
     selectSidebar("Next Visit", in: app)

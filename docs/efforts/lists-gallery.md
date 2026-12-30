@@ -9,7 +9,7 @@ and no real icon or photo is committed.
 - [ ] **S1** — One card, with its photos joined
 - [ ] **S2** — The publisher's icon
 
-**Order:** after [booked-and-list-names](booked-and-list-names.md) S1, which also edits `ListsView.swift`. S2 and that effort's S2 each add a synced field. When
+**Order:** after [booked-and-list-names](archive/booked-and-list-names.md) S1, which also edits `ListsView.swift`. S2 and that effort's S2 each add a synced field. When
 both have merged before the next TestFlight build, one Production deploy covers them.
 
 ## What Jon saw (iPad, 2026-12-30)

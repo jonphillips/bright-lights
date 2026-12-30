@@ -54,11 +54,12 @@ public struct TasteRecord: Identifiable, Equatable, Sendable {
       let source = try Source.find(listing.sourceID).fetchOne(db) else { return }
     let id = id(householdID: source.householdID, sourceRegistryID: source.registryID, stableKey: listing.stableKey)
     let existing = try TasteRecord.find(id).fetchOne(db)
+    let attended = listing.asAttending(reaction)
     let record = TasteRecord(
       id: id, householdID: source.householdID, sourceRegistryID: source.registryID,
       sourceName: source.name, stableKey: listing.stableKey, title: listing.title,
-      performers: listing.performers, room: listing.room, startsAt: listing.startsAt,
-      closesAt: listing.closesAt, kind: reaction.kind, suggestion: existing?.suggestion ?? suggestion, note: reaction.note,
+      performers: listing.performers, room: listing.room, startsAt: attended.startsAt,
+      closesAt: attended.closesAt, kind: reaction.kind, suggestion: existing?.suggestion ?? suggestion, note: reaction.note,
       authorID: reaction.authorID, firstDecidedAt: existing?.firstDecidedAt ?? reaction.updatedAt,
       updatedAt: reaction.updatedAt
     )

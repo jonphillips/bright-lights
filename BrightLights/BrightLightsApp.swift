@@ -744,6 +744,14 @@ private func seedNavigationUITestData(householdID: UUID, includeCrashList: Bool,
       title: "Fictional Stay Option", startsAt: day.addingTimeInterval(19 * 3600),
       rung: .adapter, capturedBy: .browser, firstSeenAt: now, updatedAt: now)
     try Listing.upsert { Listing.Draft(option) }.execute(db)
+    if ProcessInfo.processInfo.arguments.contains("-BrightLightsRunNightUITest") {
+      let id = UUID(uuidString: "00000000-0000-4000-8000-000000000705")!
+      let run = Listing(id: id, sourceID: sourceID, stableKey: "fictional-run",
+        title: "Fictional Run", startsAt: day, closesAt: calendar.date(byAdding: .day, value: 3, to: day),
+        rung: .model, capturedBy: .browser)
+      try Listing.upsert { Listing.Draft(run) }.execute(db)
+      try Reaction.upsert { Reaction.Draft(Reaction(id: id, listingID: id, kind: .kept)) }.execute(db)
+    }
     if ProcessInfo.processInfo.arguments.contains("-BrightLightsUntimedShowUITest") {
       let id = UUID(uuidString: "00000000-0000-4000-8000-000000000704")!
       let show = Listing(id: id, sourceID: sourceID, stableKey: "fictional-untimed",

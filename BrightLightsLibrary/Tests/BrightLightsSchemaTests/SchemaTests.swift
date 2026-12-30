@@ -1381,6 +1381,30 @@ struct SchemaTests {
     }
   }
 
+  @Test func migrationV25PreservesExistingReactions() async throws {
+    let legacy = try SQLiteData.defaultDatabase(configuration: Configuration())
+    let migrator = BrightLightsDatabaseMigrations.makeMigrator()
+    try migrator.migrate(legacy, upTo: "Add try for a table v24")
+    try await legacy.write { db in
+      try db.execute(sql: """
+        INSERT INTO households (id, name, createdAt) VALUES ('h', 'Household', '2001-01-01T00:00:00.000Z');
+        INSERT INTO sources (id, householdID, registryID, name, type, priority, area, mode, method, listingURL,
+          registeredHosts, excludedHosts, cadence, lastCheckOutcome, consecutiveFailures, createdAt)
+        VALUES ('s', 'h', 'source', 'Source', 'venue', 'core', 'NYC', 'manual', 'manual', 'https://example.test',
+          '[]', '[]', 'weekly', 'never', 0, '2001-01-01T00:00:00.000Z');
+        INSERT INTO listings (id, sourceID, stableKey, title, performers, startsAt, status, rung, capturedBy, firstSeenAt, updatedAt)
+        VALUES ('l', 's', 'run', 'Run', '[]', '2001-01-01T00:00:00.000Z', 'listed', 'model', 'mac',
+          '2001-01-01T00:00:00.000Z', '2001-01-01T00:00:00.000Z');
+        INSERT INTO reactions (id, listingID, kind, updatedAt) VALUES ('r', 'l', 'booked', '2001-01-01T00:00:00.000Z');
+        """)
+    }
+    try migrator.migrate(legacy)
+    try await legacy.read { db in
+      let count = try Int.fetchOne(db, sql: "SELECT count(*) FROM reactions WHERE id = 'r' AND kind = 'booked' AND attendsAt IS NULL")
+      #expect(count == 1)
+    }
+  }
+
   @Test func migrationV8AddsNullableTasteSuggestion() async throws {
     try await database.read { db in
       let columns = try db.columns(in: "tasteRecords")
@@ -2248,6 +2272,35 @@ struct SchemaTests {
     let bytes = withUnsafeBytes(of: expected.uuid) { Array($0) }
     #expect(bytes[6] >> 4 == 8)
     #expect(bytes[8] >> 6 == 2)
+  }
+
+  @Test func attendingNightSurvivesWentAndClearsOnKept() async throws {
+    let sourceID = UUID()
+    try await createSource(id: sourceID)
+    var run = try makeListing(sourceID: sourceID, key: "night", title: "Invented Run")
+    run.closesAt = run.startsAt.addingTimeInterval(4 * 86_400)
+    let listing = run
+    let night = listing.startsAt.addingTimeInterval(86_400 + 3600)
+    try await database.write { db in
+      try Listing.insert { Listing.Draft(listing) }.execute(db)
+      func react(_ kind: ReactionKind, night: Date? = nil) throws {
+        try Reaction.upsertForListing(Reaction(id: UUID(), listingID: listing.id, kind: kind, attendsAt: night), in: db)
+      }
+      func stored() throws -> Reaction? { try Reaction.where { $0.listingID.eq(listing.id) }.fetchOne(db) }
+      try react(.booked, night: night)
+      try react(.went)
+      #expect(try stored()?.attendsAt == night)
+      let record = try #require(try TasteRecord.fetchAll(db).first { $0.stableKey == "night" })
+      #expect(record.startsAt == night)
+      #expect(record.closesAt == nil)
+      try react(.kept)
+      #expect(try stored()?.attendsAt == nil)
+      let single = Listing(id: UUID(), sourceID: sourceID, stableKey: "single", title: "Single",
+        startsAt: night, rung: .model, capturedBy: .mac)
+      try Listing.insert { Listing.Draft(single) }.execute(db)
+      try Reaction.upsertForListing(Reaction(id: UUID(), listingID: single.id, kind: .booked, attendsAt: night), in: db)
+      #expect(try Reaction.where { $0.listingID.eq(single.id) }.fetchOne(db)?.attendsAt == nil)
+    }
   }
 
   @Test func reactionsUpsertTasteRecordAndPreserveFirstDecisionTime() async throws {

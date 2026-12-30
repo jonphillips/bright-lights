@@ -15,6 +15,18 @@ struct StayPlanProjectionTests {
     ny.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
   }
 
+  @Test func bookedRunAppearsOnItsSelectedNight() {
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 3, 10), departure: .booked(date(2027, 3, 12)))
+    let run = Listing(id: UUID(), sourceID: UUID(), stableKey: "run", title: "Invented Run",
+      startsAt: date(2027, 3, 9), closesAt: date(2027, 3, 14), rung: .model, capturedBy: .mac)
+    let reaction = Reaction(id: UUID(), listingID: run.id, kind: .booked, attendsAt: date(2027, 3, 11, 19))
+    let plan = StayPlanProjection(stay: stay, stays: [stay], places: [], planItems: [], visits: [],
+      listings: [run], sources: [], reactions: [reaction], now: date(2027, 3, 10), calendar: ny)
+    #expect(plan.days[1].bookings.map(\.id) == [run.id])
+    #expect(plan.days[1].bookings.first?.listing.startsAt == reaction.attendsAt)
+    #expect(plan.running.isEmpty)
+  }
+
   @Test func datedErrandsBelongToEachStayDayIncludingArrivalAndDeparture() {
     let stayID = UUID()
     let stay = StayDayRange(stayID: stayID, days: date(2027, 3, 12)...date(2027, 3, 14))

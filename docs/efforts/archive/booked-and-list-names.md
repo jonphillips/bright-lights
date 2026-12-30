@@ -3,8 +3,8 @@
 Status: Ready
 Summary: The sidebar reads Next Visit, All Visits (was Stays), Possible Bookings (was Coming up), then the rest. Anything on the calendar during a stay counts as booked, so All Visits says "3 booked · 1 option", and Possible Bookings drops its second list of the stays. A list shows a place under our name, and says "Listed as …" only when the list's name is really different. Editing an entry offers ★, ★★ and ★★★ to tap, and it opens from the place too. A long list title stays in its column instead of running over the map. Then a second PR: a booking in a show with several nights remembers our night, so it lands on its day in the stay, and the chat can find a show by name. That one adds a synced field to reactions, and Jon deploys it.
 
-**Implements:** [ADR-0008 Amendment 5](../decisions/0008-the-stay-plan.md), [ADR-0011 Amendment 7](../decisions/0011-place-lists.md) and
-[ADR-0002 Amendment 3](../decisions/0002-shared-data-model.md). Two dispatches, one PR each, S1 first. S1 changes no schema. Every fixture is invented.
+**Implements:** [ADR-0008 Amendment 5](../../decisions/0008-the-stay-plan.md), [ADR-0011 Amendment 7](../../decisions/0011-place-lists.md) and
+[ADR-0002 Amendment 3](../../decisions/0002-shared-data-model.md). Two dispatches, one PR each, S1 first. S1 changes no schema. Every fixture is invented.
 
 - [x] **S1** — What's booked, and our names on lists
 - [ ] **S2** — Which night we're going

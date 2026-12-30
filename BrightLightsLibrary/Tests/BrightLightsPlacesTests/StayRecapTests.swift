@@ -14,6 +14,24 @@ import Testing
     calendar.date(from: DateComponents(year: 2027, month: 2, day: day, hour: hour))!
   }
 
+  @Test func selectedNightPlacesLiveAndArchivedShowsInTheStay() {
+    let household = UUID()
+    let stay = Stay(id: UUID(), householdID: household, arrivesOn: date(2, hour: 0), departure: .booked(date(5, hour: 0)))
+    let run = Listing(id: UUID(), sourceID: UUID(), stableKey: "run", title: "Invented Run",
+      startsAt: date(1, hour: 0), closesAt: date(6, hour: 0), rung: .model, capturedBy: .mac)
+    let night = date(3, hour: 19)
+    let reaction = Reaction(id: UUID(), listingID: run.id, kind: .went, attendsAt: night)
+    let record = TasteRecord(id: UUID(), householdID: household, sourceRegistryID: "venue", sourceName: "Venue",
+      stableKey: "run", title: run.title, performers: "[]", startsAt: night, kind: .went,
+      firstDecidedAt: night, updatedAt: night)
+    func recap(_ listings: [Listing], _ records: [TasteRecord]) -> StayRecap {
+      StayRecap.make(stay: stay, listings: listings, reactions: [reaction], tasteRecords: records, sources: [],
+        visits: [], places: [], facets: [], labels: [], assignments: [], lists: [], entries: [], calendar: calendar)
+    }
+    #expect(recap([run], []).shows.first?.listing?.id == run.id)
+    #expect(recap([], [record]).shows.map(\.title) == [run.title])
+  }
+
   @Test func summarizesShowsVisitsLabelsListsRegularsAndInterestedShows() {
     let householdID = UUID()
     let stay = Stay(id: UUID(), householdID: householdID, arrivesOn: date(2, hour: 0), departure: .booked(date(5, hour: 0)))

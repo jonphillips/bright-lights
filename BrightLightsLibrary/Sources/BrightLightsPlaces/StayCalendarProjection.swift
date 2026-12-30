@@ -80,11 +80,10 @@ public struct StayCalendarProjection: Sendable {
           (old.updatedAt == reaction.updatedAt && old.id.uuidString > reaction.id.uuidString) { continue }
       latestReaction[reaction.listingID] = reaction
     }
-    let listed = listings.filter { listing in
+    let listed = listings.map { $0.asAttending(latestReaction[$0.id]) }.filter { listing in
       guard let kind = latestReaction[listing.id]?.kind else { return false }
       return kind == .kept || kind == .interested || kind == .booked || kind == .went
     }
-    let bookedIDs = Set(latestReaction.values.filter { $0.kind == .booked || $0.kind == .went }.map(\.listingID))
     let rows = events.filter { event in !(event.notes.map(BookingCalendarPlan.markerIsPresent) ?? false) }
       .flatMap { event -> [(Date, Row)] in
         Self.days(for: event.temporal, calendar: newYork).compactMap { day in
@@ -92,7 +91,7 @@ public struct StayCalendarProjection: Sendable {
           let dismissedKey = Self.dismissalKey(for: event)
           let candidates = Self.matches(
             event: event, day: day, places: places, listings: listed, sourceNames: sourceNames,
-            bookedIDs: bookedIDs, calendar: newYork
+            reactions: latestReaction, calendar: newYork
           )
           let isDismissed = dismissed.contains(dismissedKey)
           let offer: Offer? = isDismissed ? nil : candidates.offer
@@ -123,13 +122,17 @@ public struct StayCalendarProjection: Sendable {
   }
 
   /// Whether an event names any listing or place. Home commitment filtering uses the same candidate search as the
-  /// stay plan, but considers every canonical listing rather than only listings with a household reaction.
+  /// stay plan, but considers every canonical performance rather than only listings with a household reaction. A run
+  /// matches by name alone on any of its days, so it counts only when we picked it.
   public static func hasMatchingCandidate(
-    event: CalendarObservedEvent, places: [Place], listings: [Listing], sources: [Source], calendar: Calendar
+    event: CalendarObservedEvent, places: [Place], listings: [Listing], sources: [Source],
+    reactions: [Reaction] = [], calendar: Calendar
   ) -> Bool {
     var newYork = calendar
     newYork.timeZone = TimeZone(identifier: "America/New_York") ?? calendar.timeZone
     let sourceNames = Dictionary(sources.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+    let latest = Dictionary(grouping: reactions, by: \.listingID).compactMapValues(WhatsOnProjection.latestReaction(in:))
+    let listings = listings.map { $0.asAttending(latest[$0.id]) }.filter { $0.closesAt == nil || latest[$0.id]?.kind.isPicked == true }
     return Self.days(for: event.temporal, calendar: newYork).contains { day in
       let candidates = Self.matchingCandidates(
         event: event, day: day, places: places, listings: listings, sourceNames: sourceNames, calendar: newYork
@@ -183,7 +186,7 @@ public struct StayCalendarProjection: Sendable {
 
   private static func matches(
     event: CalendarObservedEvent, day: Date, places: [Place], listings: [Listing], sourceNames: [UUID: String],
-    bookedIDs: Set<UUID>, calendar: Calendar
+    reactions: [UUID: Reaction], calendar: Calendar
   ) -> (listingID: UUID?, placeID: UUID?, offer: Offer?) {
     let candidates = matchingCandidates(
       event: event, day: day, places: places, listings: listings, sourceNames: sourceNames, calendar: calendar
@@ -192,7 +195,8 @@ public struct StayCalendarProjection: Sendable {
     let placeCandidates = candidates.places
     guard listingCandidates.count <= 1 else { return (nil, nil, nil) }
     if let listing = listingCandidates.first {
-      if bookedIDs.contains(listing.id) { return (listing.id, nil, nil) }
+      let kind = reactions[listing.id]?.kind
+      if kind == .went || (kind == .booked && listing.closesAt == nil) { return (listing.id, nil, nil) }
       return (listing.id, nil, .markBooked(listing.id))
     }
     guard placeCandidates.count <= 1 else { return (nil, nil, nil) }
@@ -209,9 +213,13 @@ public struct StayCalendarProjection: Sendable {
     let texts = [event.title, event.location ?? ""].map(normalized)
     let eventStart = start(for: event.temporal, calendar: calendar)
     let listingCandidates = listings.filter { listing in
-      guard let eventStart, calendar.isDate(listing.startsAt, inSameDayAs: day),
-        calendar.isDate(eventStart, inSameDayAs: day)
-      else { return false }
+      guard let eventStart, calendar.isDate(eventStart, inSameDayAs: day) else { return false }
+      if let close = listing.closesAt {
+        guard calendar.startOfDay(for: listing.startsAt) <= day, day <= calendar.startOfDay(for: close) else { return false }
+        let names = [listing.title, firstPerformer(listing.performers)].compactMap { $0 }.map(normalized).filter { !$0.isEmpty }
+        return names.contains { name in texts.contains(where: { containsWords(name, in: $0) }) }
+      }
+      guard calendar.isDate(listing.startsAt, inSameDayAs: day) else { return false }
       if case .day = listing.time {
         let names = [listing.title, firstPerformer(listing.performers)].compactMap { $0 }.map(normalized).filter { !$0.isEmpty }
         return names.contains { name in texts.contains(where: { containsWords(name, in: $0) }) }
