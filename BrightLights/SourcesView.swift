@@ -119,7 +119,7 @@ struct SourceDetailView: View {
         ForEach(listings) { listing in
           VStack(alignment: .leading) {
             Text(listing.title)
-            Text("\(listing.startsAt.formatted()) · \(listing.status.rawValue)")
+            Text("\(ListingDisplay.listingDate(listing)) · \(listing.status.rawValue)")
               .font(.caption).foregroundStyle(.secondary)
           }
         }
@@ -314,7 +314,7 @@ private struct ClearedListingsView: View {
         List(clearedListings) { listing in
           VStack(alignment: .leading, spacing: 3) {
             Text(listing.title).font(.headline)
-            Text(listing.startsAt.formatted(date: .abbreviated, time: .shortened))
+            Text(ListingDisplay.listingDate(listing))
               .font(.caption).foregroundStyle(.secondary)
           }
           .swipeActions(edge: .trailing) {
@@ -354,7 +354,7 @@ private enum ClearedListingRows {
     let latest = Dictionary(grouping: reactions, by: \.listingID)
       .compactMapValues { WhatsOnProjection.latestReaction(in: $0) }
     let clearedIDs = Set(latest.values.filter { $0.kind == .cleared }.map(\.listingID))
-    return listings.filter { clearedIDs.contains($0.id) && ($0.closesAt ?? $0.startsAt) >= now }
+    return listings.filter { clearedIDs.contains($0.id) && $0.end >= now }
   }
 
   static func latestReaction(for listingID: Listing.ID, in reactions: [Reaction]) -> Reaction? {

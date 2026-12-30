@@ -96,7 +96,12 @@ public extension Listing {
     if calendarAuthoritative, capturedBy == .browser, let current, current.capturedBy == .mac, let end = current.closesAt {
       return (current.startsAt, end, current.rung)
     }
+    if case let .day(date) = item.time, let current, current.closesAt == nil,
+      case .performance = current.time, ExtractedListing.Time.startOfNewYorkDay(current.startsAt) == date {
+      return (current.startsAt, nil, current.rung)
+    }
     switch item.time {
+    case let .day(date): return (date, nil, rung)
     case let .run(opens, closes): return (opens, closes, rung)
     case let .performance(date): return (date, nil, rung)
     }
@@ -107,7 +112,7 @@ public extension Listing {
   ) throws -> ListingReconcileCounts {
     var counts = ListingReconcileCounts()
     let live = try Listing.where { $0.sourceID.eq(sourceID) }.fetchAll(db).filter {
-      $0.capturedBy == .mac && $0.status != .missing && ($0.closesAt ?? $0.startsAt) > now
+      $0.capturedBy == .mac && $0.status != .missing && ($0.end > now || $0.end == now)
     }
     let missing = live.filter { !returnedKeys.contains($0.stableKey) }
     // Since 2026-11-26 this would stop 9 checks, none valid; the largest honest change was 13% of 445.
@@ -146,7 +151,7 @@ public extension Listing {
     }
     func start(_ time: ExtractedListing.Time) -> Date {
       switch time {
-      case let .performance(date): date
+      case let .day(date), let .performance(date): date
       case let .run(opens, _): opens
       }
     }

@@ -51,6 +51,25 @@ struct RoundsAndBrowserCaptureTests {
     #expect(stored.1.isEmpty)
   }
 
+  @Test func browserCaptureJoinsHashAndLinkedEventOnOnePage() async throws {
+    let householdID = try await database.write { try Household.ensureDefault(in: $0, sharing: { _ in .private }).id }
+    let source = Source(id: UUID(), householdID: householdID, registryID: "invented-twins", name: "Invented Hall",
+      type: "venue", priority: "", area: "", mode: .manual, method: "browser",
+      listingURL: "https://hall.example/calendar", registeredHosts: "[]", cadence: "weekly")
+    try await database.write { db in try Source.insert { Source.Draft(source) }.execute(db) }
+    let html = """
+      <script type="application/ld+json">
+      [{"@type":"Event","name":"Invented Show","startDate":"2027-02-04T19:00:00-05:00","url":"https://hall.example/show"},
+       {"@type":"Event","name":"Invented Show","startDate":"2027-02-04T19:00:00-05:00"}]
+      </script>
+      """
+    let report = try await BrowserCapture().capture(source: source, pageURL: URL(string: source.listingURL)!,
+      html: html, in: database, now: Date(timeIntervalSince1970: 1_800_000_000))
+    #expect(report.newListings == 1)
+    let rows = try await database.read { db in try Listing.where { $0.sourceID.eq(source.id) }.fetchAll(db) }
+    #expect(rows.count == 1)
+  }
+
   @Test func atgCalendarIsReadByMac() async throws {
     let householdID = try await database.write { try Household.ensureDefault(in: $0, sharing: { _ in .private }).id }
     let source = Source(id: UUID(), householdID: householdID, registryID: "kings-theatre", name: "Kings Theatre",

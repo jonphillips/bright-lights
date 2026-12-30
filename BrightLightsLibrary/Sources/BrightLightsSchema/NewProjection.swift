@@ -28,7 +28,7 @@ public struct NewProjection: Sendable {
         && !reactedIDs.contains(listing.id)
         && !tasteRecordIDs.contains(tasteRecordID)
         && (listing.status == .listed || listing.status == .soldOut)
-        && (listing.closesAt ?? listing.startsAt) >= now
+        && listing.end >= now
     }
     let bySource = Dictionary(grouping: unscreened, by: \.sourceID)
     groups = activeSources.compactMap { source in

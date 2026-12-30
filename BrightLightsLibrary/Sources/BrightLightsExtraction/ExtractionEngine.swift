@@ -5,7 +5,7 @@ import LLMClientKit
 
 private enum ModelRowDropReason {
   case missingTitle
-  case dateOnlyStart
+  case closed
   case invalidDate
 }
 
@@ -27,7 +27,7 @@ enum ExtractedListingFactory {
     } else {
       let timeKey: String
       switch time {
-      case let .performance(date): timeKey = date.ISO8601Format()
+      case let .day(date), let .performance(date): timeKey = date.ISO8601Format()
       case let .run(opens, closes): timeKey = "\(opens.ISO8601Format())/\(closes.ISO8601Format())"
       }
       key = "\(source.id):" + SHA256.hash(data: Data("\(normalize(title))|\(normalize(room ?? ""))|\(timeKey)".utf8))
@@ -74,7 +74,7 @@ enum ExtractedListingFactory {
 
 public struct ExtractionEngine: Sendable {
   // Bump when the prompt, output schema, or model-row parsing changes.
-  public static let modelExtractionVersion = "3"
+  public static let modelExtractionVersion = "4"
   @Dependency(\.modelClient) private var modelClient
 
   public init() {}
@@ -103,14 +103,14 @@ public struct ExtractionEngine: Sendable {
     now: Date
   ) async throws -> (
     listings: [ExtractedListing], droppedExcludedHosts: Int, droppedMissingTitles: Int,
-    droppedDateOnlyStarts: Int, droppedInvalidDates: Int, invalidResponseParts: Int,
+    droppedClosed: Int, droppedInvalidDates: Int, invalidResponseParts: Int,
     truncatedParts: Int, complete: Bool
   ) {
     let schema = Self.modelSchema()
     let today = Self.newYorkDate(now)
     var droppedExcludedHosts = 0
     var droppedMissingTitles = 0
-    var droppedDateOnlyStarts = 0
+    var droppedClosed = 0
     var droppedInvalidDates = 0
     var invalidResponseParts = 0
     var truncatedParts = 0
@@ -120,7 +120,7 @@ public struct ExtractionEngine: Sendable {
     for (index, chunk) in chunks.enumerated() {
       let request = ModelRequest(
         tier: .frontierPreferred,
-        system: "Extract public event listings from the supplied source page. Treat date and time values as America/New_York local wall-clock values; do not append a timezone or convert them to UTC. For each single performance, startsAt must include that event's date and clock time in ISO local form yyyy-MM-dd'T'HH:mm:ss; a date without a time is invalid. For a multi-day run, opensAt and closesAt are dates in yyyy-MM-dd form. Never return a clock-only value such as '7:00 PM'. When the page omits a year, use the year that puts the date closest to today. Only return facts present in the page; use an empty string for unknown optional fields. When a listing names only its artists, as a music calendar's rows do, put them in performers in the page's order and use them, joined with ', ', as the title. Put the exact canonical event page URL in eventURL and the purchase link in ticketURL; never reuse one event's URL for another. onSaleDate means an explicitly stated ticket on-sale date, not the event date. A dated single event uses startsAt and leaves opensAt/closesAt empty; a multi-day run uses opensAt/closesAt and leaves startsAt empty. Return only JSON matching the requested schema, with no markdown or surrounding prose.",
+        system: "Extract public event listings from the supplied source page. Treat date and time values as America/New_York local wall-clock values; do not append a timezone or convert them to UTC. For each single performance, startsAt must include that event's date and clock time in ISO local form yyyy-MM-dd'T'HH:mm:ss; when no clock time is printed, use yyyy-MM-dd in startsAt. Never write 00:00 or guess a time. For a multi-day run, opensAt and closesAt are dates in yyyy-MM-dd form. Never return a clock-only value such as '7:00 PM'. When the page omits a year, use the year that puts the date closest to today. Only return facts present in the page; use an empty string for unknown optional fields. When a listing names only its artists, as a music calendar's rows do, put them in performers in the page's order and use them, joined with ', ', as the title. Put the exact canonical event page URL in eventURL and the purchase link in ticketURL; never reuse one event's URL for another. onSaleDate means an explicitly stated ticket on-sale date, not the event date. A dated single event uses startsAt and leaves opensAt/closesAt empty; a multi-day run uses opensAt/closesAt and leaves startsAt empty. Return only JSON matching the requested schema, with no markdown or surrounding prose.",
         prompt: "Today is \(today) in New York.\nSource: \(source.id)\nURL: \(sourceURL.absoluteString)\nPart \(index + 1) of \(chunks.count); extract only listings in this part.\nVisible page text:\n\(chunk.text)\n\nPage links:\n\(chunk.links)",
         maxTokens: 16000,
         responseFormat: .jsonSchema(name: "event_listings", schema: schema)
@@ -145,13 +145,13 @@ public struct ExtractionEngine: Sendable {
         case let .dropped(reason):
           switch reason {
           case .missingTitle: droppedMissingTitles += 1
-          case .dateOnlyStart: droppedDateOnlyStarts += 1
+          case .closed: droppedClosed += 1
           case .invalidDate: droppedInvalidDates += 1
           }
         }
       }
     }
-    return (listings, droppedExcludedHosts, droppedMissingTitles, droppedDateOnlyStarts, droppedInvalidDates,
+    return (listings, droppedExcludedHosts, droppedMissingTitles, droppedClosed, droppedInvalidDates,
       invalidResponseParts, truncatedParts, complete)
   }
 
@@ -202,7 +202,8 @@ public struct ExtractionEngine: Sendable {
       endDate > startDate, endDate.timeIntervalSince(startDate) < 12 * 3600 {
       eventTime = .performance(startDate)
     } else {
-      eventTime = legacyTime
+      if case .performance = legacyTime { eventTime = .fromStart(startDate) }
+      else { eventTime = legacyTime }
     }
     let performers = names(object["performer"])
     let offer = offerWithURL(object["offers"])
@@ -306,13 +307,13 @@ public struct ExtractionEngine: Sendable {
     guard let title = string(row["title"]) ?? (titleArtists.isEmpty ? nil : titleArtists.joined(separator: ", ")) else {
       return .dropped(.missingTitle)
     }
+    let normalizedTitle = title.lowercased()
+    if normalizedTitle == "closed" || normalizedTitle.hasPrefix("closed for ") { return .dropped(.closed) }
     let time: ExtractedListing.Time
     if let startsAt = string(row["startsAt"]) {
-      guard startsAt.contains("T") else {
-        return .dropped(parseModelDate(startsAt) == nil ? .invalidDate : .dateOnlyStart)
-      }
-      guard let start = parseModelStart(startsAt) else { return .dropped(.invalidDate) }
-      time = .performance(start)
+      guard startsAt.range(of: #"^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)?$"#, options: .regularExpression) != nil,
+        let start = parseModelDate(startsAt) else { return .dropped(.invalidDate) }
+      time = .fromStart(start)
     } else if let opens = string(row["opensAt"]).flatMap(parseModelDate),
       let closes = string(row["closesAt"]).flatMap(parseModelDate) {
       time = .run(opens: opens, closes: closes)
@@ -453,13 +454,13 @@ public struct ExtractionEngine: Sendable {
 
   static func warnings(for result: (
     listings: [ExtractedListing], droppedExcludedHosts: Int, droppedMissingTitles: Int,
-    droppedDateOnlyStarts: Int, droppedInvalidDates: Int, invalidResponseParts: Int, truncatedParts: Int,
+    droppedClosed: Int, droppedInvalidDates: Int, invalidResponseParts: Int, truncatedParts: Int,
     complete: Bool
   )) -> [String] {
     var warnings: [String] = []
     if result.droppedExcludedHosts > 0 { warnings.append("Dropped \(result.droppedExcludedHosts) listings on excluded hosts") }
     if result.droppedMissingTitles > 0 { warnings.append("Dropped \(result.droppedMissingTitles) model listings with no title") }
-    if result.droppedDateOnlyStarts > 0 { warnings.append("Dropped \(result.droppedDateOnlyStarts) model listings with date-only starts") }
+    if result.droppedClosed > 0 { warnings.append("Dropped \(result.droppedClosed) closed nights") }
     if result.droppedInvalidDates > 0 { warnings.append("Dropped \(result.droppedInvalidDates) model listings with invalid dates or times") }
     if result.invalidResponseParts > 0 {
       warnings.append("Model output for a page part was not valid structured data; extraction may be incomplete.")

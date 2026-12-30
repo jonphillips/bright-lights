@@ -194,7 +194,7 @@ struct StayPlanView: View {
                         }
                         VStack(alignment: .leading, spacing: 3) {
                           Text(item.listing.title).font(.headline)
-                          Text("\(ListingDisplay.newYorkDateTime(item.listing.startsAt)) · \(item.sourceName)")
+                          Text("\(event?.start.map(ListingDisplay.newYorkDateTime) ?? ListingDisplay.listingDate(item.listing)) · \(item.sourceName)")
                             .font(.subheadline).foregroundStyle(.secondary)
                             .modifier(ListingGettingHome(listing: item.listing, style: .row))
                           if let badge = item.badge { Text(badge).font(.caption).foregroundStyle(.orange) }

@@ -52,6 +52,19 @@ import Testing
     )
   }
 
+  @Test func dateOnlyListingMatchesTitleButNotVenueAlone() {
+    let current = stay()
+    let hall = source(UUID(), "Invented Hall")
+    let show = Listing(id: UUID(), sourceID: hall.id, stableKey: "show", title: "Invented Play",
+      startsAt: date(2), rung: .model, capturedBy: .mac)
+    let matching = event("match", "Invented Play", start: date(2, 19), location: "Invented Hall")
+    let venueOnly = event("venue", "Dinner", start: date(2, 19), location: "Invented Hall")
+    let rows = projection(.events([matching, venueOnly]), stay: current, listings: [show], reactions: [Reaction(id: UUID(), listingID: show.id, kind: .kept)],
+      sources: [hall]).days[1].events
+    #expect(rows.first { $0.event.id == "match" }?.matchedListingID == show.id)
+    #expect(rows.first { $0.event.id == "venue" }?.matchedListingID == nil)
+  }
+
   @Test func shownDatesIncludeOnlyListingsAndUnmatchedCalendarEventsFromStart() {
     func row(_ day: Int, matched: Bool = false) -> StayCalendarProjection.Row {
       StayCalendarProjection.Row(

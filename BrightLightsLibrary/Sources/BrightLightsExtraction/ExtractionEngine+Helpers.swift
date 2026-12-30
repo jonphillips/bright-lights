@@ -59,7 +59,41 @@ extension ExtractionEngine {
 
   static func deduplicated(_ listings: [ExtractedListing]) -> [ExtractedListing] {
     var seenKeys = Set<String>()
-    return listings.filter { seenKeys.insert($0.stableKey).inserted }
+    let unique = listings.filter { seenKeys.insert($0.stableKey).inserted }
+    func start(_ time: ExtractedListing.Time) -> Date {
+      switch time {
+      case let .day(date), let .performance(date): date
+      case let .run(opens, _): opens
+      }
+    }
+    func title(_ value: String) -> String {
+      value.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+    }
+    func compatible(_ lhs: String?, _ rhs: String?) -> Bool {
+      guard let lhs, let rhs else { return true }
+      return title(lhs) == title(rhs)
+    }
+    var result = unique
+    var dropped = Set<Int>()
+    for index in unique.indices where isHashKey(unique[index].stableKey, sourceID: String(unique[index].stableKey.split(separator: ":").dropLast().joined(separator: ":"))) {
+      let hash = unique[index]
+      let matches = unique.indices.filter { other in
+        guard other != index, !dropped.contains(other) else { return false }
+        let candidate = unique[other]
+        let sourceID = candidate.stableKey.split(separator: ":").dropLast().joined(separator: ":")
+        return !isHashKey(candidate.stableKey, sourceID: sourceID)
+          && title(candidate.title) == title(hash.title) && start(candidate.time) == start(hash.time)
+          && compatible(candidate.room, hash.room)
+      }
+      guard matches.count == 1, let match = matches.first else { continue }
+      if result[match].room == nil { result[match].room = hash.room }
+      if result[match].ticketURL == nil { result[match].ticketURL = hash.ticketURL }
+      if result[match].onSaleDate == nil { result[match].onSaleDate = hash.onSaleDate }
+      if result[match].performers.isEmpty { result[match].performers = hash.performers }
+      if result[match].status == .listed { result[match].status = hash.status }
+      dropped.insert(index)
+    }
+    return result.indices.filter { !dropped.contains($0) }.map { result[$0] }
   }
 
   static func hasExcludedHost(_ value: String?, in excludedHosts: [String]) -> Bool {

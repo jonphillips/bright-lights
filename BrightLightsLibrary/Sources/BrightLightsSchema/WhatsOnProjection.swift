@@ -191,7 +191,6 @@ public struct WhatsOnProjection: Sendable {
     let today = calendar.startOfDay(for: now)
     let arrival = calendar.startOfDay(for: stay.arrivesOn)
     let firstDay = max(today, arrival)
-    let performanceStart = max(now.addingTimeInterval(-2 * 60 * 60), arrival)
     let title = StayWindows.title(stay, calendar: calendar)
     let items = visibleItems(items(listings: CoveredListing.uncovered(listings, sources: sources), sources: sources, reactions: reactions), now: now, calendar: calendar)
     let end = StayWindows.lastDay(of: stay, calendar: calendar)
@@ -200,7 +199,8 @@ public struct WhatsOnProjection: Sendable {
       return WhatsOnStayGroup(stay: stay, title: title, days: [], running: [])
     }
     let afterDisplayEnd = calendar.date(byAdding: .day, value: 1, to: displayEnd)!
-    let performances = items.filter { $0.listing.closesAt == nil && $0.listing.startsAt >= performanceStart && $0.listing.startsAt < afterDisplayEnd }
+    let performances = items.filter { $0.listing.closesAt == nil && isOn($0.listing, at: now, calendar: calendar)
+      && $0.listing.startsAt >= arrival && $0.listing.startsAt < afterDisplayEnd }
     let extraDate = stay.departureKind == .booked ? nil : calendar.date(byAdding: .day, value: 1, to: end)
     let days = dayGroups(performances.filter { item in
       guard let extraDate else { return true }
@@ -261,9 +261,8 @@ public struct WhatsOnProjection: Sendable {
   }
 
   private static func isOn(_ listing: Listing, at now: Date, calendar: Calendar) -> Bool {
-    if let closes = listing.closesAt {
-      return closes >= calendar.startOfDay(for: now)
-    }
+    if listing.closesAt != nil { return listing.end > now }
+    if case .day = listing.time { return listing.end > now }
     return listing.startsAt >= now.addingTimeInterval(-2 * 60 * 60)
   }
 

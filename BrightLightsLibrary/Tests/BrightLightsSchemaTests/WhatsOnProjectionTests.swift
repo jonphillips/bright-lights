@@ -18,6 +18,22 @@ struct WhatsOnProjectionTests {
     Listing(id: UUID(), sourceID: sourceID, stableKey: title, title: title, onSaleAt: onSale, startsAt: start, closesAt: close, status: status, rung: .model, capturedBy: .mac)
   }
 
+  @Test func dateOnlyShowsLastThroughTheirNewYorkDay() {
+    let day = date(2027, 3, 14)
+    let sourceID = UUID()
+    let unknown = listing("Date only", start: day, sourceID: sourceID)
+    let timed = listing("Timed", start: date(2027, 3, 14, 10), sourceID: sourceID)
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: day, departure: .booked(day))
+    let source = Source(id: sourceID, householdID: UUID(), registryID: "sample", name: "Venue", type: "venue",
+      priority: "", area: "", mode: .manual, method: "", listingURL: "https://example.com", registeredHosts: "[]", cadence: "")
+    let late = date(2027, 3, 14, 23)
+    let projection = WhatsOnProjection(listings: [unknown, timed], sources: [source], stays: [stay], reactions: [], now: late, calendar: ny)
+    #expect(projection.whileHere.group?.days.flatMap(\.items).map(\.listing.title) == ["Date only"])
+    let tomorrow = WhatsOnProjection(listings: [unknown], sources: [source], stays: [], reactions: [],
+      now: date(2027, 3, 15), calendar: ny)
+    #expect(tomorrow.showEverythingByWeek.isEmpty)
+  }
+
   @Test func bookedTentativeAndOpenStayBoundaries() {
     let today = date(2027, 3, 10, 12)
     let booked = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(2027, 3, 10), departure: .booked(date(2027, 3, 12)))

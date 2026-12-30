@@ -643,6 +643,7 @@ struct CaptureScreen: View {
 
   private func listingDate(_ listing: ExtractedListing) -> String {
     switch listing.time {
+    case let .day(date): date.formatted(date: .abbreviated, time: .omitted) + " · time not stated"
     case let .performance(date): date.formatted(date: .abbreviated, time: .shortened)
     case let .run(opens, closes): "\(opens.formatted(date: .abbreviated, time: .omitted)) – \(closes.formatted(date: .abbreviated, time: .omitted))"
     }

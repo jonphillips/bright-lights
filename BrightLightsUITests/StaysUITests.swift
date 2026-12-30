@@ -385,6 +385,17 @@ final class StaysUITests: BrightLightsUITestCase {
     }
   }
 
+  func testBookedShowWithoutTimeSaysTimeNotStated() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsNextStayUITest", "-BrightLightsUntimedShowUITest"])
+    selectSidebar("Next visit", in: app)
+    let row = app.descendants(matching: .any).matching(NSPredicate(
+      format: "label CONTAINS[c] %@ AND label CONTAINS[c] %@", "Invented Untimed Show", "time not stated"
+    )).firstMatch
+    for _ in 0..<8 where !row.exists { scrollTripList(in: app) }
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertFalse(row.label.contains("12:00 AM"), app.debugDescription)
+  }
+
   func testWhileHereListsEveryDayWithOptionsLast() {
     let seedDate = Date()
     let app = launchCalendarApp(["-BrightLightsTripPlanUITest"], seedDate: seedDate)
