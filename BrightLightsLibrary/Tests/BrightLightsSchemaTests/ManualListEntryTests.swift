@@ -66,7 +66,9 @@ struct ManualListEntryTests {
       untouchedRating.blurb = "New blurb"
       try PlaceListOperations.editEntry(id, fields: untouchedRating, now: date, in: db)
       #expect(try PlaceListEntry.find(duplicateEntry.id).fetchOne(db)?.ratingAsListed == "★★")
-      try PlaceListOperations.editEntry(id, fields: .init(nameAsListed: "Lantern"), now: date, in: db)
+      var clearedRating = PlaceListEntryFields(edited)
+      clearedRating.ratingAsListed = nil
+      try PlaceListOperations.editEntry(id, fields: clearedRating, now: date, in: db)
       #expect(try PlaceListEntry.find(duplicateEntry.id).fetchOne(db)?.ratingAsListed == nil)
       let copies = try PlaceListEntry.where { $0.placeID.eq(place.id) }.fetchAll(db)
       let lists = try PlaceList.where { $0.householdID.eq(household.id) }.fetchAll(db)

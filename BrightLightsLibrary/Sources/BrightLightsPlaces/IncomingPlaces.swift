@@ -357,24 +357,41 @@ public enum PlaceListNames {
     let folded = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
       .replacingOccurrences(of: "’", with: "'")
     let cleaned = folded.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) || $0 == "'" ? String($0) : " " }.joined()
-    let words = cleaned.split(whereSeparator: \.isWhitespace).map(String.init)
+    let words = cleaned.split(whereSeparator: \.isWhitespace).map {
+      String($0).trimmingCharacters(in: CharacterSet(charactersIn: "'"))
+    }.filter { !$0.isEmpty }
     return words.first == "the" ? Array(words.dropFirst()) : words
   }
 
   public static func differ(place: String, listed: String) -> Bool {
-    func forms(_ words: [String]) -> Set<String> {
-      let phrase = words.joined(separator: " ")
-      return Set(["", " "].map { replacement in
-        phrase.replacingOccurrences(of: "'", with: replacement)
+    func render(_ words: [String], apostrophe: String) -> (String, Set<Int>, Set<Int>) {
+      var text = "", starts: Set<Int> = [], ends: Set<Int> = []
+      var offset = 0
+      for word in words {
+        let part = word.replacingOccurrences(of: "'", with: apostrophe)
           .split(whereSeparator: \.isWhitespace).joined(separator: " ")
-      })
+        guard !part.isEmpty else { continue }
+        if !text.isEmpty { text += " "; offset += 1 }
+        starts.insert(offset)
+        text += part
+        offset += part.utf8.count
+        ends.insert(offset)
+      }
+      return (text, starts, ends)
     }
     func contains(_ longer: [String], _ shorter: [String]) -> Bool {
       guard !shorter.isEmpty else { return longer.isEmpty }
-      let target = forms(shorter)
-      for start in longer.indices {
-        for end in (start + 1)...longer.count {
-          if !forms(Array(longer[start..<end])).isDisjoint(with: target) { return true }
+      let targets = Set(["", " "].map { render(shorter, apostrophe: $0).0 })
+      for variant in ["", " "] {
+        let (text, starts, ends) = render(longer, apostrophe: variant)
+        for target in targets where !target.isEmpty {
+          var search = text.startIndex..<text.endIndex
+          while let range = text.range(of: target, range: search) {
+            let start = text[..<range.lowerBound].utf8.count
+            let end = start + text[range].utf8.count
+            if starts.contains(start) && ends.contains(end) { return true }
+            search = range.upperBound..<text.endIndex
+          }
         }
       }
       return false

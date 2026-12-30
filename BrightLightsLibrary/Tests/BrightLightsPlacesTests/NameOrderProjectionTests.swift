@@ -26,6 +26,8 @@ import Testing
     #expect(!PlaceListNames.differ(place: "D’Angelo Cafe", listed: "DAngelo Cafe"))
     #expect(!PlaceListNames.differ(place: "L’Artusi", listed: "L Artusi"))
     #expect(PlaceListNames.differ(place: "O’Malley’s Pub", listed: "Malley’s Pub"))
+    #expect(!PlaceListNames.differ(place: "'The Café'", listed: "Cafe Greenpoint"))
+    #expect(PlaceListNames.differ(place: "Lantern", listed: Array(repeating: "Cafe", count: 400).joined(separator: " ")))
     #expect(PlaceListNames.differ(place: "Bom", listed: "Bombay Kitchen"))
     #expect(PlaceListNames.starsAvailable(ratings: []))
     #expect(PlaceListNames.starsAvailable(ratings: ["★", "★★"]))

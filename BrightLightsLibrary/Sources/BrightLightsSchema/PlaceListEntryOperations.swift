@@ -62,7 +62,9 @@ public enum PlaceListEntryError: Error { case blankName, invalidList }
 public struct PlaceListEntryFields: Equatable, Sendable {
   public var nameAsListed: String
   public var rank: Int? = nil
-  public var ratingAsListed: String? = nil
+  public var ratingAsListed: String? = nil {
+    didSet { ratingEdited = true }
+  }
   public var ratingEdited = true
   public var detailsAsListed: String? = nil
   public var blurb: String? = nil
