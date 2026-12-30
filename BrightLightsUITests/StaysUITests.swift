@@ -139,6 +139,14 @@ final class StaysUITests: BrightLightsUITestCase {
     XCTAssertTrue(day.label.hasSuffix("; 1 option"), app.debugDescription)
   }
 
+  func testCalendarEventCountsAsBookedWithoutAReaction() {
+    let app = launchCalendarApp(["-BrightLightsCalendarBookingUITest"])
+    selectSidebar("All Visits", in: app)
+    let summary = app.descendants(matching: .any)["stay-summary-00000000-0000-4000-8000-000000000701"].firstMatch
+    XCTAssertTrue(summary.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(summary.label.contains("1 booked"), app.debugDescription)
+  }
+
   func testComingUpOpensNextTrip() {
     let seedDate = Date()
     let app = launchSeededApp(extraArguments: ["-BrightLightsNextStayUITest"], staySeedDate: seedDate)

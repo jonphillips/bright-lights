@@ -92,7 +92,7 @@ final class SettingsUITests: BrightLightsUITestCase {
       let list = app.staticTexts[listTitle]
       XCTAssertTrue(list.waitForExistence(timeout: 10))
       list.tap()
-      XCTAssertTrue(app.navigationBars[listTitle].waitForExistence(timeout: 10))
+      XCTAssertTrue(app.descendants(matching: .any)["list-column-title"].waitForExistence(timeout: 10))
 
       selectSidebar("Settings", in: app)
       openSettingsAndRelaunch(in: app)

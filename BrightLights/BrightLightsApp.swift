@@ -483,7 +483,7 @@ private func seedDossierUITestData(householdID: UUID, in db: Database) throws {
       pageURL: "https://example.com/fable-guide-\(index)", importedAt: now, createdAt: now, updatedAt: now)
     try PlaceList.upsert { PlaceList.Draft(list) }.execute(db)
     let entry = PlaceListEntry(id: PlaceListEntry.id(listID: list.id, placeID: places[1].id),
-      listID: list.id, placeID: places[1].id, rank: index + 1, nameAsListed: places[1].name,
+      listID: list.id, placeID: places[1].id, rank: index + 1, nameAsListed: ProcessInfo.processInfo.arguments.contains("-BrightLightsListNamesUITest") ? places[1].name.lowercased() : places[1].name,
       blurb: "A fictional recommendation from the guide.", firstSeenOn: now, createdAt: now, updatedAt: now)
     try PlaceListEntry.upsert { PlaceListEntry.Draft(entry) }.execute(db)
   }
@@ -601,6 +601,9 @@ private func calendarUITestEvents() -> [CalendarObservedEvent] {
     )
   }
   var events: [CalendarObservedEvent] = []
+  if arguments.contains("-BrightLightsCalendarBookingUITest") {
+    events.append(event("Invented Calendar Booking", day: 0, hour: 18))
+  }
   if arguments.contains("-BrightLightsMarkBookedUITest") {
     events.append(event("An Invented Night", day: 0, hour: 19, location: "Fictional Navigation Test Source"))
   }

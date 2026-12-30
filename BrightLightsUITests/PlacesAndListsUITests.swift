@@ -2,6 +2,24 @@ import XCTest
 
 @MainActor
 final class PlacesAndListsUITests: BrightLightsUITestCase {
+  func testListShowsPlaceNameAndEditsStars() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsDossierUITest", "-BrightLightsListNamesUITest"])
+    selectSidebar("Lists", in: app)
+    app.staticTexts["Fictional Supper Guide"].tap()
+    let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "The Fable Room")).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    row.press(forDuration: 1)
+    let edit = app.buttons["Edit Entry…"]
+    XCTAssertTrue(edit.waitForExistence(timeout: 10), app.debugDescription)
+    edit.tap()
+    let stars = app.buttons["★★"]
+    XCTAssertTrue(stars.waitForExistence(timeout: 10), app.debugDescription)
+    stars.tap()
+    app.buttons["Save"].tap()
+    let rated = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "The Fable Room", "★★")).firstMatch
+    XCTAssertTrue(rated.waitForExistence(timeout: 10), app.debugDescription)
+  }
+
   func testTryingForTableFromDetailAndFilter() {
     let app = launchSeededApp(extraArguments: ["-BrightLightsDossierUITest"])
     selectSidebar("Places", in: app)
@@ -164,7 +182,7 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     selectSidebar("Lists", in: app)
 
     app.staticTexts[secondListTitle].tap()
-    XCTAssertTrue(app.navigationBars[secondListTitle].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.descendants(matching: .any)["list-column-title"].waitForExistence(timeout: 10), app.debugDescription)
     app.navigationBars.buttons["BackButton"].tap()
     XCTAssertTrue(app.navigationBars["Lists"].waitForExistence(timeout: 10), app.debugDescription)
   }
@@ -197,7 +215,7 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
       (abs(card.frame.minY - firstList.frame.minY) < card.frame.height && card.frame.minX < firstList.frame.minX),
       app.debugDescription)
     card.tap()
-    XCTAssertTrue(app.navigationBars["On several lists"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.descendants(matching: .any)["list-column-title"].waitForExistence(timeout: 10), app.debugDescription)
     let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
       "The Fable Room", "On 2 lists:")).firstMatch
     let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.42, dy: 0.76))
@@ -259,7 +277,7 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     let card = app.descendants(matching: .any)["several-lists-card"].firstMatch
     XCTAssertTrue(card.waitForExistence(timeout: 10), app.debugDescription)
     card.tap()
-    XCTAssertTrue(app.navigationBars["On several lists"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.descendants(matching: .any)["list-column-title"].waitForExistence(timeout: 10), app.debugDescription)
     return app
   }
 
@@ -281,7 +299,7 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     let app = launchSeededApp(extraArguments: ["-BrightLightsNavigationCrashTest"])
     selectSidebar("Lists", in: app)
     app.staticTexts[listTitle].tap()
-    XCTAssertTrue(app.navigationBars[listTitle].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.descendants(matching: .any)["list-column-title"].waitForExistence(timeout: 10), app.debugDescription)
     markPlaceLater(in: app)
     app.staticTexts[mapPlaceTitle].tap()
     openPlaceFromCard(in: app)
@@ -293,7 +311,7 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     let app = launchSeededApp(extraArguments: ["-BrightLightsNavigationCrashTest"])
     selectSidebar("Lists", in: app)
     app.staticTexts[listTitle].tap()
-    XCTAssertTrue(app.navigationBars[listTitle].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.descendants(matching: .any)["list-column-title"].waitForExistence(timeout: 10), app.debugDescription)
     markPlaceLater(in: app)
 
     let pin = app.buttons["lists-map-pin-\(testPlaceID)"]
