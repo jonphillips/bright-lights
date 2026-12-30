@@ -38,8 +38,21 @@ extension PlaceListOperations {
   public static func editEntry(_ entryID: UUID, fields: PlaceListEntryFields, now: Date, in db: Database) throws {
     guard var entry = try PlaceListEntry.find(entryID).fetchOne(db),
       let list = try PlaceList.find(entry.listID).fetchOne(db) else { throw PlaceListEntryError.invalidList }
-    entry.apply(try fields.normalized(for: list), now: now)
+    var normalized = try fields.normalized(for: list)
+    if !fields.ratingEdited { normalized.ratingAsListed = entry.ratingAsListed }
+    entry.apply(normalized, now: now)
     try PlaceListEntry.upsert { PlaceListEntry.Draft(entry) }.execute(db)
+    if fields.ratingEdited && normalized.ratingAsListed == nil {
+      let lists = try PlaceList.where { $0.householdID.eq(list.householdID) }.fetchAll(db)
+      let survivors = PlaceListSurvivors.survivorIDs(in: lists)
+      let copies = try PlaceListEntry.where { $0.placeID.eq(entry.placeID) }.fetchAll(db)
+      for var copy in copies where copy.id != entry.id && copy.ratingAsListed != nil
+        && survivors[copy.listID] != nil && survivors[copy.listID] == survivors[list.id] {
+        copy.ratingAsListed = nil
+        copy.updatedAt = now
+        try PlaceListEntry.upsert { PlaceListEntry.Draft(copy) }.execute(db)
+      }
+    }
   }
 
 }
@@ -49,7 +62,10 @@ public enum PlaceListEntryError: Error { case blankName, invalidList }
 public struct PlaceListEntryFields: Equatable, Sendable {
   public var nameAsListed: String
   public var rank: Int? = nil
-  public var ratingAsListed: String? = nil
+  public var ratingAsListed: String? = nil {
+    didSet { ratingEdited = true }
+  }
+  public var ratingEdited = true
   public var detailsAsListed: String? = nil
   public var blurb: String? = nil
   public var pageURL: String? = nil
@@ -63,6 +79,7 @@ public struct PlaceListEntryFields: Equatable, Sendable {
   public init(_ entry: PlaceListEntry) {
     self.init(nameAsListed: entry.nameAsListed, rank: entry.rank, ratingAsListed: entry.ratingAsListed,
       detailsAsListed: entry.detailsAsListed, blurb: entry.blurb, pageURL: entry.pageURL)
+    ratingEdited = false
   }
 
   fileprivate func normalized(for list: PlaceList) throws -> Self {

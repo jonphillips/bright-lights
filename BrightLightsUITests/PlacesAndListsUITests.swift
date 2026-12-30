@@ -2,6 +2,52 @@ import XCTest
 
 @MainActor
 final class PlacesAndListsUITests: BrightLightsUITestCase {
+  func testListShowsPlaceNameAndEditsStars() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsDossierUITest", "-BrightLightsListNamesUITest"])
+    selectSidebar("Lists", in: app)
+    app.staticTexts["Fictional Supper Guide"].tap()
+    let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "The Fable Room")).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    row.press(forDuration: 1)
+    let edit = app.buttons["Edit Entry…"]
+    XCTAssertTrue(edit.waitForExistence(timeout: 10), app.debugDescription)
+    edit.tap()
+    let stars = app.buttons["★★"]
+    XCTAssertTrue(stars.waitForExistence(timeout: 10), app.debugDescription)
+    stars.tap()
+    app.buttons["Save"].tap()
+    let rated = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "The Fable Room", "★★")).firstMatch
+    XCTAssertTrue(rated.waitForExistence(timeout: 10), app.debugDescription)
+    let title = app.staticTexts["list-column-title"]
+    XCTAssertEqual(title.label, "Fictional Supper Guide")
+    XCTAssertFalse(app.navigationBars.staticTexts["Fictional Supper Guide"].exists, "The column has the title, so the bar doesn't")
+  }
+
+  func testDossierEditOffersStarsByTheWholeListsRatings() {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let app = launchSeededApp(extraArguments: ["-BrightLightsDossierUITest", "-BrightLightsListNamesUITest"])
+    selectSidebar("Places", in: app)
+    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "The Fable Room")).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    row.tap()
+    // Neither guide rates this place. The Night Guide rates another one 8.4, and the Supper Guide rates none.
+    for (list, offersStars) in [(611, false), (610, true)] {
+      let badge = app.buttons[String(format: "place-list-badge-00000000-0000-4000-8000-%012d", list)]
+      XCTAssertTrue(badge.waitForExistence(timeout: 10), app.debugDescription)
+      let detail = app.descendants(matching: .any)["place-detail-sheet"].firstMatch
+      for _ in 0..<4 where !badge.isHittable { detail.swipeUp() }
+      badge.press(forDuration: 1)
+      let edit = app.buttons["Edit Entry…"]
+      XCTAssertTrue(edit.waitForExistence(timeout: 10), app.debugDescription)
+      edit.tap()
+      XCTAssertTrue(app.textFields["list-entry-rating"].waitForExistence(timeout: 10), app.debugDescription)
+      XCTAssertEqual(app.buttons["★★"].waitForExistence(timeout: 2), offersStars, app.debugDescription)
+      app.buttons["Cancel"].firstMatch.tap()
+      XCTAssertTrue(app.textFields["list-entry-rating"].waitForNonExistence(timeout: 10), app.debugDescription)
+    }
+  }
+
   func testTryingForTableFromDetailAndFilter() {
     let app = launchSeededApp(extraArguments: ["-BrightLightsDossierUITest"])
     selectSidebar("Places", in: app)

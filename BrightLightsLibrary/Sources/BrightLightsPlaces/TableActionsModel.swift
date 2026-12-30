@@ -43,7 +43,7 @@ public struct GotItDraft: Identifiable, Equatable, Sendable {
   }
 }
 
-/// Got it, Not this time and taking either back, from Coming up and a stay's plan.
+/// Got it, Not this time and taking either back, from Possible Bookings and a stay's plan.
 @MainActor
 @Observable
 public final class TableActionsModel {

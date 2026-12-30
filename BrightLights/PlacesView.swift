@@ -1355,6 +1355,7 @@ struct PlaceDetailView: View {
   @State private var showingDelete = false
   @State private var showingMerge = false
   @State private var addingList: PlaceList?
+  @State private var editingListEntry: PlaceListEntry?
   @State private var confirmingHoursReset = false
   @State private var errorMessage: String?
   @State private var isEditing = false
@@ -1455,7 +1456,8 @@ struct PlaceDetailView: View {
         }.sorted(by: PlaceList.order)
         Section("Lists") {
           ForEach(ordered) { membership in
-            if let entry = allListEntries.first(where: { $0.listID == membership.list.id && $0.leftOn == nil }) {
+            if let entry = PlaceListSurvivors.entriesBySurvivor(lists: allLists, entries: allListEntries)[membership.list.id]?
+              .first(where: { $0.placeID == place.id && $0.leftOn == nil }) {
               membershipEntry(entry, listID: membership.list.id, title: membership.badgeText)
             }
           }
@@ -1482,13 +1484,16 @@ struct PlaceDetailView: View {
         Label(title, systemImage: "list.bullet").font(.headline)
       }
       .accessibilityIdentifier("place-list-badge-\(listID.uuidString)")
-      Text("\(entry.rank.map { "\($0). " } ?? "")\(entry.nameAsListed)").font(.subheadline.weight(.semibold))
+      if PlaceListNames.differ(place: currentPlace.name, listed: entry.nameAsListed) {
+        Text("Listed as \(entry.nameAsListed)").font(.caption).foregroundStyle(.secondary)
+      }
       if let details = entry.detailsAsListed { Text(details).font(.subheadline).foregroundStyle(.secondary) }
       if let blurb = entry.blurb, !blurb.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
         Text(blurb).font(.body)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
+    .contextMenu { Button("Edit Entry…") { editingListEntry = entry } }
   }
 
   private var editForm: some View {
@@ -1695,6 +1700,11 @@ struct PlaceDetailView: View {
           close()
           router.openPlace(kept.id)
         }
+      }
+    }
+    .sheet(item: $editingListEntry) { entry in
+      if let list = allLists.first(where: { $0.id == entry.listID }) {
+        NavigationStack { EditListEntryEditor(list: list, entry: entry) }
       }
     }
     .sheet(item: $addingList) { list in
@@ -2270,6 +2280,28 @@ struct PlaceMapFilterKey: Equatable {
 }
 
 /// Add to list… from a place: the page choices come from every entry on the list, not only this place's.
+/// Reads the whole list for its ratings and pages: the dossier's own entries are only this place's.
+private struct EditListEntryEditor: View {
+  let list: PlaceList
+  let entry: PlaceListEntry
+  @FetchAll private var entries: [PlaceListEntry]
+  @State private var model = ListsModel()
+
+  init(list: PlaceList, entry: PlaceListEntry) {
+    self.list = list
+    self.entry = entry
+    let listID = list.id
+    _entries = FetchAll(PlaceListEntry.where { $0.listID.eq(listID) })
+  }
+
+  var body: some View {
+    ListEntryEditor(fields: .init(entry), pages: PlaceListPages.pages(of: list, entries: entries),
+      ratings: entries.filter { $0.leftOn == nil }.compactMap(\.ratingAsListed)) { fields in
+      try await model.editEntry(entryID: entry.id, fields: fields)
+    }
+  }
+}
+
 private struct AddToListEditor: View {
   let list: PlaceList
   let place: Place
@@ -2285,7 +2317,7 @@ private struct AddToListEditor: View {
   }
 
   var body: some View {
-    ListEntryEditor(fields: .init(nameAsListed: place.name), pages: PlaceListPages.pages(of: list, entries: entries)) { fields in
+    ListEntryEditor(fields: .init(nameAsListed: place.name), pages: PlaceListPages.pages(of: list, entries: entries), ratings: entries.filter { $0.leftOn == nil }.compactMap(\.ratingAsListed)) { fields in
       let date = dateNow, placeID = place.id, listID = list.id
       try await database.write { db in
         try PlaceListOperations.addEntry(fields, placeID: placeID, listID: listID, now: date, in: db)

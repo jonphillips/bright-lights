@@ -91,8 +91,8 @@ public struct WhatsOnProjection: Sendable {
     /// The tab's title, which follows what the tab shows.
     public var title: String {
       switch self {
-      case .here: "Current visit"
-      case .next, .noStay: "Next visit"
+      case .here: "Current Visit"
+      case .next, .noStay: "Next Visit"
       }
     }
   }

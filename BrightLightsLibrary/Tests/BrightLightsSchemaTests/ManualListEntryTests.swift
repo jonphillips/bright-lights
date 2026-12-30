@@ -56,6 +56,26 @@ struct ManualListEntryTests {
         try PlaceListOperations.editEntry(id, fields: .init(nameAsListed: " \n"), now: date, in: db)
       }
       #expect(try PlaceListEntry.find(id).fetchOne(db) == edited)
+      let duplicate = PlaceList(id: UUID(), householdID: household.id, title: "Glow copy", pageURL: list.pageURL,
+        importedAt: date, createdAt: date, updatedAt: date)
+      try PlaceList.insert { PlaceList.Draft(duplicate) }.execute(db)
+      let duplicateEntry = PlaceListEntry(id: UUID(), listID: duplicate.id, placeID: place.id,
+        rank: nil, nameAsListed: "Lantern", ratingAsListed: "★★", firstSeenOn: date, createdAt: date, updatedAt: date)
+      try PlaceListEntry.insert { PlaceListEntry.Draft(duplicateEntry) }.execute(db)
+      var untouchedRating = PlaceListEntryFields(edited)
+      untouchedRating.blurb = "New blurb"
+      try PlaceListOperations.editEntry(id, fields: untouchedRating, now: date, in: db)
+      #expect(try PlaceListEntry.find(duplicateEntry.id).fetchOne(db)?.ratingAsListed == "★★")
+      var clearedRating = PlaceListEntryFields(edited)
+      clearedRating.ratingAsListed = nil
+      try PlaceListOperations.editEntry(id, fields: clearedRating, now: date, in: db)
+      #expect(try PlaceListEntry.find(duplicateEntry.id).fetchOne(db)?.ratingAsListed == nil)
+      let copies = try PlaceListEntry.where { $0.placeID.eq(place.id) }.fetchAll(db)
+      let lists = try PlaceList.where { $0.householdID.eq(household.id) }.fetchAll(db)
+      #expect(PlaceListSurvivors.entriesBySurvivor(lists: lists, entries: copies).values.flatMap { $0 }
+        .allSatisfy { $0.ratingAsListed == nil })
+      try PlaceListEntry.find(duplicateEntry.id).delete().execute(db)
+      try PlaceList.find(duplicate.id).delete().execute(db)
       let map = MapPlace(id: UUID(), name: "Lantern", latitude: 40.7, longitude: -73.9, mapItemIdentifier: "lantern")
       let row = PlaceListImportEntry(place: map, kind: .food, rank: 1, nameAsListed: "Lantern")
       let read = try PlaceListOperations.importList(householdID: household.id, listID: UUID(), title: "Glow",

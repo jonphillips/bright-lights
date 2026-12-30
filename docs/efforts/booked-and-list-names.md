@@ -6,7 +6,7 @@ Summary: The sidebar reads Next Visit, All Visits (was Stays), Possible Bookings
 **Implements:** [ADR-0008 Amendment 5](../decisions/0008-the-stay-plan.md), [ADR-0011 Amendment 7](../decisions/0011-place-lists.md) and
 [ADR-0002 Amendment 3](../decisions/0002-shared-data-model.md). Two dispatches, one PR each, S1 first. S1 changes no schema. Every fixture is invented.
 
-- [ ] **S1** — What's booked, and our names on lists
+- [x] **S1** — What's booked, and our names on lists
 - [ ] **S2** — Which night we're going
 
 ## What Jon saw (iPad, 2026-12-30)

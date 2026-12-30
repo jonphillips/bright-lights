@@ -179,7 +179,7 @@ import Testing
     #expect(events.map(\.title) == ["Book Cafe Sample (for Sun Mar 14)"])
     #expect(events.map(\.start) == [date("2027-02-12T09:00:00-05:00")])
     #expect(events.map(\.key) == [tableTry.id])
-    #expect(events.first?.notes?.contains("Other nights open after this. See Coming up.") == true)
+    #expect(events.first?.notes?.contains("Other nights open after this. See Possible Bookings.") == true)
     #expect(events.first?.notes?.hasSuffix("\n\n\(BookingCalendarPlan.marker)") == true)
 
     let together = try #require(TableTry(

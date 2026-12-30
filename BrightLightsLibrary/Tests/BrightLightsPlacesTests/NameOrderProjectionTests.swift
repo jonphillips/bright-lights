@@ -18,4 +18,38 @@ import Testing
     }
     #expect(PlaceListProjection(entries: entries, places: places).rows.map(\.entry.nameAsListed) == expected)
   }
+  @Test func listNamesCompareWholeWordsAndIgnoreFormatting() {
+    for (place, listed) in [("Arthur", "arthur"), ("Invented Bakery", "Invented Bakery Greenpoint"),
+      ("The Café", "Cafe"), ("A & B", "A B")] {
+      #expect(!PlaceListNames.differ(place: place, listed: listed))
+    }
+    #expect(!PlaceListNames.differ(place: "D’Angelo Cafe", listed: "DAngelo Cafe"))
+    #expect(!PlaceListNames.differ(place: "L’Artusi", listed: "L Artusi"))
+    #expect(!PlaceListNames.differ(place: "L’Artusi", listed: "L Artusi Greenpoint"))
+    #expect(PlaceListNames.differ(place: "Invented Cafe", listed: "—"))
+    #expect(PlaceListNames.differ(place: "O’Malley’s Pub", listed: "Malley’s Pub"))
+    #expect(!PlaceListNames.differ(place: "'The Café'", listed: "Cafe Greenpoint"))
+    #expect(!PlaceListNames.differ(place: "한 Cafe", listed: "\u{1112}\u{1161}\u{11AB} Cafe"))
+    #expect(!PlaceListNames.differ(place: "Cafe Cafe", listed: "Cybercafe Cafe Cafe"))
+    #expect(PlaceListNames.differ(place: "Bom", listed: "Bombay Kitchen"))
+    #expect(PlaceListNames.starsAvailable(ratings: []))
+    #expect(PlaceListNames.starsAvailable(ratings: ["★", "★★"]))
+    #expect(!PlaceListNames.starsAvailable(ratings: ["8.4"]))
+  }
+
+  @Test func currentEntriesSortByPlaceName() {
+    let now = Date(timeIntervalSince1970: 1_900_000_000)
+    let household = UUID()
+    let places = ["Alpha", "Zebra"].map {
+      Place(id: UUID(), householdID: household, name: $0, latitude: 40.7, longitude: -73.9)
+    }
+    let entries = zip(places, ["Z printed", "A printed"]).map { place, name in
+      PlaceListEntry(id: UUID(), listID: household, placeID: place.id, rank: nil,
+        nameAsListed: name, firstSeenOn: now, createdAt: now, updatedAt: now)
+    }
+    #expect(PlaceListProjection(entries: entries, places: places).rows.map(\.place.name) == ["Alpha", "Zebra"])
+    var crowd = entries
+    for index in crowd.indices { crowd[index].mentions = 2 }
+    #expect(PlaceListProjection(entries: crowd, places: places).rows.map(\.place.name) == ["Alpha", "Zebra"])
+  }
 }

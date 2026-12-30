@@ -21,18 +21,18 @@ enum AppScreen: String, CaseIterable, Identifiable {
   case stays
   case settings
 
-  static var sidebarOrder: [Self] { [.whileHere, .comingUp, .places, .lists, .new, .capture, .stays, .settings] }
+  static var sidebarOrder: [Self] { [.whileHere, .stays, .comingUp, .places, .lists, .new, .capture, .settings] }
   var id: Self { self }
   /// `visit` names the trip tab: it is titled by the stay it shows.
   func title(visit: WhatsOnProjection.WhileHere) -> String {
     switch self {
     case .whileHere: visit.title
-    case .comingUp: "Coming up"
+    case .comingUp: "Possible Bookings"
     case .places: "Places"
     case .lists: "Lists"
     case .new: "Events to Review"
     case .capture: "Capture"
-    case .stays: "Stays"
+    case .stays: "All Visits"
     case .settings: "Settings"
     }
   }
@@ -118,7 +118,7 @@ struct AppContainer: View {
             case let .screen(screen):
               navigationStack(for: screen)
                 .tag(tab)
-                .tabItem { Label(screen.title(visit: visit), systemImage: screen.symbol) }
+                .tabItem { Label(screen == .comingUp ? "Bookings" : screen.title(visit: visit), systemImage: screen.symbol) }
             case .more:
               moreStack(visit: visit, reviewCount: newBadgeCount)
                 .tag(tab)
@@ -409,7 +409,7 @@ private struct WhatsOnScreen: View {
 
   var body: some View {
     comingUpContent
-      .navigationTitle("Coming up")
+      .navigationTitle("Possible Bookings")
       .toolbar {
         if showEverything {
           ToolbarItem(placement: .primaryAction) {
@@ -522,10 +522,6 @@ private struct WhatsOnScreen: View {
     .tableActions(place: tableTry.place, stay: tableTry.stay, pin: pin, model: tableModel)
   }
 
-  private var upcomingStays: [ComingUpStay] {
-    ComingUpStay.upcoming(stays: stays, listings: tripListings, sources: sources, reactions: reactions, now: dateNow, calendar: .current)
-  }
-
   private var comingUpContent: some View {
     let openings = stayOpenings
     let bookings = ComingUpBookings(openings, now: bookingClock)
@@ -574,17 +570,7 @@ private struct WhatsOnScreen: View {
           ForEach(openTries) { tableTryRow($0) }
         }
       }
-      ForEach(upcomingStays) { entry in
-        NavigationLink { StayPlanView(stay: entry.stay) } label: {
-          VStack(alignment: .leading) {
-            Text(StayWindows.title(entry.stay, calendar: .newYork))
-            Text("\(entry.isCurrent ? "Here now · " : "")\(entry.optionCount) \(entry.optionCount == 1 ? "option" : "options")")
-              .font(.caption).foregroundStyle(.secondary)
-          }
-        }
-        .accessibilityIdentifier("coming-up-stay-\(entry.id)")
-      }
-      if !hasDeadlines && openTries.isEmpty && upcomingStays.isEmpty {
+      if !hasDeadlines && openTries.isEmpty {
         ContentUnavailableView("Nothing to do in the next 60 days", systemImage: "checklist")
       }
       Toggle("Show everything", isOn: $showEverything)
@@ -679,7 +665,9 @@ struct ListingDetailView: View {
               Spacer()
               if currentReaction?.kind == kind { Image(systemName: "checkmark.circle.fill") }
             }
-          }.disabled(kind == .went && item.listing.startsAt > .now)
+          }
+          .accessibilityAddTraits(currentReaction?.kind == kind ? .isSelected : [])
+          .disabled(kind == .went && item.listing.startsAt > .now)
         }
         TextField("Note", text: $note, axis: .vertical)
         if currentReaction == nil {

@@ -9,6 +9,7 @@ struct ListEntryEditor: View {
   @Environment(\.dismiss) private var dismiss
   @State var fields: PlaceListEntryFields
   let pages: [String]
+  var ratings: [String] = []
   let onSave: (PlaceListEntryFields) async throws -> Void
   @State private var error: String?
 
@@ -20,7 +21,7 @@ struct ListEntryEditor: View {
     Form {
       Section {
         TextField("Name as listed", text: $fields.nameAsListed)
-      } footer: { Text("As the list prints it. Updating the list finds this entry by this name.") }
+      } footer: { Text("Only used to find this entry when the list is updated. The app shows the place’s own name.") }
       if pages.count > 1 {
         Picker("Page", selection: Binding(get: { fields.pageURL ?? pages.first ?? "" },
           set: { fields.pageURL = $0 })) {
@@ -30,8 +31,27 @@ struct ListEntryEditor: View {
         }
       }
       TextField("Rank", value: $fields.rank, format: .number)
-      TextField("Rating", text: text(\.ratingAsListed), prompt: Text("★, 8.4, 4.5/5"))
-        .accessibilityIdentifier("list-entry-rating")
+      Section("Rating") {
+        TextField("Rating", text: Binding(get: { fields.ratingAsListed ?? "" }, set: {
+          fields.ratingAsListed = $0
+        }), prompt: Text("★, 8.4, 4.5/5"))
+          .accessibilityIdentifier("list-entry-rating")
+        if PlaceListNames.starsAvailable(ratings: ratings) {
+          HStack {
+            ForEach(1...3, id: \.self) { count in
+              let stars = String(repeating: "★", count: count)
+              Button {
+                fields.ratingAsListed = fields.ratingAsListed == stars ? nil : stars
+              } label: {
+                Text(stars).foregroundStyle(fields.ratingAsListed == stars ? Color.accentColor : Color.secondary)
+                  .frame(maxWidth: .infinity)
+              }
+              .buttonStyle(.bordered)
+              .accessibilityAddTraits(fields.ratingAsListed == stars ? .isSelected : [])
+            }
+          }
+        }
+      }
       TextField("Details", text: text(\.detailsAsListed))
       TextField("Blurb", text: text(\.blurb), axis: .vertical).lineLimit(3...10)
     }

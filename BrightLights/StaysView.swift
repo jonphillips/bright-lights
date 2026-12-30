@@ -13,6 +13,7 @@ struct StaysView: View {
   @FetchAll(Stay.order(by: \.arrivesOn)) private var stays
   @FetchAll private var places: [Place]
   @FetchAll private var planItems: [StayPlanItem]
+  @FetchAll private var tableOutcomes: [TableOutcome]
   @FetchAll private var visits: [PlaceVisit]
   @FetchAll(Listing.canonical) private var listings: [Listing]
   @FetchAll(Source.canonical) private var sources: [Source]
@@ -123,7 +124,7 @@ struct StaysView: View {
         }
       }
     }
-    .navigationTitle("Stays")
+    .navigationTitle("All Visits")
     .task(id: calendarRequest) { await readCalendar() }
     .onChange(of: scenePhase) { _, phase in
       if phase == .active { Task { await readCalendar() } }
@@ -285,7 +286,7 @@ struct StaysView: View {
     )
     return StayGlanceCard(
       stay: stay, days: StayGlance.days(plan: plan, calendar: calendar, newYork: .newYork, places: places),
-      summary: StayGlance.summary(plan: plan), today: today, calendar: .newYork,
+      summary: StayGlance.summary(plan: plan, calendar: calendar, outcomes: tableOutcomes.filter { $0.stayID == stay.id }), today: today, calendar: .newYork,
       onEdit: { editingStay = stay }, onDelete: { requestDelete(stay) }
     )
   }
