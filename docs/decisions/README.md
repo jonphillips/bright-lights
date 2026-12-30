@@ -6,7 +6,7 @@ jon-platform `docs/adr/`.
 | ADR | Decision | Status |
 | --- | --- | --- |
 | [0001](0001-house-stack-and-targets.md) | The house stack; iPad, iPhone and Mac targets from one XcodeGen project | accepted |
-| [0002](0002-shared-data-model.md) | One shared household; listings are synced rows, upserted only when they change; what's deleted, what counts as missing, and when two rows are one show (Amendment 2, proposed) | accepted |
+| [0002](0002-shared-data-model.md) | One shared household; listings are synced rows, upserted only when they change; what's deleted, what counts as missing, and when two rows are one show; a booking in a run has a night (Amendment 3, proposed) | accepted |
 | [0003](0003-the-mac-checks-the-sources.md) | The app's Mac build on the always-on mini checks automated sources; following an event's own page for its time (Amendment 2, proposed) | accepted |
 | [0004](0004-one-extraction-engine.md) | One extraction engine, deterministic first, with a model as the last resort; a date without a time is kept and says so (Amendment 2, proposed) | accepted |
 | [0005](0005-rounds-and-browser-capture.md) | Rounds: every source with its state on the Capture tab, captured in the in-app browser while Jon reads; Next, look, Next; looking counts; a source fixed from the app; reading never holds up a round (Amendment 8, proposed) | accepted |

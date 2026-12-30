@@ -10,6 +10,8 @@ not. What was decided about it lives on in the taste record.*
 *Amended 2026-12-29 (Amendment 2, below, proposed): what counts as evidence that a listing is gone, and when two rows
 without a shared key are the same show.*
 
+*Amended 2026-12-30 (Amendment 3, below, proposed): a booking in a run remembers which night we're going.*
+
 ## Context
 
 Jon curates now, and Wendy joins later as a full peer with no ceremony (BRAINSTORM, settled). jon-platform's
@@ -85,3 +87,21 @@ skipped rows each looked like a complete check, and shows we'd kept read "No lon
 
 **Rejected:** marking only after two checks in a row agree, because Brooklyn Steel's feed was wrong for four weeks running;
 and rewriting a joined row's key to the feed's, because the taste record's ID comes from the key.
+
+## Amendment 3 — a booking has a night (proposed 2026-12-30)
+
+A listing is a single performance or a run with an opening and a closing day. A reaction says we booked it, which is enough for a
+performance. For a run it leaves out when. Jon has tickets to Bill Burr for Wed, Feb 24. The festival's page gives Feb 24–28, so the app
+holds one run, and a booked run sits above the stay's days and never on one. A Broadway show or a museum's timed ticket is the same case.
+
+- **D1 — The night is ours, so it's on the reaction,** as one optional synced date, `attendsAt`. The run's own dates stay what the page
+  says, and the next check can't overwrite our night.
+- **D2 — With a night, a booked run reads as a show on that night** everywhere: its day in the stay, the calendar match, the recap and the chat.
+  Without one it's a booked run, as now.
+- **D3 — Jon picks it, or the calendar says it.** Booked on a run asks which night. An event on the calendar that names the show inside its run
+  already has the answer, and one tap takes it. Nothing is marked booked without a tap.
+- **D4 — One night per run.** Going twice is rare, and a list of nights would need its own table.
+
+**Rejected:** a new listing for our night, because the next check of the source wouldn't find it and could mark it missing; taking the night from the
+calendar each time with nothing stored, because the chat and Wendy's phone can't always read that calendar; and reading Gmail for
+ticket confirmations, because the app has no server or login and the shared calendar is where our bookings already go.

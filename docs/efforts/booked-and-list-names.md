@@ -1,12 +1,13 @@
 # Effort — What's booked, and our names on lists
 
 Status: Ready
-Summary: Coming up's line for a stay says what's already planned, calendar events included, and names the first two. Stays' header counts the same way. A list shows a place under our name, and says "Listed as …" only when the list's name is really different. Editing an entry offers ★, ★★ and ★★★ to tap, and it opens from the place too. A long list title stays in its column instead of running over the map. No schema change.
+Summary: Coming up's line for a stay says what's already planned, calendar events included, and names the first two. Stays' header counts the same way. A list shows a place under our name, and says "Listed as …" only when the list's name is really different. Editing an entry offers ★, ★★ and ★★★ to tap, and it opens from the place too. A long list title stays in its column instead of running over the map. Then a second PR: a booking in a show with several nights remembers our night, so it lands on its day in the stay, and the chat can find a show by name. That one adds a synced field to reactions, and Jon deploys it.
 
-**Implements:** [ADR-0008 Amendment 5](../decisions/0008-the-stay-plan.md) and [ADR-0011 Amendment 7](../decisions/0011-place-lists.md).
-One dispatch, one PR. Every fixture is invented.
+**Implements:** [ADR-0008 Amendment 5](../decisions/0008-the-stay-plan.md), [ADR-0011 Amendment 7](../decisions/0011-place-lists.md) and
+[ADR-0002 Amendment 3](../decisions/0002-shared-data-model.md). Two dispatches, one PR each, S1 first. S1 changes no schema. Every fixture is invented.
 
 - [ ] **S1** — What's booked, and our names on lists
+- [ ] **S2** — Which night we're going
 
 ## What Jon saw (iPad, 2026-12-30)
 
@@ -88,8 +89,69 @@ same count. Lists → Michelin → the row reads "Arthur" → long-press → Edi
 list → its whole title sits above the list and the map is clear. Tell the architect whether "planned" counts anything you wouldn't, with its title, and
 whether any "Listed as" line is noise.
 
+## S2 — Which night we're going
+
+**What Jon saw (2026-12-30).** Jon asked the chat for dinner before Bill Burr. Jon's ticket is for Wed, Feb 24 at 7:30 PM. The app has the show as one run,
+Feb 24–28, from the New York Comedy Festival, marked Kept. The Beacon's own page gave only Thursday and Friday, which aren't
+Jon's night. Marking the run Booked wouldn't have helped:
+
+- `Reaction` has nowhere to put a night, and `StayPlanProjection.bookings` skips any listing with a `closesAt`.
+- A calendar event can't match a run: `matchingCandidates` compares the event's time with the run's opening midnight.
+- The chat looked in March, didn't find it, and said the app didn't have it. `find_listings` searches only by date.
+
+### The night
+
+1. **`Reaction.attendsAt`**, a nullable date in a new migration. At exactly midnight in New York it's a night with no stated time, as for a
+   listing (ADR-0004 A2 D1). `upsertForListing` keeps the stored night when a run goes from Booked to Went, or when Booked or Went is saved
+   again without one. Any other reaction clears it. A listing that isn't a run never stores one.
+2. **One function gives a listing as we're attending it:** for a run whose latest reaction is Booked or Went with a night, a copy that starts then
+   and has no `closesAt`. Every other listing comes back unchanged. The copy is for reading and is never written to `listings`. Use it in:
+   - `WhatsOnProjection`'s items and `StayPlanProjection.bookings`, so the show is on its day, leaves the running group, and has no "Closes"
+     deadline;
+   - `StayCalendarProjection`, so an event at that time matches it;
+   - `StayRecap`, and the taste record's times, so a past stay's recap has it on the right day.
+
+   S1's planned count, the stay cards and the chat's `get_stay` then follow with no code of their own. Check each in a test.
+3. **Booked on a run asks which night.** A sheet with the run's days, and a time that's off until Jon turns it on. It opens on the first day of the run
+   that's in a stay and not past, else the first day not past. **Save** stores the night, and **Not sure yet** marks it Booked with none, which
+   shows as it does today. Every place that can mark a listing Booked goes through it: `ListingRow`'s swipe and menu, and the detail.
+   The detail then has **Your night**, which reopens the sheet.
+4. **The calendar can answer instead.** A timed event on a day inside a picked run that has no night matches when the run's title or first performer is in
+   the event's text. The venue alone isn't enough, as for a `.day` show. Its **Mark booked** stores the event's start as the night, with no
+   sheet. If the run is already Booked with no night, the same offer reads **Set the night**.
+
+### The chat
+
+5. **`find_listings` takes `title`:** words that must all be in the title or the performers, ignoring case and accents. With it, the window is every
+   upcoming day unless `from` or `to` is given, the 62-day limit doesn't apply, and listings with no reaction are included. The instructions say:
+   to find a show by name, search by title, and never guess its month.
+6. **`get_stay` says what it can't see:** its description says calendar events aren't included, so something missing from a day may still be on
+   Jon's calendar. It also says that when a show's venue is a festival, the show's `room` is what to pass to `near`.
+
+**Tests.** Package:
+
+- the migration; the night kept from Booked to Went and cleared by Kept; none stored on a single performance;
+- a booked run with a night is on that day of its stay and not in `running`, has no "Closes" deadline, and counts as planned; without one it's as today;
+- a night with no time reads "time not stated";
+- calendar: an event naming the performer inside the run offers Mark booked and stores 7:30 PM; the venue's name alone doesn't match; an event outside
+  the run doesn't; once stored, the event and the show are one row;
+- recap: Went with a night is in the stay that holds the night, live and from the taste record;
+- `BrightLightsMCP`: `title` finds a run two months out with no dates given, by performer, unreacted; `get_stay` has the booked run on its day with its time.
+
+UI, `StaysUITests`: a kept run inside the stay → Booked → pick its second day → Save → the show is on that day of the trip.
+
+**Done when:** those pass, `scripts/verify` is green, and closeout has run. **Schema deploy:** `reactions.attendsAt` goes in
+`cloudkit-expected-fields.txt`. The architect imports it to Development at review, and Jon deploys to Production before the next TestFlight build.
+
+**Device pass:** (risk) After the schema deploy and the mini's install, TestFlight on the iPad and Wendy's phone. Next visit or Stays → Feb 23–Mar 1 → Bill
+Burr → Booked → Wed, Feb 24, 7:30 PM → Save → it's on Wednesday, on Wendy's phone too. In a new ChatGPT chat, ask "Where should we eat before Bill
+Burr?" → it finds the show without a month, names the Beacon and 7:30, and gives walking minutes.
+
 ## Out of scope
 
+- Reading ticket emails, and a chat staging a booking (`open-questions.md`).
+- Two nights of one run. The second is a note.
+- Splitting a festival's run into nights when its page doesn't list them.
 - Bookings on days with no stay (`open-questions.md`).
 - Renaming a place to match a list, or the reverse.
 - Why the Michelin reading missed Arthur's star. A re-import that reads no star keeps the one set by hand (ADR-0011 Amendment 3 D2).
