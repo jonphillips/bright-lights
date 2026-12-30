@@ -353,23 +353,24 @@ public struct PlaceListMembership: Identifiable, Equatable, Sendable {
 }
 
 public enum PlaceListNames {
-  private static func words(_ name: String) -> [String] {
+  private static func words(_ name: String, joinApostrophes: Bool) -> [String] {
     let folded = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-    let unquoted = folded.replacingOccurrences(of: "’", with: "").replacingOccurrences(of: "'", with: "")
+    let unquoted = folded.replacingOccurrences(of: "’", with: joinApostrophes ? "" : " ")
+      .replacingOccurrences(of: "'", with: joinApostrophes ? "" : " ")
     let words = unquoted.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
     return words.first == "the" ? Array(words.dropFirst()) : words
   }
 
   public static func differ(place: String, listed: String) -> Bool {
-    let a = words(place), b = words(listed)
-    guard !a.isEmpty, !b.isEmpty else { return a != b }
     func contains(_ longer: [String], _ shorter: [String]) -> Bool {
-      guard longer.count >= shorter.count else { return false }
+      guard longer.count >= shorter.count, !shorter.isEmpty else { return longer == shorter }
       return (0...(longer.count - shorter.count)).contains { start in
         longer[start..<(start + shorter.count)].elementsEqual(shorter)
       }
     }
-    return !contains(a, b) && !contains(b, a)
+    let a = [false, true].map { words(place, joinApostrophes: $0) }
+    let b = [false, true].map { words(listed, joinApostrophes: $0) }
+    return !a.contains { left in b.contains { contains(left, $0) || contains($0, left) } }
   }
 
   public static func starsAvailable(ratings: [String]) -> Bool {

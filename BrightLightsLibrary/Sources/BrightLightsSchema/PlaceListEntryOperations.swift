@@ -38,8 +38,20 @@ extension PlaceListOperations {
   public static func editEntry(_ entryID: UUID, fields: PlaceListEntryFields, now: Date, in db: Database) throws {
     guard var entry = try PlaceListEntry.find(entryID).fetchOne(db),
       let list = try PlaceList.find(entry.listID).fetchOne(db) else { throw PlaceListEntryError.invalidList }
-    entry.apply(try fields.normalized(for: list), now: now)
+    let normalized = try fields.normalized(for: list)
+    entry.apply(normalized, now: now)
     try PlaceListEntry.upsert { PlaceListEntry.Draft(entry) }.execute(db)
+    if normalized.ratingAsListed == nil {
+      let lists = try PlaceList.where { $0.householdID.eq(list.householdID) }.fetchAll(db)
+      let survivors = PlaceListSurvivors.survivorIDs(in: lists)
+      let copies = try PlaceListEntry.where { $0.placeID.eq(entry.placeID) }.fetchAll(db)
+      for var copy in copies where copy.id != entry.id && copy.ratingAsListed != nil
+        && survivors[copy.listID] != nil && survivors[copy.listID] == survivors[list.id] {
+        copy.ratingAsListed = nil
+        copy.updatedAt = now
+        try PlaceListEntry.upsert { PlaceListEntry.Draft(copy) }.execute(db)
+      }
+    }
   }
 
 }

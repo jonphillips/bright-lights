@@ -180,11 +180,12 @@ import Testing
     #expect(summary.places == 0)
     #expect(StayGlance.days(plan: plan, calendar: calendar, newYork: ny).first?.optionCount == 0)
   }
-  @Test func matchedBookedListingAndMultipleEventsCountOnce() {
+  @Test(arguments: [ReactionKind.booked, .kept])
+  func multipleEventsMatchBookedOrKeptListing(kind: ReactionKind) {
     let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(12), departure: .booked(date(13)))
     let listing = Listing(id: UUID(), sourceID: UUID(), stableKey: "show", title: "Invented Show",
       startsAt: date(12, 19), rung: .model, capturedBy: .mac)
-    let reactions = [Reaction(id: UUID(), listingID: listing.id, kind: .booked)]
+    let reactions = [Reaction(id: UUID(), listingID: listing.id, kind: kind)]
     let plan = StayPlanProjection(stay: stay, stays: [stay], places: [], planItems: [], visits: [],
       listings: [listing], sources: [], reactions: reactions, now: date(10), calendar: ny)
     let events = [date(12, 18).addingTimeInterval(2700), date(12, 19)].enumerated().map { index, start in
@@ -193,6 +194,8 @@ import Testing
     }
     let calendar = StayCalendarProjection(read: .events(events), stay: stay, plan: plan, places: [],
       listings: [listing], sources: [], reactions: reactions, dismissed: [], calendar: ny)
-    #expect(StayGlance.summary(plan: plan, calendar: calendar).booked == 1)
+    let summary = StayGlance.summary(plan: plan, calendar: calendar)
+    #expect(summary.booked == (kind == .booked ? 1 : 2))
+    #expect(summary.options == 0)
   }
 }
