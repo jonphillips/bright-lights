@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-29 — A show with no stated time says so (`effort/time-not-stated-s1`)
+
+- **Result:** Date-only shows stay visible through their New York day and show that the time is not stated. Known times survive incomplete captures, and matching capture twins merge.
+- **Verification:** Ran against e6feb0a (pushed to origin/effort/time-not-stated-s1). Passed: scripts/app-tests StaysUITests; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled YES -parallel-testing-worker-count 3 -only-testing:BrightLightsTests -only-testing:Bright; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. Package tests, lint, iOS and macOS builds, and the StaysUITests simulator suite passed.
+- **Waits:** 11 polls (0 short), 1.1M of 6.9M input
+
 ## 2026-12-29 — Sources keep their shows (`effort/sources-keep-their-shows-s2`)
 
 - **Result:** Kings Theatre reads ATG calendar cards and event page times, preserving listing identities, reactions and run dates. Calendar parsing and URL aliases retain complete checks and confirmed rows.
