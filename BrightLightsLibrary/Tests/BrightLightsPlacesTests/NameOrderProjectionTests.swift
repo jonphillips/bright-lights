@@ -27,6 +27,7 @@ import Testing
     #expect(!PlaceListNames.differ(place: "L’Artusi", listed: "L Artusi"))
     #expect(PlaceListNames.differ(place: "O’Malley’s Pub", listed: "Malley’s Pub"))
     #expect(!PlaceListNames.differ(place: "'The Café'", listed: "Cafe Greenpoint"))
+    #expect(!PlaceListNames.differ(place: "한 Cafe", listed: "\u{1112}\u{1161}\u{11AB} Cafe"))
     #expect(!PlaceListNames.differ(place: "Cafe Cafe", listed: "Cybercafe Cafe Cafe"))
     #expect(PlaceListNames.differ(place: "Bom", listed: "Bombay Kitchen"))
     #expect(PlaceListNames.starsAvailable(ratings: []))
@@ -39,7 +40,10 @@ import Testing
     let target = Array("aaa".utf8)
     let result = PlaceListNames.contains(text, target: target, starts: [1], ends: [4])
     #expect(result.found)
-    #expect(result.comparisons < 4 * (text.count + target.count))
+    let almost = Array((String(repeating: "a", count: 400) + "b").utf8)
+    let missing = PlaceListNames.contains(text, target: almost, starts: [0], ends: [text.count])
+    #expect(!missing.found)
+    #expect(missing.comparisons < 4 * (text.count + almost.count))
   }
 
   @Test func currentEntriesSortByPlaceName() {

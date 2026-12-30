@@ -356,6 +356,7 @@ public enum PlaceListNames {
   private static func words(_ name: String) -> [String] {
     let folded = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
       .replacingOccurrences(of: "’", with: "'")
+      .precomposedStringWithCanonicalMapping
     let cleaned = folded.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) || $0 == "'" ? String($0) : " " }.joined()
     let words = cleaned.split(whereSeparator: \.isWhitespace).map {
       String($0).trimmingCharacters(in: CharacterSet(charactersIn: "'"))
