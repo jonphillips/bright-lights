@@ -64,6 +64,17 @@ import Testing
     #expect(result.days[1].events.first { $0.event.id == "match" }?.offer == .markBooked(run.id))
     #expect(result.days[1].events.first { $0.event.id == "venue" }?.matchedListingID == nil)
     #expect(result.days[3].events.first?.matchedListingID == nil)
+    let linked = Reaction(id: reaction.id, listingID: run.id, kind: .booked, attendsAt: date(2, 19, 30))
+    let current = stay()
+    let plan = StayPlanProjection(stay: current, stays: [current], places: [], planItems: [], visits: [],
+      listings: [run], sources: [hall], reactions: [linked], now: date(1), calendar: ny)
+    let calendar = projection(.events([events[0]]), stay: current, listings: [run], reactions: [linked], sources: [hall])
+    let rows = calendar.days[1].events
+    #expect(rows.first?.offer == nil)
+    let timeline = StayCalendarProjection.timelineRows(calendarEvents: rows, bookings: plan.days[1].bookings,
+      places: [], on: date(2), calendar: ny)
+    #expect(timeline.count == 1)
+    #expect(plan.days[1].bookings.first?.listing.startsAt == date(2, 19, 30))
   }
 
   @Test func dateOnlyListingMatchesTitleButNotVenueAlone() {

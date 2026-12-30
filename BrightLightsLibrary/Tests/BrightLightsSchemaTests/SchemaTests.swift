@@ -1381,6 +1381,30 @@ struct SchemaTests {
     }
   }
 
+  @Test func migrationV25PreservesExistingReactions() async throws {
+    let legacy = try SQLiteData.defaultDatabase(configuration: Configuration())
+    let migrator = BrightLightsDatabaseMigrations.makeMigrator()
+    try migrator.migrate(legacy, upTo: "Add try for a table v24")
+    try await legacy.write { db in
+      try db.execute(sql: """
+        INSERT INTO households (id, name, createdAt) VALUES ('h', 'Household', '2001-01-01T00:00:00.000Z');
+        INSERT INTO sources (id, householdID, registryID, name, type, priority, area, mode, method, listingURL,
+          registeredHosts, excludedHosts, cadence, lastCheckOutcome, consecutiveFailures, createdAt)
+        VALUES ('s', 'h', 'source', 'Source', 'venue', 'core', 'NYC', 'manual', 'manual', 'https://example.test',
+          '[]', '[]', 'weekly', 'never', 0, '2001-01-01T00:00:00.000Z');
+        INSERT INTO listings (id, sourceID, stableKey, title, performers, startsAt, status, rung, capturedBy, firstSeenAt, updatedAt)
+        VALUES ('l', 's', 'run', 'Run', '[]', '2001-01-01T00:00:00.000Z', 'listed', 'model', 'mac',
+          '2001-01-01T00:00:00.000Z', '2001-01-01T00:00:00.000Z');
+        INSERT INTO reactions (id, listingID, kind, updatedAt) VALUES ('r', 'l', 'booked', '2001-01-01T00:00:00.000Z');
+        """)
+    }
+    try migrator.migrate(legacy)
+    try await legacy.read { db in
+      let count = try Int.fetchOne(db, sql: "SELECT count(*) FROM reactions WHERE id = 'r' AND kind = 'booked' AND attendsAt IS NULL")
+      #expect(count == 1)
+    }
+  }
+
   @Test func migrationV8AddsNullableTasteSuggestion() async throws {
     try await database.read { db in
       let columns = try db.columns(in: "tasteRecords")

@@ -17,6 +17,22 @@ import Testing
     ny.date(from: DateComponents(year: 2027, month: 1, day: day, hour: hour))!
   }
 
+  @Test func selectedRunAppearsInCardAndHasNoClosingDeadline() {
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(12), departure: .booked(date(14)))
+    let run = Listing(id: UUID(), sourceID: UUID(), stableKey: "run", title: "Invented Run",
+      startsAt: date(10), closesAt: date(16), rung: .model, capturedBy: .mac)
+    let reactions = [Reaction(id: UUID(), listingID: run.id, kind: .booked, attendsAt: date(13, 19))]
+    let plan = StayPlanProjection(stay: stay, stays: [stay], places: [], planItems: [], visits: [],
+      listings: [run], sources: [], reactions: reactions, now: date(11), calendar: ny)
+    let projection = WhatsOnProjection(listings: [run], sources: [], stays: [stay], reactions: reactions, now: date(11), calendar: ny)
+    let calendar = StayCalendarProjection(read: .events([]), stay: stay, plan: plan, places: [], listings: [run],
+      sources: [], reactions: reactions, dismissed: [], calendar: ny)
+    #expect(projection.deadlines.closing.isEmpty)
+    #expect(StayGlance.summary(plan: plan, calendar: calendar).booked == 1)
+    #expect(StayGlance.days(plan: plan, calendar: calendar, newYork: ny)[1].items ==
+      [.booking(title: run.title, time: date(13, 19))])
+  }
+
   @Test func daysFollowThePlanAndRemoveMatchedEvents() {
     let household = UUID()
     let stay = Stay(id: UUID(), householdID: household, arrivesOn: date(12), departure: .booked(date(13)))

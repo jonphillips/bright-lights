@@ -295,7 +295,10 @@ final class StaysUITests: BrightLightsUITestCase {
     card.tap()
     let section = app.descendants(matching: .any)["stay-plan-day-\(Int(second.timeIntervalSince1970))"].firstMatch
     XCTAssertTrue(section.waitForExistence(timeout: 10), app.debugDescription)
-    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Fictional Run")).firstMatch.exists, app.debugDescription)
+    let dateLabel = second.formatted(Date.FormatStyle(date: .complete, time: .omitted, timeZone: ny.timeZone))
+    let booking = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@ AND label CONTAINS[c] %@",
+      "Fictional Run", dateLabel, "time not stated")).firstMatch
+    XCTAssertTrue(booking.waitForExistence(timeout: 10), app.debugDescription)
   }
 
   func testMarkBookedBooksTheMatchedListing() {

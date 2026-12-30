@@ -554,6 +554,8 @@ private actor S4CallLog {
 
     let performer = try await call("find_listings", arguments: ["title": "ada example"], on: server)
     #expect(performer.contains("Invented Festival Set"))
+    let partial = try await call("find_listings", arguments: ["title": "exam"], on: server)
+    #expect(!partial.contains("Invented Festival Set"))
     let nextPlan = try await call("get_stay", arguments: ["stay": "next"], on: server)
     let nextObject = try #require(try JSONSerialization.jsonObject(with: Data(nextPlan.utf8)) as? [String: Any])
     let nextStayObject = try #require(nextObject["stay"] as? [String: Any])

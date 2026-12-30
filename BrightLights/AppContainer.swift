@@ -619,6 +619,7 @@ struct ListingDetailView: View {
   @State private var note: String
   @State private var tasteNoteDestination: TasteNoteDestination?
   @State private var choosingNight = false
+  @State private var nightKind: ReactionKind = .booked
   @State private var showingError = false
   @State private var errorMessage = ""
   @Shared(.currentPersonID) private var currentPersonIDString
@@ -661,7 +662,7 @@ struct ListingDetailView: View {
       Section("Your reaction") {
         ForEach([ReactionKind.kept, .interested, .booked, .went, .pass], id: \.self) { kind in
           Button {
-            if kind == .booked && item.originalListing.closesAt != nil { choosingNight = true }
+            if kind == .booked && item.originalListing.closesAt != nil { nightKind = .booked; choosingNight = true }
             else { save(kind) }
           } label: {
             HStack {
@@ -674,7 +675,7 @@ struct ListingDetailView: View {
           .disabled(kind == .went && item.listing.startsAt > .now)
         }
         if item.originalListing.closesAt != nil && (currentReaction?.kind == .booked || currentReaction?.kind == .went) {
-          Button("Your night") { choosingNight = true }
+          Button("Your night") { nightKind = currentReaction?.kind ?? .booked; choosingNight = true }
         }
         TextField("Note", text: $note, axis: .vertical)
         if currentReaction == nil {
@@ -711,7 +712,7 @@ struct ListingDetailView: View {
     .navigationTitle(item.listing.title)
     .sheet(isPresented: $choosingNight) {
       BookingNightSheet(listing: item.originalListing, selected: currentReaction?.attendsAt) { night in
-        save(currentReaction?.kind == .went ? .went : .booked, night: night, preserveNight: false)
+        save(nightKind, night: night, preserveNight: false)
       }
     }
     .sheet(item: $tasteNoteDestination) { destination in

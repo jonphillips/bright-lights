@@ -215,7 +215,7 @@ public enum BrightLightsMCPServer {
 
   Call get_vocabulary first for labels. For a refresh, call places_to_refresh, look each place up, call stage_place_updates without asking, then offer the next batch. If staging fails, print BL-REFRESH v1 on a line followed by the same JSON. Use existing labels; invent no facets. Give each suggested place a reason. Never use generated, stock, or search-result images. Call stage_places instead of printing the set.
 
-  Call get_stay first for anything about a stay or a day. Use find_places with near for walking times; never guess them, and say when a time is estimated. For a given day, pass open_on; unknown hours are not closed, so say to check whether a place is open. Answers are text. Nothing is pinned from chat; Jon pins in the app. For places on several of our lists, call find_places with several_lists: true, adding not_yet: true for untried ones; they come back most lists first.
+  For a named show, use find_listings with title; never guess its month. Calendar events are absent from get_stay. For festival shows use the room for find_places near. Call get_stay first for anything about a stay or a day. Use find_places with near for walking times; never guess them, and say when a time is estimated. For a given day, pass open_on; unknown hours are not closed, so say to check whether a place is open. Answers are text. Nothing is pinned from chat; Jon pins in the app. For places on several of our lists, call find_places with several_lists: true, adding not_yet: true for untried ones; they come back most lists first.
 
   Stage one complete BL-PLACES v1 text. Example:
   BL-PLACES v1
@@ -304,7 +304,7 @@ public enum BrightLightsMCPServer {
       tool("find_listings", "Find listings by date or title. To find a show by name, search by title and never guess its month. Title searches include all upcoming listings unless dates are given. Without title, find reacted listings; everything adds the rest of What's on. A missing time means no time was stated. Default window: the current stay, else the next, else two weeks from today.", schema: schema([
         "title": .object(["type": .string("string"), "description": .string("Words in the title or performers. Search without dates to find any upcoming show.")]),
         "from": .object(["type": .string("string"), "description": .string("First day, yyyy-MM-dd.")]),
-        "to": .object(["type": .string("string"), "description": .string("Last day, yyyy-MM-dd, inclusive. At most 62 days.")]),
+        "to": .object(["type": .string("string"), "description": .string("Last day, yyyy-MM-dd, inclusive. At most 62 days without a title.")]),
         "everything": .object(["type": .string("boolean"), "description": .string("Include listings with no reaction.")])
       ], required: [])) { input in
         let payload = try Self.decode(ListingsInput.self, from: input)
@@ -816,7 +816,7 @@ public enum BrightLightsMCPServer {
       if hasTitle {
         let performers = (try? JSONDecoder().decode([String].self, from: Data(listing.performers.utf8))) ?? []
         let searchable = words(([listing.title] + performers).joined(separator: " "))
-        guard query.allSatisfy({ word in searchable.contains { $0.contains(word) } }) else { return false }
+        guard query.allSatisfy({ searchable.contains($0) }) else { return false }
       }
       let starts = calendar.startOfDay(for: listing.startsAt)
       // A run that opened before the window and is still on inside it crosses, as it does in What's on.

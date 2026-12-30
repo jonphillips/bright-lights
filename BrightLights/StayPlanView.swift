@@ -458,8 +458,8 @@ struct StayPlanView: View {
   private func recapListingItem(_ listing: Listing) -> WhatsOnItem {
     let reaction = WhatsOnProjection.latestReaction(in: reactions.filter { $0.listingID == listing.id })
     return WhatsOnItem(
-      listing: listing, sourceName: sources.first(where: { $0.id == listing.sourceID })?.name ?? "Unknown venue",
-      reaction: reaction, badge: nil
+      listing: listing.asAttending(reaction), sourceName: sources.first(where: { $0.id == listing.sourceID })?.name ?? "Unknown venue",
+      reaction: reaction, badge: nil, originalListing: listing
     )
   }
 
