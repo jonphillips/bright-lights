@@ -71,8 +71,8 @@ struct SourceDetailView: View {
   @Environment(AppRouter.self) private var router
   @Environment(SourceFixesModel.self) private var sourceFixes
   let source: Source
-  @FetchAll private var currentSources: [Source]
-  @FetchAll private var listings: [Listing]
+  @FetchAll(Source.none) private var currentSources: [Source]
+  @FetchAll(Listing.none) private var listings: [Listing]
   @FetchAll private var reactions: [Reaction]
   @State private var showingFlagPrompt = false
   @State private var flagNote = ""
