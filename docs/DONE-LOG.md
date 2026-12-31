@@ -3,6 +3,14 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-31 — Device passes pruned (`plan/quick-taps`)
+
+- **Result:** 22 gates were owed, over the 20 that requires a prune. 20 remain. No feel gate is 21 days old yet: the oldest,
+  places-dossier and near-me, landed 2026-12-15 and lapse 2027-01-05. Two pairs became one line each, since both halves are on the same screens and
+  need the same build: booked-and-list-names S1 and S2, and lists-gallery S1 and S2. No step was dropped. The setup steps now
+  name the two fields to deploy, and the mini and TestFlight builds as they are.
+- **Verification:** Docs only, nothing to build. Nothing was marked passed.
+
 ## 2026-12-30 — The Lists page, redesigned (`effort/lists-gallery-s2`)
 
 - **Result:** Added synced publisher icons to list cards and list pages, with bounded site-icon capture and reuse across a host.
