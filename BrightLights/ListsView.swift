@@ -183,7 +183,7 @@ struct ListsView: View {
     let projection = PlaceListProjection(entries: entries, places: places)
     let publisher = list.publisher?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     return NavigationLink(value: ListsRoute.list(list.id)) {
-      GalleryCard(title: list.title, detail: publisher.isEmpty ? nil : publisher,
+      GalleryCard(title: list.title, detail: publisher.isEmpty ? nil : publisher, publisherIcon: list.publisherIcon,
         score: projection.score, places: projection.rows.map(\.place), covers: covers)
     }
     .buttonStyle(.plain)
@@ -275,10 +275,25 @@ struct ListsView: View {
   }
 }
 
+struct PublisherIcon: View {
+  let data: Data
+
+  var body: some View {
+    if let image = BrightLightsImage.image(data: data) {
+      image.resizable().scaledToFit()
+        .frame(width: 20, height: 20)
+        .background(.white)
+        .clipShape(RoundedRectangle(cornerRadius: 5))
+        .accessibilityHidden(true)
+    }
+  }
+}
+
 struct GalleryCard: View {
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   let title: String
   var detail: String? = nil
+  var publisherIcon: Data? = nil
   let score: PlaceListScore
   let places: [Place]
   let covers: [UUID: PlaceImageCover]
@@ -303,6 +318,7 @@ struct GalleryCard: View {
         }
         HStack(spacing: 4) {
           if let detail {
+            if let publisherIcon { PublisherIcon(data: publisherIcon) }
             Text(detail).lineLimit(1)
             Text("·").fixedSize()
           }
@@ -547,6 +563,7 @@ private struct PlaceListDetailView: View {
           let displayHost = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
           Button { router.capture(url) } label: {
             HStack {
+              if let icon = list.publisherIcon { PublisherIcon(data: icon) }
               Text("\(list.publisher ?? displayHost) · \(displayHost)")
               Image(systemName: "arrow.up.right").font(.caption)
             }

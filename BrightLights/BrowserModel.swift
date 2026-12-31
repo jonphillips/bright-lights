@@ -43,6 +43,7 @@ struct ListImportPayload: Sendable {
   var matching: ListMatchingResult
   var pageURL: String
   var targetListID: PlaceList.ID? = nil
+  var iconCandidates: [URL] = []
 }
 
 struct BrowserReadKey: Hashable {
@@ -362,7 +363,7 @@ final class BrowserModel {
         await self.updateListReadProgress("Matching 0 of \(extraction.entries.count)", id: id)
         let matching = try await matchListEntries(extraction.entries, pageURL: url, addingTo: targetListID, readID: id)
         await self.setListImportPayload(ListImportPayload(id: id, extraction: extraction, matching: matching,
-          pageURL: url.absoluteString, targetListID: targetListID))
+          pageURL: url.absoluteString, targetListID: targetListID, iconCandidates: PageIcon.candidates(in: html, pageURL: url)))
       case let .listPhotos(listID):
         let pairing = try await self.listPhotoPairing(extraction.entries, listID: listID)
         await self.enqueueListPhotos(pairing.photos, unpaired: pairing.unpaired)
@@ -383,6 +384,22 @@ final class BrowserModel {
     beginArmedListPhotoRead(at: url) { [weak self] listID in
       self?.readCurrentPageAsList(purpose: .listPhotos(listID))
     }
+  }
+
+  func fillListIcon(householdID: UUID, url: URL, candidates: [URL]) {
+    Task {
+      try? await ListIconFetcher().fill(householdID: householdID, pageURL: url, candidates: candidates)
+    }
+  }
+
+  func captureListIcon(at url: URL, html: String) async {
+    guard let match = try? await database.read({ db -> PlaceList? in
+      let lists = try PlaceList.fetchAll(db)
+      let entries = try PlaceListEntry.where { $0.pageURL.isNot(nil) }.fetchAll(db)
+      return PlaceListPages.list(for: url.absoluteString, lists: lists, entries: entries)
+    }), match.publisherIcon == nil else { return }
+    try? await ListIconFetcher().fill(householdID: match.householdID, pageURL: URL(string: match.pageURL) ?? url,
+      candidates: PageIcon.candidates(in: html, pageURL: url))
   }
 
   func addListPhotos(_ photos: [PlaceListPhoto], unpaired: Int = 0) {

@@ -151,9 +151,13 @@ struct SchemaTests {
     let day3 = Date(timeIntervalSince1970: 300)
     let older = PlaceList(id: UUID(), householdID: household.id, title: "Original", pageURL: "https://example.test/guide",
       importedAt: day1, createdAt: day1, updatedAt: day1, coverage: .whole)
-    let newer = PlaceList(id: UUID(), householdID: household.id, title: "Copy", shortName: "Guide",
+    let newer = {
+      var list = PlaceList(id: UUID(), householdID: household.id, title: "Copy", shortName: "Guide",
       pageURL: "https://EXAMPLE.test/guide/?utm_source=test#top", importedAt: day2, createdAt: day2, updatedAt: day2,
       coverage: .partial)
+      list.publisherIcon = Data([1, 2, 3])
+      return list
+    }()
     let other = PlaceList(id: UUID(), householdID: otherHousehold.id, title: "Other household",
       pageURL: "https://example.test/guide", importedAt: day2, createdAt: day2, updatedAt: day2)
     let places = [
@@ -190,6 +194,7 @@ struct SchemaTests {
       let survivor = try #require(try PlaceList.find(older.id).fetchOne(db))
       #expect(survivor.title == "Original")
       #expect(survivor.shortName == "Guide")
+      #expect(survivor.publisherIcon == Data([1, 2, 3]))
       // The survivor already holds the larger reading; converging keeps it rather than taking the copy's.
       #expect(survivor.coverage == .whole)
       #expect(survivor.importedAt == day2)
@@ -231,7 +236,8 @@ struct SchemaTests {
         importedAt: date, createdAt: date, updatedAt: date, coverage: coverage)
     }
     let a = list(firstID, householdID: householdID, coverage: .partial)
-    let b = list(secondID, householdID: householdID, coverage: .whole)
+    var b = list(secondID, householdID: householdID, coverage: .whole)
+    b.publisherIcon = Data([4])
     let other = list(UUID(), householdID: otherHouseholdID)
     let input = [b, other, a]
     let survivors = PlaceListSurvivors.survivorIDs(in: input)
@@ -242,6 +248,7 @@ struct SchemaTests {
     #expect(unique.map(\.id).contains(a.id))
     #expect(!unique.map(\.id).contains(b.id))
     #expect(unique.first(where: { $0.id == a.id })?.coverage == .whole)
+    #expect(unique.first(where: { $0.id == a.id })?.publisherIcon == Data([4]))
     // The larger count wins whichever copy holds it: the loser's for one place, the survivor's for the other.
     let loserLarger = UUID(), survivorLarger = UUID()
     let entries = [(a.id, loserLarger, 3), (b.id, loserLarger, 8), (a.id, survivorLarger, 9), (b.id, survivorLarger, 2)]
@@ -963,17 +970,19 @@ struct SchemaTests {
     try await database.read { db in
       let listColumns = Set(try db.columns(in: "placeLists").map(\.name))
       let shortName = try #require(try db.columns(in: "placeLists").first { $0.name == "shortName" })
+      let icon = try #require(try db.columns(in: "placeLists").first { $0.name == "publisherIcon" })
       let rating = try #require(try db.columns(in: "placeListEntries").first { $0.name == "ratingAsListed" })
       let entryColumns = Set(try db.columns(in: "placeListEntries").map(\.name))
       let listIndexes = try db.indexes(on: "placeLists")
       let entryIndexes = try db.indexes(on: "placeListEntries")
       #expect(listColumns == [
-        "id", "householdID", "title", "publisher", "pageURL", "importedAt", "createdAt", "updatedAt", "shortName", "coverage"
+        "id", "householdID", "title", "publisher", "pageURL", "importedAt", "createdAt", "updatedAt", "shortName", "coverage", "publisherIcon"
       ])
       #expect(entryColumns == [
         "id", "listID", "placeID", "rank", "nameAsListed", "detailsAsListed", "addressAsListed", "blurb",
         "firstSeenOn", "leftOn", "createdAt", "updatedAt", "ratingAsListed", "mentions", "pageURL"
       ])
+      #expect(!icon.isNotNull)
       #expect(!shortName.isNotNull)
       #expect(!rating.isNotNull)
       #expect(listIndexes.contains { $0.name == "index_placeLists_on_householdID" && $0.columns == ["householdID"] })
