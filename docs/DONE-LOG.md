@@ -3,6 +3,13 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-31 — Booked nights are lit: All Visits and Possible Bookings (`m15/s3-booked-nights-are-lit-all-visits`)
+
+- **Result:** All Visits shows each stay as its own card, with one row of equal-height days listing everything scheduled, booked evenings lit and a count of booked nights. Possible Bookings is three groups, Open now, Opening and Closing, each row led by a date tile with one control; Show everything and Passed are in the toolbar menu. WhatsOnScreen moved to its own file. No schema change.
+- **Verification:** Ran against ec5032d (pushed to origin/m15/s3-booked-nights-are-lit-all-visits). Passed: scripts/app-tests StaysUITests; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled YES -parallel-testing-worker-count 3 -only-testing:BrightLightsTests -only-testing:Bright; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
+- **Waits:** no Codex transcript for this branch
+- **Owed:** M15 S3, M15 S4's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-31 — Booked nights are lit: the look and the trip (`m15/s1-booked-nights-are-lit-the-look-a`)
 
 - **Result:** Night blue is the accent, orange is gone, and the sidebar is grouped. The trip has a night-sky card whose day tiles are lit on booked nights and pick the day, a list left of the map with times in a column, and night blue pins that name their weekday.

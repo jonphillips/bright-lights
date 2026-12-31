@@ -115,15 +115,7 @@ public struct TableTry: Equatable, Identifiable, Sendable {
     return "Open now"
   }
 
-  /// Possible Bookings's first line: the next night to open, or every night once they all can be booked.
-  public func comingUpLabel(now: Date, deviceTimeZone: TimeZone = .current, locale: Locale = .current) -> String {
-    let nights = nextOpening(now: now) == nil
-      ? Self.dayRanges(upcomingDays(now: now))
-      : openingSummary(now: now, deviceTimeZone: deviceTimeZone, locale: locale)
-    return "\(place.name) · \(nights)"
-  }
-
-  /// Possible Bookings's second line: what's already open, or how to book.
+  /// What's already open, or how to book: the trip's second line.
   public func comingUpDetail(now: Date) -> String? {
     if nextOpening(now: now) == nil { return openingSummary(now: now) }
     let open = openDays(now: now)
@@ -132,6 +124,10 @@ public struct TableTry: Equatable, Identifiable, Sendable {
 
   /// "Sat Mar 14–Sun Mar 15, Tue Mar 17": nights in a row are one range.
   public static func dayRanges(_ days: [Date]) -> String {
+    dayRanges(days, format: BookingOpening.targetDate, separator: ", ")
+  }
+
+  static func dayRanges(_ days: [Date], format: (Date) -> String, separator: String) -> String {
     let calendar = BookingOpening.newYorkCalendar
     var runs: [(first: Date, last: Date)] = []
     for day in days {
@@ -142,10 +138,8 @@ public struct TableTry: Equatable, Identifiable, Sendable {
       }
     }
     return runs.map { run in
-      run.first == run.last
-        ? BookingOpening.targetDate(run.first)
-        : "\(BookingOpening.targetDate(run.first))–\(BookingOpening.targetDate(run.last))"
-    }.joined(separator: ", ")
+      run.first == run.last ? format(run.first) : "\(format(run.first))–\(format(run.last))"
+    }.joined(separator: separator)
   }
 }
 

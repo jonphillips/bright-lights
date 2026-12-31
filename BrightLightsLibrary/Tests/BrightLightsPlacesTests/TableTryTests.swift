@@ -96,17 +96,46 @@ import Testing
     let locale = Locale(identifier: "en_US_POSIX")
     let newYork = try #require(TimeZone(identifier: "America/New_York"))
     let tableTry = try #require(TableTry(place: place(), stay: stay(), now: now))
-    let label = tableTry.comingUpLabel(now: now, deviceTimeZone: newYork, locale: locale)
-    #expect(label.hasPrefix("Cafe Sample · Mon Mar 15 opens Sat, Feb 13"))
+    let summary = tableTry.openingSummary(now: now, deviceTimeZone: newYork, locale: locale)
+    #expect(summary.hasPrefix("Mon Mar 15 opens Sat, Feb 13"))
+    let line = try #require(
+      BookingRowText.opening(tableTry, now: now, deviceTimeZone: newYork, locale: locale))
+    // Times are set with a narrow no-break space before AM and PM.
+    #expect(line.replacingOccurrences(of: "\u{202F}", with: " ") == "Saturday 9:00 AM · for Mon, Mar 15")
+    #expect(BookingRowText.openNow(tableTry, now: now) == "Sun Mar 14")
     #expect(tableTry.comingUpDetail(now: now) == "Open now: Sun Mar 14")
 
     let later = date("2027-02-14T12:00:00-05:00")
-    #expect(tableTry.comingUpLabel(now: later) == "Cafe Sample · Sun Mar 14–Mon Mar 15")
+    #expect(BookingRowText.openNow(tableTry, now: later) == "Sun Mar 14–Mon Mar 15")
     #expect(tableTry.comingUpDetail(now: later) == "Open now")
 
     let anyTime = try #require(TableTry(place: place(rule: .anyTime), stay: stay(), now: now))
     #expect(anyTime.nextOpening(now: now) == nil)
     #expect(anyTime.comingUpDetail(now: now) == "Book any time")
+  }
+
+  @Test func aTryWithANightOpenIsInOpenNowWhileALaterNightWaits() throws {
+    let now = date("2027-02-12T12:00:00-05:00")
+    let openings = StayOpenings(places: [place()], stays: [stay()], planItems: [], outcomes: [], now: now)
+    let rows = PossibleBookings(ComingUpBookings(openings, now: now),
+      deadlines: WhatsOnProjection(listings: [], sources: [], stays: [], reactions: [], now: now,
+        calendar: Calendar(identifier: .gregorian)).deadlines, now: now)
+    #expect(rows.opening.count == 1)
+    #expect(rows.openNow.count == 1)
+    guard case let .table(open) = rows.openNow.first else { Issue.record("expected the try"); return }
+    #expect(BookingRowText.openNow(open, now: now) == "Sun Mar 14")
+  }
+
+  @Test func aReleaseNamesOnlyTheNightsItOpens() throws {
+    let now = date("2027-01-01T12:00:00-05:00")
+    var closedMondays = place(rule: .monthly(dayOfMonth: 1, monthsAhead: 1, releaseTime: LocalTime(hour: 10, minute: 0)))
+    closedMondays.hours = PlaceHours(hours: WeeklyHours(days: [.closed]), source: .hand, readAt: now)
+    let tableTry = try #require(TableTry(place: closedMondays,
+      stay: stay(departure: .booked(date("2027-03-17T00:00:00-04:00"))), now: now))
+    let newYork = try #require(TimeZone(identifier: "America/New_York"))
+    let line = try #require(BookingRowText.opening(tableTry, now: now, deviceTimeZone: newYork,
+      locale: Locale(identifier: "en_US_POSIX")))
+    #expect(line.hasSuffix("· for Sun, Mar 14 and Tue, Mar 16"))
   }
 
   @Test func oneSourceForEachStayAndPlace() throws {

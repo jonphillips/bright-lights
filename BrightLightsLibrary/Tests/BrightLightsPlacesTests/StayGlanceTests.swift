@@ -28,9 +28,8 @@ import Testing
     let calendar = StayCalendarProjection(read: .events([]), stay: stay, plan: plan, places: [], listings: [run],
       sources: [], reactions: reactions, dismissed: [], calendar: ny)
     #expect(projection.deadlines.closing.isEmpty)
-    #expect(StayGlance.summary(plan: plan, calendar: calendar).booked == 1)
     #expect(StayGlance.days(plan: plan, calendar: calendar, newYork: ny)[1].items ==
-      [.booking(title: run.title, time: date(13, 19))])
+      [.booking(title: run.title, time: date(13, 19), lights: true)])
   }
 
   @Test func daysFollowThePlanAndRemoveMatchedEvents() {
@@ -77,11 +76,6 @@ import Testing
       .booking(title: "Matinee", time: date(12, 13)), .place(name: "Lilia", meal: .dinner),
       .place(name: "Alpha", meal: nil), .place(name: "Zebra", meal: nil),
     ])
-    expectNoDifference(days.first?.anchors, [
-      .event(title: "Exhibition", time: nil), .booking(title: "Matinee", time: date(12, 13)),
-      .event(title: "Talk", time: date(12, 10)), .place(name: "Lilia", meal: .dinner),
-      .place(name: "Alpha", meal: nil), .place(name: "Zebra", meal: nil),
-    ])
     expectNoDifference(days.last?.items, [])
   }
 
@@ -109,19 +103,16 @@ import Testing
     let days = StayGlance.days(plan: plan, calendar: calendar, newYork: ny)
     expectNoDifference(days.map(\.optionCount), [1, 2])
     let summary = StayGlance.summary(plan: plan)
-    #expect(summary.booked == 1)
     #expect(summary.options == 4)
     #expect(summary.places == 2)
-    #expect(!summary.isEmpty)
   }
 
-  @Test func emptyPlanHasEmptySummary() {
+  @Test func anEmptyPlanCountsNothing() {
     let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(12), departure: .booked(date(13)))
     let plan = StayPlanProjection(stay: stay, stays: [stay], places: [], planItems: [], visits: [],
       listings: [], sources: [], reactions: [], now: date(10), calendar: ny)
     let summary = StayGlance.summary(plan: plan)
-    #expect(summary.isEmpty)
-    #expect(summary.booked == 0 && summary.options == 0 && summary.places == 0)
+    #expect(summary.options == 0 && summary.places == 0)
   }
 
   @Test func openDepartureIncludesEveryPlanDayWithoutCalendarAccess() {
@@ -157,9 +148,9 @@ import Testing
       reactions: [], dismissed: [], calendar: ny
     )
     let days = StayGlance.days(plan: plan, calendar: calendar, newYork: ny)
-    expectNoDifference(days.first?.items, [.event(title: "Lilia", time: reservation)])
+    expectNoDifference(days.first?.items, [.event(title: "Lilia", time: reservation, lights: true)])
   }
-  @Test func calendarAndTablesCountOnceAndRemoveOptionsAndPlaces() {
+  @Test func calendarAndTablesRemoveOptionsAndPlaces() {
     let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(12), departure: .booked(date(15)))
     let listing = Listing(id: UUID(), sourceID: UUID(), stableKey: "option", title: "Invented Show",
       startsAt: date(12, 19), rung: .model, capturedBy: .mac)
@@ -191,7 +182,6 @@ import Testing
     let calendar = StayCalendarProjection(read: .events(events), stay: stay, plan: plan, places: places,
       listings: [listing, went], sources: [], reactions: reactions, dismissed: [], calendar: ny)
     let summary = StayGlance.summary(plan: plan, calendar: calendar, outcomes: [outcome])
-    #expect(summary.booked == 5)
     #expect(summary.options == 0)
     #expect(summary.places == 0)
     #expect(StayGlance.days(plan: plan, calendar: calendar, newYork: ny).first?.optionCount == 0)
@@ -211,7 +201,62 @@ import Testing
     let calendar = StayCalendarProjection(read: .events(events), stay: stay, plan: plan, places: [],
       listings: [listing], sources: [], reactions: reactions, dismissed: [], calendar: ny)
     let summary = StayGlance.summary(plan: plan, calendar: calendar)
-    #expect(summary.booked == (kind == .booked ? 1 : 2))
     #expect(summary.options == 0)
+  }
+
+  @Test func aDayKeepsEverythingScheduledInTheTripsOrder() {
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(12), departure: .booked(date(14)))
+    let bar = Place(id: UUID(), householdID: stay.householdID, name: "Invented Bar", latitude: 40.7, longitude: -73.95)
+    let pin = StayPlanItem(id: UUID(), stayID: stay.id, placeID: bar.id, day: date(12))
+    func event(_ title: String, hour: Int) -> CalendarObservedEvent {
+      CalendarObservedEvent(id: title, title: title, temporal: .absolute(
+        start: date(12, hour), end: date(12, hour + 1), timeZone: ny.timeZone), calendarTitle: "Shared")
+    }
+    let hotel = CalendarObservedEvent(id: "hotel", title: "Invented Hotel", temporal: .allDay(
+      start: CalendarCivilDate(year: 2027, month: 1, day: 12)!,
+      endExclusive: CalendarCivilDate(year: 2027, month: 1, day: 13)!
+    ), calendarTitle: "Shared")
+    let plan = StayPlanProjection(
+      stay: stay, stays: [stay], places: [bar], planItems: [pin], visits: [], listings: [], sources: [],
+      reactions: [], now: date(10), calendar: ny
+    )
+    let calendar = StayCalendarProjection(
+      read: .events([event("Invented Dinner", hour: 19), event("Invented Lunch", hour: 12), hotel,
+        event("Invented Errand", hour: 8)]),
+      stay: stay, plan: plan, places: [bar], listings: [], sources: [], reactions: [], dismissed: [], calendar: ny
+    )
+    let day = StayGlance.days(plan: plan, calendar: calendar, newYork: ny, places: [bar]).first
+    expectNoDifference(day?.items, [
+      .event(title: "Invented Hotel", time: nil), .event(title: "Invented Errand", time: date(12, 8)),
+      .event(title: "Invented Lunch", time: date(12, 12)),
+      .event(title: "Invented Dinner", time: date(12, 19), lights: true), .place(name: "Invented Bar", meal: nil),
+    ])
+  }
+
+  @Test func aLaterEventForAPinnedPlaceLightsItsOwnRowOnly() {
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(12), departure: .booked(date(14)))
+    let lilia = Place(id: UUID(), householdID: stay.householdID, name: "Invented Corner", latitude: 40.7,
+      longitude: -73.95)
+    let pin = StayPlanItem(id: UUID(), stayID: stay.id, placeID: lilia.id, day: date(12))
+    func event(_ id: String, hour: Int) -> CalendarObservedEvent {
+      CalendarObservedEvent(id: id, title: "Lunch at Invented Corner", temporal: .absolute(
+        start: date(12, hour), end: date(12, hour + 1), timeZone: ny.timeZone), calendarTitle: "Shared")
+    }
+    let plan = StayPlanProjection(stay: stay, stays: [stay], places: [lilia], planItems: [pin], visits: [],
+      listings: [], sources: [], reactions: [], now: date(10), calendar: ny)
+    let calendar = StayCalendarProjection(read: .events([event("noon", hour: 12), event("seven", hour: 19)]),
+      stay: stay, plan: plan, places: [lilia], listings: [], sources: [], reactions: [], dismissed: [], calendar: ny)
+    let day = StayGlance.days(plan: plan, calendar: calendar, newYork: ny, places: [lilia]).first
+    #expect(day?.isLit == true)
+    expectNoDifference(day?.items, [
+      .event(title: "Invented Corner", time: date(12, 12)),
+      .event(title: "Lunch at Invented Corner", time: date(12, 19), lights: true),
+    ])
+  }
+
+  /// Widths are the room inside a stay's card: an iPad in landscape, one in portrait beside the sidebar, an iPhone.
+  @Test(arguments: [(836.0, 6, 6), (836.0, 8, 8), (428.0, 6, 3), (428.0, 8, 3), (329.0, 6, 2), (329.0, 8, 2)])
+  func everyDayGetsAColumnOnlyWhenEachIsWideEnough(width: Double, days: Int, columns: Int) {
+    #expect(StayDayGrid.columns(width: width, days: days) == columns)
   }
 }

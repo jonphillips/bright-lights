@@ -99,6 +99,8 @@ And maybe on this screen, have a button to add the booking date to the calendar?
    shows the earliest. When two open at the same moment, the earlier stay's shows. The next one takes its place when that
    one opens or is settled. A row for nights that can already be booked always shows, so nothing bookable is hidden.
    This changes only Coming up: each stay's plan and the calendar events are as before (D3, D4).
+   In Possible Bookings' groups (ADR-0008 Amendment 6 D9), a try with one night open and a later one still to open has a row
+   in each: Open now for the nights that can be booked, Opening for the next release.
 2. **The two answers are buttons.** A **Trying for a table** row shows **Got it** and **Not this time** under its text.
    These rows are few, and each one is a question. Deadlines rows keep both in the swipe and the long-press menu.
 3. **Add to Calendar on a waiting row.** It opens the system's event editor, filled in as Booking reminders would fill

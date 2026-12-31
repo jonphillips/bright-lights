@@ -13,8 +13,8 @@ groups). No model, no schema change. The repo is public, so every fixture uses i
 - [x] **S2** — The trip
 
 **Dispatch 2**
-- [ ] **S3** — All Visits
-- [ ] **S4** — Possible Bookings
+- [x] **S3** — All Visits
+- [x] **S4** — Possible Bookings
 
 **Dispatch 3**
 - [ ] **S5** — Places

@@ -44,8 +44,8 @@ extension StayCalendarProjectionTests {
     let calendar = StayCalendarProjection(read: .events([dinner]), stay: stay, plan: trip, places: [tavern],
       listings: [show], sources: [hall], reactions: [reaction], dismissed: [], calendar: fixture.ny)
     let day = StayGlance.days(plan: trip, calendar: calendar, newYork: fixture.ny, places: [tavern])[1]
-    #expect(day.items == [.event(title: "Coronado Tavern", time: fixture.date(2027, 1, 9, 19)),
-      .booking(title: "The Invented Few", time: fixture.date(2027, 1, 9, 20))])
+    #expect(day.items == [.event(title: "Coronado Tavern", time: fixture.date(2027, 1, 9, 19), lights: true),
+      .booking(title: "The Invented Few", time: fixture.date(2027, 1, 9, 20), lights: true)])
   }
 
 
@@ -126,7 +126,7 @@ extension StayCalendarProjectionTests {
     #expect(calendar.days[1].events.first?.offer == (kind == .booked ? .markBooked(show.id) : nil))
   }
 
-  @Test func wentShowKeepsItsCalendarMatchWithoutCountingAsBooked() {
+  @Test func wentShowKeepsItsCalendarMatch() {
     let f = TripTestFixture()
     let stay = Stay(id: UUID(), householdID: f.householdID, arrivesOn: f.date(2027, 1, 8), departure: .booked(f.date(2027, 1, 12)))
     let start = f.date(2027, 1, 9, 20)
@@ -139,6 +139,5 @@ extension StayCalendarProjectionTests {
     let calendar = StayCalendarProjection(read: .events([event]), stay: stay, plan: trip, places: [],
       listings: [show], sources: [], reactions: reactions, dismissed: [], calendar: f.ny)
     #expect(calendar.days[1].events.first?.matchedListingID == show.id)
-    #expect(StayGlance.summary(plan: trip).booked == 0)
   }
 }

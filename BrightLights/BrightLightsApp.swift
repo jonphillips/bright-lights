@@ -613,6 +613,10 @@ private func calendarUITestEvents() -> [CalendarObservedEvent] {
   var events: [CalendarObservedEvent] = []
   if arguments.contains("-BrightLightsCalendarBookingUITest") {
     events.append(event("Invented Calendar Booking", day: 0, hour: 18))
+    events.append(event("Invented Calendar Errand", day: 2, hour: 10))
+  }
+  if arguments.contains("-BrightLightsBusyDayUITest") {
+    events.append(event("Invented Lunch Counter", day: 1, hour: 12))
   }
   if arguments.contains("-BrightLightsMarkBookedUITest") {
     events.append(event("An Invented Night", day: 0, hour: 19, location: "Fictional Navigation Test Source"))
@@ -686,6 +690,20 @@ private func seedDeviceGateUITestData(householdID: UUID, in db: Database) throws
       longitude: -73.945, kind: .food, meals: Meals([.dinner]), createdAt: now, updatedAt: now,
       facts: PlaceFacts(bookingWindow: window) ?? .empty, triesForTableSince: now)
     try Place.upsert { Place.Draft(table) }.execute(db)
+  }
+  if arguments.contains("-BrightLightsOpenBookingUITest") {
+    // Booking 30 days ahead of a day 11 days out is already open.
+    let link = "https://example.invalid/book"
+    let window = PlaceBookingWindow(rule: .daysAhead(30, releaseTime: nil), timeZoneID: "America/New_York",
+      source: .hand, foundAt: now)
+    let dossier = PlaceDossier(sources: .init(bookingURL: PlaceSource(url: link, quote: "Invented", at: now)))
+    let bar = Place(id: id(770), householdID: householdID, name: "Invented Booking Bar", latitude: 40.73,
+      longitude: -73.945, kind: .food, meals: Meals([.dinner]), createdAt: now, updatedAt: now,
+      facts: PlaceFacts(bookingWindow: window, bookingURL: link, dossier: dossier) ?? .empty)
+    try Place.upsert { Place.Draft(bar) }.execute(db)
+    let item = StayPlanItem(id: StayPlanItem.id(stayID: id(701), placeID: bar.id), stayID: id(701),
+      placeID: bar.id, day: uiTestStayTime(day: 1, hour: 0), meal: .dinner, createdAt: now, updatedAt: now)
+    try StayPlanItem.upsert { StayPlanItem.Draft(item) }.execute(db)
   }
   if arguments.contains("-BrightLightsTripPaddingUITest") {
     for value in 750..<760 {

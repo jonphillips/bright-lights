@@ -87,12 +87,6 @@ public struct BookingOpening: Equatable, Identifiable, Sendable {
     }
   }
 
-  /// Possible Bookings's row: "Book Lilia · opens Fri Feb 13, 9:00 AM for Sat Mar 14", or "Booking open now · …".
-  public func comingUpLabel(deviceTimeZone: TimeZone = .current, locale: Locale = .current) -> String {
-    if hasPassed { return "Booking open now · \(place.name) \(targetDescription)" }
-    return "Book \(place.name) · opens \(openingDescription(deviceTimeZone: deviceTimeZone, locale: locale)) \(targetDescription)"
-  }
-
   /// The opening in the device's zone, with the place's own time named when the zones differ:
   /// "Fri Feb 13, 2:00 PM (9:00 AM New York)".
   public func openingDescription(deviceTimeZone: TimeZone = .current, locale: Locale = .current) -> String {
@@ -102,14 +96,24 @@ public struct BookingOpening: Equatable, Identifiable, Sendable {
   static func openingDescription(_ opensAt: Date, place: Place, deviceTimeZone: TimeZone, locale: Locale) -> String {
     let dayAndTime = Date.FormatStyle(date: .omitted, time: .omitted, locale: locale, timeZone: deviceTimeZone)
       .weekday(.abbreviated).month(.abbreviated).day().hour().minute()
-    var value = opensAt.formatted(dayAndTime)
+    return opensAt.formatted(dayAndTime)
+      + placeTime(opensAt, place: place, deviceTimeZone: deviceTimeZone, locale: locale)
+  }
+
+  /// " (9:00 AM New York)" when the place's zone isn't the device's, else nothing. It names the weekday when that
+  /// differs too: " (Monday 12:00 AM New York)".
+  static func placeTime(_ opensAt: Date, place: Place, deviceTimeZone: TimeZone, locale: Locale) -> String {
     if let zoneID = place.facts.bookingWindow?.timeZoneID, let placeZone = TimeZone(identifier: zoneID),
       placeZone.secondsFromGMT(for: opensAt) != deviceTimeZone.secondsFromGMT(for: opensAt) {
       let time = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: placeZone)
+      func weekday(_ zone: TimeZone) -> String {
+        opensAt.formatted(Date.FormatStyle(locale: locale, timeZone: zone).weekday(.wide))
+      }
+      let day = weekday(placeZone) == weekday(deviceTimeZone) ? "" : weekday(placeZone) + " "
       let city = zoneID.split(separator: "/").last.map { $0.replacingOccurrences(of: "_", with: " ") } ?? zoneID
-      value += " (\(opensAt.formatted(time)) \(city))"
+      return " (\(day)\(opensAt.formatted(time)) \(city))"
     }
-    return value
+    return ""
   }
 
   static var newYorkCalendar: Calendar {

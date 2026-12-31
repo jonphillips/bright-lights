@@ -130,23 +130,42 @@ import Testing
     let opening = try #require(BookingOpening.all(places: [value.place], stays: [value.stay], planItems: [value.item], now: value.now).first)
     #expect(opening.isShownInComingUp(now: value.now))
     #expect(!opening.isShownInComingUp(now: Self.date("2027-03-14T08:00:00-04:00")))
-    #expect(opening.comingUpLabel() == "Booking open now · Cafe Sample for the 14th onward")
+    #expect(BookingRowText.openNow(opening) == "For Mar 14 onward")
   }
 
-  @Test func comingUpLabelGivesTheOpeningDayAndNamesThePlaceZoneWhenItDiffers() throws {
+  @Test func theRowSaysWhenItOpensAndNamesThePlaceZoneWhenItDiffers() throws {
     let value = fixture(rule: .daysAhead(30, releaseTime: LocalTime(hour: 9, minute: 0)), meal: nil,
       day: Self.date("2027-03-14T00:00:00-05:00"))
     let opening = try #require(BookingOpening.all(places: [value.place], stays: [value.stay], planItems: [value.item], now: value.now).first)
     let locale = Locale(identifier: "en_US_POSIX")
     let newYork = try #require(TimeZone(identifier: "America/New_York"))
     let london = try #require(TimeZone(identifier: "Europe/London"))
-    let inNewYork = opening.comingUpLabel(deviceTimeZone: newYork, locale: locale)
-    #expect(inNewYork.hasPrefix("Book Cafe Sample · opens Fri, Feb 12"))
-    #expect(inNewYork.hasSuffix("for Sun Mar 14"))
-    #expect(!inNewYork.contains("New York"))
+    #expect(plain(BookingRowText.opening(opening, deviceTimeZone: newYork, locale: locale))
+      == "Friday 9:00 AM · for Sun, Mar 14")
+    #expect(plain(BookingRowText.opening(opening, deviceTimeZone: london, locale: locale))
+      == "Friday 2:00 PM (9:00 AM New York) · for Sun, Mar 14")
+    #expect(BookingRowText.openNow(opening) == "For Sun, Mar 14")
     let inLondon = opening.openingDescription(deviceTimeZone: london, locale: locale)
     #expect(inLondon.contains("2:00"))
     #expect(inLondon.hasSuffix("New York)"))
+  }
+
+  @Test func aPinWithNoDayOpensForItsStayOnward() throws {
+    let value = fixture(rule: .daysAhead(30, releaseTime: LocalTime(hour: 9, minute: 0)), meal: nil)
+    let opening = try #require(BookingOpening.all(places: [value.place], stays: [value.stay], planItems: [value.item], now: value.now).first)
+    let newYork = try #require(TimeZone(identifier: "America/New_York"))
+    #expect(plain(BookingRowText.opening(opening, deviceTimeZone: newYork, locale: Locale(identifier: "en_US_POSIX")))
+      == "Friday 9:00 AM · for Mar 14 onward")
+  }
+
+  @Test func aMidnightReleaseNamesThePlacesWeekdayWhenTheDeviceIsStillOnTheDayBefore() throws {
+    let value = fixture(rule: .daysAhead(30, releaseTime: LocalTime(hour: 0, minute: 0)), meal: nil,
+      day: Self.date("2027-03-14T00:00:00-05:00"))
+    let opening = try #require(BookingOpening.all(places: [value.place], stays: [value.stay], planItems: [value.item], now: value.now).first)
+    let chicago = try #require(TimeZone(identifier: "America/Chicago"))
+    // The row's tile says Friday the 12th, New York's day.
+    #expect(plain(BookingRowText.opening(opening, deviceTimeZone: chicago, locale: Locale(identifier: "en_US_POSIX")))
+      == "Thursday 11:00 PM (Friday 12:00 AM New York) · for Sun, Mar 14")
   }
 
   private func fixture(
@@ -168,6 +187,11 @@ import Testing
       arrivesOn: day, departure: .booked(Self.date("2027-03-16T00:00:00-04:00")))
     let item = StayPlanItem(id: UUID(), stayID: stayID, placeID: placeID, day: pinnedDay, meal: meal)
     return (place, stay, item, day, now)
+  }
+
+  /// Times are set with a narrow no-break space before AM and PM.
+  private func plain(_ text: String) -> String {
+    text.replacingOccurrences(of: "\u{202F}", with: " ")
   }
 
   private static func date(_ value: String) -> Date {

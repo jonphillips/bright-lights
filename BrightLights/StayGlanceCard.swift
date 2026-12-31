@@ -2,31 +2,28 @@ import BrightLightsPlaces
 import BrightLightsSchema
 import SwiftUI
 
+/// One stay on All Visits: its title and line, then a row of its days with everything scheduled on each.
 struct StayGlanceCard: View {
   let stay: Stay
   let days: [StayGlance.Day]
-  let summary: StayGlance.Summary
+  /// What follows the title: tentative, how far off, the nights, options and places.
+  let line: String
   let today: Date
   let calendar: Calendar
   let onEdit: () -> Void
   let onDelete: () -> Void
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @ScaledMetric(relativeTo: .body) private var minimumDayHeight = 92.0
 
   var body: some View {
     NavigationLink {
       StayPlanView(stay: stay)
     } label: {
-      VStack(alignment: .leading, spacing: 10) {
-        HStack(alignment: .firstTextBaseline) {
-          Text(StayWindows.title(stay, calendar: calendar)).font(.headline)
-          Text(departureLabel).font(.subheadline).foregroundStyle(.secondary)
-        }
-        if !summary.isEmpty {
-          Text(summaryText).font(.subheadline).foregroundStyle(.secondary)
-            .accessibilityIdentifier("stay-summary-\(stay.id.uuidString)")
-        }
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 8)], alignment: .leading, spacing: 8) {
+      VStack(alignment: .leading, spacing: 12) {
+        header
+        StayDaysLayout(minimumHeight: minimumDayHeight, stacks: dynamicTypeSize.isAccessibilitySize) {
           ForEach(days) { day in
-            StayDayBox(
+            StayDayCell(
               day: day, isToday: day.date == today, isFirst: day.id == days.first?.id,
               format: GlanceFormat(calendar: calendar)
             )
@@ -37,6 +34,7 @@ struct StayGlanceCard: View {
       .contentShape(Rectangle())
       .padding(.vertical, 4)
     }
+    .navigationLinkIndicatorVisibility(.hidden)
     .accessibilityIdentifier("stay-card-\(stay.id.uuidString)")
     .buttonStyle(.plain)
     .contextMenu {
@@ -45,67 +43,176 @@ struct StayGlanceCard: View {
     }
   }
 
-  private var summaryText: String {
-    var parts: [String] = []
-    if summary.booked > 0 { parts.append("\(summary.booked) booked") }
-    if summary.options > 0 { parts.append("\(summary.options) \(summary.options == 1 ? "option" : "options")") }
-    if summary.places > 0 { parts.append("\(summary.places) \(summary.places == 1 ? "place" : "places")") }
-    return parts.joined(separator: " · ")
+  /// The line sits at the title's trailing end, or under it when it doesn't fit there.
+  @ViewBuilder private var header: some View {
+    if dynamicTypeSize.isAccessibilitySize {
+      stacked
+    } else {
+      ViewThatFits(in: .horizontal) {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+          title.lineLimit(1)
+          Spacer(minLength: 16)
+          summary.lineLimit(1)
+        }
+        stacked
+      }
+    }
   }
 
-  private var departureLabel: String {
-    switch stay.departureKind {
-    case .booked: "Booked"
-    case .tentative: "Tentative"
-    case .open: "Open departure"
+  private var stacked: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      title
+      summary
+    }
+  }
+
+  private var title: some View {
+    Text(StayWindows.title(stay, calendar: calendar)).font(.title2.bold())
+  }
+
+  @ViewBuilder private var summary: some View {
+    if !line.isEmpty {
+      Text(line).font(.subheadline).foregroundStyle(.secondary)
+        .accessibilityIdentifier("stay-summary-\(stay.id.uuidString)")
     }
   }
 }
 
-private struct StayDayBox: View {
+/// Days in equal columns. The cells of a row are as tall as the fullest one, and never shorter than the minimum.
+private struct StayDaysLayout: Layout {
+  let minimumHeight: Double
+  /// At accessibility text sizes the days go one to a row.
+  let stacks: Bool
+
+  private struct Rows {
+    var cellWidth: Double
+    var columns: Int
+    var heights: [Double]
+  }
+
+  private func rows(width: Double, subviews: Subviews) -> Rows {
+    let columns = stacks ? 1 : StayDayGrid.columns(width: width, days: subviews.count)
+    let cellWidth = max(0, (width - StayDayGrid.spacing * Double(columns - 1)) / Double(columns))
+    let heights = stride(from: 0, to: subviews.count, by: columns).map { start in
+      subviews[start..<min(start + columns, subviews.count)].reduce(minimumHeight) { height, cell in
+        max(height, cell.sizeThatFits(ProposedViewSize(width: cellWidth, height: nil)).height)
+      }
+    }
+    return Rows(cellWidth: cellWidth, columns: columns, heights: heights)
+  }
+
+  private func width(_ proposal: ProposedViewSize, days: Int) -> Double {
+    if let width = proposal.width, width.isFinite { return width }
+    return StayDayGrid.minimumColumn * Double(days) + StayDayGrid.spacing * Double(max(0, days - 1))
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let width = width(proposal, days: subviews.count)
+    let rows = rows(width: width, subviews: subviews)
+    let height = rows.heights.reduce(0, +) + StayDayGrid.spacing * Double(max(0, rows.heights.count - 1))
+    return CGSize(width: width, height: height)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let rows = rows(width: bounds.width, subviews: subviews)
+    var y = bounds.minY
+    for (row, height) in rows.heights.enumerated() {
+      let start = row * rows.columns
+      for (column, index) in (start..<min(start + rows.columns, subviews.count)).enumerated() {
+        let x = bounds.minX + Double(column) * (rows.cellWidth + StayDayGrid.spacing)
+        subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: rows.cellWidth, height: height))
+      }
+      y += height + StayDayGrid.spacing
+    }
+  }
+}
+
+private struct StayDayCell: View {
   let day: StayGlance.Day
   let isToday: Bool
   let isFirst: Bool
   let format: GlanceFormat
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Text(format.dayHeading(day.date, first: isFirst))
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(isToday ? Color.accentColor : Color.secondary)
-      VStack(alignment: .leading, spacing: 2) {
-        ForEach(Array(day.anchors.prefix(2).enumerated()), id: \.offset) { _, item in
-          Text(format.line(item)).font(.caption).lineLimit(1).truncationMode(.tail)
-        }
-        if day.items.count > 2 {
-          Text("+\(day.items.count - 2) more").font(.caption).foregroundStyle(.secondary)
-        }
-        if day.optionCount > 0 {
-          Text(GlanceFormat.options(day.optionCount)).font(.caption).foregroundStyle(Color.accentColor)
-        }
+    let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+    VStack(alignment: .leading, spacing: 6) {
+      heading
+      ForEach(Array(day.items.enumerated()), id: \.offset) { _, item in
+        row(item)
       }
-      .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
-      .padding(6)
-      .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-      .overlay {
-        if isToday { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 2) }
+      if day.optionCount > 0 {
+        Text(GlanceFormat.options(day.optionCount)).font(.caption.weight(.semibold))
+          .foregroundStyle(day.isLit ? Theme.onLit : Color.accentColor)
       }
+    }
+    .padding(8)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .foregroundStyle(day.isLit ? Theme.onLit : Color.primary)
+    .background {
+      if day.isLit { shape.fill(Theme.lit) } else { shape.fill(.fill.quaternary) }
+    }
+    .overlay {
+      if isToday { shape.strokeBorder(Color.accentColor, lineWidth: 2) }
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(format.accessibilityDay(day))
     .accessibilityIdentifier("stay-glance-day-\(Int(day.date.timeIntervalSince1970))")
   }
+
+  /// The date with a small weekday after it, under it when the column is too narrow for both.
+  private var heading: some View {
+    let date = Text(format.date(day.date, first: isFirst)).font(.title3.weight(.semibold))
+    let weekday = Text(format.weekday(day.date)).font(.caption).foregroundStyle(.secondary)
+    return ViewThatFits(in: .horizontal) {
+      HStack(alignment: .firstTextBaseline, spacing: 3) {
+        date.lineLimit(1)
+        weekday.lineLimit(1)
+      }
+      VStack(alignment: .leading, spacing: 0) {
+        date
+        weekday
+      }
+    }
+  }
+
+  @ViewBuilder private func row(_ item: StayGlance.Item) -> some View {
+    switch item {
+    case let .event(title, time: nil, lights):
+      Text(title).font(.caption.weight(lights ? .semibold : .regular)).foregroundStyle(lights ? .primary : .secondary)
+        .lineLimit(1)
+    case let .event(title, time: time?, lights):
+      timed(title, time: time, lights: lights)
+    case let .booking(title, time, badge, lights):
+      timed([badge, title].compactMap { $0 }.joined(separator: " · "), time: time, lights: lights)
+    case let .place(name, _, lights):
+      timed(name, time: nil, lights: lights)
+    }
+  }
+
+  private func timed(_ name: String, time: Date?, lights: Bool) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      if let time { Text(TripText.time(time)).font(.caption).foregroundStyle(.secondary) }
+      Text(name).font(.subheadline.weight(lights ? .semibold : .regular)).lineLimit(2)
+    }
+  }
 }
 
+/// A trip between stays: a quiet line on the page's background.
 struct AwayTripRow: View {
   let trip: AwayTrips.AwayTrip
   let calendar: Calendar
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
-    HStack {
+    HStack(alignment: .firstTextBaseline, spacing: 12) {
       Image(systemName: "suitcase")
-      Text("\(StayWindows.rangeTitle(first: trip.firstDay, last: trip.lastDay, calendar: calendar)) · \(trip.title)")
-        .lineLimit(1).truncationMode(.tail)
+      let layout = dynamicTypeSize.isAccessibilitySize
+        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+        : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+      layout {
+        Text(StayWindows.rangeTitle(first: trip.firstDay, last: trip.lastDay, calendar: calendar)).fontWeight(.medium)
+        Text(trip.title).lineLimit(1).truncationMode(.tail)
+      }
     }
     .font(.subheadline)
     .foregroundStyle(.secondary)
@@ -123,28 +230,14 @@ private struct GlanceFormat {
     )
   }
 
-  func dayHeading(_ day: Date, first: Bool) -> String {
-    let weekday = day.formatted(style.weekday(.abbreviated))
-    let month = first || calendar.component(.day, from: day) == 1 ? day.formatted(style.month(.abbreviated)) + " " : ""
-    return "\(weekday) \(month)\(calendar.component(.day, from: day))"
+  /// The day of the month, with the month only on the stay's first day and on the 1st.
+  func date(_ day: Date, first: Bool) -> String {
+    let number = calendar.component(.day, from: day)
+    return first || number == 1 ? "\(day.formatted(style.month(.abbreviated))) \(number)" : "\(number)"
   }
 
-  func line(_ item: StayGlance.Item) -> String {
-    switch item {
-    case let .event(title, time): time.map { "\(shortTime($0)) \(title)" } ?? title
-    case let .booking(title, time, badge):
-      [time.map(shortTime), [badge, title].compactMap { $0 }.joined(separator: " · ")].compactMap { $0 }.joined(separator: " ")
-    case let .place(name, _): name
-    }
-  }
-
-  func shortTime(_ time: Date) -> String {
-    let parts = time.formatted(style.hour().minute()).split(whereSeparator: \.isWhitespace)
-    guard let clock = parts.first, parts.count == 2, let period = parts.last else {
-      return time.formatted(style.hour().minute())
-    }
-    let digits = clock.hasSuffix(":00") ? String(clock.dropLast(3)) : String(clock)
-    return digits + period.lowercased().prefix(1)
+  func weekday(_ day: Date) -> String {
+    day.formatted(style.weekday(.abbreviated))
   }
 
   static func options(_ count: Int) -> String {
@@ -154,14 +247,16 @@ private struct GlanceFormat {
   func accessibilityDay(_ day: StayGlance.Day) -> String {
     let weekday = day.date.formatted(style.weekday(.wide))
     let month = day.date.formatted(style.month(.wide))
-    let heading = "\(weekday), \(month) \(calendar.component(.day, from: day.date))"
+    // The words are there too, so the amber is never the only sign (ADR-0026 D2).
+    let booked = day.isLit ? ", booked" : ""
+    let heading = "\(weekday), \(month) \(calendar.component(.day, from: day.date))\(booked)"
     let items = day.items.map { item in
       switch item {
-      case let .event(title, time): time.map { "\($0.formatted(style.hour().minute())) \(title)" } ?? title
-      case let .booking(title, time, badge):
+      case let .event(title, time, _): time.map { "\($0.formatted(style.hour().minute())) \(title)" } ?? title
+      case let .booking(title, time, badge, _):
         [time.map { $0.formatted(style.hour().minute()) }, [badge, title].compactMap { $0 }.joined(separator: " · ")]
           .compactMap { $0 }.joined(separator: " ")
-      case let .place(name, _): name
+      case let .place(name, _, _): name
       }
     }
     let options = day.optionCount > 0 ? "; \(Self.options(day.optionCount))" : ""

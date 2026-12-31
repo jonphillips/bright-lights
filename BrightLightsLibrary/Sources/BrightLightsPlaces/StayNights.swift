@@ -16,24 +16,34 @@ public extension StayGlance {
     gotTable || placeEvent.map { !$0.isAllDay } == true
   }
 
-  /// A listing booked or went to, or a table we got, with no timed event of its own to say when it starts.
   internal static func isLit(
     day: StayPlanDay, events: [StayCalendarProjection.Row], outcomes: [TableOutcome]
   ) -> Bool {
-    if events.contains(where: { lights($0) }) { return true }
-    let timed = events.filter { !$0.isAllDay && $0.start != nil }
-    let show = day.bookings.contains { item in
-      guard item.listing.status != .cancelled else { return false }
-      if case .day = item.listing.time { return !timed.contains { $0.matchedListingID == item.listing.id } }
-      return isEvening(item.listing.startsAt)
+    events.contains { lights($0) }
+      || day.bookings.contains { showLights($0, events: events) }
+      || day.places.contains { tableLights($0, events: events, outcomes: outcomes) }
+  }
+
+  /// A listing booked or gone to lights its evening, by its own event or, with no timed one, by its own time.
+  internal static func showLights(_ item: WhatsOnItem, events: [StayCalendarProjection.Row]) -> Bool {
+    let matched = events.filter { $0.matchedListingID == item.listing.id }
+    if matched.contains(where: { lights($0) }) { return true }
+    guard item.listing.status != .cancelled else { return false }
+    if case .day = item.listing.time { return !matched.contains { !$0.isAllDay && $0.start != nil } }
+    return isEvening(item.listing.startsAt)
+  }
+
+  /// A place lights its evening by a reservation, or a table we got for Dinner or Late night with no time.
+  internal static func tableLights(
+    _ planned: StayPlanPlace, events: [StayCalendarProjection.Row], outcomes: [TableOutcome]
+  ) -> Bool {
+    let matched = events.filter { $0.matchedPlaceID == planned.place.id }
+    if matched.contains(where: { lights($0) }) { return true }
+    let gotTable = outcomes.contains {
+      $0.outcome == .booked && $0.stayID == planned.item.stayID && $0.placeID == planned.place.id
     }
-    return show || day.places.contains { planned in
-      let gotTable = outcomes.contains {
-        $0.outcome == .booked && $0.stayID == planned.item.stayID && $0.placeID == planned.place.id
-      }
-      guard gotTable, !timed.contains(where: { $0.matchedPlaceID == planned.place.id }) else { return false }
-      return planned.item.meal == .dinner || planned.item.meal == .lateNight
-    }
+    guard gotTable, !matched.contains(where: { !$0.isAllDay && $0.start != nil }) else { return false }
+    return planned.item.meal == .dinner || planned.item.meal == .lateNight
   }
 
   private static func isEvening(_ date: Date) -> Bool {
@@ -68,23 +78,40 @@ public struct NightCount: Equatable, Sendable {
 /// The line under a trip card's title: where we are, then the nights.
 public enum StayTripLine {
   public static func text(stay: Stay, nights: NightCount, now: Date) -> String {
+    [whereWeAre(stay: stay, now: now), nights.text].compactMap { $0 }.joined(separator: " · ")
+  }
+
+  /// The line beside a stay's title on All Visits. A booked stay says nothing about being booked, and only the
+  /// current or next stay says how far off it is.
+  public static func visit(
+    stay: Stay, nights: NightCount, summary: StayGlance.Summary, isCurrentOrNext: Bool, now: Date
+  ) -> String {
+    let departure: String? = switch stay.departureKind {
+    case .booked: nil
+    case .tentative: "Tentative"
+    case .open: "Open departure"
+    }
+    let options = summary.options == 0 ? nil : "\(summary.options) \(summary.options == 1 ? "option" : "options")"
+    let places = summary.places == 0 ? nil : "\(summary.places) \(summary.places == 1 ? "place" : "places")"
+    return [departure, isCurrentOrNext ? whereWeAre(stay: stay, now: now) : nil, nights.text, options, places]
+      .compactMap { $0 }.joined(separator: " · ")
+  }
+
+  /// "In 3 days", "Tomorrow" or "Day 2 of 6"; nothing once the stay is over.
+  static func whereWeAre(stay: Stay, now: Date) -> String? {
     let calendar = BookingOpening.newYorkCalendar
     let today = calendar.startOfDay(for: now)
     let range = stay.dayRange(calendar: calendar)
     func days(from start: Date, to end: Date) -> Int {
       calendar.dateComponents([.day], from: start, to: end).day ?? 0
     }
-    let place: String?
     if today < range.lowerBound {
       let until = days(from: today, to: range.lowerBound)
-      place = until == 1 ? "Tomorrow" : "In \(until) days"
-    } else if today <= range.upperBound {
-      let day = days(from: range.lowerBound, to: today) + 1
-      place = stay.departure == .open
-        ? "Day \(day)" : "Day \(day) of \(days(from: range.lowerBound, to: range.upperBound) + 1)"
-    } else {
-      place = nil
+      return until == 1 ? "Tomorrow" : "In \(until) days"
     }
-    return [place, nights.text].compactMap { $0 }.joined(separator: " · ")
+    guard today <= range.upperBound else { return nil }
+    let day = days(from: range.lowerBound, to: today) + 1
+    return stay.departure == .open
+      ? "Day \(day)" : "Day \(day) of \(days(from: range.lowerBound, to: range.upperBound) + 1)"
   }
 }

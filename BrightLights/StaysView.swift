@@ -97,24 +97,37 @@ struct StaysView: View {
         }
       }
       #endif
-      NextStaySection(
-        projection: nextWindows, sources: sources, reactions: reactions, calendarRead: upcomingPair.shared,
-        onAdd: { candidate in
-          editingSuggestion = StaySuggestionDraft(
-            stay: nil, arrival: candidate.start, departureKind: .tentative, departure: candidate.end
-          )
-        }
-      )
-      Section("Upcoming and current") {
-        if future.isEmpty {
+      let windows = nextWindows
+      // When to come next leads only when a week stands out; otherwise it follows the stays (ADR-0008 Amendment 6).
+      if windows.standsOut {
+        NextStaySection(
+          projection: windows, sources: sources, reactions: reactions, calendarRead: upcomingPair.shared,
+          onAdd: { candidate in
+            editingSuggestion = StaySuggestionDraft(
+              stay: nil, arrival: candidate.start, departureKind: .tentative, departure: candidate.end
+            )
+          }
+        )
+      }
+      if future.isEmpty {
+        Section {
           ContentUnavailableView("No stays planned", systemImage: "house", description: Text("Add a stay to see what's on while you're in New York."))
         }
-        ForEach(timeline) { entry in
-          switch entry {
-          case let .stay(stay): stayCard(stay)
-          case let .trip(trip): AwayTripRow(trip: trip, calendar: .newYork)
+      }
+      ForEach(timeline) { entry in
+        switch entry {
+        case let .stay(stay):
+          Section { stayCard(stay) }
+        case let .trip(trip):
+          Section {
+            AwayTripRow(trip: trip, calendar: .newYork)
+              .listRowBackground(Color.clear)
+              .listRowSeparator(.hidden)
           }
         }
+      }
+      if !windows.standsOut {
+        NoWeekStandsOutSection(projection: windows, calendarRead: upcomingPair.shared)
       }
       if !past.isEmpty {
         Section {
@@ -284,11 +297,15 @@ struct StaysView: View {
       read: calendarPair.all, stay: stay, plan: plan, places: places, listings: listings, sources: sources,
       reactions: reactions, dismissed: Set(readDismissals().keys), calendar: .newYork
     )
+    let days = StayGlance.days(
+      plan: plan, calendar: calendar, newYork: .newYork, places: places, outcomes: tableOutcomes)
+    let line = StayTripLine.visit(
+      stay: stay, nights: NightCount(days: days, stay: stay),
+      summary: StayGlance.summary(plan: plan, calendar: calendar, outcomes: tableOutcomes.filter { $0.stayID == stay.id }),
+      isCurrentOrNext: stay.id == future.first?.id, now: dateNow
+    )
     return StayGlanceCard(
-      stay: stay,
-      days: StayGlance.days(
-        plan: plan, calendar: calendar, newYork: .newYork, places: places, outcomes: tableOutcomes),
-      summary: StayGlance.summary(plan: plan, calendar: calendar, outcomes: tableOutcomes.filter { $0.stayID == stay.id }), today: today, calendar: .newYork,
+      stay: stay, days: days, line: line, today: today, calendar: .newYork,
       onEdit: { editingStay = stay }, onDelete: { requestDelete(stay) }
     )
   }
@@ -369,44 +386,67 @@ private struct NextStaySection: View {
 
   var body: some View {
     Section("When to come next") {
-      if !projection.standsOut {
-        Text("No week stands out yet. Little we'd want is announced that far ahead.")
-          .font(.subheadline).foregroundStyle(.secondary)
-      } else {
-        ForEach(projection.candidates) { candidate in
-          VStack(alignment: .leading, spacing: 7) {
-            NavigationLink {
-              NextStayCandidateView(candidate: candidate, sources: sources, reactions: reactions)
-            } label: {
-              VStack(alignment: .leading, spacing: 4) {
-                Text("\(nyMonthDay(candidate.start))–\(nyMonthDay(candidate.end))").font(.headline)
-                Text(candidate.summary).font(.subheadline).foregroundStyle(.secondary)
-                ForEach(candidate.items.prefix(3)) { item in
-                  Text(item.reason).font(.caption).foregroundStyle(.secondary)
-                }
-                if let stretch = candidate.stretch { Text(stretch).font(.caption) }
+      ForEach(projection.candidates) { candidate in
+        VStack(alignment: .leading, spacing: 7) {
+          NavigationLink {
+            NextStayCandidateView(candidate: candidate, sources: sources, reactions: reactions)
+          } label: {
+            VStack(alignment: .leading, spacing: 4) {
+              Text("\(nyMonthDay(candidate.start))–\(nyMonthDay(candidate.end))").font(.headline)
+              Text(candidate.summary).font(.subheadline).foregroundStyle(.secondary)
+              ForEach(candidate.items.prefix(3)) { item in
+                Text(item.reason).font(.caption).foregroundStyle(.secondary)
               }
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .contentShape(Rectangle())
+              if let stretch = candidate.stretch { Text(stretch).font(.caption) }
             }
-            Button("Add this stay") { onAdd(candidate) }
-              .buttonStyle(.bordered)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
           }
-          .padding(.vertical, 3)
+          Button("Add this stay") { onAdd(candidate) }
+            .buttonStyle(.bordered)
         }
+        .padding(.vertical, 3)
       }
-      if case .events = calendarRead {
-        if !projection.ruledOut.isEmpty {
-          NavigationLink(
-            "\(projection.ruledOut.count) \(projection.ruledOut.count == 1 ? "week" : "weeks") ruled out by the calendar"
-          ) {
-            RuledOutWeeksView(weeks: projection.ruledOut)
-          }
+      RuledOutWeeks(projection: projection, calendarRead: calendarRead)
+    }
+  }
+}
+
+/// With no week standing out, one quiet line after the stays.
+private struct NoWeekStandsOutSection: View {
+  let projection: NextStayWindows
+  let calendarRead: CalendarRead
+
+  var body: some View {
+    Section {
+      Group {
+        Label("No week stands out yet. Little we'd want is announced that far ahead.", systemImage: "sparkle.magnifyingglass")
+          .font(.subheadline).foregroundStyle(.secondary)
+        RuledOutWeeks(projection: projection, calendarRead: calendarRead)
+      }
+      .listRowBackground(Color.clear)
+      .listRowSeparator(.hidden)
+    }
+  }
+}
+
+private struct RuledOutWeeks: View {
+  let projection: NextStayWindows
+  let calendarRead: CalendarRead
+
+  var body: some View {
+    if case .events = calendarRead {
+      if !projection.ruledOut.isEmpty {
+        NavigationLink(
+          "\(projection.ruledOut.count) \(projection.ruledOut.count == 1 ? "week" : "weeks") ruled out by the calendar"
+        ) {
+          RuledOutWeeksView(weeks: projection.ruledOut)
         }
-      } else {
-        Text("Shared calendar not read; weeks aren't checked against it.")
-          .font(.footnote).foregroundStyle(.secondary)
+        .font(.subheadline)
       }
+    } else {
+      Text("Shared calendar not read; weeks aren't checked against it.")
+        .font(.footnote).foregroundStyle(.secondary)
     }
   }
 }
