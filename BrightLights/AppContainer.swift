@@ -640,7 +640,7 @@ struct ListingDetailView: View {
         if let room = item.listing.room { LabeledContent("Room", value: room) }
         LabeledContent("Performers", value: ListingDisplay.performerNames(item.listing.performers))
         if let householdID = listingSources.first?.householdID,
-          let line = ArtistPlaysLine.line(for: item.listing, plays: artistPlays.filter { $0.householdID == householdID }) {
+          let line = ArtistPlaysLookup(plays: artistPlays, householdID: householdID).line(for: item.listing) {
           Text(line).font(.caption).foregroundStyle(.secondary)
         }
         LabeledContent("When", value: ListingDisplay.listingDate(item.listing))

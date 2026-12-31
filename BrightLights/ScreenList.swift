@@ -86,15 +86,14 @@ struct ScreenList: View {
   private var selectedIDs: Set<Listing.ID> { kept.intersection(visibleIDs) }
   private var selectedCount: Int { selectedIDs.count }
   private var visibleClearedCount: Int { visibleIDs.count - selectedCount }
-  private var householdArtistPlays: [ArtistPlay] { artistPlays.filter { $0.householdID == content.householdID } }
-  private func sortedListings(_ listings: [Listing], sourceRegistryID: (Listing) -> String) -> [Listing] {
+  private func sortedListings(_ listings: [Listing], lookup: ArtistPlaysLookup, sourceRegistryID: (Listing) -> String) -> [Listing] {
     let verdicts = Dictionary(uniqueKeysWithValues: suggestionCache.compactMap { key, cached in
       UUID(uuidString: key).map { ($0, cached.verdict) }
     })
     return tasteCounts.sorted(
       listings, sourceRegistryID: sourceRegistryID, likelyFirst: sortMode == .likelyFirst,
-      verdicts: verdicts, artistKeys: Set(householdArtistPlays.map(\.artistKey)),
-      titleArtistKeys: ArtistPlaysMatch.titleArtistKeys(in: householdArtistPlays)
+      verdicts: verdicts, artistKeys: lookup.artistKeys,
+      titleArtistKeys: lookup.titleArtistKeys
     )
   }
   private var sortMode: ScreenSortMode {
@@ -113,22 +112,23 @@ struct ScreenList: View {
   }
 
   var body: some View {
+    let lookup = ArtistPlaysLookup(plays: artistPlays, householdID: content.householdID)
     List {
       if let suggestionError {
         Text(suggestionError).font(.caption).foregroundStyle(.secondary)
       }
       switch content {
       case let .source(source, listings):
-        ForEach(sortedListings(listings, sourceRegistryID: { _ in source.registryID })) { listing in
-          listingRow(listing, source: source, showsSource: false)
+        ForEach(sortedListings(listings, lookup: lookup, sourceRegistryID: { _ in source.registryID })) { listing in
+          listingRow(listing, source: source, showsSource: false, lookup: lookup)
         }
       case let .everything(sections):
         ForEach(sections) { section in
           let sources = Dictionary(uniqueKeysWithValues: section.rows.map { ($0.id, $0.source) })
           Section(section.title) {
-            ForEach(sortedListings(section.rows.map(\.listing), sourceRegistryID: { sources[$0.id]!.registryID })) { listing in
+            ForEach(sortedListings(section.rows.map(\.listing), lookup: lookup, sourceRegistryID: { sources[$0.id]!.registryID })) { listing in
               if let source = sources[listing.id] {
-                listingRow(listing, source: source, showsSource: true)
+                listingRow(listing, source: source, showsSource: true, lookup: lookup)
               }
             }
           }
@@ -183,9 +183,9 @@ struct ScreenList: View {
     }
   }
 
-  private func listingRow(_ listing: Listing, source: Source, showsSource: Bool) -> some View {
+  private func listingRow(_ listing: Listing, source: Source, showsSource: Bool, lookup: ArtistPlaysLookup) -> some View {
     HStack(spacing: 12) {
-      Button { toggle(listing.id) } label: { listingSelectionLabel(listing, source: source, showsSource: showsSource) }
+      Button { toggle(listing.id) } label: { listingSelectionLabel(listing, source: source, showsSource: showsSource, lookup: lookup) }
         .buttonStyle(.plain)
         .accessibilityValue(kept.contains(listing.id) ? "Kept" : "Not kept")
       if let url = eventPageURL(for: listing, source: source) {
@@ -200,7 +200,7 @@ struct ScreenList: View {
     }
   }
 
-  private func listingSelectionLabel(_ listing: Listing, source: Source, showsSource: Bool) -> some View {
+  private func listingSelectionLabel(_ listing: Listing, source: Source, showsSource: Bool, lookup: ArtistPlaysLookup) -> some View {
     HStack(spacing: 12) {
       Image(systemName: kept.contains(listing.id) ? "checkmark.circle.fill" : "circle")
         .foregroundStyle(kept.contains(listing.id) ? Color.accentColor : Color.secondary)
@@ -213,7 +213,7 @@ struct ScreenList: View {
         if let evidence = tasteCounts.result(for: listing, sourceRegistryID: source.registryID).evidence {
           Text(evidence.line).font(.caption).foregroundStyle(.secondary)
         }
-        if let line = ArtistPlaysLine.line(for: listing, plays: householdArtistPlays) {
+        if let line = lookup.line(for: listing) {
           Text(line).font(.caption).foregroundStyle(.secondary)
         }
         if isSuggesting.contains(listing.id) {
@@ -319,7 +319,7 @@ struct ScreenList: View {
         records: tasteRecords.filter { $0.householdID == group.source.householdID },
         notes: tasteNotes.filter { $0.householdID == group.source.householdID },
         people: people.filter { $0.householdID == group.source.householdID },
-        counts: tasteCounts, artistPlays: householdArtistPlays
+        counts: tasteCounts, artistPlays: artistPlays
       )
     }
     for batch in batches {

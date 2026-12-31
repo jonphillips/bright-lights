@@ -124,9 +124,10 @@ public struct TastePrompt: Sendable {
         subject: note.subject, text: note.body
       )
     }
+    let artistLookup = ArtistPlaysLookup(plays: artistPlays, householdID: source.householdID)
     return listings.chunked(into: 40).map { group in
       let rows = group.enumerated().map { offset, listing in
-        let artistLine = ArtistPlaysLine.line(for: listing, plays: artistPlays.filter { $0.householdID == source.householdID })
+        let artistLine = artistLookup.line(for: listing)
         return PromptRow(
           index: offset + 1, title: listing.title,
           performers: TasteCounts.performerNames(listing.performers), room: listing.room,
