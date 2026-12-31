@@ -15,6 +15,8 @@ public enum StayGlance {
     public let date: Date
     public let items: [Item]
     public let optionCount: Int
+    /// Something booked starts this evening (ADR-0008 Amendment 6).
+    public let isLit: Bool
     public var id: Date { date }
 
     /// Preserve the plan order within each anchor priority.
@@ -38,7 +40,7 @@ public enum StayGlance {
   public static func summary(
     plan: StayPlanProjection, calendar: StayCalendarProjection? = nil, outcomes: [TableOutcome] = []
   ) -> Summary {
-    let events = (calendar?.days.flatMap(\.events) ?? []).filter { countsAsBooking($0) }
+    let events = (calendar?.days.flatMap(\.events) ?? []).filter { isBooking($0) }
     let bookingIDs = Set(plan.days.flatMap(\.bookings).map(\.id))
     let eventIDs = Set(events.filter { row in
       row.matchedListingID.map { !bookingIDs.contains($0) } ?? true
@@ -58,14 +60,16 @@ public enum StayGlance {
     )
   }
 
-  private static func countsAsBooking(_ row: StayCalendarProjection.Row) -> Bool {
+  /// An all-day event of three days or more names the trip itself, so it isn't a booking.
+  static func isBooking(_ row: StayCalendarProjection.Row) -> Bool {
     if case let .allDay(start, end) = row.event.temporal,
       let thirdDay = start.adding(days: 2), end > thirdDay { return false }
     return true
   }
 
   public static func days(
-    plan: StayPlanProjection, calendar: StayCalendarProjection, newYork: Calendar, places: [Place] = []
+    plan: StayPlanProjection, calendar: StayCalendarProjection, newYork: Calendar, places: [Place] = [],
+    outcomes: [TableOutcome] = []
   ) -> [Day] {
     let calendarDays = Dictionary(uniqueKeysWithValues: calendar.days.map { ($0.date, $0.events) })
     return plan.days.map { day in
@@ -93,7 +97,13 @@ public enum StayGlance {
         return order == .orderedSame ? $0.id.uuidString < $1.id.uuidString : order == .orderedAscending
       }
       items += unmealed.map { .place(name: $0.place.name, meal: nil) }
-      return Day(date: day.date, items: items, optionCount: day.options.filter { option in !events.contains { $0.matchedListingID == option.id && countsAsBooking($0) } }.count)
+      return Day(
+        date: day.date, items: items,
+        optionCount: day.options.filter { option in
+          !events.contains { $0.matchedListingID == option.id && isBooking($0) }
+        }.count,
+        isLit: isLit(day: day, events: events, outcomes: outcomes)
+      )
     }
   }
 }

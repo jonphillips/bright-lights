@@ -3,6 +3,13 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-31 — Booked nights are lit: the look and the trip (`m15/s1-booked-nights-are-lit-the-look-a`)
+
+- **Result:** Night blue is the accent, orange is gone, and the sidebar is grouped. The trip has a night-sky card whose day tiles are lit on booked nights and pick the day, a list left of the map with times in a column, and night blue pins that name their weekday.
+- **Verification:** Ran against 3d1a82b (pushed to origin/m15/s1-booked-nights-are-lit-the-look-a). Passed: scripts/app-tests --all; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled YES -parallel-testing-worker-count 3; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
+- **Waits:** no Codex transcript for this branch
+- **Owed:** M15 S1, M15 S2's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-31 — Taps that answer at once (`effort/quick-taps`)
 
 - **Result:** Start narrowed queries empty, reuse booking and artist projections, index artist plays, and refresh Places sharing when households change.

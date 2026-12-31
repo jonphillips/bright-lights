@@ -9,8 +9,8 @@ groups). No model, no schema change. The repo is public, so every fixture uses i
 ## Slice ledger
 
 **Dispatch 1**
-- [ ] **S1** — The foundation: colors, warnings, sidebar
-- [ ] **S2** — The trip
+- [x] **S1** — The foundation: colors, warnings, sidebar
+- [x] **S2** — The trip
 
 **Dispatch 2**
 - [ ] **S3** — All Visits

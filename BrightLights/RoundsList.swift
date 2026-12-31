@@ -74,8 +74,10 @@ struct RoundsList: View {
       Section {
         sourceRows(projection.miniReads, facts: facts, now: now)
       } header: {
-        Text(header.text).foregroundStyle(header.tone == .warning ? Color.orange : Color.secondary)
-          .accessibilityIdentifier("capture-mini-header")
+        Group {
+          if header.tone == .warning { StatusNote(.asks, header.text) } else { Text(header.text).foregroundStyle(.secondary) }
+        }
+        .accessibilityIdentifier("capture-mini-header")
       }
     }
   }
@@ -127,12 +129,6 @@ private struct SourceRoundRow: View {
       HStack {
         Text(source.name).font(.headline)
         Spacer()
-        if source.flaggedAt != nil {
-          Image(systemName: "flag.fill")
-            .font(.caption)
-            .foregroundStyle(.orange)
-            .accessibilityLabel("Flagged source")
-        }
         if isCurrent {
           Label("Current", systemImage: "arrow.forward.circle.fill")
             .font(.caption)
@@ -141,6 +137,7 @@ private struct SourceRoundRow: View {
             .accessibilityLabel("Current source")
         }
       }
+      if source.flaggedAt != nil { StatusNote(.quiet, "Flagged", symbol: "flag.fill").font(.caption) }
       SourceStatusDetails(status: status, source: source, facts: facts, stays: stays, now: now, quietWhenReading: true)
     }.padding(.vertical, 3)
   }
@@ -158,11 +155,12 @@ struct SourceStatusDetails: View {
     let line = status.statusLine(source: source, stays: stays, now: now)
     VStack(alignment: .leading, spacing: 3) {
       if !quietWhenReading || !status.isReading {
-        Text(line.text)
-          .font(.subheadline)
-          .foregroundStyle(line.tone == .warning ? Color.orange : Color.primary)
+        Group {
+          if line.tone == .warning { StatusNote(.quiet, line.text) } else { Text(line.text) }
+        }
+        .font(.subheadline)
       }
-      Text(facts.line(source: source, now: now))
+      Text(facts.line(source: source, status: status, now: now))
         .font(.caption).foregroundStyle(.secondary)
     }
   }

@@ -9,10 +9,6 @@ struct InteractiveListingRow: View {
   var showsGettingHome = false
   @FetchAll(Person.order(by: \.createdAt)) private var people: [Person]
   @Shared(.currentPersonID) private var currentPersonIDString
-  @Dependency(\.defaultDatabase) private var database
-  @Dependency(\.date.now) private var now
-  @State private var errorMessage: String?
-  @State private var choosingNight = false
 
   var body: some View {
     NavigationLink { ListingDetailView(item: item) } label: {
@@ -21,26 +17,41 @@ struct InteractiveListingRow: View {
         isCurrentPerson: item.reaction?.authorID == UUID(uuidString: currentPersonIDString),
         gettingHome: showsGettingHome)
     }
-    .contextMenu {
-      Button("Interested") { setReaction(.interested) }
-      Button("Booked") { book() }
-      Button("Pass") { setReaction(.pass) }
-      if item.listing.startsAt <= now { Button("Went") { setReaction(.went) } }
-      if item.reaction == nil { Button("Clear") { setReaction(.cleared) } }
-      else { Button("Remove reaction") { setReaction(.kept) } }
-    }
-    .swipeActions(edge: .trailing) {
-      Button { book() } label: { Label("Booked", systemImage: "ticket") }.tint(.green)
-      Button { setReaction(.interested) } label: { Label("Interested", systemImage: "heart") }.tint(.blue)
-    }
-    .sheet(isPresented: $choosingNight) {
-      BookingNightSheet(listing: item.originalListing, selected: item.reaction?.attendsAt) { night in
-        setReaction(.booked, night: night, preserveNight: false)
+    .modifier(ListingActions(item: item))
+  }
+}
+
+/// The reactions a listing row offers, in its context menu and its trailing swipe.
+struct ListingActions: ViewModifier {
+  let item: WhatsOnItem
+  @Shared(.currentPersonID) private var currentPersonIDString
+  @Dependency(\.defaultDatabase) private var database
+  @Dependency(\.date.now) private var now
+  @State private var errorMessage: String?
+  @State private var choosingNight = false
+
+  func body(content: Content) -> some View {
+    content
+      .contextMenu {
+        Button("Interested") { setReaction(.interested) }
+        Button("Booked") { book() }
+        Button("Pass") { setReaction(.pass) }
+        if item.listing.startsAt <= now { Button("Went") { setReaction(.went) } }
+        if item.reaction == nil { Button("Clear") { setReaction(.cleared) } }
+        else { Button("Remove reaction") { setReaction(.kept) } }
       }
-    }
-    .alert("Couldn’t save reaction", isPresented: Binding(
-      get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
-    )) { Button("OK", role: .cancel) { errorMessage = nil } } message: { Text(errorMessage ?? "") }
+      .swipeActions(edge: .trailing) {
+        Button { book() } label: { Label("Booked", systemImage: "ticket") }.tint(.green)
+        Button { setReaction(.interested) } label: { Label("Interested", systemImage: "heart") }.tint(.blue)
+      }
+      .sheet(isPresented: $choosingNight) {
+        BookingNightSheet(listing: item.originalListing, selected: item.reaction?.attendsAt) { night in
+          setReaction(.booked, night: night, preserveNight: false)
+        }
+      }
+      .alert("Couldn’t save reaction", isPresented: Binding(
+        get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
+      )) { Button("OK", role: .cancel) { errorMessage = nil } } message: { Text(errorMessage ?? "") }
   }
 
   private func book() {
@@ -93,7 +104,7 @@ struct ListingRow: View {
       } else {
         dateLine
       }
-      if let badge = item.badge { Text(badge).font(.caption).foregroundStyle(.orange) }
+      if let badge = item.badge { StatusNote(.quiet, badge).font(.caption) }
     }
     .padding(.vertical, 3)
   }

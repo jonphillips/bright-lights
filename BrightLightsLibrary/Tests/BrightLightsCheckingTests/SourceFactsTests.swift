@@ -60,6 +60,21 @@ struct SourceFactsTests {
       == "Captured 3h ago · 1 show through Oct 2030")
   }
 
+  @Test func aDueSourceSaysItsLastCaptureOnce() {
+    var item = source("Manual", type: "venue")
+    item.mode = .manual
+    let now = date(20)
+    item.lastCheckedAt = date(10)
+    let due = SourceStatus(source: item, stays: [], now: now)
+    #expect(due == .due(lastCapturedAt: date(10)))
+    #expect(due.statusLine(source: item, stays: [], now: now).text.hasPrefix("Due · last captured"))
+    #expect(!SourceFacts().line(source: item, status: due, now: now).contains("Captured"))
+
+    item.lastCheckedAt = date(20)
+    let upToDate = SourceStatus(source: item, stays: [], now: now)
+    #expect(SourceFacts().line(source: item, status: upToDate, now: now).contains("Captured"))
+  }
+
   private func date(_ day: Int, hour: Int = 12) -> Date {
     calendar.date(from: DateComponents(year: 2030, month: 1, day: day, hour: hour))!
   }

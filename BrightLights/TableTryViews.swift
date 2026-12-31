@@ -75,7 +75,7 @@ struct StayTableSection: View {
     let unsettled = unsettled
     let skipped = skipped
     if !unsettled.isEmpty || !skipped.isEmpty {
-      Section("Trying for a table") {
+      Section {
         ForEach(unsettled) { row in
           NavigationLink { PlaceDetailView(place: row.place) } label: {
             VStack(alignment: .leading, spacing: 3) {
@@ -104,6 +104,8 @@ struct StayTableSection: View {
             .buttonStyle(.bordered)
           }
         }
+      } header: {
+        TripSectionHeader("Trying for a table")
       }
     }
   }
@@ -162,7 +164,7 @@ private struct TableActions: ViewModifier {
       let authorID = UUID(uuidString: currentPersonIDString)
       Task { await model.notThisTimeButtonTapped(placeID: place.id, stayID: stay.id, authorID: authorID) }
     }
-    .tint(.orange)
+    .tint(.gray)
   }
 }
 

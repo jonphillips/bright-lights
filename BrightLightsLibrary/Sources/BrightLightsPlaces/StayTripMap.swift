@@ -17,10 +17,12 @@ public enum StayTripMap {
     public var id: Target { target }
   }
 
-  public static func dayCode(for date: Date) -> String {
+  /// "Mon", the word the day's tile has. A stay of eight days or more repeats a weekday, so it adds the date.
+  public static func dayCode(for date: Date, dayCount: Int) -> String {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "America/New_York")!
-    return ["Su", "M", "Tu", "W", "Th", "F", "Sa"][calendar.component(.weekday, from: date) - 1]
+    let weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][calendar.component(.weekday, from: date) - 1]
+    return dayCount >= 8 ? "\(weekday) \(calendar.component(.day, from: date))" : weekday
   }
 
   public static func pins(plan: StayPlanProjection, calendar: StayCalendarProjection, places: [Place]) -> [Pin] {
@@ -36,7 +38,7 @@ public enum StayTripMap {
       )
       func appendPlace(_ place: Place) {
         result.append(Pin(title: place.name, latitude: place.latitude, longitude: place.longitude,
-          dayIndex: index, dayCode: dayCode(for: day.date), target: .place(place.id)))
+          dayIndex: index, dayCode: dayCode(for: day.date, dayCount: plan.days.count), target: .place(place.id)))
       }
       for row in timeline {
         switch row {
@@ -53,18 +55,18 @@ public enum StayTripMap {
           } else { coordinates = nil }
           guard let (latitude, longitude) = coordinates else { continue }
           result.append(Pin(title: row.event.title, latitude: latitude, longitude: longitude,
-            dayIndex: index, dayCode: dayCode(for: day.date), target: .event(row.id)))
+            dayIndex: index, dayCode: dayCode(for: day.date, dayCount: plan.days.count), target: .event(row.id)))
         case let .place(planned, _): appendPlace(planned.place)
         case let .reservation(row, place):
           if !result.contains(where: { $0.target == .event(row.id) }) {
             result.append(Pin(title: place.name, latitude: place.latitude, longitude: place.longitude,
-              dayIndex: index, dayCode: dayCode(for: day.date), target: .event(row.id)))
+              dayIndex: index, dayCode: dayCode(for: day.date, dayCount: plan.days.count), target: .event(row.id)))
           }
         case let .booking(_, event):
           if let event, let latitude = event.event.latitude, let longitude = event.event.longitude,
             !result.contains(where: { $0.target == .event(event.id) }) {
             result.append(Pin(title: event.event.title, latitude: latitude, longitude: longitude,
-              dayIndex: index, dayCode: dayCode(for: day.date), target: .event(event.id)))
+              dayIndex: index, dayCode: dayCode(for: day.date, dayCount: plan.days.count), target: .event(event.id)))
           }
         }
       }

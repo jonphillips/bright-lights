@@ -46,8 +46,10 @@ public struct SourceFacts: Equatable, Sendable {
     return facts
   }
 
-  public func line(source: Source, now: Date) -> String {
-    let last = source.lastCheckedAt.map {
+  /// `status` is the source's status line above this one, when the two show together: a line that already says
+  /// when the source was last read isn't said again here.
+  public func line(source: Source, status: SourceStatus? = nil, now: Date) -> String {
+    let last: String? = status?.saysLastRead == true ? nil : source.lastCheckedAt.map {
       "\(source.mode == .manual ? "Captured" : "Read") \(SourceDisplayDate.relative($0, to: now, abbreviated: true))"
     } ?? (source.mode == .manual ? "Never captured" : "Never read")
     let shows: String

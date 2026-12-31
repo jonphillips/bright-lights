@@ -61,8 +61,7 @@ struct ListImportReviewView: View {
     List {
       if let warning = model.rankWarning {
         Section {
-          Label(warning, systemImage: "exclamationmark.triangle.fill")
-            .foregroundStyle(.orange)
+          StatusNote(.asks, warning)
         }
       }
       if model.isChat {
@@ -120,8 +119,7 @@ struct ListImportReviewView: View {
             .font(.caption).foregroundStyle(.secondary)
         }
         ForEach(model.extractionWarnings, id: \.self) { warning in
-          Label(warning, systemImage: "exclamationmark.triangle.fill")
-            .font(.caption).foregroundStyle(.orange)
+          StatusNote(.asks, warning).font(.caption)
         }
         ForEach(model.rowsForReview) { row in rowView(row) }
       }
@@ -208,7 +206,7 @@ struct ListImportReviewView: View {
         if let address = row.entry.address { Text(address).font(.caption).foregroundStyle(.secondary) }
       }
       if let duplicateRank = model.duplicateRank(rowID: row.id) {
-        Text("Same place as #\(duplicateRank)").font(.caption.weight(.semibold)).foregroundStyle(.orange)
+        StatusNote(.asks, "Same place as #\(duplicateRank)").font(.caption.weight(.semibold))
       }
       if !model.isChat, let blurb = row.entry.blurb { Text(blurb).font(.caption).foregroundStyle(.secondary) }
       if model.isChat { chatDetails(for: row) }
@@ -220,7 +218,7 @@ struct ListImportReviewView: View {
             if let address = place.address { Text(address).font(.caption).foregroundStyle(.secondary) }
             if let neighborhood = neighborhoodText(for: row) { Text(neighborhood).font(.caption).foregroundStyle(.secondary) }
             if row.wasMatchedByNameOnly {
-              Text("By name only").font(.caption).foregroundStyle(.orange)
+              StatusNote(.asks, "By name only").font(.caption)
             }
           }
           Spacer()
@@ -233,7 +231,7 @@ struct ListImportReviewView: View {
           Toggle("Been", isOn: Binding(get: { row.been }, set: { model.setBeen(rowID: row.id, $0) }))
         }
       case let .uncertain(candidates):
-        Text("Choose a match").font(.caption.weight(.semibold)).foregroundStyle(.orange)
+        StatusNote(.asks, "Choose a match").font(.caption.weight(.semibold))
         ForEach(candidates, id: \.id) { candidate in
           Button(candidate.name + (candidate.address.map { " · \($0)" } ?? "")) {
             model.resolve(rowID: row.id, to: candidate)
@@ -245,8 +243,7 @@ struct ListImportReviewView: View {
           .font(.caption).foregroundStyle(.secondary)
         Button("Search Maps") { model.search(rowID: row.id) }
       case .notFound, .searchFailed:
-        Text(row.match == .searchFailed ? "Search failed" : "No match found")
-          .font(.caption).foregroundStyle(.orange)
+        StatusNote(.asks, row.match == .searchFailed ? "Search failed" : "No match found").font(.caption)
         Button("Search Maps") { model.search(rowID: row.id) }
       case .skipped:
         Text("Skipped · will be offered on the next import").font(.caption).foregroundStyle(.secondary)
