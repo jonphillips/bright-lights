@@ -6,9 +6,9 @@ struct PageIconTests {
   @Test func ordersAndResolvesRasterIcons() {
     let html = """
       <script>const marker = "<!--";</script>
+      <LINK HREF='../touch.png' REL='apple-touch-icon'>
       <!-- <link rel="apple-touch-icon" href="/old.png"> -->
       <link title="A > B" rel="icon" sizes="512x512" href="/big.png">
-      <LINK HREF='../touch.png' REL='apple-touch-icon'>
       <link rel="apple-touch-icon-precomposed" sizes="240x240" href="/larger.png">
       <link rel="shortcut icon" sizes="32x32" href="/small.ico">
       <link rel="icon" type="image/svg+xml" href="/vector">

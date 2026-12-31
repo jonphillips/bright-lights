@@ -107,6 +107,10 @@ struct BrowserListReadTests {
       model.navigationStarted(to: page)
       await model.captureListIcon(at: page, html: html)
       #expect(await requests.urls.count == 2)
+      model.navigationStarted(to: URL(string: "https://example.test/other"))
+      model.navigationStarted(to: page)
+      await model.captureListIcon(at: page, html: html)
+      #expect(await requests.urls.count == 3)
     }
   }
 

@@ -175,11 +175,8 @@ public enum PlaceListOperations {
   }
 
   public static func publisherHost(_ pageURL: String) -> String? {
-    guard let url = URL(string: pageURL), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-      let host = url.host?.lowercased() else { return nil }
-    if ["reddit.com", "www.reddit.com", "old.reddit.com", "new.reddit.com", "np.reddit.com"].contains(host) {
-      return "reddit.com"
-    }
+    guard let url = URL(string: PlaceListPageIdentity.canonical(pageURL)), ["http", "https"].contains(url.scheme ?? ""),
+      let host = url.host else { return nil }
     return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
   }
 
