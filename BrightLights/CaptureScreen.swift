@@ -204,6 +204,7 @@ struct CaptureScreen: View {
         model.beginArmedListPhotoRead(at: url)
         guard let html = await model.page.currentDOM(), !html.isEmpty,
           !Task.isCancelled, model.page.url == url else { return }
+        Task { await model.captureListIcon(at: url, html: html) }
         await model.captureAutomatically(at: url, html: html, sources: sources)
       }
     }
@@ -249,6 +250,10 @@ struct CaptureScreen: View {
       if let payload = model.listImportPayload {
         NavigationStack { ListImportReviewView(payload: payload) { result, isUpdate in
           model.addListPhotos(result.photos)
+          if let url = URL(string: payload.pageURL),
+            PlaceListOperations.publisherHost(url.absoluteString) == PlaceListOperations.publisherHost(result.list.pageURL) {
+            model.fillListIcon(householdID: result.list.householdID, url: url, candidates: payload.iconCandidates)
+          }
           showListImportConfirmation(result, isUpdate: isUpdate)
         } }
       }

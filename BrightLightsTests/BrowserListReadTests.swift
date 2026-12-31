@@ -22,6 +22,98 @@ struct BrowserListReadTests {
   @Dependency(\.continuousClock, as: TestClock<Duration>.self) private var clock
   @Dependency(\.defaultDatabase) private var database
 
+  @Test("only a list page without an icon requests its icon")
+  func captureListIconForKnownPagesOnly() async throws {
+    let household = Household(id: UUID())
+    let now = Date(timeIntervalSince1970: 100)
+    let saved = {
+      var list = PlaceList(id: UUID(), householdID: household.id, title: "Saved",
+      pageURL: "https://saved.test/saved", importedAt: now, createdAt: now, updatedAt: now)
+      list.publisherIcon = Data([1])
+      return list
+    }()
+    let missing = PlaceList(id: UUID(), householdID: household.id, title: "Missing",
+      pageURL: "https://example.test/missing", importedAt: now, createdAt: now, updatedAt: now)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      for list in [saved, missing] { try PlaceList.insert { PlaceList.Draft(list) }.execute(db) }
+    }
+    let requests = IconCaptureRequests()
+    await withDependencies {
+      $0.pictureFetchClient = PictureFetchClient(fetch: { url, _ in
+        await requests.record(url)
+        return PictureFetchResponse(data: Data(), statusCode: 403, effectiveURL: url, contentType: nil)
+      })
+    } operation: {
+      let model = BrowserModel()
+      let html = #"<link rel="icon" href="/icon.png">"#
+      for address in ["https://example.test/missing", "https://saved.test/saved", "https://example.test/unrelated"] {
+        await model.captureListIcon(at: URL(string: address)!, html: html)
+      }
+    }
+    #expect(await requests.urls.map(\.path) == ["/icon.png"])
+  }
+
+  @Test("a Reddit alias can supply the saved list’s icon")
+  func captureRedditAliasIcon() async throws {
+    let household = Household(id: UUID())
+    let now = Date(timeIntervalSince1970: 100)
+    let list = PlaceList(id: UUID(), householdID: household.id, title: "Thread",
+      pageURL: "https://www.reddit.com/r/foodnyc/comments/abc123", importedAt: now, createdAt: now, updatedAt: now)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try PlaceList.insert { PlaceList.Draft(list) }.execute(db)
+    }
+    let requests = IconCaptureRequests()
+    await withDependencies {
+      $0.pictureFetchClient = PictureFetchClient(fetch: { url, _ in
+        await requests.record(url)
+        return PictureFetchResponse(data: Data(), statusCode: 403, effectiveURL: url, contentType: nil)
+      })
+    } operation: {
+      let model = BrowserModel()
+      await model.captureListIcon(at: URL(string: "https://old.reddit.com/r/FoodNYC/comments/ABC123/slug")!,
+        html: #"<link rel="icon" href="/icon.png">"#)
+    }
+    #expect(await requests.urls.map(\.absoluteString) == ["https://old.reddit.com/icon.png"])
+  }
+
+  @Test("a page that settles twice requests its icon once until it is opened again")
+  func captureListIconOncePerOpening() async throws {
+    let household = Household(id: UUID())
+    let now = Date(timeIntervalSince1970: 100)
+    let list = PlaceList(id: UUID(), householdID: household.id, title: "Missing",
+      pageURL: "https://example.test/missing", importedAt: now, createdAt: now, updatedAt: now)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try PlaceList.insert { PlaceList.Draft(list) }.execute(db)
+    }
+    let requests = IconCaptureRequests()
+    try await withDependencies {
+      $0.pictureFetchClient = PictureFetchClient(fetch: { url, _ in
+        await requests.record(url)
+        return PictureFetchResponse(data: Data(), statusCode: 403, effectiveURL: url, contentType: nil)
+      })
+    } operation: {
+      let model = BrowserModel()
+      let page = try #require(URL(string: "https://example.test/missing"))
+      let html = #"<link rel="icon" href="/icon.png">"#
+      for _ in 1...2 {
+        model.navigationStarted(to: page)
+        await model.captureListIcon(at: page, html: html)
+      }
+      #expect(await requests.urls.count == 1)
+      model.open(page)
+      model.navigationStarted(to: page)
+      await model.captureListIcon(at: page, html: html)
+      #expect(await requests.urls.count == 2)
+      model.navigationStarted(to: URL(string: "https://example.test/other"))
+      model.navigationStarted(to: page)
+      await model.captureListIcon(at: page, html: html)
+      #expect(await requests.urls.count == 3)
+    }
+  }
+
   @Test("capture page edits use the stored list even with a stale source")
   func staleCapturePageEdits() throws {
     let householdID = try database.write { try Household.ensureDefault(in: $0, sharing: { _ in .private }).id }
@@ -446,4 +538,9 @@ private actor ListReadGate {
 
   func saveID(_ id: UUID) { savedID = id }
   func getSavedID() -> UUID? { savedID }
+}
+
+private actor IconCaptureRequests {
+  private(set) var urls: [URL] = []
+  func record(_ url: URL) { urls.append(url) }
 }

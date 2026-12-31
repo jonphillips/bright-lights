@@ -31,6 +31,9 @@ public enum BrightLightsDatabaseMigrations {
     migrator.registerMigration("Add attending night v25") { db in
       try db.execute(sql: "ALTER TABLE \"reactions\" ADD COLUMN \"attendsAt\" TEXT")
     }
+    migrator.registerMigration("Add list publisher icon v26") { db in
+      try db.execute(sql: "ALTER TABLE \"placeLists\" ADD COLUMN \"publisherIcon\" BLOB")
+    }
     return migrator
   }
 

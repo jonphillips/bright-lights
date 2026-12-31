@@ -10,6 +10,7 @@ public struct PlaceList: Identifiable, Equatable, Sendable {
   public var householdID: Household.ID
   public var title: String
   public var publisher: String?
+  public var publisherIcon: Data? = nil
   public var shortName: String?
   public var coverage: CrowdCoverage?
   public var pageURL: String
@@ -153,6 +154,9 @@ public enum PlaceListOperations {
     let current = list ?? PlaceList(id: listID, householdID: householdID, title: title,
       publisher: publisher, pageURL: canonicalURL, importedAt: now, createdAt: now, updatedAt: now)
     var updated = current
+    if updated.publisherIcon == nil, let host = publisherHost(updated.pageURL) {
+      updated.publisherIcon = allLists.first { publisherHost($0.pageURL) == host && $0.publisherIcon != nil }?.publisherIcon
+    }
     updated.importedAt = now
     updated.updatedAt = now
     if list == nil { updated.title = title; updated.publisher = publisher; updated.pageURL = canonicalURL }
@@ -168,6 +172,12 @@ public enum PlaceListOperations {
     }
     return PlaceListImportResult(list: updated, photos: reconciliation.photos, addedCount: reconciliation.addedCount,
       updatedCount: reconciliation.updatedCount, leftCount: reconciliation.leftCount, ratedCount: reconciliation.ratedCount)
+  }
+
+  public static func publisherHost(_ pageURL: String) -> String? {
+    guard let url = URL(string: PlaceListPageIdentity.canonical(pageURL)), ["http", "https"].contains(url.scheme ?? ""),
+      let host = url.host else { return nil }
+    return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
   }
 
   /// Merges lists that represent the same canonical page. Call from a database write so the
@@ -220,14 +230,16 @@ public enum PlaceListOperations {
 
   private static func mergeListMetadata(_ survivor: PlaceList, losers: [PlaceList], in db: Database) throws {
     let latestImportedAt = losers.map(\.importedAt).reduce(survivor.importedAt, max)
+    let publisherIcon = survivor.publisherIcon ?? losers.compactMap(\.publisherIcon).first
     let shortName = survivor.shortName ?? losers.compactMap(\.shortName).first
     let coverage = losers.contains { $0.coverage == .whole } || survivor.coverage == .whole
       ? CrowdCoverage.whole : survivor.coverage ?? losers.compactMap(\.coverage).first
-    guard latestImportedAt != survivor.importedAt || shortName != survivor.shortName || coverage != survivor.coverage else { return }
+    guard latestImportedAt != survivor.importedAt || shortName != survivor.shortName || coverage != survivor.coverage || publisherIcon != survivor.publisherIcon else { return }
     try PlaceList.find(survivor.id).update {
       $0.importedAt = #bind(latestImportedAt)
       $0.shortName = #bind(shortName)
       $0.coverage = #bind(coverage)
+      $0.publisherIcon = #bind(publisherIcon)
     }.execute(db)
   }
 
@@ -381,6 +393,7 @@ public enum PlaceListSurvivors {
     let grouped = Dictionary(grouping: lists) { ids[$0.id] ?? $0.id }
     return grouped.values.compactMap { group in
       guard var survivor = group.first(where: { ids[$0.id] == $0.id }) else { return nil }
+      survivor.publisherIcon = survivor.publisherIcon ?? group.sorted(by: PlaceList.order).compactMap(\.publisherIcon).first
       if group.contains(where: { $0.coverage == .whole }) { survivor.coverage = .whole }
       else if survivor.coverage == nil { survivor.coverage = group.first(where: { $0.coverage != nil })?.coverage }
       return survivor

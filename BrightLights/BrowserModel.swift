@@ -43,6 +43,7 @@ struct ListImportPayload: Sendable {
   var matching: ListMatchingResult
   var pageURL: String
   var targetListID: PlaceList.ID? = nil
+  var iconCandidates: [URL] = []
 }
 
 struct BrowserReadKey: Hashable {
@@ -66,6 +67,8 @@ final class BrowserModel {
   @ObservationIgnored @Dependency(\.date) private var date
   let page = WebPage.browser(contentMode: .desktop)
   private let captureEngine = BrowserCapture()
+  /// The page already asked for its icon. A page can settle several times while it's open.
+  @ObservationIgnored private var iconRequestedURL: URL?
   var currentRoundsSource: Source?
   private(set) var roundOpened: Set<Source.ID> = []
   var roundFinished = false
@@ -133,6 +136,7 @@ final class BrowserModel {
   }
 
   func open(_ source: Source) {
+    iconRequestedURL = nil
     cancelCaptureWalk()
     dismissCaptureWalk()
     currentRoundsSource = source
@@ -152,6 +156,7 @@ final class BrowserModel {
   }
 
   func open(_ url: URL) {
+    iconRequestedURL = nil
     cancelCaptureWalk()
     currentRoundsSource = nil
     navigationStarted(to: url)
@@ -220,6 +225,7 @@ final class BrowserModel {
   func navigationStarted(to url: URL?, sources: [Source] = []) {
     if !isWalkingCapture || Self.documentURL(url) != Self.documentURL(expectedWalkURL) { cancelCaptureWalk() }
     visibleURL = Self.documentURL(url)
+    if visibleURL != iconRequestedURL { iconRequestedURL = nil }
     visibleSourceID = url.flatMap { SourcePageMatcher.source(for: $0, among: sources, currentSource: currentRoundsSource)?.id }
       ?? visibleURL.flatMap { chosenSourceIDs[$0] } ?? currentRoundsSource?.id
     offscreenFailure = nil
@@ -362,7 +368,7 @@ final class BrowserModel {
         await self.updateListReadProgress("Matching 0 of \(extraction.entries.count)", id: id)
         let matching = try await matchListEntries(extraction.entries, pageURL: url, addingTo: targetListID, readID: id)
         await self.setListImportPayload(ListImportPayload(id: id, extraction: extraction, matching: matching,
-          pageURL: url.absoluteString, targetListID: targetListID))
+          pageURL: url.absoluteString, targetListID: targetListID, iconCandidates: PageIcon.candidates(in: html, pageURL: url)))
       case let .listPhotos(listID):
         let pairing = try await self.listPhotoPairing(extraction.entries, listID: listID)
         await self.enqueueListPhotos(pairing.photos, unpaired: pairing.unpaired)
@@ -383,6 +389,25 @@ final class BrowserModel {
     beginArmedListPhotoRead(at: url) { [weak self] listID in
       self?.readCurrentPageAsList(purpose: .listPhotos(listID))
     }
+  }
+
+  func fillListIcon(householdID: UUID, url: URL, candidates: [URL]) {
+    Task {
+      try? await ListIconFetcher().fill(householdID: householdID, pageURL: url, candidates: candidates)
+    }
+  }
+
+  func captureListIcon(at url: URL, html: String) async {
+    guard let match = try? await database.read({ db -> PlaceList? in
+      let lists = try PlaceList.fetchAll(db)
+      let entries = try PlaceListEntry.where { $0.pageURL.isNot(nil) }.fetchAll(db)
+      return PlaceListPages.list(for: url.absoluteString, lists: lists, entries: entries)
+    }), match.publisherIcon == nil,
+      PlaceListOperations.publisherHost(url.absoluteString) == PlaceListOperations.publisherHost(match.pageURL),
+      iconRequestedURL != Self.documentURL(url) else { return }
+    iconRequestedURL = Self.documentURL(url)
+    try? await ListIconFetcher().fill(householdID: match.householdID, pageURL: URL(string: match.pageURL) ?? url,
+      candidates: PageIcon.candidates(in: html, pageURL: url))
   }
 
   func addListPhotos(_ photos: [PlaceListPhoto], unpaired: Int = 0) {

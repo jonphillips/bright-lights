@@ -3,13 +3,13 @@
 Status: Ready
 Summary: Each card on the Lists page opens with its four photos joined into one picture that fills the top of the card, each almost four times as wide as now. Under it are the title in black on two lines, the score ring on the right, and the publisher and count. Every card in a row is the same height, and lens cards match. Then a second PR: each list shows its publisher's icon (Eater's E, Michelin's flower), taken from the page's own site icon. Lists already here get theirs when their page is next opened in Capture, and one page covers every list from that site. The icon is a synced field, and Jon deploys it.
 
-**Implements:** [ADR-0011 Amendment 8](../decisions/0011-place-lists.md). Two dispatches, one PR each, S1 first. S1 changes no schema. Every fixture is invented,
+**Implements:** [ADR-0011 Amendment 8](../../decisions/0011-place-lists.md). Two dispatches, one PR each, S1 first. S1 changes no schema. Every fixture is invented,
 and no real icon or photo is committed.
 
 - [x] **S1** — One card, with its photos joined
 - [ ] **S2** — The publisher's icon
 
-**Order:** after [booked-and-list-names](archive/booked-and-list-names.md) S1, which also edits `ListsView.swift`. S2 and that effort's S2 each add a synced field. When
+**Order:** after [booked-and-list-names](booked-and-list-names.md) S1, which also edits `ListsView.swift`. S2 and that effort's S2 each add a synced field. When
 both have merged before the next TestFlight build, one Production deploy covers them.
 
 ## What Jon saw (iPad, 2026-12-30)

@@ -35,6 +35,10 @@ public struct PictureFetchClient: Sendable {
         guard let http = response as? HTTPURLResponse, let finalURL = http.url else {
           throw URLError(.badServerResponse)
         }
+        if http.statusCode == 403 || http.statusCode == 429 {
+          return PictureFetchResponse(data: Data(), statusCode: http.statusCode, effectiveURL: finalURL,
+            contentType: http.value(forHTTPHeaderField: "Content-Type"))
+        }
         if http.expectedContentLength > Int64(maxBytes) { throw PictureFetchError.tooLarge }
         var data = Data()
         for try await byte in bytes {
