@@ -9,6 +9,19 @@ import Testing
 struct ArtistPlayTests {
   @Dependency(\.defaultDatabase) var database
 
+  @Test func canonicalUsesTheHouseholdAndArtistIndex() async throws {
+    try await database.read { db in
+      let name = "index_artistPlays_on_householdID_and_artistKey"
+      #expect(try db.indexes(on: "artistPlays").contains {
+        $0.name == name && $0.columns == ["householdID", "artistKey", "id"]
+      })
+      #expect(try db.indexes(on: "artistPlays").contains { $0.name == "index_artistPlays_on_householdID" })
+      let sql = ArtistPlay.canonical.query.debugDescription
+      let plan = try Row.fetchAll(db, sql: "EXPLAIN QUERY PLAN \(sql)")
+      #expect(plan.contains { ($0["detail"] as String).contains(name) })
+    }
+  }
+
   @Test func reconcilesOnlyTheHouseholdAndKeepsUnchangedRows() async throws {
     let household = Household(id: UUID())
     let other = Household(id: UUID())
