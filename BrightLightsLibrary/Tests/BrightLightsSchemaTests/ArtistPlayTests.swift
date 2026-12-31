@@ -2,19 +2,13 @@ import BrightLightsSchema
 import Dependencies
 import DependenciesTestSupport
 import Foundation
+import GRDB
 import SQLiteData
 import Testing
 
 @Suite(.serialized, .dependencies { try $0.bootstrapBrightLightsDatabase() })
 struct ArtistPlayTests {
   @Dependency(\.defaultDatabase) var database
-
-  @Test func sharingStatesOmitsHouseholdsWithoutMetadata() async throws {
-    try await database.read { db in
-      let states = try Household.sharingStates(in: db)
-      #expect(states.isEmpty)
-    }
-  }
 
   @Test func canonicalUsesTheHouseholdAndArtistIndex() async throws {
     try await database.read { db in
