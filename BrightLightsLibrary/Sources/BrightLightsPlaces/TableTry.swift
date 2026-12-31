@@ -115,15 +115,7 @@ public struct TableTry: Equatable, Identifiable, Sendable {
     return "Open now"
   }
 
-  /// Possible Bookings's first line: the next night to open, or every night once they all can be booked.
-  public func comingUpLabel(now: Date, deviceTimeZone: TimeZone = .current, locale: Locale = .current) -> String {
-    let nights = nextOpening(now: now) == nil
-      ? Self.dayRanges(upcomingDays(now: now))
-      : openingSummary(now: now, deviceTimeZone: deviceTimeZone, locale: locale)
-    return "\(place.name) · \(nights)"
-  }
-
-  /// Possible Bookings's second line: what's already open, or how to book.
+  /// What's already open, or how to book: the trip's second line.
   public func comingUpDetail(now: Date) -> String? {
     if nextOpening(now: now) == nil { return openingSummary(now: now) }
     let open = openDays(now: now)

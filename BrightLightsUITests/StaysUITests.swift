@@ -626,7 +626,7 @@ final class StaysUITests: BrightLightsUITestCase {
     let seedDate = Date()
     let app = launchCalendarApp(["-BrightLightsTripPlanUITest"], seedDate: seedDate)
     selectSidebar("Possible Bookings", in: app)
-    let header = app.staticTexts["Deadlines"]
+    let header = app.staticTexts["Opening"]
     let sale = app.descendants(matching: .any).matching(NSPredicate(
       format: "label CONTAINS %@", "Invented On Sale Show"
     )).firstMatch
@@ -698,14 +698,29 @@ final class StaysUITests: BrightLightsUITestCase {
     app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Keep 1")).firstMatch.tap()
 
     selectSidebar("Possible Bookings", in: app)
-    let everything = app.switches["Show everything"]
+    let menu = app.navigationBars.buttons["More"]
+    XCTAssertTrue(menu.waitForExistence(timeout: 10), app.debugDescription)
+    menu.tap()
+    let everything = app.buttons["Show everything"]
     XCTAssertTrue(everything.waitForExistence(timeout: 10), app.debugDescription)
-    everything.switches.firstMatch.tap()
+    everything.tap()
     let listing = app.staticTexts["Invented Harbor Show"].firstMatch
     XCTAssertTrue(listing.waitForExistence(timeout: 10), app.debugDescription)
     listing.tap()
     XCTAssertTrue(app.staticTexts["Performers"].waitForExistence(timeout: 10), app.debugDescription)
     XCTAssertTrue(app.staticTexts[line].exists, app.debugDescription)
+  }
+
+  func testAPlaceWhoseBookingIsOpenShowsBookAndItsNameOpensThePlace() {
+    let app = launchSeededApp(
+      extraArguments: ["-BrightLightsNextStayUITest", "-BrightLightsOpenBookingUITest"], staySeedDate: Date())
+    selectSidebar("Possible Bookings", in: app)
+    XCTAssertTrue(app.staticTexts["Open now"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(app.buttons["Book"].waitForExistence(timeout: 10), app.debugDescription)
+    let name = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Invented Booking Bar")).firstMatch
+    XCTAssertTrue(name.waitForExistence(timeout: 10), app.debugDescription)
+    name.tap()
+    XCTAssertTrue(app.staticTexts["place-detail-metadata"].waitForExistence(timeout: 10), app.debugDescription)
   }
 
   private func launchCalendarApp(_ scenario: [String], seedDate: Date = Date()) -> XCUIApplication {

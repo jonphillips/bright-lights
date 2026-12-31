@@ -96,12 +96,17 @@ import Testing
     let locale = Locale(identifier: "en_US_POSIX")
     let newYork = try #require(TimeZone(identifier: "America/New_York"))
     let tableTry = try #require(TableTry(place: place(), stay: stay(), now: now))
-    let label = tableTry.comingUpLabel(now: now, deviceTimeZone: newYork, locale: locale)
-    #expect(label.hasPrefix("Cafe Sample · Mon Mar 15 opens Sat, Feb 13"))
+    let next = try #require(tableTry.nextOpening(now: now))
+    let summary = tableTry.openingSummary(now: now, deviceTimeZone: newYork, locale: locale)
+    #expect(summary.hasPrefix("Mon Mar 15 opens Sat, Feb 13"))
+    let line = BookingRowText.opening(tableTry, opensAt: next.opensAt, deviceTimeZone: newYork, locale: locale)
+    // Times are set with a narrow no-break space before AM and PM.
+    #expect(line.replacingOccurrences(of: "\u{202F}", with: " ") == "Saturday 9:00 AM · for Mon, Mar 15")
+    #expect(BookingRowText.openNow(tableTry, now: now) == "Sun Mar 14")
     #expect(tableTry.comingUpDetail(now: now) == "Open now: Sun Mar 14")
 
     let later = date("2027-02-14T12:00:00-05:00")
-    #expect(tableTry.comingUpLabel(now: later) == "Cafe Sample · Sun Mar 14–Mon Mar 15")
+    #expect(BookingRowText.openNow(tableTry, now: later) == "Sun Mar 14–Mon Mar 15")
     #expect(tableTry.comingUpDetail(now: later) == "Open now")
 
     let anyTime = try #require(TableTry(place: place(rule: .anyTime), stay: stay(), now: now))

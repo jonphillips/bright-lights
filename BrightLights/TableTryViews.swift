@@ -3,35 +3,6 @@ import BrightLightsSchema
 import Sharing
 import SwiftUI
 
-/// A try in Possible Bookings: the next night to open, and what's already open. Tapping books, else shows the place.
-struct TableTryRow: View {
-  let tableTry: TableTry
-  let now: Date
-  var showOnlyOpenDays = false
-
-  var body: some View {
-    if let url = tableTry.place.facts.bookingURL.flatMap(URL.init(string:)) {
-      Link(destination: url) { label.frame(maxWidth: .infinity, alignment: .leading) }
-    } else {
-      NavigationLink { PlaceDetailView(place: tableTry.place) } label: { label }
-    }
-  }
-
-  private var label: some View {
-    VStack(alignment: .leading, spacing: 3) {
-      if showOnlyOpenDays {
-        Text("\(tableTry.place.name) · \(TableTry.dayRanges(tableTry.openDays(now: now)))")
-        Text("Open now").font(.caption).foregroundStyle(.secondary)
-      } else {
-        Text(tableTry.comingUpLabel(now: now))
-      }
-      if !showOnlyOpenDays, let detail = tableTry.comingUpDetail(now: now) {
-        Text(detail).font(.caption).foregroundStyle(.secondary)
-      }
-    }
-  }
-}
-
 /// A stay's restaurants being tried for and not yet booked, and the ones skipped this time.
 struct StayTableSection: View {
   let stay: Stay
