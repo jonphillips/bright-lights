@@ -478,10 +478,14 @@ private func seedDossierUITestData(householdID: UUID, in db: Database) throws {
       placeID: places[1].id, labelID: $0.id, createdAt: now)
   }
   try PlaceLabelAssignment.upsert { assignments.map(PlaceLabelAssignment.Draft.init) }.execute(db)
-  for (index, title) in ["Fictional Supper Guide", "Fictional Night Guide"].enumerated() {
+  let galleryTitles = ProcessInfo.processInfo.arguments.contains("-BrightLightsGalleryUITest")
+    ? ["Aardvark Guide to Fictional Supper Rooms Across the Entire City and Beyond", "Fictional Night Guide"]
+    : ["Fictional Supper Guide", "Fictional Night Guide"]
+  for (index, title) in galleryTitles.enumerated() {
     let list = PlaceList(id: id(610 + index), householdID: householdID, title: title,
       pageURL: "https://example.com/fable-guide-\(index)", importedAt: now, createdAt: now, updatedAt: now)
     try PlaceList.upsert { PlaceList.Draft(list) }.execute(db)
+    if ProcessInfo.processInfo.arguments.contains("-BrightLightsGalleryUITest") { continue }
     let entry = PlaceListEntry(id: PlaceListEntry.id(listID: list.id, placeID: places[1].id),
       listID: list.id, placeID: places[1].id, rank: index + 1, nameAsListed: ProcessInfo.processInfo.arguments.contains("-BrightLightsListNamesUITest") ? places[1].name.lowercased() : places[1].name,
       blurb: "A fictional recommendation from the guide.", firstSeenOn: now, createdAt: now, updatedAt: now)

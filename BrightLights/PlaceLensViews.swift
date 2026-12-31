@@ -16,20 +16,8 @@ struct PlaceLensGalleryCard: View {
   var body: some View {
     let mosaicPlaces = orderedPlaces
     NavigationLink(value: ListsRoute.lens(lens.id, startsInEditMode: false)) {
-      VStack(alignment: .leading, spacing: 8) {
-        GalleryMosaic(places: mosaicPlaces, covers: covers, height: 132, fallbackSymbol: "line.3.horizontal.decrease.circle")
-        HStack(spacing: 10) {
-          PlaceScoreRing(score: evaluation.score, diameter: 38)
-          VStack(alignment: .leading, spacing: 3) {
-            Text(lens.name).font(.headline)
-            Text("\(evaluation.score.been) of \(evaluation.score.total)").font(.caption.weight(.medium))
-            Text(baseTitle).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-          }
-        }
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(10)
-      .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+      GalleryCard(title: lens.name, summary: "\(baseTitle) · \(evaluation.score.been) of \(evaluation.score.total)",
+        score: evaluation.score, places: mosaicPlaces, covers: covers, fallbackSymbol: "line.3.horizontal.decrease.circle")
     }
     .buttonStyle(.plain)
     .contextMenu {

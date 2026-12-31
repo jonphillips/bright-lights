@@ -2,10 +2,23 @@ import XCTest
 
 @MainActor
 final class PlacesAndListsUITests: BrightLightsUITestCase {
+  func testGalleryCardsHaveEqualHeight() {
+    XCUIDevice.shared.orientation = .landscapeLeft
+    defer { XCUIDevice.shared.orientation = .portrait }
+    let app = launchSeededApp(extraArguments: ["-BrightLightsDossierUITest", "-BrightLightsGalleryUITest"])
+    selectSidebar("Lists", in: app)
+    let long = app.descendants(matching: .any)["list-gallery-00000000-0000-4000-8000-000000000610"].firstMatch
+    let short = app.descendants(matching: .any)["list-gallery-00000000-0000-4000-8000-000000000096"].firstMatch
+    XCTAssertTrue(long.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(short.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertEqual(long.frame.minY, short.frame.minY, accuracy: 1, app.debugDescription)
+    XCTAssertEqual(long.frame.height, short.frame.height, accuracy: 1, app.debugDescription)
+  }
+
   func testListShowsPlaceNameAndEditsStars() {
     let app = launchSeededApp(extraArguments: ["-BrightLightsDossierUITest", "-BrightLightsListNamesUITest"])
     selectSidebar("Lists", in: app)
-    app.staticTexts["Fictional Supper Guide"].tap()
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Fictional Supper Guide")).firstMatch.tap()
     let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "The Fable Room")).firstMatch
     XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
     row.press(forDuration: 1)
@@ -221,7 +234,7 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     let app = launchSeededApp(extraArguments: ["-BrightLightsDossierUITest"])
     selectSidebar("Lists", in: app)
     let titles = ["Fictional Night Guide", "The Fictional Opera Guide", "Fictional Supper Guide"]
-      .map { app.staticTexts[$0].firstMatch }
+      .map { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", $0)).firstMatch }
     for title in titles { XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription) }
     // The cards are a grid, so compare in reading order: by row, then across it.
     for (first, second) in zip(titles.map(\.frame), titles.map(\.frame).dropFirst()) {
@@ -236,7 +249,7 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     let app = launchSeededApp(extraArguments: ["-BrightLightsDossierUITest"])
     selectSidebar("Lists", in: app)
     let card = app.descendants(matching: .any)["several-lists-card"].firstMatch
-    let firstList = app.staticTexts["Fictional Night Guide"].firstMatch
+    let firstList = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Fictional Night Guide")).firstMatch
     XCTAssertTrue(card.waitForExistence(timeout: 10), app.debugDescription)
     XCTAssertTrue(firstList.waitForExistence(timeout: 10), app.debugDescription)
     XCTAssertTrue(card.frame.minY < firstList.frame.minY ||

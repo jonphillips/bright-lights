@@ -4,6 +4,27 @@ import Foundation
 import Testing
 
 @Suite struct PlaceLensEvaluationTests {
+  @Test func mosaicFramesFillTheAreaWithTwoPointGutters() {
+    let size = CGSize(width: 302, height: 202)
+    let bounds = CGRect(origin: .zero, size: size)
+    let expectedAreas: [CGFloat] = [0, 302 * 202, 300 * 202, 150 * 202 + 150 * 200, 300 * 200]
+    for count in 0...4 {
+      let frames = PlaceMosaic.frames(count: count, size: size)
+      #expect(frames.count == count)
+      #expect(frames.allSatisfy { bounds.contains($0) })
+      #expect(frames.reduce(0) { $0 + $1.width * $1.height } == expectedAreas[count])
+      for (index, frame) in frames.enumerated() {
+        #expect(frames.dropFirst(index + 1).allSatisfy { !frame.intersects($0) })
+      }
+    }
+    let three = PlaceMosaic.frames(count: 3, size: size)
+    #expect(three[1].minX - three[0].maxX == 2)
+    #expect(three[2].minY - three[1].maxY == 2)
+    let four = PlaceMosaic.frames(count: 4, size: size)
+    #expect(four[1].minX - four[0].maxX == 2)
+    #expect(four[2].minY - four[0].maxY == 2)
+  }
+
   @Test func shelvesIntersectWithBaseMayOverlapAndRemainderExcludesValidShelves() throws {
     let now = Date(timeIntervalSince1970: 10)
     let householdID = UUID()
