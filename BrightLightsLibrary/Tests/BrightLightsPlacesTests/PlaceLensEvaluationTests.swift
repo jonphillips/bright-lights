@@ -17,6 +17,9 @@ import Testing
         #expect(frames.dropFirst(index + 1).allSatisfy { !frame.intersects($0) })
       }
     }
+    let two = PlaceMosaic.frames(count: 2, size: size)
+    #expect(two[0] == CGRect(x: 0, y: 0, width: 150, height: 202))
+    #expect(two[1] == CGRect(x: 152, y: 0, width: 150, height: 202))
     let three = PlaceMosaic.frames(count: 3, size: size)
     #expect(three[1].minX - three[0].maxX == 2)
     #expect(three[2].minY - three[1].maxY == 2)

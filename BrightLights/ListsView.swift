@@ -129,9 +129,9 @@ struct ListsView: View {
             if !tallyPlaces.isEmpty {
               let score = PlaceListScore(places: tallyPlaces)
               NavigationLink(value: ListsRoute.severalLists) {
-                GalleryCard(title: "On several lists", summary: "\(score.been) of \(score.total)",
-                  score: score, places: tallyPlaces, covers: covers)
+                GalleryCard(title: "On several lists", score: score, places: tallyPlaces, covers: covers)
               }
+              .buttonStyle(.plain)
               .accessibilityIdentifier("several-lists-card")
             }
             ForEach(visibleLists) { list in
@@ -182,11 +182,11 @@ struct ListsView: View {
   private func listGalleryCard(_ list: PlaceList, entries: [PlaceListEntry], covers: [UUID: PlaceImageCover]) -> some View {
     let projection = PlaceListProjection(entries: entries, places: places)
     let publisher = list.publisher?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    let count = "\(projection.score.been) of \(projection.score.total)"
-    let summary = publisher.isEmpty ? count : "\(publisher) · \(count)"
     return NavigationLink(value: ListsRoute.list(list.id)) {
-      GalleryCard(title: list.title, summary: summary, score: projection.score, places: projection.rows.map(\.place), covers: covers)
+      GalleryCard(title: list.title, detail: publisher.isEmpty ? nil : publisher,
+        score: projection.score, places: projection.rows.map(\.place), covers: covers)
     }
+    .buttonStyle(.plain)
     .accessibilityIdentifier("list-gallery-\(list.id)")
     .contextMenu {
       Button("Rename") {
@@ -278,11 +278,13 @@ struct ListsView: View {
 struct GalleryCard: View {
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   let title: String
-  let summary: String
+  var detail: String? = nil
   let score: PlaceListScore
   let places: [Place]
   let covers: [UUID: PlaceImageCover]
   var fallbackSymbol = "list.number"
+
+  private var count: String { "\(score.been) of \(score.total)" }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -299,8 +301,15 @@ struct GalleryCard: View {
           }
           PlaceScoreRing(score: score, diameter: 38)
         }
-        Text(summary).font(.caption).foregroundStyle(.secondary)
-          .lineLimit(1)
+        HStack(spacing: 4) {
+          if let detail {
+            Text(detail).lineLimit(1)
+            Text("·").fixedSize()
+          }
+          Text(count).fixedSize()
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
       }
       .padding(12)
     }
@@ -309,7 +318,7 @@ struct GalleryCard: View {
     .clipShape(RoundedRectangle(cornerRadius: 14))
     .contentShape(RoundedRectangle(cornerRadius: 14))
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(Text("\(title), \(summary.replacingOccurrences(of: "\(score.been) of \(score.total)", with: "\(score.been) of \(score.total) been"))"))
+    .accessibilityLabel(Text(([title] + (detail.map { [$0] } ?? []) + ["\(count) been"]).joined(separator: ", ")))
   }
 }
 
@@ -324,9 +333,14 @@ struct GalleryMosaic: View {
 
   var body: some View {
     GeometryReader { geometry in
-      let ids = coverIDs
-      let frames = PlaceMosaic.frames(count: ids.count, size: geometry.size)
-      if ids.isEmpty {
+      let images = coverIDs.compactMap { id -> (id: UUID, image: Image)? in
+        guard let cover = covers.values.first(where: { $0.id == id }),
+          let image = BrightLightsImage.image(data: cover.thumbnail)
+        else { return nil }
+        return (id, image)
+      }
+      let frames = PlaceMosaic.frames(count: images.count, size: geometry.size)
+      if images.isEmpty {
         Image(systemName: places.first?.kind.symbol ?? fallbackSymbol)
           .font(.largeTitle)
           .foregroundStyle(.secondary)
@@ -334,19 +348,12 @@ struct GalleryMosaic: View {
           .background(.quaternary)
       } else {
         ZStack(alignment: .topLeading) {
-          ForEach(Array(zip(ids, frames)), id: \.0) { id, frame in
-            if let cover = covers.values.first(where: { $0.id == id }) {
-              if let image = BrightLightsImage.image(data: cover.thumbnail) {
-                image.resizable().scaledToFill()
-                  .frame(width: frame.width, height: frame.height)
-                  .clipped()
-                  .contentShape(Rectangle())
-                  .position(x: frame.midX, y: frame.midY)
-              } else {
-                Color.clear.frame(width: frame.width, height: frame.height)
-                  .position(x: frame.midX, y: frame.midY)
-              }
-            }
+          ForEach(Array(zip(images, frames)), id: \.0.id) { item, frame in
+            item.image.resizable().scaledToFill()
+              .frame(width: frame.width, height: frame.height)
+              .clipped()
+              .contentShape(Rectangle())
+              .position(x: frame.midX, y: frame.midY)
           }
         }
       }

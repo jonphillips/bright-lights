@@ -16,7 +16,7 @@ struct PlaceLensGalleryCard: View {
   var body: some View {
     let mosaicPlaces = orderedPlaces
     NavigationLink(value: ListsRoute.lens(lens.id, startsInEditMode: false)) {
-      GalleryCard(title: lens.name, summary: "\(baseTitle) · \(evaluation.score.been) of \(evaluation.score.total)",
+      GalleryCard(title: lens.name, detail: baseTitle,
         score: evaluation.score, places: mosaicPlaces, covers: covers, fallbackSymbol: "line.3.horizontal.decrease.circle")
     }
     .buttonStyle(.plain)
