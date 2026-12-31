@@ -408,7 +408,9 @@ private struct WhatsOnScreen: View {
   }
 
   var body: some View {
-    comingUpContent
+    let projection = projection
+    let openings = stayOpenings
+    return comingUpContent(projection: projection, openings: openings)
       .navigationTitle("Possible Bookings")
       .toolbar {
         if showEverything {
@@ -425,7 +427,7 @@ private struct WhatsOnScreen: View {
         NavigationStack { PassedListingsView(items: passedItems) }
       }
       .tableActionsPresentation(tableModel)
-      .task(id: stayOpenings) {
+      .task(id: openings) {
         bookingClock = dateNow
         while !Task.isCancelled {
           let now = dateNow
@@ -440,7 +442,7 @@ private struct WhatsOnScreen: View {
         }
       }
       .onAppear { readBookingEvents(ComingUpBookings(stayOpenings, now: bookingClock).waiting) }
-      .onChange(of: ComingUpBookings(stayOpenings, now: bookingClock).waiting) { _, rows in readBookingEvents(rows) }
+      .onChange(of: ComingUpBookings(openings, now: bookingClock).waiting) { _, rows in readBookingEvents(rows) }
       .onChange(of: scenePhase) { _, phase in
         if phase == .active {
           bookingClock = dateNow
@@ -456,7 +458,7 @@ private struct WhatsOnScreen: View {
 
   private var passedItems: [WhatsOnItem] { projection.passedItems }
 
-  private func mixedDeadlines(_ bookings: ComingUpBookings) -> [ComingUpDeadline] {
+  private func mixedDeadlines(_ bookings: ComingUpBookings, projection: WhatsOnProjection) -> [ComingUpDeadline] {
     let sales = projection.deadlines.onSale.map { ComingUpDeadline.onSale($0) }
     let waiting = bookings.waiting.map { row -> ComingUpDeadline in
       switch row {
@@ -522,10 +524,9 @@ private struct WhatsOnScreen: View {
     .tableActions(place: tableTry.place, stay: tableTry.stay, pin: pin, model: tableModel)
   }
 
-  private var comingUpContent: some View {
-    let openings = stayOpenings
+  private func comingUpContent(projection: WhatsOnProjection, openings: StayOpenings) -> some View {
     let bookings = ComingUpBookings(openings, now: bookingClock)
-    let deadlines = mixedDeadlines(bookings)
+    let deadlines = mixedDeadlines(bookings, projection: projection)
     let openTries = bookings.openTables
     let hasDeadlines = !deadlines.isEmpty || !projection.deadlines.closing.isEmpty || !projection.deadlines.ending.isEmpty
     return List {
@@ -577,15 +578,15 @@ private struct WhatsOnScreen: View {
       if showEverything {
         ForEach(projection.showEverythingByWeek) { group in
           Section(group.title) {
-            itemRows(projection.filtered(group.days.flatMap(\.items), by: filter))
+            itemRows(projection.filtered(group.days.flatMap(\.items), by: filter), projection: projection)
           }
         }
       }
-      passedSection
+      passedSection(projection: projection)
     }
   }
 
-  private var passedSection: some View {
+  private func passedSection(projection: WhatsOnProjection) -> some View {
     Group {
       if projection.passedCount > 0 {
         Button("\(projection.passedCount) passed") { showingPassed = true }
@@ -593,7 +594,7 @@ private struct WhatsOnScreen: View {
     }
   }
 
-  private func itemRows(_ items: [WhatsOnItem]) -> some View {
+  private func itemRows(_ items: [WhatsOnItem], projection: WhatsOnProjection) -> some View {
     ForEach(projection.filtered(items, by: filter)) { item in
       InteractiveListingRow(item: item)
     }
