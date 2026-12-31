@@ -23,37 +23,25 @@ public enum StayGlance {
   }
 
   public struct Summary: Equatable, Sendable {
-    public let booked: Int
     public let options: Int
     public let places: Int
 
-    public init(booked: Int, options: Int, places: Int) {
-      self.booked = booked
+    public init(options: Int, places: Int) {
       self.options = options
       self.places = places
     }
-
-    public var isEmpty: Bool { booked == 0 && options == 0 && places == 0 }
   }
 
   public static func summary(
     plan: StayPlanProjection, calendar: StayCalendarProjection? = nil, outcomes: [TableOutcome] = []
   ) -> Summary {
     let events = (calendar?.days.flatMap(\.events) ?? []).filter { isBooking($0) }
-    let bookingIDs = Set(plan.days.flatMap(\.bookings).map(\.id))
-    let eventIDs = Set(events.filter { row in
-      row.matchedListingID.map { !bookingIDs.contains($0) } ?? true
-    }.map(\.id))
-    let mergedBookings = Set(events.compactMap(\.matchedListingID)).intersection(bookingIDs)
     let matchedListings = Set(events.compactMap(\.matchedListingID))
     let matchedPlaces = Set(events.compactMap(\.matchedPlaceID))
     let bookedPlaces = matchedPlaces.union(outcomes.filter { $0.outcome == .booked }.map(\.placeID))
-    let bookedListings = Set(plan.days.flatMap(\.bookings)
-      .filter { $0.reaction?.kind == .booked && !matchedListings.contains($0.id) }.map(\.id))
     let options = plan.days.flatMap(\.options) + (plan.extraDay?.items ?? [])
     let places = plan.days.flatMap(\.places) + plan.thisStay
     return Summary(
-      booked: eventIDs.count + mergedBookings.count + bookedListings.count + Set(places.map(\.place.id)).intersection(bookedPlaces).subtracting(matchedPlaces).count,
       options: options.filter { !matchedListings.contains($0.id) }.count,
       places: Set(places.map(\.place.id)).subtracting(bookedPlaces).count
     )

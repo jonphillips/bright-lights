@@ -158,6 +158,16 @@ import Testing
       == "Friday 9:00 AM · for Mar 14 onward")
   }
 
+  @Test func aMidnightReleaseNamesThePlacesWeekdayWhenTheDeviceIsStillOnTheDayBefore() throws {
+    let value = fixture(rule: .daysAhead(30, releaseTime: LocalTime(hour: 0, minute: 0)), meal: nil,
+      day: Self.date("2027-03-14T00:00:00-05:00"))
+    let opening = try #require(BookingOpening.all(places: [value.place], stays: [value.stay], planItems: [value.item], now: value.now).first)
+    let chicago = try #require(TimeZone(identifier: "America/Chicago"))
+    // The row's tile says Friday the 12th, New York's day.
+    #expect(plain(BookingRowText.opening(opening, deviceTimeZone: chicago, locale: Locale(identifier: "en_US_POSIX")))
+      == "Thursday 11:00 PM (Friday 12:00 AM New York) · for Sun, Mar 14")
+  }
+
   private func fixture(
     rule: BookingWindowRule, meal: Meal?, day: Date? = nil,
     now: Date? = nil, walkInOnly: Bool = false, timeZoneID: String = "America/New_York"

@@ -100,13 +100,18 @@ public struct BookingOpening: Equatable, Identifiable, Sendable {
       + placeTime(opensAt, place: place, deviceTimeZone: deviceTimeZone, locale: locale)
   }
 
-  /// " (9:00 AM New York)" when the place's zone isn't the device's, else nothing.
+  /// " (9:00 AM New York)" when the place's zone isn't the device's, else nothing. It names the weekday when that
+  /// differs too: " (Monday 12:00 AM New York)".
   static func placeTime(_ opensAt: Date, place: Place, deviceTimeZone: TimeZone, locale: Locale) -> String {
     if let zoneID = place.facts.bookingWindow?.timeZoneID, let placeZone = TimeZone(identifier: zoneID),
       placeZone.secondsFromGMT(for: opensAt) != deviceTimeZone.secondsFromGMT(for: opensAt) {
       let time = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: placeZone)
+      func weekday(_ zone: TimeZone) -> String {
+        opensAt.formatted(Date.FormatStyle(locale: locale, timeZone: zone).weekday(.wide))
+      }
+      let day = weekday(placeZone) == weekday(deviceTimeZone) ? "" : weekday(placeZone) + " "
       let city = zoneID.split(separator: "/").last.map { $0.replacingOccurrences(of: "_", with: " ") } ?? zoneID
-      return " (\(opensAt.formatted(time)) \(city))"
+      return " (\(day)\(opensAt.formatted(time)) \(city))"
     }
     return ""
   }

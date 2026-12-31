@@ -177,8 +177,9 @@ private struct StayDayCell: View {
 
   @ViewBuilder private func row(_ item: StayGlance.Item) -> some View {
     switch item {
-    case let .event(title, time: nil, _):
-      Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+    case let .event(title, time: nil, lights):
+      Text(title).font(.caption.weight(lights ? .semibold : .regular)).foregroundStyle(lights ? .primary : .secondary)
+        .lineLimit(1)
     case let .event(title, time: time?, lights):
       timed(title, time: time, lights: lights)
     case let .booking(title, time, badge, lights):

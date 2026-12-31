@@ -126,7 +126,7 @@ extension StayCalendarProjectionTests {
     #expect(calendar.days[1].events.first?.offer == (kind == .booked ? .markBooked(show.id) : nil))
   }
 
-  @Test func wentShowKeepsItsCalendarMatchWithoutCountingAsBooked() {
+  @Test func wentShowKeepsItsCalendarMatch() {
     let f = TripTestFixture()
     let stay = Stay(id: UUID(), householdID: f.householdID, arrivesOn: f.date(2027, 1, 8), departure: .booked(f.date(2027, 1, 12)))
     let start = f.date(2027, 1, 9, 20)
@@ -139,6 +139,5 @@ extension StayCalendarProjectionTests {
     let calendar = StayCalendarProjection(read: .events([event]), stay: stay, plan: trip, places: [],
       listings: [show], sources: [], reactions: reactions, dismissed: [], calendar: f.ny)
     #expect(calendar.days[1].events.first?.matchedListingID == show.id)
-    #expect(StayGlance.summary(plan: trip).booked == 0)
   }
 }

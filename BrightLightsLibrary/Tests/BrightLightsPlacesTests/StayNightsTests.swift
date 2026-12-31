@@ -165,7 +165,7 @@ import Testing
 
   @Test func theAllVisitsLineSaysTentativeHowFarOffTheNightsAndTheRest() {
     let stay = Stay(id: UUID(), householdID: householdID, arrivesOn: date(10), departure: .tentative(date(15)))
-    let summary = StayGlance.Summary(booked: 7, options: 1, places: 2)
+    let summary = StayGlance.Summary(options: 1, places: 2)
     let nights = NightCount(booked: 4, total: 5)
     func line(_ stay: Stay, next: Bool) -> String {
       StayTripLine.visit(stay: stay, nights: nights, summary: summary, isCurrentOrNext: next, now: date(7))
@@ -174,10 +174,10 @@ import Testing
     #expect(line(stay, next: false) == "Tentative · 4 of 5 nights booked · 1 option · 2 places")
     let booked = self.stay(6)
     #expect(StayTripLine.visit(stay: booked, nights: NightCount(booked: 0, total: 5),
-      summary: StayGlance.Summary(booked: 0, options: 0, places: 0), isCurrentOrNext: false, now: date(1)) == "")
+      summary: StayGlance.Summary(options: 0, places: 0), isCurrentOrNext: false, now: date(1)) == "")
     let open = self.stay(1, open: true)
     #expect(StayTripLine.visit(stay: open, nights: NightCount(booked: 2, total: nil),
-      summary: StayGlance.Summary(booked: 2, options: 0, places: 0), isCurrentOrNext: true, now: date(2))
+      summary: StayGlance.Summary(options: 0, places: 0), isCurrentOrNext: true, now: date(2))
       == "Open departure · Day 2 · 2 nights booked")
   }
 }

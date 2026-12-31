@@ -26,7 +26,6 @@ private enum BookingDestination: Identifiable, Hashable {
 struct WhatsOnScreen: View {
   @Binding var filter: WhatsOnFilter
   @FetchAll(Listing.none) private var listings: [Listing]
-  @FetchAll(Listing.canonical.order(by: \.startsAt)) private var tripListings: [Listing]
   @FetchAll(Listing.canonical.where { $0.closesAt.isNot(nil) }) private var runs: [Listing]
   @FetchAll(Source.active.order(by: \.name)) private var sources
   @FetchAll(Stay.order(by: \.arrivesOn)) private var stays

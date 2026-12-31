@@ -28,7 +28,6 @@ import Testing
     let calendar = StayCalendarProjection(read: .events([]), stay: stay, plan: plan, places: [], listings: [run],
       sources: [], reactions: reactions, dismissed: [], calendar: ny)
     #expect(projection.deadlines.closing.isEmpty)
-    #expect(StayGlance.summary(plan: plan, calendar: calendar).booked == 1)
     #expect(StayGlance.days(plan: plan, calendar: calendar, newYork: ny)[1].items ==
       [.booking(title: run.title, time: date(13, 19), lights: true)])
   }
@@ -104,19 +103,16 @@ import Testing
     let days = StayGlance.days(plan: plan, calendar: calendar, newYork: ny)
     expectNoDifference(days.map(\.optionCount), [1, 2])
     let summary = StayGlance.summary(plan: plan)
-    #expect(summary.booked == 1)
     #expect(summary.options == 4)
     #expect(summary.places == 2)
-    #expect(!summary.isEmpty)
   }
 
-  @Test func emptyPlanHasEmptySummary() {
+  @Test func anEmptyPlanCountsNothing() {
     let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(12), departure: .booked(date(13)))
     let plan = StayPlanProjection(stay: stay, stays: [stay], places: [], planItems: [], visits: [],
       listings: [], sources: [], reactions: [], now: date(10), calendar: ny)
     let summary = StayGlance.summary(plan: plan)
-    #expect(summary.isEmpty)
-    #expect(summary.booked == 0 && summary.options == 0 && summary.places == 0)
+    #expect(summary.options == 0 && summary.places == 0)
   }
 
   @Test func openDepartureIncludesEveryPlanDayWithoutCalendarAccess() {
@@ -154,7 +150,7 @@ import Testing
     let days = StayGlance.days(plan: plan, calendar: calendar, newYork: ny)
     expectNoDifference(days.first?.items, [.event(title: "Lilia", time: reservation, lights: true)])
   }
-  @Test func calendarAndTablesCountOnceAndRemoveOptionsAndPlaces() {
+  @Test func calendarAndTablesRemoveOptionsAndPlaces() {
     let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(12), departure: .booked(date(15)))
     let listing = Listing(id: UUID(), sourceID: UUID(), stableKey: "option", title: "Invented Show",
       startsAt: date(12, 19), rung: .model, capturedBy: .mac)
@@ -186,7 +182,6 @@ import Testing
     let calendar = StayCalendarProjection(read: .events(events), stay: stay, plan: plan, places: places,
       listings: [listing, went], sources: [], reactions: reactions, dismissed: [], calendar: ny)
     let summary = StayGlance.summary(plan: plan, calendar: calendar, outcomes: [outcome])
-    #expect(summary.booked == 5)
     #expect(summary.options == 0)
     #expect(summary.places == 0)
     #expect(StayGlance.days(plan: plan, calendar: calendar, newYork: ny).first?.optionCount == 0)
@@ -206,7 +201,6 @@ import Testing
     let calendar = StayCalendarProjection(read: .events(events), stay: stay, plan: plan, places: [],
       listings: [listing], sources: [], reactions: reactions, dismissed: [], calendar: ny)
     let summary = StayGlance.summary(plan: plan, calendar: calendar)
-    #expect(summary.booked == (kind == .booked ? 1 : 2))
     #expect(summary.options == 0)
   }
 
