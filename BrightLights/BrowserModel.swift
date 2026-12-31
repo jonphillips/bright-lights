@@ -67,6 +67,8 @@ final class BrowserModel {
   @ObservationIgnored @Dependency(\.date) private var date
   let page = WebPage.browser(contentMode: .desktop)
   private let captureEngine = BrowserCapture()
+  /// The page already asked for its icon. A page can settle several times while it's open.
+  @ObservationIgnored private var iconRequestedURL: URL?
   var currentRoundsSource: Source?
   private(set) var roundOpened: Set<Source.ID> = []
   var roundFinished = false
@@ -221,6 +223,7 @@ final class BrowserModel {
   func navigationStarted(to url: URL?, sources: [Source] = []) {
     if !isWalkingCapture || Self.documentURL(url) != Self.documentURL(expectedWalkURL) { cancelCaptureWalk() }
     visibleURL = Self.documentURL(url)
+    if visibleURL != iconRequestedURL { iconRequestedURL = nil }
     visibleSourceID = url.flatMap { SourcePageMatcher.source(for: $0, among: sources, currentSource: currentRoundsSource)?.id }
       ?? visibleURL.flatMap { chosenSourceIDs[$0] } ?? currentRoundsSource?.id
     offscreenFailure = nil
@@ -398,7 +401,9 @@ final class BrowserModel {
       let entries = try PlaceListEntry.where { $0.pageURL.isNot(nil) }.fetchAll(db)
       return PlaceListPages.list(for: url.absoluteString, lists: lists, entries: entries)
     }), match.publisherIcon == nil,
-      PlaceListOperations.publisherHost(url.absoluteString) == PlaceListOperations.publisherHost(match.pageURL) else { return }
+      PlaceListOperations.publisherHost(url.absoluteString) == PlaceListOperations.publisherHost(match.pageURL),
+      iconRequestedURL != Self.documentURL(url) else { return }
+    iconRequestedURL = Self.documentURL(url)
     try? await ListIconFetcher().fill(householdID: match.householdID, pageURL: URL(string: match.pageURL) ?? url,
       candidates: PageIcon.candidates(in: html, pageURL: url))
   }
