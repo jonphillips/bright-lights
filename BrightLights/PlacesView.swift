@@ -173,7 +173,10 @@ struct PlacesView: View {
       includesNotForUs: includesNotForUs, hidesOutOfSeason: hidesOutOfSeason, onlyTryingForTable: onlyTryingForTable)
   }
   private var isFoodSelected: Bool { kindFilter == .food }
-  private var householdPlaces: [Place] { places.filter { $0.householdID == household?.id } }
+  private var householdPlaces: [Place] {
+    let householdID = household?.id
+    return places.filter { $0.householdID == householdID }
+  }
   private var selectedPlaceID: Place.ID? {
     if case let .dossier(id) = destination { id } else { nil }
   }
@@ -814,7 +817,7 @@ struct PlacesView: View {
           }
           ForEach(places.filter { $0.id != selectedPlaceID } + places.filter { $0.id == selectedPlaceID }) { place in
             let coordinate = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
-            if selectedPlaceID == place.id || openMapCardPlace?.id == place.id {
+            if selectedPlaceID == place.id {
               Annotation(place.name, coordinate: coordinate, anchor: .bottom) {
                 Button {
                   destination = .dossier(place.id)
