@@ -567,11 +567,14 @@ struct SchemaTests {
     #expect(fields.count == rows.count)
     let tables = Set(fields.map(\.0))
     #expect(tables == ["households", "sources", "listings", "stays", "reactions", "tasteRecords", "people", "tasteNotes", "places", "placeVisits", "stayPlanItems", "tableOutcomes", "placeLists", "placeListEntries", "placeImages", "placeFacets", "placeLabels", "placeLabelAssignments", "placeLenses", "placeLensShelves", "artistPlays"])
-    #expect(Set(fields.filter { $0.0 == "placeImages" }.map(\.1)).isSuperset(of: ["display_hash", "thumbnail_hash"]))
     try await database.read { db in
       for table in tables {
         let listed = Set(fields.filter { $0.0 == table }.map(\.1))
-        let columns = Set(try db.columns(in: table).map(\.name))
+        let schema = try db.columns(in: table)
+        let columns = Set(schema.map(\.name))
+        for column in schema where column.type.uppercased() == "BLOB" {
+          #expect(listed.contains("\(column.name)_hash"))
+        }
         let metadataPrefix = "sqlitedata_icloud_userModificationTime_"
         #expect(columns.isSubset(of: listed))
         #expect(listed.subtracting(columns).allSatisfy {
