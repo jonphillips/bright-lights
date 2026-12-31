@@ -313,13 +313,14 @@ struct ScreenList: View {
     let staleIDs = Set(staleRows.map(\.id))
     isSuggesting.formUnion(staleIDs)
     defer { isSuggesting.subtract(staleIDs) }
+    let householdPlays = artistPlays.filter { $0.householdID == content.householdID }
     let batches = content.groups.flatMap { group in
       TastePrompt.batches(
         listings: group.listings.filter { staleIDs.contains($0.id) }, source: group.source,
         records: tasteRecords.filter { $0.householdID == group.source.householdID },
         notes: tasteNotes.filter { $0.householdID == group.source.householdID },
         people: people.filter { $0.householdID == group.source.householdID },
-        counts: tasteCounts, artistPlays: artistPlays
+        counts: tasteCounts, artistPlays: householdPlays
       )
     }
     for batch in batches {

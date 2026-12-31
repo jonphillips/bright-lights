@@ -172,6 +172,24 @@ struct PlacesView: View {
       open: openFilterRaw, list: listFilterRaw, labels: labelFilterRaw,
       includesNotForUs: includesNotForUs, hidesOutOfSeason: hidesOutOfSeason, onlyTryingForTable: onlyTryingForTable)
   }
+  private func frameMap() {
+    let pins = PlaceMapPins.visiblePlaces(filteredPlaces: projection.filteredPlaces, cardPlace: openMapCardPlace)
+    if apartmentRadius != nil, let apartment = household?.apartment,
+      let region = MKCoordinateRegion.framing(pins, latitude: apartment.latitude, longitude: apartment.longitude) {
+      withAnimation { mapCamera = .region(region) }
+      return
+    }
+    #if os(iOS)
+    if nearRadius != nil, let nearbyCoordinate {
+      if let region = MKCoordinateRegion.framing(pins, including: nearbyCoordinate) {
+        withAnimation { mapCamera = .region(region) }
+      }
+      return
+    }
+    #endif
+    if let region = MKCoordinateRegion.framing(pins) { withAnimation { mapCamera = .region(region) } }
+  }
+
   private var isFoodSelected: Bool { kindFilter == .food }
   private var householdPlaces: [Place] {
     let householdID = household?.id
@@ -263,23 +281,7 @@ struct PlacesView: View {
         .frame(width: 0, height: 0)
       }
     }
-    .onChange(of: framingKey, initial: true) { _, _ in
-      let pins = PlaceMapPins.visiblePlaces(filteredPlaces: projection.filteredPlaces, cardPlace: openMapCardPlace)
-      if apartmentRadius != nil, let apartment = household?.apartment,
-        let region = MKCoordinateRegion.framing(pins, latitude: apartment.latitude, longitude: apartment.longitude) {
-        withAnimation { mapCamera = .region(region) }
-        return
-      }
-      #if os(iOS)
-      if nearRadius != nil, let nearbyCoordinate {
-        if let region = MKCoordinateRegion.framing(pins, including: nearbyCoordinate) {
-          withAnimation { mapCamera = .region(region) }
-        }
-        return
-      }
-      #endif
-      if let region = MKCoordinateRegion.framing(pins) { withAnimation { mapCamera = .region(region) } }
-    }
+    .onChange(of: framingKey, initial: true) { _, _ in frameMap() }
     .onChange(of: households, initial: true) { _, _ in
       let states = withErrorReporting("Couldn't read household sharing.") {
         try database.read { db in try Household.sharingStates(in: db) }
@@ -295,8 +297,10 @@ struct PlacesView: View {
         withAnimation { mapCamera = .region(region) }
       }
     }
-    .onChange(of: household?.apartment) { _, apartment in
-      guard let apartment else { apartmentRadius = nil; return }
+    .onChange(of: household) { old, new in
+      if old?.id != new?.id { frameMap() }
+      guard old?.apartment != new?.apartment else { return }
+      guard let apartment = new?.apartment else { apartmentRadius = nil; return }
       if apartmentRadius != nil,
         let region = MKCoordinateRegion.framing(projection.filteredPlaces, latitude: apartment.latitude,
           longitude: apartment.longitude) {
