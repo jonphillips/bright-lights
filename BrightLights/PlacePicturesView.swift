@@ -8,7 +8,7 @@ import SQLiteData
 import SwiftUI
 
 struct PlacePicturesSection: View {
-  @FetchAll private var images: [PlaceImage]
+  @FetchAll(PlaceImage.none) private var images: [PlaceImage]
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.date.now) private var dateNow
   @Dependency(\.uuid) private var uuid
@@ -192,7 +192,7 @@ struct PlacePicturesSection: View {
 }
 
 struct PlacePicturesHeader: View {
-  @FetchAll private var images: [PlaceImage]
+  @FetchAll(PlaceImage.none) private var images: [PlaceImage]
   let place: Place
 
   init(place: Place) {

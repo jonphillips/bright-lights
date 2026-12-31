@@ -362,7 +362,7 @@ private enum ComingUpDeadline: Identifiable {
 
 private struct WhatsOnScreen: View {
   @Binding var filter: WhatsOnFilter
-  @FetchAll private var listings: [Listing]
+  @FetchAll(Listing.none) private var listings: [Listing]
   @FetchAll(Listing.canonical.order(by: \.startsAt)) private var tripListings: [Listing]
   @FetchAll(Listing.canonical.where { $0.closesAt.isNot(nil) }) private var runs: [Listing]
   @FetchAll(Source.active.order(by: \.name)) private var sources
@@ -611,8 +611,8 @@ private struct WhatsOnScreen: View {
 struct ListingDetailView: View {
   @Environment(AppRouter.self) private var router
   let item: WhatsOnItem
-  @FetchAll private var reactions: [Reaction]
-  @FetchAll private var listingSources: [Source]
+  @FetchAll(Reaction.none) private var reactions: [Reaction]
+  @FetchAll(Source.none) private var listingSources: [Source]
   @FetchAll private var listingTasteNotes: [TasteNote]
   @FetchAll private var listingPeople: [Person]
   @FetchAll(ArtistPlay.canonical) private var artistPlays

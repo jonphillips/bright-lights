@@ -1321,12 +1321,12 @@ struct PlaceDetailView: View {
   @Environment(PlaceLabelSuggestionsModel.self) private var labelSuggestionsModel
   @FetchOne var livePlace: Place?
   @FetchAll private var households: [Household]
-  @FetchAll private var allVisits: [PlaceVisit]
-  @FetchAll private var allLists: [PlaceList]
-  @FetchAll private var allListEntries: [PlaceListEntry]
-  @FetchAll private var allFacets: [PlaceFacet]
-  @FetchAll private var allLabels: [PlaceLabel]
-  @FetchAll private var allLabelAssignments: [PlaceLabelAssignment]
+  @FetchAll(PlaceVisit.none) private var allVisits: [PlaceVisit]
+  @FetchAll(PlaceList.none) private var allLists: [PlaceList]
+  @FetchAll(PlaceListEntry.none) private var allListEntries: [PlaceListEntry]
+  @FetchAll(PlaceFacet.none) private var allFacets: [PlaceFacet]
+  @FetchAll(PlaceLabel.none) private var allLabels: [PlaceLabel]
+  @FetchAll(PlaceLabelAssignment.none) private var allLabelAssignments: [PlaceLabelAssignment]
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.continuousClock) private var clock
   @Dependency(\.date.now) private var dateNow
@@ -2284,7 +2284,7 @@ struct PlaceMapFilterKey: Equatable {
 private struct EditListEntryEditor: View {
   let list: PlaceList
   let entry: PlaceListEntry
-  @FetchAll private var entries: [PlaceListEntry]
+  @FetchAll(PlaceListEntry.none) private var entries: [PlaceListEntry]
   @State private var model = ListsModel()
 
   init(list: PlaceList, entry: PlaceListEntry) {
@@ -2305,7 +2305,7 @@ private struct EditListEntryEditor: View {
 private struct AddToListEditor: View {
   let list: PlaceList
   let place: Place
-  @FetchAll private var entries: [PlaceListEntry]
+  @FetchAll(PlaceListEntry.none) private var entries: [PlaceListEntry]
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.date.now) private var dateNow
 

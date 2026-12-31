@@ -292,7 +292,7 @@ struct SourceDetailView: View {
 
 private struct ClearedListingsView: View {
   let source: Source
-  @FetchAll private var listings: [Listing]
+  @FetchAll(Listing.none) private var listings: [Listing]
   @FetchAll private var reactions: [Reaction]
   @State private var errorMessage: String?
   @Shared(.currentPersonID) private var currentPersonIDString
