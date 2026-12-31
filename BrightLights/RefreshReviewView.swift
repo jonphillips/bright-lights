@@ -120,7 +120,7 @@ struct RefreshReviewView: View {
                 Text("\(line.field.label): \(line.newValue)")
               }.font(.subheadline)
               Text(line.sourceHost).font(.caption).foregroundStyle(.secondary)
-              if case let .flag(reason) = line.kind { Text(reason.label).font(.caption2).foregroundStyle(.orange) }
+              if case let .flag(reason) = line.kind { StatusNote(.asks, reason.label).font(.caption2) }
             }.frame(maxWidth: .infinity, alignment: .leading)
           }.buttonStyle(.plain)
           Toggle("Accept \(line.field.label)", isOn: Binding(

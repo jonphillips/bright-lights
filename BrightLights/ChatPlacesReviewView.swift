@@ -78,7 +78,7 @@ struct ChatInboxListView: View {
           }
         case let .unreadable(url, reason):
           VStack(alignment: .leading, spacing: 6) {
-            Label("Unreadable chat set", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            StatusNote(.asks, "Unreadable chat set")
             Text(reason).font(.caption).foregroundStyle(.secondary)
             Button("Dismiss") { claim(url) }.font(.caption)
           }

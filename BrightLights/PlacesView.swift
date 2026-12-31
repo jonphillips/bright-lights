@@ -531,7 +531,7 @@ struct PlacesView: View {
                 }
                 .swipeActions(edge: .trailing) {
                   Button("Not for us", systemImage: "xmark.circle") { markNotForUs(row.place) }
-                    .tint(.orange)
+                    .tint(.gray)
                   Button("Delete", systemImage: "trash") { deletingPlace = row.place }.tint(.red)
                 }
                 .listRowBackground(selectedPlaceID == row.place.id ? Color.accentColor.opacity(0.08) : nil)

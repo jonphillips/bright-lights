@@ -16,6 +16,14 @@ public enum SourceStatus: Equatable, Sendable {
     return false
   }
 
+  /// Whether `statusLine` itself says when the source was last read or captured.
+  var saysLastRead: Bool {
+    switch self {
+    case .due, .behind, .empty: true
+    case .upToDate, .failing, .retrying, .reading: false
+    }
+  }
+
   public enum Tone: Equatable, Sendable { case normal, warning }
 
   public struct Line: Equatable, Sendable {

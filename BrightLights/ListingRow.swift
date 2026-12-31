@@ -93,7 +93,7 @@ struct ListingRow: View {
       } else {
         dateLine
       }
-      if let badge = item.badge { Text(badge).font(.caption).foregroundStyle(.orange) }
+      if let badge = item.badge { StatusNote(.quiet, badge).font(.caption) }
     }
     .padding(.vertical, 3)
   }

@@ -243,7 +243,7 @@ struct SettingsView: View {
       LabeledContent("Build", value: "\(BuildStamp.fromMainBundle().displayValue) · \(BrightLightsSyncPolicy.environmentName)")
       LabeledContent("Status", value: syncStatusSummary)
       if !storeMigrationNotice.isEmpty {
-        Text(storeMigrationNotice).font(.caption).foregroundStyle(.orange)
+        StatusNote(.asks, storeMigrationNotice).font(.caption)
       }
       #if DEBUG
         Toggle("iCloud sync", isOn: Binding(get: { syncEnabled }, set: { setSync($0) }))

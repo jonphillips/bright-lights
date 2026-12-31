@@ -162,7 +162,7 @@ private struct TableActions: ViewModifier {
       let authorID = UUID(uuidString: currentPersonIDString)
       Task { await model.notThisTimeButtonTapped(placeID: place.id, stayID: stay.id, authorID: authorID) }
     }
-    .tint(.orange)
+    .tint(.gray)
   }
 }
 

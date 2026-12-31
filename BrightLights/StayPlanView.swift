@@ -197,7 +197,7 @@ struct StayPlanView: View {
                           Text("\(bookingDate(item.listing, event: event)) · \(item.sourceName)")
                             .font(.subheadline).foregroundStyle(.secondary)
                             .modifier(ListingGettingHome(listing: item.listing, style: .row))
-                          if let badge = item.badge { Text(badge).font(.caption).foregroundStyle(.orange) }
+                          if let badge = item.badge { StatusNote(.quiet, badge).font(.caption) }
                         }
                       }
                     }

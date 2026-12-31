@@ -74,8 +74,10 @@ struct RoundsList: View {
       Section {
         sourceRows(projection.miniReads, facts: facts, now: now)
       } header: {
-        Text(header.text).foregroundStyle(header.tone == .warning ? Color.orange : Color.secondary)
-          .accessibilityIdentifier("capture-mini-header")
+        Group {
+          if header.tone == .warning { StatusNote(.asks, header.text) } else { Text(header.text).foregroundStyle(.secondary) }
+        }
+        .accessibilityIdentifier("capture-mini-header")
       }
     }
   }
@@ -130,7 +132,7 @@ private struct SourceRoundRow: View {
         if source.flaggedAt != nil {
           Image(systemName: "flag.fill")
             .font(.caption)
-            .foregroundStyle(.orange)
+            .foregroundStyle(.secondary)
             .accessibilityLabel("Flagged source")
         }
         if isCurrent {
@@ -158,11 +160,12 @@ struct SourceStatusDetails: View {
     let line = status.statusLine(source: source, stays: stays, now: now)
     VStack(alignment: .leading, spacing: 3) {
       if !quietWhenReading || !status.isReading {
-        Text(line.text)
-          .font(.subheadline)
-          .foregroundStyle(line.tone == .warning ? Color.orange : Color.primary)
+        Group {
+          if line.tone == .warning { StatusNote(.quiet, line.text) } else { Text(line.text) }
+        }
+        .font(.subheadline)
       }
-      Text(facts.line(source: source, now: now))
+      Text(facts.line(source: source, status: status, now: now))
         .font(.caption).foregroundStyle(.secondary)
     }
   }

@@ -11,6 +11,13 @@ import BrightLightsPlaces
 import CalendarKit
 import CalendarKitEventKit
 
+/// A group of screens in the iPad's sidebar. The first and last have no header.
+struct SidebarSection: Identifiable, Equatable {
+  let title: String?
+  let screens: [AppScreen]
+  var id: AppScreen? { screens.first }
+}
+
 enum AppScreen: String, CaseIterable, Identifiable {
   case whileHere
   case comingUp
@@ -21,7 +28,14 @@ enum AppScreen: String, CaseIterable, Identifiable {
   case stays
   case settings
 
-  static var sidebarOrder: [Self] { [.whileHere, .stays, .comingUp, .places, .lists, .new, .capture, .settings] }
+  static var sidebarSections: [SidebarSection] {
+    [
+      SidebarSection(title: nil, screens: [.whileHere, .stays, .comingUp]),
+      SidebarSection(title: "The city", screens: [.places, .lists]),
+      SidebarSection(title: "Keeping up", screens: [.new, .capture]),
+      SidebarSection(title: nil, screens: [.settings]),
+    ]
+  }
   var id: Self { self }
   /// `visit` names the trip tab: it is titled by the stay it shows.
   func title(visit: WhatsOnProjection.WhileHere) -> String {
@@ -39,12 +53,12 @@ enum AppScreen: String, CaseIterable, Identifiable {
   var symbol: String {
     switch self {
     case .whileHere: "moon.stars"
-    case .comingUp: "calendar"
+    case .comingUp: "ticket"
     case .places: "mappin.and.ellipse"
     case .lists: "list.number"
     case .new: "tray.full"
     case .capture: "safari"
-    case .stays: "house"
+    case .stays: "calendar"
     case .settings: "gear"
     }
   }
@@ -129,14 +143,22 @@ struct AppContainer: View {
         }
       } else {
         NavigationSplitView(columnVisibility: $router.columnVisibility) {
-          List(AppScreen.sidebarOrder, selection: $router.selection) { screen in
-            HStack {
-              Label(screen.title(visit: visit), systemImage: screen.symbol)
-              Spacer()
-              if screen == .capture, roundsBadgeCount > 0 {
-                Text(roundsBadgeCount.formatted()).font(.caption).foregroundStyle(.secondary)
-              } else if screen == .new, newBadgeCount > 0 {
-                Text(newBadgeCount.formatted()).font(.caption).foregroundStyle(.secondary)
+          List(selection: $router.selection) {
+            ForEach(AppScreen.sidebarSections) { section in
+              Section {
+                ForEach(section.screens) { screen in
+                  HStack {
+                    Label(screen.title(visit: visit), systemImage: screen.symbol)
+                    Spacer()
+                    if screen == .capture, roundsBadgeCount > 0 {
+                      Text(roundsBadgeCount.formatted()).font(.caption).foregroundStyle(.secondary)
+                    } else if screen == .new, newBadgeCount > 0 {
+                      Text(newBadgeCount.formatted()).font(.caption).foregroundStyle(.secondary)
+                    }
+                  }
+                }
+              } header: {
+                if let title = section.title { Text(title) }
               }
             }
           }
