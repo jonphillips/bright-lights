@@ -10,6 +10,12 @@ public extension StayGlance {
     return isEvening(start)
   }
 
+  /// Whether a pinned place's row is booked: a table we got, or a reservation, at any hour. Pinning the place
+  /// a reservation names doesn't unbook it.
+  static func isBooked(placeEvent: StayCalendarProjection.Row?, gotTable: Bool) -> Bool {
+    gotTable || placeEvent.map { !$0.isAllDay } == true
+  }
+
   /// A listing booked or went to, or a table we got, with no timed event of its own to say when it starts.
   internal static func isLit(
     day: StayPlanDay, events: [StayCalendarProjection.Row], outcomes: [TableOutcome]

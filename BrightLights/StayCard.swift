@@ -74,6 +74,8 @@ struct StayCard: View {
         }
         .padding(2)
       }
+      // The card clips the row, so a lit tile keeps its glow.
+      .scrollClipDisabled()
     }
   }
 

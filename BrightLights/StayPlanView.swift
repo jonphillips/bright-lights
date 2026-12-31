@@ -751,7 +751,7 @@ struct StayPlanView: View {
     _ planned: StayPlanPlace, event: StayCalendarProjection.Row? = nil, pins: [StayTripMap.Pin]
   ) -> some View {
     let target = StayTripMap.Pin.Target.place(planned.place.id)
-    let isBooked = isBooked(planned.place) || event.map(StayGlance.lights) == true
+    let isBooked = StayGlance.isBooked(placeEvent: event, gotTable: isBooked(planned.place))
     return placeRow(planned, event: event, isBooked: isBooked,
       select: horizontalSizeClass != .compact ? { selectPin(target, pins: pins) } : nil)
       .id(target)

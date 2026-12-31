@@ -95,6 +95,25 @@ import Testing
     }
   }
 
+  /// A lunch reservation is booked, though it doesn't light the night, and stays booked once its place is pinned.
+  @Test func aPinnedPlacesReservationIsBookedAtAnyHour() throws {
+    let stay = stay(3)
+    let place = Place(id: UUID(), householdID: householdID, name: "Invented Lunch Counter", latitude: 40.7,
+      longitude: -73.9)
+    let item = StayPlanItem(id: UUID(), stayID: stay.id, placeID: place.id, day: date(1), meal: .lunch)
+    let plan = StayPlanProjection(stay: stay, stays: [stay], places: [place], planItems: [item], visits: [],
+      listings: [], sources: [], reactions: [], now: date(1), calendar: calendar())
+    let projection = StayCalendarProjection(
+      read: .events([event("lunch", "Lunch at Invented Lunch Counter", at: date(1, 12, 30))]), stay: stay, plan: plan,
+      places: [place], listings: [], sources: [], reactions: [], dismissed: [], calendar: calendar())
+    let row = try #require(projection.days[0].events.first)
+    #expect(row.matchedPlaceID == place.id)
+    #expect(!StayGlance.lights(row))
+    #expect(StayGlance.isBooked(placeEvent: row, gotTable: false))
+    #expect(StayGlance.isBooked(placeEvent: nil, gotTable: true))
+    #expect(!StayGlance.isBooked(placeEvent: nil, gotTable: false))
+  }
+
   @Test func anAllDayEventDoesNotLightTheNight() {
     let holiday = CalendarObservedEvent(id: "holiday", title: "Invented Holiday", temporal: .allDay(
       start: CalendarCivilDate(year: 2027, month: 3, day: 1)!,
