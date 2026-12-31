@@ -1,6 +1,6 @@
 # M15 — Booked nights are lit
 
-Summary: Bright Lights gets a look of its own, from its icon. A night with something booked is lit in amber, and amber means nothing else. Next Visit opens with a night-sky card whose day tiles pick the day, with the list left of the map and times in a column. All Visits shows each stay as one row of nights. Possible Bookings leads with dates, in three groups. Places trades 17 filter controls for a kind, what's on, and one Filter button, and its map goes to what you filtered. Nothing synced changes.
+Summary: Bright Lights gets a look of its own, from its icon. A night with something booked is lit in amber, and amber means nothing else. Next Visit opens with a night-sky card whose day tiles pick the day, with the list left of the map and times in a column. All Visits shows each stay as one row of nights, with everything scheduled on each. Possible Bookings leads with dates, in three groups. Places trades 17 filter controls for a kind, what's on, and one Filter button, and its map goes to what you filtered. Nothing synced changes.
 
 *Architect, 2026-12-31. Decisions: [ADR-0026](../decisions/0026-the-look.md) (the look, with every color value) and
 [ADR-0008 Amendment 6](../decisions/0008-the-stay-plan.md#amendment-6--nights-and-one-color-of-pin-proposed-2026-12-31) (nights, pins,
@@ -131,15 +131,19 @@ It covers M14's gate, whose chips and colors go away.
 1. **Each stay is its own section,** and a trip between stays is a quiet line on the page's background: suitcase, dates in medium, title. The "Upcoming and current" header goes.
 2. **The card's top line:** the title in `.title2` bold, and at its trailing end, secondary: "Tentative" or "Open departure" (Booked says nothing), then "In 3 days" or "Day 2 of 6" on the current or next stay only, then `NightCount.text`, options and places. When it doesn't
    fit beside the title it goes under it. `stay-summary-…` stays on it.
-3. **One row of days.** Every day gets an equal column when each would be at least 96 pt wide. Otherwise it's today's wrapping grid. A pure function in `BrightLightsPlaces` gives the column count for a width and a number of days. Every cell in a row has the same height and starts at the same
-   top: today a taller box pushes its own heading up out of line.
-4. **A day's cell:** the date in `.title3` semibold with a small weekday after it, inside the cell; the month only on the first day and the 1st. Lit is `Theme.lit` with `Theme.onLit`; unlit is `.fill.quaternary`. Corner 12. Then, by Amendment 6 D3: the first item's name on up to two lines with its time under it,
-   the second as one caption line, "+N more", "N options". Today keeps its ring, in the accent.
-5. **When to come next** by Amendment 6 D8. When a week stands out it's first, as now. When none does, it's one line after the last stay, same words, and "N weeks ruled out by the calendar" follows it.
-6. **Stays suggested by the calendar** stay first. Past stays stay last.
+3. **One row of days.** Every day gets an equal column when each would be at least 96 pt wide. Otherwise it's today's wrapping grid. A pure function in `BrightLightsPlaces` gives the column count for a width and a number of days. **Cells in a row are the same height: the fullest one's,** and at least 92 pt, scaled with the text size, so a row with nothing scheduled still reads as days. When the grid wraps, each row has its own height. Today a taller box pushes its own heading up out of line.
+4. **A day's cell:** the date in `.title3` semibold with a small weekday after it, inside the cell; the month only on the first day and the 1st. Lit is `Theme.lit` with `Theme.onLit`; unlit is `.fill.quaternary`. Corner 12. Today keeps its ring, in the accent.
+5. **Everything scheduled is in the cell,** by Amendment 6 D3: every one of `StayGlance.Day.items`, in the order it already has, with no limit and no "+N more". `anchors` and its priorities go.
+   - An all-day event is one caption line.
+   - Anything else is its time in caption, when it has one, over its name in `.subheadline`, on up to two lines. What lights the night is semibold. A cancelled show still says so.
+   - "N options" is last.
 
-**Tests.** Package: column counts for six and eight days at iPad landscape, iPad portrait beside the sidebar, and iPhone widths; the item order, with an all-day event, a morning one and a dinner. Update Amendment 3's order in `StayGlanceTests`. UI: `testStaysShowsSummaryAndDayOptions` and
-`testCalendarEventCountsAsBookedWithoutAReaction` for the new line (the second seeds an evening event, and a daytime one that must show on its day and not count); two days of one stay, one with four things and one with none, have the same `minY`; `testStaysSaysWhenNoWeekStandsOut` finds the line below the stays.
+   VoiceOver reads all of it, as `accessibilityDay` does now.
+6. **When to come next** by Amendment 6 D8. When a week stands out it's first, as now. When none does, it's one line after the last stay, same words, and "N weeks ruled out by the calendar" follows it.
+7. **Stays suggested by the calendar** stay first. Past stays stay last.
+
+**Tests.** Package: column counts for six and eight days at iPad landscape, iPad portrait beside the sidebar, and iPhone widths; a day with an all-day event, a morning one, a lunch, a dinner and a place with no time keeps all five, in that order. `StayGlanceTests` drops its `anchors` cases. UI: `testStaysShowsSummaryAndDayOptions` and
+`testCalendarEventCountsAsBookedWithoutAReaction` for the new line (the second seeds an evening event, and a daytime one that must show on its day and not count); a day with four things names all four, and has the same `minY` and height as a day of that stay with none; `testStaysSaysWhenNoWeekStandsOut` finds the line below the stays.
 
 ## S4 — Possible Bookings
 
@@ -167,8 +171,8 @@ menu; a new one: a place whose booking is open shows Book, and tapping its name 
 
 ### Dispatch 2 device pass
 
-(feel) TestFlight, iPad, then iPhone. All Visits → each stay is one row of days, headings level, booked evenings lit → the line says how many nights are booked → tap a stay → its trip opens. Possible Bookings → Open now, Opening, Closing, each row led by its date → tap a name → the place opens; tap Book → its booking page
-opens → … → Show everything. iPhone → the days wrap and nothing is cut off. Tell the architect whether you can see the open nights at a glance, whether a night count is wrong and what was on that night, and whether you looked for something you'd booked by day and didn't find it.
+(feel) TestFlight, iPad, then iPhone. All Visits → each stay is one row of days, all the same height, with everything scheduled on each and booked evenings lit → the line says how many nights are booked → tap a stay → its trip opens. Possible Bookings → Open now, Opening, Closing, each row led by its date → tap a name → the place opens; tap Book → its booking page
+opens → … → Show everything. iPhone → the days wrap and nothing is cut off. Tell the architect whether you can see the open nights at a glance, whether a night count is wrong and what was on that night, whether anything scheduled is missing, and whether a busy stay gets too tall.
 
 ## S5 — Places
 

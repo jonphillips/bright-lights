@@ -361,8 +361,10 @@ day colors: orange and yellow are two of them. Looking at the screens for it als
    before departure, as Try for a table counts them (`TableTry.stayNights`). An open departure has no total: "2 nights booked". None
    booked says nothing. An evening booked on the last day lights it but isn't counted. What's booked by day still shows on its
    day, so nothing Amendment 5 surfaced is lost.
-3. **A day on All Visits leads with what lights it.** Then the rest by time, then all-day events. Still at most two, then
-   "+N more" and the options. This replaces Amendment 3 D6's all-day-first order.
+3. **All Visits shows everything scheduled** (Jon, 2026-12-31: "I want to really get an overview of the whole stay"). A day lists all of
+   it, in the trip's order: all-day events, then by time, with places that have no time last. Then "N options", still a count, since
+   options aren't scheduled. Boxes in a row are the same height, that of the fullest one, with a minimum for a row with nothing yet.
+   This replaces Amendment 3 D6's two lines and "+N more".
 4. **The stay's day tiles replace the map's chips.** They sit in the trip's card, above the list. Tapping one scrolls the list and
    frames that day's pins, and the other tiles and pins dim. Tapping it again, or **All days**, shows everything. A ring marks
    today, and only today.
@@ -379,4 +381,6 @@ day colors: orange and yellow are two of them. Looking at the screens for it als
 - **Keeping the day colors on the map only.** It's the rule Galavant follows, and it works there. Here the amber tiles sit beside the
   map, and an orange Tuesday pin would read as booked.
 - **Lighting a day for anything booked.** An 8 AM delivery would light it, and the open nights would disappear again.
+- **Two lines a day, then "+N more",** led by what lights the night. This amendment's first draft. It kept the boxes short by hiding
+  the plan, and the plan is what the overview is for.
 - **"4 dinners".** Shows and dinners both fill a night, which is what the count is for.
