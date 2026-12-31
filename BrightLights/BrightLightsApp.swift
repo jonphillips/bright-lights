@@ -613,6 +613,10 @@ private func calendarUITestEvents() -> [CalendarObservedEvent] {
   var events: [CalendarObservedEvent] = []
   if arguments.contains("-BrightLightsCalendarBookingUITest") {
     events.append(event("Invented Calendar Booking", day: 0, hour: 18))
+    events.append(event("Invented Calendar Errand", day: 2, hour: 10))
+  }
+  if arguments.contains("-BrightLightsBusyDayUITest") {
+    events.append(event("Invented Lunch Counter", day: 1, hour: 12))
   }
   if arguments.contains("-BrightLightsMarkBookedUITest") {
     events.append(event("An Invented Night", day: 0, hour: 19, location: "Fictional Navigation Test Source"))

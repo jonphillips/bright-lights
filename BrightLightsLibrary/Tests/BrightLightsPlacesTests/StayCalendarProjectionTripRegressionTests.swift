@@ -44,8 +44,8 @@ extension StayCalendarProjectionTests {
     let calendar = StayCalendarProjection(read: .events([dinner]), stay: stay, plan: trip, places: [tavern],
       listings: [show], sources: [hall], reactions: [reaction], dismissed: [], calendar: fixture.ny)
     let day = StayGlance.days(plan: trip, calendar: calendar, newYork: fixture.ny, places: [tavern])[1]
-    #expect(day.items == [.event(title: "Coronado Tavern", time: fixture.date(2027, 1, 9, 19)),
-      .booking(title: "The Invented Few", time: fixture.date(2027, 1, 9, 20))])
+    #expect(day.items == [.event(title: "Coronado Tavern", time: fixture.date(2027, 1, 9, 19), lights: true),
+      .booking(title: "The Invented Few", time: fixture.date(2027, 1, 9, 20), lights: true)])
   }
 
 
