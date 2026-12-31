@@ -340,3 +340,47 @@ Amendment 3 D5 also meant Coming up to drop its stays, and M14 left a line for e
 - **"3 planned", with the first two titles, on Coming up's stay lines.** This amendment's first draft. It fixed the count and kept the overlap.
 - **Counting only events that look like reservations.** `reservationVenue` misses a concert or a museum ticket, and an undercount is
   what Jon reported.
+
+## Amendment 6 — nights, and one color of pin (proposed 2026-12-31)
+
+### Context
+
+[ADR-0026](0026-the-look.md) draws a booked night lit. That needs a rule for "booked night", and it can't share a map with ten
+day colors: orange and yellow are two of them. Looking at the screens for it also showed that:
+
+- "7 booked" on a stay with four dinners counts daytime errands from the calendar. By Amendment 5 D3 that's right, but it doesn't
+  answer the question the season asks: which nights are still open?
+- **Log visit** is on every reservation days before anyone could have gone.
+
+### Decision
+
+1. **A night is lit when something booked starts that day at 5 PM or later,** New York time. What's booked is Amendment 5 D3 and D4's:
+   an event on a calendar we read, a listing marked Booked or Went, or a table we got. With no stated time, a booked listing
+   counts, and so does a table for Dinner or Late night. An all-day event doesn't, and neither does a cancelled show.
+2. **The line counts nights:** "4 of 5 nights booked · 1 option · 2 places", replacing "7 booked". Nights run from arrival to the night
+   before departure, as Try for a table counts them (`TableTry.stayNights`). An open departure has no total: "2 nights booked". None
+   booked says nothing. An evening booked on the last day lights it but isn't counted. What's booked by day still shows on its
+   day, so nothing Amendment 5 surfaced is lost.
+3. **All Visits shows everything scheduled** (Jon, 2026-12-31: "I want to really get an overview of the whole stay"). A day lists all of
+   it, in the trip's order: all-day events, then by time, with places that have no time last. Then "N options", still a count, since
+   options aren't scheduled. Boxes in a row are the same height, that of the fullest one, with a minimum for a row with nothing yet.
+   This replaces Amendment 3 D6's two lines and "+N more".
+4. **The stay's day tiles replace the map's chips.** They sit in the trip's card, above the list. Tapping one scrolls the list and
+   frames that day's pins, and the other tiles and pins dim. Tapping it again, or **All days**, shows everything. A ring marks
+   today, and only today.
+5. **Every pin is night blue, with its weekday written out:** "Mon". This replaces Amendment 3 D4's color per day and Amendment 4 D2
+   and D3. Amendment 4 already found that color alone didn't say the day; the word does, and it's the same word as the tile. In a
+   stay of eight days or more a weekday repeats, so the pin adds the date: "Mon 2". A place with no day keeps its neutral dot.
+6. **The list is left of the map,** as on Places. Amendment 3 D4 put it "beside" the map.
+7. **Log visit's button shows from the day itself on.** Before that it's in the row's menu. This narrows ADR-0019's reservation row.
+8. **When to come next leads All Visits only when a week stands out.** When none does, it's one quiet line after the stays.
+9. **Possible Bookings is three groups by what to do:** Open now, Opening, Closing. Each row leads with the date that matters.
+
+### Considered and rejected
+
+- **Keeping the day colors on the map only.** It's the rule Galavant follows, and it works there. Here the amber tiles sit beside the
+  map, and an orange Tuesday pin would read as booked.
+- **Lighting a day for anything booked.** An 8 AM delivery would light it, and the open nights would disappear again.
+- **Two lines a day, then "+N more",** led by what lights the night. This amendment's first draft. It kept the boxes short by hiding
+  the plan, and the plan is what the overview is for.
+- **"4 dinners".** Shows and dinners both fill a night, which is what the count is for.
