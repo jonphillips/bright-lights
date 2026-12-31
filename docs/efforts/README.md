@@ -9,4 +9,3 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [quick-taps](quick-taps.md) | The live-query audit, jon-platform `swift-style.md` § Live queries stay cheap | Ready |
