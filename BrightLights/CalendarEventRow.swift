@@ -3,14 +3,9 @@ import BrightLightsSchema
 import SwiftUI
 
 struct CalendarEventRow: View {
-  private static let newYork: Calendar = {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(identifier: "America/New_York")!
-    return calendar
-  }()
-
   let row: StayCalendarProjection.Row
   let tintHex: String?
+  var isBooked = false
   let openEvent: () -> Void
   var openInCalendar: (() -> Void)? = nil
   var markBooked: ((UUID, Date?) -> Void)? = nil
@@ -18,46 +13,47 @@ struct CalendarEventRow: View {
   var dismiss: (() -> Void)? = nil
 
   var body: some View {
-    HStack(spacing: 0) {
-      Button(action: openEvent) {
-        HStack(alignment: .top, spacing: 8) {
-          Image(systemName: "calendar").foregroundStyle(Color(hexRGB: tintHex) ?? .secondary)
-          VStack(alignment: .leading, spacing: 3) {
-            Text(row.event.title)
-            if !row.isAllDay, let start = row.start {
-              Text(start.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: Self.newYork.timeZone)))
-                .font(.caption).foregroundStyle(.secondary)
-            } else {
-              Text("All day").font(.caption).foregroundStyle(.secondary)
-            }
-            if let location = row.event.location, !location.isEmpty {
-              Text(location).font(.caption).foregroundStyle(.secondary)
-            }
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 0) {
+        Button(action: openEvent) {
+          TripRow(
+            time: row.isAllDay ? nil : row.start.map(TripText.time), title: row.event.title, isBooked: isBooked,
+            calendarTint: Color(hexRGB: tintHex) ?? .secondary,
+            detail: TripText.firstLine(row.event.location) ?? row.event.calendarTitle
+          )
         }
-        .frame(minHeight: 44)
-        .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      if let openInCalendar {
-        VisitRowInfoButton(label: "Open in Calendar", action: openInCalendar)
-      }
-      if let offer = row.offer {
-        switch offer {
-        case let .markBooked(listingID):
-          if let markBooked {
-            Button("Link to \(row.linkedListingTitle ?? "show")") { markBooked(listingID, row.start) }.buttonStyle(.bordered)
-          }
-        case let .addPlace(venue):
-          if let addPlace { Button("Add \(venue)") { addPlace(venue) }.buttonStyle(.bordered) }
+        .buttonStyle(.plain)
+        if let openInCalendar {
+          VisitRowInfoButton(label: "Open in Calendar", action: openInCalendar)
         }
       }
+      offerButton
     }
     .visitRow(action: openEvent)
     .contextMenu {
       if row.offer != nil, let dismiss { Button("Not this", systemImage: "xmark", action: dismiss) }
       Button("Open in Calendar", systemImage: "arrow.up.forward.app", action: openInCalendar ?? openEvent)
+    }
+  }
+
+  /// Under the row's words, in the column the title is in.
+  @ViewBuilder private var offerButton: some View {
+    switch row.offer {
+    case let .markBooked(listingID):
+      if let markBooked {
+        offer("Link to \(row.linkedListingTitle ?? "show")") { markBooked(listingID, row.start) }
+      }
+    case let .addPlace(venue):
+      if let addPlace { offer("Add \(venue)") { addPlace(venue) } }
+    case nil:
+      EmptyView()
+    }
+  }
+
+  private func offer(_ title: String, action: @escaping () -> Void) -> some View {
+    HStack(spacing: 12) {
+      TripTimeColumn()
+      Button(title, action: action).buttonStyle(.bordered)
     }
   }
 }

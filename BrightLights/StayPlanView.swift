@@ -31,8 +31,10 @@ struct StayPlanView: View {
   let whileHere: WhileHere?
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @FetchAll(Stay.order(by: \.arrivesOn)) private var stays: [Stay]
   @FetchAll private var households: [Household]
+  @FetchAll private var people: [Person]
   @FetchAll private var places: [Place]
   @FetchAll private var planItems: [StayPlanItem]
   @FetchAll private var tableOutcomes: [TableOutcome]
@@ -69,9 +71,9 @@ struct StayPlanView: View {
   @State private var selectedPin: StayTripMap.Pin.Target?
   @State private var openedPlaceID: UUID?
   @State private var selectedDay: Int?
-  /// The day a chip just asked for, cleared once the list has scrolled there.
+  /// The day a tile just asked for, cleared once the list has scrolled there.
   @State private var dayToScrollTo: Date?
-  @State private var tripHeight: CGFloat = 0
+  @State private var listHeight: CGFloat = 0
   @ScaledMetric private var dayHeaderHeight: CGFloat = 40
   @State private var showingMap = false
   @State private var mapCamera: MapCameraPosition = .region(PlacesView.initialMapRegion)
@@ -123,218 +125,44 @@ struct StayPlanView: View {
     let calendarProjection = makeCalendarProjection(projection)
     let recap = makeRecap(isEnded: projection.isEnded)
     let pins = StayTripMap.pins(plan: projection, calendar: calendarProjection, places: places)
-    HStack(spacing: 0) {
-      if horizontalSizeClass != .compact || showingMap {
-        tripMap(pins: pins, days: projection.days, calendar: calendarProjection) { day in
-          selectedDay = day
-          dayToScrollTo = day.map { projection.days[$0].date }
-          framePins(pins.filter { day == nil || $0.dayIndex == day }, includingApartment: day == nil)
+    let card = makeCard(projection, calendarProjection)
+    let chooseDay: (Int?) -> Void = { day in
+      selectedDay = day
+      dayToScrollTo = day.map { projection.days[$0].date }
+      framePins(pins.filter { day == nil || $0.dayIndex == day }, includingApartment: day == nil)
+    }
+    Group {
+      if horizontalSizeClass != .compact {
+        HStack(spacing: 0) {
+          // The card stays put above the list, so another day is always one tap away.
+          VStack(spacing: 0) {
+            stayCard(card, showsTitle: true, chooseDay: chooseDay)
+              .padding(.horizontal, 16)
+              .padding(.vertical, 8)
+            tripList(projection, calendarProjection, recap: recap, pins: pins)
+          }
+          .frame(width: 430)
+          .background(listBackground)
+          tripMap(pins: pins, days: projection.days, calendar: calendarProjection)
+            .ignoresSafeArea(.container, edges: .top)
         }
-      }
-      if horizontalSizeClass != .compact || !showingMap {
-        // The reader holds the list alone: around the map too, it also held the chips' own
-        // scroll view, and could not reach a day the list had not yet built.
-        ScrollViewReader { proxy in
-          List {
-            if case let .next(_, daysUntil) = whileHere {
-              VStack(alignment: .leading) {
-                Text(StayWindows.title(stay, calendar: .newYork)).font(.headline)
-                Text(daysUntil == 1 ? "Starts tomorrow" : "Starts in \(daysUntil) days")
-                  .font(.subheadline).foregroundStyle(.secondary)
-              }
-              .accessibilityElement(children: .combine)
-              .accessibilityIdentifier("while-here-next-stay")
-            }
-            if !projection.running.isEmpty {
-              Section("Running") { ForEach(projection.running) { InteractiveListingRow(item: $0, showsGettingHome: true) } }
-            }
-            if projection.isEnded, !recap.isEmpty { recapSection(recap, title: "Recap") }
-            ForEach(projection.days) { day in
-              let dayErrands = errandsModel.errands(on: day.date, during: stay, among: stays, now: dateNow)
-              let calendarDay = calendarProjection.days.first { $0.date == day.date }
-              let timeline = StayCalendarProjection.timelineRows(
-                calendarEvents: calendarDay?.events ?? [], bookings: day.bookings, places: day.places, allPlaces: places,
-                on: day.date, calendar: .newYork
-              )
-              let unmealedPlaces = StayCalendarProjection.unmealedPlaces(day.places, timeline: timeline)
-              let matchedDayListingIDs = Set(calendarDay?.events.compactMap(\.matchedListingID) ?? [])
-              let options = day.options.filter { !matchedDayListingIDs.contains($0.id) }
-              Section(dayTitle(day.date)) {
-                #if os(iOS)
-                  if day.id == projection.days.first?.id {
-                    ForEach(calendarPair.problems, id: \.self) { problem in
-                      Text(problem).font(.subheadline).foregroundStyle(.secondary)
-                    }
-                  }
-                  if day.id == projection.days.first?.id, let unavailable = calendarProjection.unavailable,
-                    calendarPair.problems.isEmpty {
-                    Text(StayCalendarProjection.unavailableMessage(for: unavailable))
-                      .font(.subheadline).foregroundStyle(.secondary)
-                  }
-                #endif
-                ForEach(timeline) { item in
-                  switch item {
-                  case let .calendar(row):
-                    let eventTarget = StayTripMap.Pin.Target.event(row.id)
-                    let rowSelectsPin = horizontalSizeClass != .compact && pins.contains { $0.target == eventTarget }
-                    CalendarEventRow(
-                      row: row, tintHex: calendarPair.color(for: row.event),
-                      openEvent: {
-                        if rowSelectsPin { selectPin(eventTarget, pins: pins) } else { openCalendarEvent(row.event) }
-                      }, openInCalendar: rowSelectsPin ? { openCalendarEvent(row.event) } : nil, markBooked: markBooked,
-                      addPlace: { addingVenue = VenueToAdd(name: $0) }, dismiss: { dismiss(row.event) }
-                    )
-                    .id(eventTarget)
-                    .listRowBackground(selectedPin == eventTarget ? Color.accentColor.opacity(0.08) : nil)
-                  case let .booking(item, event):
-                    NavigationLink { ListingDetailView(item: item) } label: {
-                      HStack {
-                        if let event {
-                          Image(systemName: "calendar").foregroundStyle(Color(hexRGB: calendarPair.color(for: event.event)) ?? .secondary)
-                        }
-                        VStack(alignment: .leading, spacing: 3) {
-                          Text(item.listing.title).font(.headline)
-                          Text("\(bookingDate(item.listing, event: event)) · \(item.sourceName)")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                            .modifier(ListingGettingHome(listing: item.listing, style: .row))
-                          if let badge = item.badge { StatusNote(.quiet, badge).font(.caption) }
-                        }
-                      }
-                    }
-                    .contextMenu {
-                      if let event {
-                        Button("Open in Calendar", systemImage: "arrow.up.forward.app") { openCalendarEvent(event.event) }
-                        Button("Not this", systemImage: "xmark") { dismiss(event.event) }
-                      }
-                    }
-                    .id(event.map { StayTripMap.Pin.Target.event($0.id) } ?? .event("booking|\(item.listing.id)"))
-                  case let .place(planned, event):
-                    mapPlaceRow(planned, event: event, pins: pins)
-                  case let .reservation(row, place):
-                    let target = StayTripMap.Pin.Target.event(row.id)
-                    ReservationRow(row: row, place: place, tintHex: calendarPair.color(for: row.event),
-                      selected: selectedPin == target,
-                      select: horizontalSizeClass != .compact ? { selectPin(target, pins: pins) } : nil,
-                      openPlace: { openedPlaceID = place.id },
-                      logVisit: { visitingReservation = ReservationVisit(place: place, day: day.date, event: row) },
-                      dismiss: { dismiss(row.event) }, openCalendar: { openCalendarEvent(row.event) })
-                    .id(target)
-                    .listRowBackground(selectedPin == target ? Color.accentColor.opacity(0.08) : nil)
-                  }
-                }
-                ForEach(dayErrands) { errand in errandRow(errand) }
-                ForEach(unmealedPlaces) { planned in mapPlaceRow(planned, pins: pins) }
-                #if os(iOS)
-                  if calendarProjection.unavailable == nil, calendarDay?.events.isEmpty != false,
-                    day.bookings.isEmpty && day.places.isEmpty && dayErrands.isEmpty && options.isEmpty {
-                    Text("Nothing planned").font(.subheadline).foregroundStyle(.secondary)
-                  }
-                #else
-                  if calendarDay?.events.isEmpty != false,
-                    day.bookings.isEmpty && day.places.isEmpty && dayErrands.isEmpty && options.isEmpty {
-                    Text("Nothing planned").font(.subheadline).foregroundStyle(.secondary)
-                  }
-                #endif
-                if !options.isEmpty {
-                  Text("Options").font(.caption).foregroundStyle(.secondary)
-                  ForEach(options) { InteractiveListingRow(item: $0, showsGettingHome: true) }
-                }
-              }
-              .id(day.date)
-              .accessibilityIdentifier("stay-plan-day-\(Int(day.date.timeIntervalSince1970))")
-            }
-            if let extraDay = projection.extraDay {
-              Section("If you stay through \(extraDay.date.formatted(Date.FormatStyle(timeZone: Calendar.newYork.timeZone).weekday(.abbreviated).month(.abbreviated).day()))") {
-                ForEach(extraDay.items) { InteractiveListingRow(item: $0, showsGettingHome: true) }
-              }
-            }
-            Section {
-              let undatedErrands = errandsModel.undatedErrands(for: stay, among: stays, now: dateNow)
-              ForEach(undatedErrands) { errand in errandRow(errand) }
-              if projection.thisStay.isEmpty && undatedErrands.isEmpty {
-                Text("No places pinned yet").foregroundStyle(.secondary)
-              } else {
-                ForEach(projection.thisStay) { planned in mapPlaceRow(planned, pins: pins) }
-              }
-              if errandsModel.access != .unavailable {
-                if errandsModel.shouldOfferSetup {
-                  Button("Set up errands", systemImage: "checklist") {
-                    Task { await errandsModel.setupButtonTapped() }
-                  }
-                } else {
-                  Button("Add errand", systemImage: "plus") { errandsModel.addButtonTapped() }
-                }
-              }
-            } header: {
-              Text("This stay")
-            } footer: {
-              if let listName = errandsModel.selectedListName {
-                Text("Errands from Reminders · \(listName)")
-              }
-            }
-            StayTableSection(
-              stay: stay, places: places, planItems: planItems, outcomes: tableOutcomes, now: dateNow,
-              model: tableModel
-            )
-            if !projection.onOnlyNow.isEmpty {
-              Section("On only now") {
-                ForEach(projection.onOnlyNow) { offer in
-                  HStack(spacing: 12) {
-                    NavigationLink { PlaceDetailView(place: offer.place) } label: {
-                      VStack(alignment: .leading, spacing: 3) {
-                        Text(offer.place.name)
-                        Text(offer.endsOn.map { "Ends \(nyDate($0))" } ?? "In season")
-                          .font(.caption).foregroundStyle(.secondary)
-                      }
-                    }
-                    Spacer()
-                    Button("Pin") { pin(offer.place, day: nil, meal: nil) }
-                      .buttonStyle(.bordered)
-                  }
-                }
-              }
-            }
-            if !projection.isEnded, !recap.isEmpty { recapSection(recap, title: "So far") }
-            if projection.isEnded, !projection.didntGetTo.isEmpty {
-              Section("Didn't get to") {
-                ForEach(projection.didntGetTo) { planned in
-                  NavigationLink { PlaceDetailView(place: planned.place) } label: {
-                    Text(planned.place.name)
-                  }
-                }
-                if projection.nextStay != nil {
-                  Button("Move them to next stay…", systemImage: "arrow.right") { showingMoveConfirmation = true }
-                } else {
-                  Text("Add another stay to move these places forward.").font(.caption).foregroundStyle(.secondary)
-                }
-              }
-            }
-          }
-          .frame(width: horizontalSizeClass != .compact ? 420 : nil)
-          // A list scrolls a section's first row to the top, never its header. This padding, one
-          // header tall, keeps a chosen day's title below the navigation bar.
-          .safeAreaPadding(.top, dayHeaderHeight)
-          // While a day is chosen, leave room below the list so even a short last day reaches the top.
-          .contentMargins(.bottom, selectedDay == nil ? 0 : max(0, tripHeight - 4 * dayHeaderHeight), for: .scrollContent)
-          .onChange(of: selectedPin) { _, target in
-            if let target { proxy.scrollTo(target, anchor: .center) }
-          }
-          .onAppear {
-            if case .current = whileHere {
-              proxy.scrollTo(Calendar.newYork.startOfDay(for: dateNow), anchor: .top)
-            }
-          }
-          // A task, not `onChange`: it runs after the update that makes the room below the list. It also
-          // runs each time the list comes back from a detail, so the day is cleared once it's used.
-          .task(id: dayToScrollTo) {
-            guard let day = dayToScrollTo else { return }
-            proxy.scrollTo(day, anchor: .top)
-            dayToScrollTo = nil
+      } else if showingMap {
+        VStack(spacing: 0) {
+          stayCard(card, showsTitle: false, chooseDay: chooseDay)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+          tripMap(pins: pins, days: projection.days, calendar: calendarProjection)
+        }
+      } else {
+        tripList(projection, calendarProjection, recap: recap, pins: pins) {
+          Section {
+            stayCard(card, showsTitle: true, chooseDay: chooseDay)
+              .listRowInsets(EdgeInsets())
+              .listRowBackground(Color.clear)
           }
         }
       }
     }
-    .onGeometryChange(for: CGFloat.self, of: \.size.height) { tripHeight = $0 }
     .onAppear { framePins(pins, includingApartment: true) }
     .onChange(of: pins.map(\.id)) { _, _ in framePins(pins, includingApartment: selectedDay == nil) }
     .onChange(of: apartment) { _, _ in
@@ -346,6 +174,11 @@ struct StayPlanView: View {
       }
     }
     .navigationTitle(whileHere?.title ?? StayWindows.title(stay, calendar: .newYork))
+    // The card is the title on the iPad. The navigation title stays for the back button and VoiceOver.
+    .toolbar(removing: horizontalSizeClass != .compact ? .title : nil)
+    #if os(iOS)
+      .navigationBarTitleDisplayMode(.inline)
+    #endif
     .navigationDestination(item: $openedPlaceID) { id in
       if let place = places.first(where: { $0.id == id }) { PlaceDetailView(place: place) }
     }
@@ -415,8 +248,338 @@ struct StayPlanView: View {
     } message: { Text(errandsModel.errorMessage ?? errorMessage ?? "") }
   }
 
+  private struct Card {
+    let title: String
+    let line: String
+    let tiles: [StayCard.Tile]
+  }
+
+  private func makeCard(_ projection: StayPlanProjection, _ calendarProjection: StayCalendarProjection) -> Card {
+    let days = StayGlance.days(
+      plan: projection, calendar: calendarProjection, newYork: .newYork, places: places, outcomes: tableOutcomes)
+    let today = Calendar.newYork.startOfDay(for: dateNow)
+    return Card(
+      title: StayWindows.title(stay, calendar: .newYork),
+      line: StayTripLine.text(stay: stay, nights: NightCount(days: days, stay: stay), now: dateNow),
+      tiles: days.map { StayCard.Tile(date: $0.date, isLit: $0.isLit, isToday: $0.date == today) }
+    )
+  }
+
+  private func stayCard(_ card: Card, showsTitle: Bool, chooseDay: @escaping (Int?) -> Void) -> StayCard {
+    let isNext = if case .next = whileHere { true } else { false }
+    return StayCard(
+      title: showsTitle ? card.title : nil, line: card.line,
+      titleIdentifier: isNext ? "while-here-next-stay" : nil,
+      tiles: card.tiles, selectedDay: selectedDay, select: chooseDay
+    )
+  }
+
+  private var listBackground: Color {
+    #if os(iOS)
+      Color(uiColor: .systemGroupedBackground)
+    #else
+      Color(nsColor: .windowBackgroundColor)
+    #endif
+  }
+
+  private func tripList(
+    _ projection: StayPlanProjection, _ calendarProjection: StayCalendarProjection, recap: StayRecap,
+    pins: [StayTripMap.Pin], @ViewBuilder top: () -> some View = { EmptyView() }
+  ) -> some View {
+    let topContent = top()
+    // The reader holds the list alone, so that it can reach a day the list has not yet built.
+    return ScrollViewReader { proxy in
+      List {
+        topContent
+        if projection.isEnded, !recap.isEmpty { recapSection(recap, title: "Recap") }
+        ForEach(projection.days) { day in
+          daySection(day, projection: projection, calendar: calendarProjection, pins: pins)
+        }
+        if let extraDay = projection.extraDay {
+          Section {
+            ForEach(extraDay.items) { optionRow($0) }
+          } header: {
+            TripSectionHeader("If you stay through \(extraDay.date.formatted(Date.FormatStyle(timeZone: Calendar.newYork.timeZone).weekday(.abbreviated).month(.abbreviated).day()))")
+          }
+        }
+        if !projection.running.isEmpty {
+          Section {
+            ForEach(projection.running) { InteractiveListingRow(item: $0, showsGettingHome: true) }
+          } header: {
+            TripSectionHeader("On all week")
+          }
+        }
+        thisStaySection(projection, pins: pins)
+        StayTableSection(
+          stay: stay, places: places, planItems: planItems, outcomes: tableOutcomes, now: dateNow,
+          model: tableModel
+        )
+        if !projection.onOnlyNow.isEmpty { onOnlyNowSection(projection.onOnlyNow) }
+        if !projection.isEnded, !recap.isEmpty { recapSection(recap, title: "So far") }
+        if projection.isEnded, !projection.didntGetTo.isEmpty { didntGetToSection(projection) }
+      }
+      .contentMargins(.top, 8, for: .scrollContent)
+      // A list scrolls a section's first row to the top, never its header. This padding, one header
+      // tall, keeps a shown day's title in view, and is there only while a day is being shown.
+      .safeAreaPadding(.top, showsADay ? dayHeaderHeight : 0)
+      // While a day is chosen, leave room below the list so even a short last day reaches the top.
+      .contentMargins(.bottom, selectedDay == nil ? 0 : max(0, listHeight - 4 * dayHeaderHeight), for: .scrollContent)
+      .onGeometryChange(for: CGFloat.self, of: \.size.height) { listHeight = $0 }
+      .onChange(of: selectedPin) { _, target in
+        guard let target else { return }
+        // An all-day event is in its day's header, so its pin scrolls to the day.
+        if let day = allDayEventDay(target, in: calendarProjection) {
+          dayToScrollTo = day
+        } else {
+          proxy.scrollTo(target, anchor: .center)
+        }
+      }
+      .onAppear {
+        if case .current = whileHere { dayToScrollTo = Calendar.newYork.startOfDay(for: dateNow) }
+      }
+      // A task, not `onChange`: it runs after the update that makes the room below the list. It also
+      // runs each time the list comes back from a detail, so the day is cleared once it's used.
+      .task(id: dayToScrollTo) {
+        guard let day = dayToScrollTo else { return }
+        proxy.scrollTo(day, anchor: .top)
+        dayToScrollTo = nil
+      }
+    }
+  }
+
+  /// A day picked on the card, or today during a stay, is scrolled to the top of the list.
+  private var showsADay: Bool {
+    if case .current = whileHere { return true }
+    return selectedDay != nil
+  }
+
+  private func allDayEventDay(_ target: StayTripMap.Pin.Target, in calendar: StayCalendarProjection) -> Date? {
+    guard case let .event(id) = target else { return nil }
+    return calendar.days.first { day in day.events.contains { $0.id == id && $0.isAllDay } }?.date
+  }
+
+  @ViewBuilder
+  private func daySection(
+    _ day: StayPlanDay, projection: StayPlanProjection, calendar calendarProjection: StayCalendarProjection,
+    pins: [StayTripMap.Pin]
+  ) -> some View {
+    let dayErrands = errandsModel.errands(on: day.date, during: stay, among: stays, now: dateNow)
+    let calendarDay = calendarProjection.days.first { $0.date == day.date }
+    let timeline = StayCalendarProjection.timelineRows(
+      calendarEvents: calendarDay?.events ?? [], bookings: day.bookings, places: day.places, allPlaces: places,
+      on: day.date, calendar: .newYork
+    )
+    let unmealedPlaces = StayCalendarProjection.unmealedPlaces(day.places, timeline: timeline)
+    let matchedDayListingIDs = Set(calendarDay?.events.compactMap(\.matchedListingID) ?? [])
+    let options = day.options.filter { !matchedDayListingIDs.contains($0.id) }
+    let allDay = timeline.compactMap { row -> StayCalendarProjection.Row? in
+      if case let .calendar(event) = row, event.isAllDay { event } else { nil }
+    }
+    let rows = timeline.filter { row in
+      if case let .calendar(event) = row { !event.isAllDay } else { true }
+    }
+    let isFirst = day.id == projection.days.first?.id
+    let problems = isFirst ? calendarProblems(calendarProjection) : []
+    let hasRows = !problems.isEmpty || !rows.isEmpty || !dayErrands.isEmpty || !unmealedPlaces.isEmpty || !options.isEmpty
+    let isEmpty = !hasRows && allDay.isEmpty
+    let cancelled = StayGlance.cancelledListings(on: day)
+    let header = TripSectionHeader(
+      title: TripText.dayHeading(
+        day.date, isFirst: isFirst, isToday: day.date == Calendar.newYork.startOfDay(for: dateNow)),
+      isQuiet: isEmpty
+    ) {
+      if !allDay.isEmpty {
+        TripAllDayEvents(
+          rows: allDay,
+          open: { openEvent($0, pins: pins) }, openInCalendar: { openCalendarEvent($0.event) },
+          markBooked: markBooked, addPlace: { addingVenue = VenueToAdd(name: $0) },
+          dismiss: { dismiss($0.event) })
+      } else if isEmpty, knowsCalendar(calendarProjection) {
+        Text("Nothing planned")
+      }
+    }
+    Group {
+      if hasRows {
+        Section {
+          ForEach(problems, id: \.self) { problem in
+            Text(problem).font(.subheadline).foregroundStyle(.secondary)
+          }
+          ForEach(rows) { item in
+            timelineRow(item, day: day, cancelled: cancelled, pins: pins)
+          }
+          ForEach(dayErrands) { errand in errandRow(errand) }
+          ForEach(unmealedPlaces) { planned in mapPlaceRow(planned, pins: pins) }
+          ForEach(options) { optionRow($0) }
+        } header: {
+          header
+        }
+      } else {
+        // A day with no rows draws its header as one, so that the list can still scroll to it.
+        Section {
+          header
+            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        }
+      }
+    }
+    .id(day.date)
+    .accessibilityIdentifier("stay-plan-day-\(Int(day.date.timeIntervalSince1970))")
+  }
+
+  private func calendarProblems(_ calendarProjection: StayCalendarProjection) -> [String] {
+    #if os(iOS)
+      if !calendarPair.problems.isEmpty { return calendarPair.problems }
+      return calendarProjection.unavailable.map { [StayCalendarProjection.unavailableMessage(for: $0)] } ?? []
+    #else
+      return []
+    #endif
+  }
+
+  /// Without the calendar, an empty day can't say nothing is planned.
+  private func knowsCalendar(_ calendarProjection: StayCalendarProjection) -> Bool {
+    #if os(iOS)
+      calendarProjection.unavailable == nil
+    #else
+      true
+    #endif
+  }
+
+  @ViewBuilder
+  private func timelineRow(
+    _ item: StayCalendarProjection.TimelineRow, day: StayPlanDay, cancelled: Set<UUID>, pins: [StayTripMap.Pin]
+  ) -> some View {
+    switch item {
+    case let .calendar(row):
+      let eventTarget = StayTripMap.Pin.Target.event(row.id)
+      let rowSelectsPin = horizontalSizeClass != .compact && pins.contains { $0.target == eventTarget }
+      CalendarEventRow(
+        row: row, tintHex: calendarPair.color(for: row.event),
+        isBooked: StayGlance.lights(row, cancelledListings: cancelled),
+        openEvent: { openEvent(row, pins: pins) },
+        openInCalendar: rowSelectsPin ? { openCalendarEvent(row.event) } : nil, markBooked: markBooked,
+        addPlace: { addingVenue = VenueToAdd(name: $0) }, dismiss: { dismiss(row.event) }
+      )
+      .id(eventTarget)
+      .listRowBackground(selectedPin == eventTarget ? Color.accentColor.opacity(0.08) : nil)
+    case let .booking(item, event):
+      bookingRow(item, event: event)
+    case let .place(planned, event):
+      mapPlaceRow(planned, event: event, cancelled: cancelled, pins: pins)
+    case let .reservation(row, place):
+      let target = StayTripMap.Pin.Target.event(row.id)
+      ReservationRow(row: row, place: place, tintHex: calendarPair.color(for: row.event),
+        selected: selectedPin == target,
+        select: horizontalSizeClass != .compact ? { selectPin(target, pins: pins) } : nil,
+        openPlace: { openedPlaceID = place.id },
+        showsLogVisit: isOnOrAfter(day.date),
+        logVisit: { visitingReservation = ReservationVisit(place: place, day: day.date, event: row) },
+        dismiss: { dismiss(row.event) }, openCalendar: { openCalendarEvent(row.event) })
+      .id(target)
+      .listRowBackground(selectedPin == target ? Color.accentColor.opacity(0.08) : nil)
+    }
+  }
+
+  private func bookingRow(_ item: WhatsOnItem, event: StayCalendarProjection.Row?) -> some View {
+    let time: Date? = if case .day = item.listing.time { event?.start } else { item.listing.startsAt }
+    return NavigationLink { ListingDetailView(item: item) } label: {
+      TripListingRow(
+        item: item, time: time, isBooked: true,
+        calendarTint: event.map { Color(hexRGB: calendarPair.color(for: $0.event)) ?? .secondary }
+      )
+    }
+    .modifier(TripLinkRow())
+    .contextMenu {
+      if let event {
+        Button("Open in Calendar", systemImage: "arrow.up.forward.app") { openCalendarEvent(event.event) }
+        Button("Not this", systemImage: "xmark") { dismiss(event.event) }
+      }
+    }
+    .id(event.map { StayTripMap.Pin.Target.event($0.id) } ?? .event("booking|\(item.listing.id)"))
+  }
+
+  private func optionRow(_ item: WhatsOnItem) -> some View {
+    let time: Date? = if case .day = item.listing.time { nil } else { item.listing.startsAt }
+    let interested = item.reaction.flatMap { reaction -> String? in
+      guard reaction.kind == .interested else { return nil }
+      return Reaction.attributedTitle(
+        kind: reaction.kind, authorName: people.first { $0.id == reaction.authorID }?.displayName,
+        isCurrentPerson: reaction.authorID == UUID(uuidString: currentPersonIDString))
+    }
+    return NavigationLink { ListingDetailView(item: item) } label: {
+      TripListingRow(item: item, time: time, interested: interested)
+    }
+    .modifier(TripLinkRow())
+    .modifier(ListingActions(item: item))
+  }
+
+  private func thisStaySection(_ projection: StayPlanProjection, pins: [StayTripMap.Pin]) -> some View {
+    Section {
+      let undatedErrands = errandsModel.undatedErrands(for: stay, among: stays, now: dateNow)
+      ForEach(undatedErrands) { errand in errandRow(errand) }
+      if projection.thisStay.isEmpty && undatedErrands.isEmpty {
+        Text("No places pinned yet").foregroundStyle(.secondary)
+      } else {
+        ForEach(projection.thisStay) { planned in mapPlaceRow(planned, pins: pins) }
+      }
+      if errandsModel.access != .unavailable {
+        if errandsModel.shouldOfferSetup {
+          Button("Set up errands", systemImage: "checklist") {
+            Task { await errandsModel.setupButtonTapped() }
+          }
+        } else {
+          Button("Add errand", systemImage: "plus") { errandsModel.addButtonTapped() }
+        }
+      }
+    } header: {
+      TripSectionHeader("This stay")
+    } footer: {
+      if let listName = errandsModel.selectedListName {
+        Text("Errands from Reminders · \(listName)")
+      }
+    }
+  }
+
+  private func onOnlyNowSection(_ offers: [StayPlanSeasonalOffer]) -> some View {
+    Section {
+      ForEach(offers) { offer in
+        HStack(spacing: 12) {
+          NavigationLink { PlaceDetailView(place: offer.place) } label: {
+            VStack(alignment: .leading, spacing: 3) {
+              Text(offer.place.name)
+              Text(offer.endsOn.map { "Ends \(nyDate($0))" } ?? "In season")
+                .font(.caption).foregroundStyle(.secondary)
+            }
+          }
+          Spacer()
+          Button("Pin") { pin(offer.place, day: nil, meal: nil) }
+            .buttonStyle(.bordered)
+        }
+      }
+    } header: {
+      TripSectionHeader("On only now")
+    }
+  }
+
+  private func didntGetToSection(_ projection: StayPlanProjection) -> some View {
+    Section {
+      ForEach(projection.didntGetTo) { planned in
+        NavigationLink { PlaceDetailView(place: planned.place) } label: {
+          Text(planned.place.name)
+        }
+      }
+      if projection.nextStay != nil {
+        Button("Move them to next stay…", systemImage: "arrow.right") { showingMoveConfirmation = true }
+      } else {
+        Text("Add another stay to move these places forward.").font(.caption).foregroundStyle(.secondary)
+      }
+    } header: {
+      TripSectionHeader("Didn't get to")
+    }
+  }
+
   private func recapSection(_ recap: StayRecap, title: String) -> some View {
-    Section(title) {
+    Section {
       Text(recap.headline).font(.headline)
       ForEach(recap.shows) { show in
         if let listing = show.listing {
@@ -452,6 +615,8 @@ struct StayPlanView: View {
           Label("Got away: \(item.title)", systemImage: "bookmark")
         }
       }
+    } header: {
+      TripSectionHeader(title)
     }
   }
 
@@ -568,11 +733,26 @@ struct StayPlanView: View {
     #endif
   }
 
-  private func mapPlaceRow(_ planned: StayPlanPlace, event: StayCalendarProjection.Row? = nil, pins: [StayTripMap.Pin]) -> some View {
+  private func mapPlaceRow(
+    _ planned: StayPlanPlace, event: StayCalendarProjection.Row? = nil, cancelled: Set<UUID> = [],
+    pins: [StayTripMap.Pin]
+  ) -> some View {
     let target = StayTripMap.Pin.Target.place(planned.place.id)
-    return placeRow(planned, event: event, select: horizontalSizeClass != .compact ? { selectPin(target, pins: pins) } : nil)
+    let isBooked = isBooked(planned.place) || event.map { StayGlance.lights($0, cancelledListings: cancelled) } == true
+    return placeRow(planned, event: event, isBooked: isBooked,
+      select: horizontalSizeClass != .compact ? { selectPin(target, pins: pins) } : nil)
       .id(target)
       .listRowBackground(selectedPin == target ? Color.accentColor.opacity(0.08) : nil)
+  }
+
+  /// A row's own tap: with a pin on the iPad it selects the pin, and otherwise it opens the event.
+  private func openEvent(_ row: StayCalendarProjection.Row, pins: [StayTripMap.Pin]) {
+    let target = StayTripMap.Pin.Target.event(row.id)
+    if horizontalSizeClass != .compact && pins.contains(where: { $0.target == target }) {
+      selectPin(target, pins: pins)
+    } else {
+      openCalendarEvent(row.event)
+    }
   }
 
   private func selectPin(_ target: StayTripMap.Pin.Target, pins: [StayTripMap.Pin]) {
@@ -597,49 +777,13 @@ struct StayPlanView: View {
   }
 
   private func tripMap(
-    pins: [StayTripMap.Pin], days: [StayPlanDay], calendar: StayCalendarProjection,
-    chooseDay: @escaping (Int?) -> Void
+    pins: [StayTripMap.Pin], days: [StayPlanDay], calendar: StayCalendarProjection
   ) -> some View {
     VStack(spacing: 0) {
-      ScrollView(.horizontal, showsIndicators: false) {
-        HStack {
-          dayChip("All", selected: selectedDay == nil, hasPins: true) { chooseDay(nil) }
-          ForEach(Array(days.enumerated()), id: \.element.id) { index, day in
-            dayChip(day.date.formatted(Date.FormatStyle(timeZone: Calendar.newYork.timeZone).weekday(.abbreviated).day()),
-              selected: selectedDay == index, hasPins: pins.contains { $0.dayIndex == index },
-              color: DayPalette.color(forDay: index + 1)) { chooseDay(index) }
-          }
-        }.padding(8)
-      }.background(.bar)
-      Map(position: $mapCamera) {
-        if let apartment {
-          Annotation("The apartment", coordinate: CLLocationCoordinate2D(latitude: apartment.latitude,
-            longitude: apartment.longitude), anchor: .bottom) {
-            Image(systemName: "house.fill").padding(7).background(.regularMaterial, in: Circle())
-          }.annotationTitles(.hidden)
-        }
-        ForEach(pins) { pin in
-          Annotation(pin.title, coordinate: CLLocationCoordinate2D(latitude: pin.latitude, longitude: pin.longitude)) {
-            Button { selectPin(pin.target, pins: pins) } label: {
-              Circle().fill(pin.dayIndex.map { DayPalette.color(forDay: $0 + 1) } ?? .secondary)
-                .frame(width: pin.dayCode == nil ? (selectedPin == pin.target ? 24 : 18) : (selectedPin == pin.target ? 26 : 20),
-                  height: pin.dayCode == nil ? (selectedPin == pin.target ? 24 : 18) : (selectedPin == pin.target ? 26 : 20))
-                .overlay {
-                  if let code = pin.dayCode, let index = pin.dayIndex {
-                    Text(code).font(.system(size: selectedPin == pin.target ? 12 : 10, weight: .bold, design: .rounded))
-                      .foregroundStyle(DayPalette.foreground(forDay: index + 1))
-                      .lineLimit(1).minimumScaleFactor(0.8)
-                  }
-                }
-                .overlay(Circle().strokeBorder(.white, lineWidth: 2))
-                .opacity(selectedDay == nil || selectedDay == pin.dayIndex ? 1 : 0.3)
-            }.buttonStyle(.plain).accessibilityLabel(pin.title)
-              .accessibilityValue(pin.dayIndex.map {
-                days[$0].date.formatted(Date.FormatStyle(timeZone: Calendar.newYork.timeZone).weekday(.wide))
-              } ?? "")
-          }.annotationTitles(.automatic)
-        }
-      }
+      StayTripMapView(
+        pins: pins, days: days, apartment: apartment, selectedPin: selectedPin, selectedDay: selectedDay,
+        camera: $mapCamera, select: { selectPin($0, pins: pins) }
+      )
       .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
         mapSize = size
         if !mapCamera.positionedByUser, let lastFraming {
@@ -667,40 +811,28 @@ struct StayPlanView: View {
     HStack {
       VStack(alignment: .leading) {
         Text(pin.title).font(.headline)
-        if let index = pin.dayIndex { Text(dayTitle(days[index].date)).font(.subheadline).foregroundStyle(.secondary) }
-        else { Text("This stay").font(.subheadline).foregroundStyle(.secondary) }
+        Text(pin.dayIndex.map { dayTitle(days[$0].date) } ?? "This stay")
+          .font(.subheadline).foregroundStyle(.secondary)
       }
       Spacer()
       Image(systemName: "chevron.right")
     }.padding().frame(maxWidth: .infinity, alignment: .leading).background(.bar)
   }
 
-  private func dayChip(_ title: String, selected: Bool, hasPins: Bool, color: Color? = nil, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-      HStack(spacing: 6) {
-        if let color { Circle().fill(color).frame(width: 8, height: 8).accessibilityHidden(true) }
-        Text(title).font(.subheadline.weight(selected ? .semibold : .regular))
-      }
-        .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(Capsule().fill(selected ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.12)))
-        .opacity(hasPins ? 1 : 0.5)
-    }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
-  }
-
   private func placeRow(
-    _ planned: StayPlanPlace, event: StayCalendarProjection.Row? = nil, select: (() -> Void)? = nil
+    _ planned: StayPlanPlace, event: StayCalendarProjection.Row?, isBooked: Bool, select: (() -> Void)?
   ) -> some View {
-    HStack(spacing: 0) {
-      if let select {
-        Button(action: select) { visitRowLabel(placeRowLabel(planned, event: event)) }
-          .buttonStyle(.plain)
-          .accessibilityHint("Selects the pin on the map")
-          .accessibilityAddTraits(selectedPin == .place(planned.place.id) ? .isSelected : [])
+    // From the day itself on, the button is on the row; before that it's in the row's menu (Amendment 6 D7).
+    let showsLogVisit = isOnOrAfter(planned.day ?? stay.arrivesOn)
+    return VisitRowLayout(stacks: dynamicTypeSize.isAccessibilitySize) {
+      Button(action: select ?? { openedPlaceID = planned.place.id }) {
+        placeRowLabel(planned, event: event, isBooked: isBooked)
+      }
+      .buttonStyle(.plain)
+      .accessibilityHint(select == nil ? "" : "Selects the pin on the map")
+      .accessibilityAddTraits(selectedPin == .place(planned.place.id) && select != nil ? .isSelected : [])
+      if select != nil {
         VisitRowInfoButton(label: "Details for \(planned.place.name)") { openedPlaceID = planned.place.id }
-      } else {
-        Button { openedPlaceID = planned.place.id } label: {
-          visitRowLabel(placeRowLabel(planned, event: event), showsArrow: true)
-        }.buttonStyle(.plain)
       }
       if let visit = planned.visit {
         Button { openedPlaceID = planned.place.id } label: {
@@ -709,7 +841,7 @@ struct StayPlanView: View {
             .font(.subheadline.weight(.semibold)).foregroundStyle(.green)
         }
         .buttonStyle(.plain)
-      } else {
+      } else if showsLogVisit {
         Button("Log visit") { visitingPlace = planned }
           .buttonStyle(.bordered)
           .accessibilityLabel("Log visit to \(planned.place.name)")
@@ -717,11 +849,14 @@ struct StayPlanView: View {
     }
     .visitRow { if let select { select() } else { openedPlaceID = planned.place.id } }
     .contextMenu {
+      if !showsLogVisit && planned.visit == nil {
+        Button("Log visit", systemImage: "checkmark.circle") { visitingPlace = planned }
+      }
       if let event {
         Button("Open in Calendar", systemImage: "arrow.up.forward.app") { openCalendarEvent(event.event) }
         Button("Not this", systemImage: "xmark") { dismiss(event.event) }
       }
-      if isBooked(planned.place) {
+      if self.isBooked(planned.place) {
         Button("Not booked", systemImage: "arrow.uturn.backward") {
           Task { await tableModel.clearOutcomeButtonTapped(placeID: planned.place.id, stayID: stay.id) }
         }
@@ -734,17 +869,19 @@ struct StayPlanView: View {
     }
   }
 
-  private func placeRowLabel(_ planned: StayPlanPlace, event: StayCalendarProjection.Row?) -> some View {
-    VStack(alignment: .leading, spacing: 3) {
-      HStack {
-        if let event { Image(systemName: "calendar").foregroundStyle(Color(hexRGB: calendarPair.color(for: event.event)) ?? .secondary) }
-        Text(planned.place.name)
-      }
-      let details = [planned.item.meal?.title, event?.start.map {
-        $0.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: Calendar.newYork.timeZone))
-      }, isBooked(planned.place) ? "Booked" : nil].compactMap { $0 }
-      if !details.isEmpty { Text(details.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary) }
-    }
+  private func placeRowLabel(
+    _ planned: StayPlanPlace, event: StayCalendarProjection.Row?, isBooked: Bool
+  ) -> some View {
+    TripRow(
+      time: event.flatMap { $0.isAllDay ? nil : $0.start }.map(TripText.time), title: planned.place.name,
+      isBooked: isBooked,
+      calendarTint: event.map { Color(hexRGB: calendarPair.color(for: $0.event)) ?? .secondary },
+      detail: planned.item.meal?.title
+    )
+  }
+
+  private func isOnOrAfter(_ day: Date) -> Bool {
+    Calendar.newYork.startOfDay(for: dateNow) >= Calendar.newYork.startOfDay(for: day)
   }
 
   private func isBooked(_ place: Place) -> Bool {
@@ -820,8 +957,7 @@ struct StayPlanView: View {
   }
 
   private func dayTitle(_ date: Date) -> String {
-    if Calendar.newYork.isDateInToday(date) { return "Today · \(nyWeekdayDate(date))" }
-    return nyWeekdayDate(date)
+    TripText.dayHeading(date, isFirst: false, isToday: date == Calendar.newYork.startOfDay(for: dateNow))
   }
 }
 
@@ -837,17 +973,25 @@ private struct ReservationVisit: Identifiable {
   var id: String { event.id }
 }
 
-private func visitRowLabel<Content: View>(_ content: Content, showsArrow: Bool = false) -> some View {
-  HStack {
+/// A visit row that's a link: the trip's insets, and no arrow.
+private struct TripLinkRow: ViewModifier {
+  func body(content: Content) -> some View {
     content
-    Spacer(minLength: 0)
-    if showsArrow {
-      Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-    }
+      .navigationLinkIndicatorVisibility(.hidden)
+      .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20))
   }
-  .padding(.trailing, 8)
-  .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-  .contentShape(Rectangle())
+}
+
+/// A visit row's words beside its buttons, or above them at accessibility text sizes.
+private struct VisitRowLayout<Content: View>: View {
+  let stacks: Bool
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    let layout = stacks
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 0))
+    layout { content }
+  }
 }
 
 private struct ReservationRow: View {
@@ -857,14 +1001,21 @@ private struct ReservationRow: View {
   let selected: Bool
   let select: (() -> Void)?
   let openPlace: () -> Void
+  let showsLogVisit: Bool
   let logVisit: () -> Void
   let dismiss: () -> Void
   let openCalendar: () -> Void
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
-    HStack(spacing: 0) {
+    VisitRowLayout(stacks: dynamicTypeSize.isAccessibilitySize) {
       Button(action: select ?? openPlace) {
-        visitRowLabel(label, showsArrow: select == nil)
+        TripRow(
+          time: row.isAllDay ? nil : row.start.map(TripText.time), title: place.name, isBooked: true,
+          calendarTint: Color(hexRGB: tintHex) ?? .secondary,
+          detail: StayCalendarProjection.meal(for: row.event.temporal, calendar: .newYork)?.title
+            ?? TripText.firstLine(row.event.location)
+        )
       }
       .buttonStyle(.plain)
       .accessibilityHint(select == nil ? "" : "Selects the pin on the map")
@@ -872,28 +1023,15 @@ private struct ReservationRow: View {
       if select != nil {
         VisitRowInfoButton(label: "Details for \(place.name)", action: openPlace)
       }
-      Button("Log visit", action: logVisit).buttonStyle(.bordered)
+      if showsLogVisit {
+        Button("Log visit", action: logVisit).buttonStyle(.bordered)
+      }
     }
     .visitRow(action: select ?? openPlace)
     .contextMenu {
+      if !showsLogVisit { Button("Log visit", systemImage: "checkmark.circle", action: logVisit) }
       Button("Not this", systemImage: "xmark", action: dismiss)
       Button("Open in Calendar", systemImage: "arrow.up.forward.app", action: openCalendar)
-    }
-  }
-
-  private var label: some View {
-    HStack(spacing: 10) {
-      Image(systemName: "calendar").foregroundStyle(Color(hexRGB: tintHex) ?? .secondary)
-      VStack(alignment: .leading, spacing: 3) {
-        Text(place.name).font(.headline)
-        if let start = row.start {
-          Text(start.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: Calendar.newYork.timeZone)))
-            .font(.caption).foregroundStyle(.secondary)
-        } else { Text("All day").font(.caption).foregroundStyle(.secondary) }
-        if let location = row.event.location, !location.isEmpty {
-          Text(location).font(.caption).foregroundStyle(.secondary)
-        }
-      }.frame(maxWidth: .infinity, alignment: .leading)
     }
   }
 }
@@ -1150,15 +1288,6 @@ private func stayTitle(_ stay: Stay) -> String {
   return "\(formatter.string(from: stay.arrivesOn))–\(end)"
 }
 
-private func nyWeekdayDate(_ date: Date) -> String {
-  date.formatted(Date.FormatStyle(date: .complete, time: .omitted, timeZone: Calendar.newYork.timeZone))
-}
-
 private func nyDate(_ date: Date) -> String {
   date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, timeZone: Calendar.newYork.timeZone))
-}
-
-private func bookingDate(_ listing: Listing, event: StayCalendarProjection.Row?) -> String {
-  if case .day = listing.time, let start = event?.start { return ListingDisplay.newYorkDateTime(start) }
-  return ListingDisplay.listingDate(listing)
 }

@@ -6,12 +6,15 @@ import Foundation
 import Testing
 
 @Suite struct StayTripMapTests {
-  @Test func dayCodesUseNewYorkWeekdays() {
+  @Test func dayCodesNameTheWeekdayAndAddTheDateInALongStay() {
     var ny = Calendar(identifier: .gregorian)
     ny.timeZone = TimeZone(identifier: "America/New_York")!
     let monday = ny.date(from: DateComponents(year: 2027, month: 2, day: 1, hour: 23))!
     let dates = (0..<7).map { ny.date(byAdding: .day, value: $0, to: monday)! }
-    #expect(dates.map { StayTripMap.dayCode(for: $0) } == ["M", "Tu", "W", "Th", "F", "Sa", "Su"])
+    #expect(dates.prefix(6).map { StayTripMap.dayCode(for: $0, dayCount: 6) }
+      == ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"])
+    #expect(dates.map { StayTripMap.dayCode(for: $0, dayCount: 8) }
+      == ["Mon 1", "Tue 2", "Wed 3", "Thu 4", "Fri 5", "Sat 6", "Sun 7"])
   }
 
   @Test func projectsLocatedRowsInDayAndListOrder() {
@@ -48,7 +51,7 @@ import Testing
     #expect(calendar.days[0].events.first(where: { $0.event.id == "matched" })?.matchedPlaceID == matched.id)
     let pins = StayTripMap.pins(plan: plan, calendar: calendar, places: places)
     #expect(pins.map(\.dayIndex) == [0, 0, 1, nil])
-    #expect(pins.map(\.dayCode) == ["M", "M", "Tu", nil])
+    #expect(pins.map(\.dayCode) == ["Mon", "Mon", "Tue", nil])
     #expect(pins.first(where: { $0.title == "A gathering" })?.latitude == 40.75)
     #expect(pins.first(where: { $0.title == "Willow Garden" })?.latitude == matched.latitude)
     #expect(pins.filter { $0.target == .place(planned.id) }.count == 1)

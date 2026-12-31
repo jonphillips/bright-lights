@@ -15,7 +15,8 @@ struct TravelRequest: Hashable {
 }
 
 struct GettingHomeEstimate: ViewModifier {
-  enum Style { case row, listingDetail, placeDetail }
+  /// `inline` runs on after a row's detail.
+  enum Style { case row, inline, listingDetail, placeDetail }
   let request: TravelRequest?
   let style: Style
   @Environment(\.travelTimes) private var travelTimes
@@ -32,7 +33,7 @@ struct GettingHomeEstimate: ViewModifier {
         let walking = await travelTimes.minutes(from: request.from, to: request.to, mode: .walking, departingAt: departure)
         guard !Task.isCancelled else { return }
         walk = walking
-        if style != .row || walking.map({ $0 > 20 }) != false {
+        if (style != .row && style != .inline) || walking.map({ $0 > 20 }) != false {
           let transitTime = await travelTimes.minutes(from: request.from, to: request.to, mode: .transit, departingAt: departure)
           guard !Task.isCancelled else { return }
           transit = transitTime
@@ -44,6 +45,13 @@ struct GettingHomeEstimate: ViewModifier {
           Label(text, systemImage: walk.map { $0 <= 20 } == true ? "figure.walk" : "tram.fill")
             .font(.caption).foregroundStyle(.secondary)
             .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("listing-getting-home")
+        }
+      case .inline:
+        if let text = GettingHome.rowText(walk: walk, transit: transit) {
+          Text("· \(text)")
+            .lineLimit(1)
+            .layoutPriority(1)
             .accessibilityIdentifier("listing-getting-home")
         }
       case .listingDetail:
