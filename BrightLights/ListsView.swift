@@ -129,17 +129,15 @@ struct ListsView: View {
             if !tallyPlaces.isEmpty {
               let score = PlaceListScore(places: tallyPlaces)
               NavigationLink(value: ListsRoute.severalLists) {
-                galleryCard(title: "On several lists", summary: "\(score.been) of \(score.total)",
-                  score: score, places: tallyPlaces, covers: covers)
+                GalleryCard(title: "On several lists", score: score, places: tallyPlaces, covers: covers)
               }
+              .buttonStyle(.plain)
               .accessibilityIdentifier("several-lists-card")
             }
             ForEach(visibleLists) { list in
               listGalleryCard(list, entries: entriesByList[list.id, default: []], covers: covers)
             }
           }
-        } header: {
-          Text("Lists").font(.title2.weight(.semibold))
         }
         Section {
           if visibleLenses.isEmpty {
@@ -184,10 +182,12 @@ struct ListsView: View {
   private func listGalleryCard(_ list: PlaceList, entries: [PlaceListEntry], covers: [UUID: PlaceImageCover]) -> some View {
     let projection = PlaceListProjection(entries: entries, places: places)
     let publisher = list.publisher?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    let summary = publisher.isEmpty ? "\(projection.score.been) of \(projection.score.total)" : "\(projection.score.been) of \(projection.score.total) · \(publisher)"
     return NavigationLink(value: ListsRoute.list(list.id)) {
-      galleryCard(title: list.title, summary: summary, score: projection.score, places: projection.rows.map(\.place), covers: covers)
+      GalleryCard(title: list.title, detail: publisher.isEmpty ? nil : publisher,
+        score: projection.score, places: projection.rows.map(\.place), covers: covers)
     }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("list-gallery-\(list.id)")
     .contextMenu {
       Button("Rename") {
         renameTitle = list.title; renamePublisher = list.publisher ?? ""
@@ -201,22 +201,6 @@ struct ListsView: View {
       Button("Label places…", systemImage: "tag") { model.show(.labelPlaces(list)) }
       Button("Delete list", systemImage: "trash", role: .destructive) { model.show(.delete(list)) }
     }
-  }
-
-  private func galleryCard(title: String, summary: String, score: PlaceListScore, places: [Place], covers: [UUID: PlaceImageCover]) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      GalleryMosaic(places: places, covers: covers, height: 132, fallbackSymbol: "list.number")
-      HStack(spacing: 10) {
-        PlaceScoreRing(score: score, diameter: 38)
-        VStack(alignment: .leading) {
-          Text(title).font(.headline)
-          Text(summary).font(.caption).foregroundStyle(.secondary)
-        }
-      }
-    }
-    .frame(maxWidth: .infinity, alignment: .leading).padding(10)
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-    .contentShape(Rectangle())
   }
 
   private func lensGalleryCard(_ lens: PlaceLens) -> some View {
@@ -291,10 +275,56 @@ struct ListsView: View {
   }
 }
 
+struct GalleryCard: View {
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  let title: String
+  var detail: String? = nil
+  let score: PlaceListScore
+  let places: [Place]
+  let covers: [UUID: PlaceImageCover]
+  var fallbackSymbol = "list.number"
+
+  private var count: String { "\(score.been) of \(score.total)" }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      GalleryMosaic(places: places, covers: covers, fallbackSymbol: fallbackSymbol)
+      VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .top, spacing: 8) {
+          if dynamicTypeSize.isAccessibilitySize {
+            Text(title).font(.headline).foregroundStyle(.primary)
+              .frame(maxWidth: .infinity, alignment: .leading)
+          } else {
+            Text(title).font(.headline).foregroundStyle(.primary)
+              .lineLimit(2, reservesSpace: true)
+              .frame(maxWidth: .infinity, alignment: .leading)
+          }
+          PlaceScoreRing(score: score, diameter: 38)
+        }
+        HStack(spacing: 4) {
+          if let detail {
+            Text(detail).lineLimit(1)
+            Text("·").fixedSize()
+          }
+          Text(count).fixedSize()
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+      }
+      .padding(12)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(.regularMaterial)
+    .clipShape(RoundedRectangle(cornerRadius: 14))
+    .contentShape(RoundedRectangle(cornerRadius: 14))
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Text(([title] + (detail.map { [$0] } ?? []) + ["\(count) been"]).joined(separator: ", ")))
+  }
+}
+
 struct GalleryMosaic: View {
   let places: [Place]
   let covers: [UUID: PlaceImageCover]
-  let height: CGFloat
   let fallbackSymbol: String
 
   private var coverIDs: [UUID] {
@@ -302,25 +332,35 @@ struct GalleryMosaic: View {
   }
 
   var body: some View {
-    Group {
-      if coverIDs.count == 1, let coverID = coverIDs.first, let place = places.first(where: { covers[$0.id]?.id == coverID }) {
-        PlaceImageThumbnail(cover: covers[place.id], symbol: place.kind.symbol)
-      } else if !coverIDs.isEmpty {
-        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 3) {
-          ForEach(coverIDs, id: \.self) { coverID in
-            if let place = places.first(where: { covers[$0.id]?.id == coverID }) {
-              PlaceImageThumbnail(cover: covers[place.id], symbol: place.kind.symbol)
-                .frame(maxWidth: .infinity).frame(height: height / 2)
-            }
+    GeometryReader { geometry in
+      let images = coverIDs.compactMap { id -> (id: UUID, image: Image)? in
+        guard let cover = covers.values.first(where: { $0.id == id }),
+          let image = BrightLightsImage.image(data: cover.thumbnail)
+        else { return nil }
+        return (id, image)
+      }
+      let frames = PlaceMosaic.frames(count: images.count, size: geometry.size)
+      if images.isEmpty {
+        Image(systemName: places.first?.kind.symbol ?? fallbackSymbol)
+          .font(.largeTitle)
+          .foregroundStyle(.secondary)
+          .frame(width: geometry.size.width, height: geometry.size.height)
+          .background(.quaternary)
+      } else {
+        ZStack(alignment: .topLeading) {
+          ForEach(Array(zip(images, frames)), id: \.0.id) { item, frame in
+            item.image.resizable().scaledToFill()
+              .frame(width: frame.width, height: frame.height)
+              .clipped()
+              .contentShape(Rectangle())
+              .position(x: frame.midX, y: frame.midY)
           }
         }
-      } else {
-        Image(systemName: places.first?.kind.symbol ?? fallbackSymbol)
-          .frame(maxWidth: .infinity).frame(height: height)
       }
     }
-    .frame(maxWidth: .infinity).frame(height: height)
+    .aspectRatio(1.5, contentMode: .fit)
     .clipped()
+    .accessibilityHidden(true)
   }
 }
 

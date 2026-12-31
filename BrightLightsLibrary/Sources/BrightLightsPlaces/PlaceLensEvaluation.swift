@@ -176,6 +176,29 @@ public enum PlaceLensSuggestions {
 }
 
 public enum PlaceMosaic {
+  public static func frames(count: Int, size: CGSize) -> [CGRect] {
+    let width = max(0, size.width)
+    let height = max(0, size.height)
+    let gapX = min(2, width)
+    let gapY = min(2, height)
+    let halfWidth = (width - gapX) / 2
+    let halfHeight = (height - gapY) / 2
+    let topLeft = CGRect(x: 0, y: 0, width: halfWidth, height: halfHeight)
+    let topRight = CGRect(x: halfWidth + gapX, y: 0, width: halfWidth, height: halfHeight)
+    let bottomLeft = CGRect(x: 0, y: halfHeight + gapY, width: halfWidth, height: halfHeight)
+    let bottomRight = CGRect(x: halfWidth + gapX, y: halfHeight + gapY, width: halfWidth, height: halfHeight)
+    switch count {
+    case 1: return [CGRect(origin: .zero, size: CGSize(width: width, height: height))]
+    case 2:
+      return [CGRect(x: 0, y: 0, width: halfWidth, height: height),
+        CGRect(x: halfWidth + gapX, y: 0, width: halfWidth, height: height)]
+    case 3:
+      return [CGRect(x: 0, y: 0, width: halfWidth, height: height), topRight, bottomRight]
+    case 4: return [topLeft, topRight, bottomLeft, bottomRight]
+    default: return []
+    }
+  }
+
   public static func coverIDs(places: [Place], coverIDsByPlaceID: [UUID: UUID]) -> [UUID] {
     var seen = Set<UUID>()
     var result: [UUID] = []

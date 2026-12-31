@@ -6,7 +6,7 @@ Summary: Each card on the Lists page opens with its four photos joined into one 
 **Implements:** [ADR-0011 Amendment 8](../decisions/0011-place-lists.md). Two dispatches, one PR each, S1 first. S1 changes no schema. Every fixture is invented,
 and no real icon or photo is committed.
 
-- [ ] **S1** — One card, with its photos joined
+- [x] **S1** — One card, with its photos joined
 - [ ] **S2** — The publisher's icon
 
 **Order:** after [booked-and-list-names](archive/booked-and-list-names.md) S1, which also edits `ListsView.swift`. S2 and that effort's S2 each add a synced field. When
