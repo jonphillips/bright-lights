@@ -824,6 +824,24 @@ private func seedNavigationUITestData(householdID: UUID, includeCrashList: Bool,
     mapItemIdentifier: "fictional-other-ui-test", kind: .food, createdAt: now, updatedAt: now
   )
   try Place.upsert { Place.Draft(otherPlace) }.execute(db)
+  if ProcessInfo.processInfo.arguments.contains("-BrightLightsFarNeighborhoodUITest"),
+    let neighborhoodFacet = try PlaceFacet.fetchAll(db).first(where: {
+      $0.householdID == householdID && $0.seedKey == .neighborhood
+    }) {
+    // A neighborhood whose only place is far outside the map's first view.
+    let farPlace = Place(
+      id: UUID(uuidString: "00000000-0000-4000-8000-000000000106")!, householdID: householdID,
+      name: "Fictional Far Test Place", latitude: 41.6, longitude: -73.9,
+      mapItemIdentifier: "fictional-far-ui-test", kind: .food, createdAt: now, updatedAt: now
+    )
+    try Place.upsert { Place.Draft(farPlace) }.execute(db)
+    let farLabel = PlaceLabel(id: UUID(uuidString: "00000000-0000-4000-8000-000000000107")!,
+      householdID: householdID, facetID: neighborhoodFacet.id, name: "Faraway Hills", createdAt: now, updatedAt: now)
+    try PlaceLabel.upsert { PlaceLabel.Draft(farLabel) }.execute(db)
+    let farAssignment = PlaceLabelAssignment(id: PlaceLabelAssignment.id(placeID: farPlace.id, labelID: farLabel.id),
+      placeID: farPlace.id, labelID: farLabel.id, createdAt: now)
+    try PlaceLabelAssignment.upsert { PlaceLabelAssignment.Draft(farAssignment) }.execute(db)
+  }
   let listID = UUID(uuidString: "00000000-0000-4000-8000-000000000096")!
   let list = PlaceList(
     id: listID, householdID: householdID, title: "Fictional Navigation Test List",

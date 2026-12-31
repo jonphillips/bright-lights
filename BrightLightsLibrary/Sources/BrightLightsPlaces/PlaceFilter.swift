@@ -22,7 +22,7 @@ public struct PlaceFilter: Equatable, Sendable {
       return count == 0 ? "Filters" : "Filters \(count)"
     }
   }
-  public enum OpenDay: Equatable, Sendable {
+  public enum OpenDay: Hashable, Sendable {
     case today
     case weekday(Weekday)
 
@@ -56,7 +56,7 @@ public struct PlaceFilter: Equatable, Sendable {
     }
   }
 
-  public enum ListChoice: Equatable, Sendable {
+  public enum ListChoice: Hashable, Sendable {
     case anyPlace
     case onAnyList
     case list(UUID)
