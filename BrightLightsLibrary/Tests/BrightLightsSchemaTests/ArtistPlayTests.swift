@@ -9,6 +9,13 @@ import Testing
 struct ArtistPlayTests {
   @Dependency(\.defaultDatabase) var database
 
+  @Test func sharingStatesOmitsHouseholdsWithoutMetadata() async throws {
+    try await database.read { db in
+      let states = try Household.sharingStates(in: db)
+      #expect(states.isEmpty)
+    }
+  }
+
   @Test func canonicalUsesTheHouseholdAndArtistIndex() async throws {
     try await database.read { db in
       let name = "index_artistPlays_on_householdID_and_artistKey"

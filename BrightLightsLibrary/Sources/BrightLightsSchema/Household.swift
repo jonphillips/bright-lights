@@ -96,7 +96,7 @@ public struct Household: Identifiable, Equatable, Sendable {
     return survivor(in: households, sharing: sharing)
   }
 
-  public static func sharingLookup(in db: Database) throws -> (Household) -> HouseholdSharing {
+  public static func sharingStates(in db: Database) throws -> [UUID: HouseholdSharing] {
     let metadata = try SyncMetadata.where { $0.recordType.eq("households") }.fetchAll(db)
     var states: [UUID: HouseholdSharing] = [:]
     for item in metadata {
@@ -104,6 +104,11 @@ public struct Household: Identifiable, Equatable, Sendable {
       if item.ownerName != CKCurrentUserDefaultName { states[id] = .sharedWithMe }
       else { states[id] = item.isShared ? .sharedByMe : .private }
     }
+    return states
+  }
+
+  public static func sharingLookup(in db: Database) throws -> (Household) -> HouseholdSharing {
+    let states = try sharingStates(in: db)
     return { household in states[household.id, default: .private] }
   }
 

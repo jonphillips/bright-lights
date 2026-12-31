@@ -24,7 +24,7 @@ struct PlacesView: View {
   @FetchAll private var placeLabels: [PlaceLabel]
   @FetchAll private var allLabelAssignments: [PlaceLabelAssignment]
   @FetchAll(PlaceImageCoverProjection.query) private var placeImageRows: [PlaceImageCoverRow]
-  @FetchAll(SyncMetadata.where { $0.recordType.eq("households") }) private var metadata: [SyncMetadata]
+  @State private var sharingStates: [UUID: HouseholdSharing] = [:]
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Environment(AppRouter.self) private var router
   @Dependency(\.defaultDatabase) private var database
@@ -71,7 +71,7 @@ struct PlacesView: View {
 
   private var household: Household? {
     guard !households.isEmpty else { return nil }
-    return Household.survivor(in: households) { Household.sharingState(of: $0, metadata: metadata) }
+    return Household.survivor(in: households) { sharingStates[$0.id, default: .private] }
   }
   private var projection: PlaceCheckSheet {
     if isSearchingPlaces, let household {
@@ -279,6 +279,12 @@ struct PlacesView: View {
       }
       #endif
       if let region = MKCoordinateRegion.framing(pins) { withAnimation { mapCamera = .region(region) } }
+    }
+    .onChange(of: households, initial: true) { _, _ in
+      let states = withErrorReporting("Couldn't read household sharing.") {
+        try database.read { db in try Household.sharingStates(in: db) }
+      }
+      if let states { sharingStates = states }
     }
     .onChange(of: apartmentRadius) { _, radius in
       if radius != nil, let apartment = household?.apartment,
