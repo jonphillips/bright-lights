@@ -372,7 +372,10 @@ final class StaysUITests: BrightLightsUITestCase {
 
   func testLogVisitIsOnTheRowFromTheDayItself() {
     // The stay arrived yesterday, so the reservation's day is today.
-    let app = launchCalendarApp(["-BrightLightsReservationUITest"], seedDate: Date().addingTimeInterval(-11 * 86_400))
+    var newYork = Calendar(identifier: .gregorian)
+    newYork.timeZone = TimeZone(identifier: "America/New_York")!
+    let elevenDaysAgo = newYork.date(byAdding: .day, value: -11, to: newYork.startOfDay(for: Date()))!
+    let app = launchCalendarApp(["-BrightLightsReservationUITest"], seedDate: elevenDaysAgo)
     selectSidebar("Current Visit", in: app)
     XCTAssertTrue(app.buttons["Log visit to Invented Reservation Room"].waitForExistence(timeout: 10),
       app.debugDescription)

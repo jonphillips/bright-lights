@@ -34,6 +34,7 @@ import Testing
 
   @Test func aLocationGivesItsFirstLineOnly() {
     #expect(TripText.firstLine("Pretend Hall\n12 Imaginary Lane, Brooklyn") == "Pretend Hall")
+    #expect(TripText.firstLine("Pretend Hall, Studio B\n12 Imaginary Lane") == "Pretend Hall, Studio B")
     #expect(TripText.firstLine("12 Imaginary Lane, Brooklyn, NY") == "12 Imaginary Lane")
     #expect(TripText.firstLine("") == nil)
     #expect(TripText.firstLine(nil) == nil)

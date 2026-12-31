@@ -57,7 +57,7 @@ private struct SourceRow: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       Text(source.name).font(.headline)
-      if source.flaggedAt != nil { Image(systemName: "flag.fill").font(.caption).foregroundStyle(.secondary) }
+      if source.flaggedAt != nil { StatusNote(.quiet, "Flagged", symbol: "flag.fill").font(.caption) }
       Text("\(source.area) · \(source.methodLabel)")
         .font(.subheadline).foregroundStyle(.secondary)
       SourceStatusDetails(status: SourceStatus(source: source, stays: stays, now: now),
@@ -209,7 +209,7 @@ struct SourceDetailView: View {
           Button("Reset", role: .destructive) { sourceFixes.resetStartPage(for: source) }
         }
         if source.flaggedAt != nil {
-          Label("Flagged", systemImage: "flag.fill").foregroundStyle(.secondary)
+          StatusNote(.quiet, "Flagged", symbol: "flag.fill")
           if let note = source.flagNote { Text(note).foregroundStyle(.secondary) }
           Button("Unflag") { sourceFixes.unflag(source) }
         } else {

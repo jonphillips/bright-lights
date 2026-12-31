@@ -14,11 +14,15 @@ public enum TripText {
     return isToday ? "Today · \(heading)" : heading
   }
 
-  /// A location's first line, without the address that follows it.
+  /// A location's first line, without the address that follows it. A location written on one line is cut
+  /// at its first comma.
   public static func firstLine(_ location: String?) -> String? {
-    let line = location?.split(whereSeparator: { $0.isNewline || $0 == "," }).first
-      .map { $0.trimmingCharacters(in: .whitespaces) }
-    return line?.isEmpty == false ? line : nil
+    let lines = (location ?? "").split(whereSeparator: \.isNewline)
+      .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    guard let first = lines.first else { return nil }
+    if lines.count > 1 { return first }
+    let venue = first.split(separator: ",").first.map { $0.trimmingCharacters(in: .whitespaces) }
+    return venue?.isEmpty == false ? venue : nil
   }
 
   public struct SoldOutTitle: Equatable, Sendable {

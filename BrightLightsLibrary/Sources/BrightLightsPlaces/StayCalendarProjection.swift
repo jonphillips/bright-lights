@@ -21,6 +21,7 @@ public struct StayCalendarProjection: Sendable {
     public let offer: Offer?
     public var reservationVenue: String? = nil
     public var linkedListingTitle: String? = nil
+    public var isCancelledShow = false
     public var id: String { event.id + "|" + event.temporal.identityDescription }
   }
 
@@ -100,7 +101,9 @@ public struct StayCalendarProjection: Sendable {
             isAllDay: event.isAllDay, matchedListingID: isDismissed ? nil : candidates.listingID,
             matchedPlaceID: isDismissed ? nil : candidates.placeID, offer: offer,
             reservationVenue: Self.reservationVenue(for: event),
-            linkedListingTitle: candidates.listingID.flatMap { id in listed.first { $0.id == id }?.title }
+            linkedListingTitle: candidates.listingID.flatMap { id in listed.first { $0.id == id }?.title },
+            isCancelledShow: !isDismissed && candidates.listingID.flatMap { id in listed.first { $0.id == id }?.status }
+              == .cancelled
           ))
         }
       }
@@ -115,10 +118,6 @@ public struct StayCalendarProjection: Sendable {
       })
     }
     unavailable = nil
-  }
-
-  public static func dismissalKey(for event: CalendarObservedEvent) -> String {
-    "\(event.externalIdentifier ?? event.id)|\(event.temporal.identityDescription)"
   }
 
   /// Whether an event names any listing or place. Home commitment filtering uses the same candidate search as the
@@ -139,24 +138,6 @@ public struct StayCalendarProjection: Sendable {
       )
       return !candidates.listings.isEmpty || !candidates.places.isEmpty
     }
-  }
-
-  public static func readDismissals(from value: String) -> [String: Date] {
-    guard let data = value.data(using: .utf8),
-      let values = try? JSONDecoder().decode([String: Date].self, from: data) else { return [:] }
-    return values
-  }
-
-  public static func encodedDismissals(_ values: [String: Date]) -> String? {
-    guard let data = try? JSONEncoder().encode(values) else { return nil }
-    return String(data: data, encoding: .utf8)
-  }
-
-  public static func prunedDismissals(
-    _ values: [String: Date], now: Date, calendar: Calendar
-  ) -> [String: Date] {
-    let cutoff = calendar.date(byAdding: .day, value: -120, to: now) ?? .distantPast
-    return values.filter { $0.value >= cutoff }
   }
 
   private static func days(for temporal: CalendarEventTime, calendar: Calendar) -> [Date] {

@@ -5,9 +5,8 @@ import Foundation
 public extension StayGlance {
   /// Whether a calendar event is something booked that starts that evening. An all-day event never is, and nor
   /// is the event for a show that's cancelled.
-  static func lights(_ row: StayCalendarProjection.Row, cancelledListings: Set<UUID> = []) -> Bool {
-    guard !row.isAllDay, let start = row.start, isBooking(row) else { return false }
-    if let id = row.matchedListingID, cancelledListings.contains(id) { return false }
+  static func lights(_ row: StayCalendarProjection.Row) -> Bool {
+    guard !row.isAllDay, !row.isCancelledShow, let start = row.start, isBooking(row) else { return false }
     return isEvening(start)
   }
 
@@ -15,8 +14,7 @@ public extension StayGlance {
   internal static func isLit(
     day: StayPlanDay, events: [StayCalendarProjection.Row], outcomes: [TableOutcome]
   ) -> Bool {
-    let cancelled = cancelledListings(on: day)
-    if events.contains(where: { lights($0, cancelledListings: cancelled) }) { return true }
+    if events.contains(where: { lights($0) }) { return true }
     let timed = events.filter { !$0.isAllDay && $0.start != nil }
     let show = day.bookings.contains { item in
       guard item.listing.status != .cancelled else { return false }
@@ -30,10 +28,6 @@ public extension StayGlance {
       guard gotTable, !timed.contains(where: { $0.matchedPlaceID == planned.place.id }) else { return false }
       return planned.item.meal == .dinner || planned.item.meal == .lateNight
     }
-  }
-
-  static func cancelledListings(on day: StayPlanDay) -> Set<UUID> {
-    Set((day.bookings + day.options).filter { $0.listing.status == .cancelled }.map(\.listing.id))
   }
 
   private static func isEvening(_ date: Date) -> Bool {

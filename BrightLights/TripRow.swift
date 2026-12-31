@@ -145,7 +145,10 @@ extension TripSectionHeader where Trailing == EmptyView {
 struct TripAllDayEvents: View {
   let rows: [StayCalendarProjection.Row]
   let open: (StayCalendarProjection.Row) -> Void
+  /// Whether `open` shows the calendar's own event, so the menu needn't offer it twice.
+  let opensCalendar: (StayCalendarProjection.Row) -> Bool
   let openInCalendar: (StayCalendarProjection.Row) -> Void
+  let logVisit: (StayCalendarProjection.Row) -> (() -> Void)?
   let markBooked: (UUID, Date?) -> Void
   let addPlace: (String) -> Void
   let dismiss: (StayCalendarProjection.Row) -> Void
@@ -155,19 +158,16 @@ struct TripAllDayEvents: View {
     if let row = rows.first, rows.count == 1 {
       Button { open(row) } label: { Text(titles).lineLimit(1) }
         .buttonStyle(.plain)
-        .contextMenu {
-          offerButtons(row)
-          Button("Open in Calendar", systemImage: "arrow.up.forward.app") { openInCalendar(row) }
-        }
+        .contextMenu { actions(row) }
     } else {
       Menu {
         ForEach(rows) { row in
-          if row.offer == nil {
+          if row.offer == nil && opensCalendar(row) && logVisit(row) == nil {
             Button(row.event.title) { open(row) }
           } else {
             Menu(row.event.title) {
-              Button("Open", systemImage: "calendar") { open(row) }
-              offerButtons(row)
+              Button("Open", systemImage: "arrow.forward") { open(row) }
+              actions(row)
             }
           }
         }
@@ -178,7 +178,10 @@ struct TripAllDayEvents: View {
     }
   }
 
-  @ViewBuilder private func offerButtons(_ row: StayCalendarProjection.Row) -> some View {
+  @ViewBuilder private func actions(_ row: StayCalendarProjection.Row) -> some View {
+    if let logVisit = logVisit(row) {
+      Button("Log visit", systemImage: "checkmark.circle", action: logVisit)
+    }
     switch row.offer {
     case let .markBooked(listingID):
       Button("Link to \(row.linkedListingTitle ?? "show")") { markBooked(listingID, row.start) }
@@ -187,8 +190,9 @@ struct TripAllDayEvents: View {
     case nil:
       EmptyView()
     }
-    if row.offer != nil {
+    if row.offer != nil || row.matchedPlaceID != nil {
       Button("Not this", systemImage: "xmark") { dismiss(row) }
     }
+    Button("Open in Calendar", systemImage: "arrow.up.forward.app") { openInCalendar(row) }
   }
 }

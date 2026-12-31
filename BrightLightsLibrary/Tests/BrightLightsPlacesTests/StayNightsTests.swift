@@ -29,9 +29,11 @@ import Testing
     ), calendarTitle: "Invented Shared")
   }
 
-  private func listing(_ title: String, at startsAt: Date, status: ListingStatus = .listed) -> Listing {
-    Listing(id: UUID(), sourceID: UUID(), stableKey: title, title: title, startsAt: startsAt, status: status,
-      rung: .model, capturedBy: .mac)
+  private func listing(
+    _ title: String, at startsAt: Date, closesAt: Date? = nil, status: ListingStatus = .listed
+  ) -> Listing {
+    Listing(id: UUID(), sourceID: UUID(), stableKey: title, title: title, startsAt: startsAt, closesAt: closesAt,
+      status: status, rung: .model, capturedBy: .mac)
   }
 
   private func days(
@@ -72,6 +74,12 @@ import Testing
     let show = listing("Invented Cancelled Recital", at: date(1, 20), status: .cancelled)
     #expect(!isLit(events: [event("ticket", "Invented Cancelled Recital", at: date(1, 20))],
       listings: [(show, .booked)]))
+  }
+
+  /// A kept run is in neither a day's bookings nor its options, and its name still matches the event.
+  @Test func aCancelledRunsCalendarEventDoesNotLightTheNight() {
+    let run = listing("Invented Cancelled Run", at: date(1), closesAt: date(3), status: .cancelled)
+    #expect(!isLit(events: [event("run", "Invented Cancelled Run", at: date(1, 19))], listings: [(run, .kept)]))
   }
 
   @Test func aTableWeGotLightsTheNightForDinnerAndNotLunch() {

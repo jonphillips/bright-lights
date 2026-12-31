@@ -11,10 +11,11 @@ struct CalendarEventRow: View {
   var markBooked: ((UUID, Date?) -> Void)? = nil
   var addPlace: ((String) -> Void)? = nil
   var dismiss: (() -> Void)? = nil
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      HStack(spacing: 0) {
+      VisitRowLayout(stacks: dynamicTypeSize.isAccessibilitySize) {
         Button(action: openEvent) {
           TripRow(
             time: row.isAllDay ? nil : row.start.map(TripText.time), title: row.event.title, isBooked: isBooked,
@@ -52,9 +53,21 @@ struct CalendarEventRow: View {
 
   private func offer(_ title: String, action: @escaping () -> Void) -> some View {
     HStack(spacing: 12) {
-      TripTimeColumn()
+      if !dynamicTypeSize.isAccessibilitySize { TripTimeColumn() }
       Button(title, action: action).buttonStyle(.bordered)
     }
+  }
+}
+
+/// A visit row's words beside its buttons, or above them at accessibility text sizes.
+struct VisitRowLayout<Content: View>: View {
+  let stacks: Bool
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    let layout = stacks
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 0))
+    layout { content }
   }
 }
 

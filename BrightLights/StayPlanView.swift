@@ -335,7 +335,7 @@ struct StayPlanView: View {
         }
       }
       .onAppear {
-        if case .current = whileHere { dayToScrollTo = Calendar.newYork.startOfDay(for: dateNow) }
+        if case .current = whileHere, selectedDay == nil { dayToScrollTo = Calendar.newYork.startOfDay(for: dateNow) }
       }
       // A task, not `onChange`: it runs after the update that makes the room below the list. It also
       // runs each time the list comes back from a detail, so the day is cleared once it's used.
@@ -372,17 +372,25 @@ struct StayPlanView: View {
     let unmealedPlaces = StayCalendarProjection.unmealedPlaces(day.places, timeline: timeline)
     let matchedDayListingIDs = Set(calendarDay?.events.compactMap(\.matchedListingID) ?? [])
     let options = day.options.filter { !matchedDayListingIDs.contains($0.id) }
+    // All-day events are the header's, matched to a place or not. A pinned place keeps its own row.
     let allDay = timeline.compactMap { row -> StayCalendarProjection.Row? in
-      if case let .calendar(event) = row, event.isAllDay { event } else { nil }
+      switch row {
+      case let .calendar(event), let .reservation(event, _): event.isAllDay ? event : nil
+      case let .place(_, event): event.flatMap { $0.isAllDay ? $0 : nil }
+      case .booking: nil
+      }
     }
-    let rows = timeline.filter { row in
-      if case let .calendar(event) = row { !event.isAllDay } else { true }
+    let rows = timeline.compactMap { row -> StayCalendarProjection.TimelineRow? in
+      switch row {
+      case let .calendar(event), let .reservation(event, _): event.isAllDay ? nil : row
+      case let .place(planned, event): event?.isAllDay == true ? .place(planned, event: nil) : row
+      case .booking: row
+      }
     }
     let isFirst = day.id == projection.days.first?.id
     let problems = isFirst ? calendarProblems(calendarProjection) : []
     let hasRows = !problems.isEmpty || !rows.isEmpty || !dayErrands.isEmpty || !unmealedPlaces.isEmpty || !options.isEmpty
     let isEmpty = !hasRows && allDay.isEmpty
-    let cancelled = StayGlance.cancelledListings(on: day)
     let header = TripSectionHeader(
       title: TripText.dayHeading(
         day.date, isFirst: isFirst, isToday: day.date == Calendar.newYork.startOfDay(for: dateNow)),
@@ -391,7 +399,13 @@ struct StayPlanView: View {
       if !allDay.isEmpty {
         TripAllDayEvents(
           rows: allDay,
-          open: { openEvent($0, pins: pins) }, openInCalendar: { openCalendarEvent($0.event) },
+          open: { openAllDay($0, on: day, pins: pins) },
+          opensCalendar: { allDayTarget($0, on: day, pins: pins) == nil && $0.matchedPlaceID == nil },
+          openInCalendar: { openCalendarEvent($0.event) },
+          logVisit: { row in
+            guard let place = unpinnedPlace(row, on: day) else { return nil }
+            return { visitingReservation = ReservationVisit(place: place, day: day.date, event: row) }
+          },
           markBooked: markBooked, addPlace: { addingVenue = VenueToAdd(name: $0) },
           dismiss: { dismiss($0.event) })
       } else if isEmpty, knowsCalendar(calendarProjection) {
@@ -405,7 +419,7 @@ struct StayPlanView: View {
             Text(problem).font(.subheadline).foregroundStyle(.secondary)
           }
           ForEach(rows) { item in
-            timelineRow(item, day: day, cancelled: cancelled, pins: pins)
+            timelineRow(item, day: day, pins: pins)
           }
           ForEach(dayErrands) { errand in errandRow(errand) }
           ForEach(unmealedPlaces) { planned in mapPlaceRow(planned, pins: pins) }
@@ -447,7 +461,7 @@ struct StayPlanView: View {
 
   @ViewBuilder
   private func timelineRow(
-    _ item: StayCalendarProjection.TimelineRow, day: StayPlanDay, cancelled: Set<UUID>, pins: [StayTripMap.Pin]
+    _ item: StayCalendarProjection.TimelineRow, day: StayPlanDay, pins: [StayTripMap.Pin]
   ) -> some View {
     switch item {
     case let .calendar(row):
@@ -455,7 +469,7 @@ struct StayPlanView: View {
       let rowSelectsPin = horizontalSizeClass != .compact && pins.contains { $0.target == eventTarget }
       CalendarEventRow(
         row: row, tintHex: calendarPair.color(for: row.event),
-        isBooked: StayGlance.lights(row, cancelledListings: cancelled),
+        isBooked: StayGlance.lights(row),
         openEvent: { openEvent(row, pins: pins) },
         openInCalendar: rowSelectsPin ? { openCalendarEvent(row.event) } : nil, markBooked: markBooked,
         addPlace: { addingVenue = VenueToAdd(name: $0) }, dismiss: { dismiss(row.event) }
@@ -465,7 +479,7 @@ struct StayPlanView: View {
     case let .booking(item, event):
       bookingRow(item, event: event)
     case let .place(planned, event):
-      mapPlaceRow(planned, event: event, cancelled: cancelled, pins: pins)
+      mapPlaceRow(planned, event: event, pins: pins)
     case let .reservation(row, place):
       let target = StayTripMap.Pin.Target.event(row.id)
       ReservationRow(row: row, place: place, tintHex: calendarPair.color(for: row.event),
@@ -734,11 +748,10 @@ struct StayPlanView: View {
   }
 
   private func mapPlaceRow(
-    _ planned: StayPlanPlace, event: StayCalendarProjection.Row? = nil, cancelled: Set<UUID> = [],
-    pins: [StayTripMap.Pin]
+    _ planned: StayPlanPlace, event: StayCalendarProjection.Row? = nil, pins: [StayTripMap.Pin]
   ) -> some View {
     let target = StayTripMap.Pin.Target.place(planned.place.id)
-    let isBooked = isBooked(planned.place) || event.map { StayGlance.lights($0, cancelledListings: cancelled) } == true
+    let isBooked = isBooked(planned.place) || event.map(StayGlance.lights) == true
     return placeRow(planned, event: event, isBooked: isBooked,
       select: horizontalSizeClass != .compact ? { selectPin(target, pins: pins) } : nil)
       .id(target)
@@ -750,6 +763,32 @@ struct StayPlanView: View {
     let target = StayTripMap.Pin.Target.event(row.id)
     if horizontalSizeClass != .compact && pins.contains(where: { $0.target == target }) {
       selectPin(target, pins: pins)
+    } else {
+      openCalendarEvent(row.event)
+    }
+  }
+
+  /// The place a matched event names when it isn't pinned to the day, so the event stands for the visit.
+  private func unpinnedPlace(_ row: StayCalendarProjection.Row, on day: StayPlanDay) -> Place? {
+    guard let id = row.matchedPlaceID, !day.places.contains(where: { $0.place.id == id }) else { return nil }
+    return places.first { $0.id == id }
+  }
+
+  /// The pin an all-day event's tap selects on the iPad, as its row's tap did.
+  private func allDayTarget(
+    _ row: StayCalendarProjection.Row, on day: StayPlanDay, pins: [StayTripMap.Pin]
+  ) -> StayTripMap.Pin.Target? {
+    guard horizontalSizeClass != .compact else { return nil }
+    let pinned = day.places.first { $0.place.id == row.matchedPlaceID }
+    let target: StayTripMap.Pin.Target = pinned.map { .place($0.place.id) } ?? .event(row.id)
+    return pins.contains { $0.target == target } ? target : nil
+  }
+
+  private func openAllDay(_ row: StayCalendarProjection.Row, on day: StayPlanDay, pins: [StayTripMap.Pin]) {
+    if let target = allDayTarget(row, on: day, pins: pins) {
+      selectPin(target, pins: pins)
+    } else if let id = row.matchedPlaceID {
+      openedPlaceID = id
     } else {
       openCalendarEvent(row.event)
     }
@@ -979,18 +1018,6 @@ private struct TripLinkRow: ViewModifier {
     content
       .navigationLinkIndicatorVisibility(.hidden)
       .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20))
-  }
-}
-
-/// A visit row's words beside its buttons, or above them at accessibility text sizes.
-private struct VisitRowLayout<Content: View>: View {
-  let stacks: Bool
-  @ViewBuilder let content: Content
-
-  var body: some View {
-    let layout = stacks
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 0))
-    layout { content }
   }
 }
 

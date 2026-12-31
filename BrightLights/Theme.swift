@@ -39,15 +39,18 @@ struct StatusNote: View {
 
   let tone: Tone
   let text: String
+  let symbol: String
 
-  init(_ tone: Tone, _ text: String) {
+  /// A flag keeps `flag.fill`; everything else is `exclamationmark.circle`.
+  init(_ tone: Tone, _ text: String, symbol: String = "exclamationmark.circle") {
     self.tone = tone
     self.text = text
+    self.symbol = symbol
   }
 
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 4) {
-      Image(systemName: "exclamationmark.circle").accessibilityHidden(true)
+      Image(systemName: symbol).accessibilityHidden(true)
       Text(text)
     }
     .foregroundStyle(tone == .quiet ? HierarchicalShapeStyle.secondary : .primary)

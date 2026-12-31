@@ -129,12 +129,6 @@ private struct SourceRoundRow: View {
       HStack {
         Text(source.name).font(.headline)
         Spacer()
-        if source.flaggedAt != nil {
-          Image(systemName: "flag.fill")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .accessibilityLabel("Flagged source")
-        }
         if isCurrent {
           Label("Current", systemImage: "arrow.forward.circle.fill")
             .font(.caption)
@@ -143,6 +137,7 @@ private struct SourceRoundRow: View {
             .accessibilityLabel("Current source")
         }
       }
+      if source.flaggedAt != nil { StatusNote(.quiet, "Flagged", symbol: "flag.fill").font(.caption) }
       SourceStatusDetails(status: status, source: source, facts: facts, stays: stays, now: now, quietWhenReading: true)
     }.padding(.vertical, 3)
   }
