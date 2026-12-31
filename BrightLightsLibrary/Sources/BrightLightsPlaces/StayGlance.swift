@@ -86,9 +86,13 @@ public enum StayGlance {
           return .booking(
             title: item.listing.title, time: time, badge: item.badge, lights: showLights(item, events: events))
         case let .place(planned, event):
-          let lights = tableLights(planned, events: events, outcomes: outcomes)
-          guard let event else { return .place(name: planned.place.name, meal: planned.item.meal, lights: lights) }
-          return .event(title: planned.place.name, time: event.start, lights: lights)
+          guard let event else {
+            let lights = tableLights(planned, events: events, outcomes: outcomes)
+            return .place(name: planned.place.name, meal: planned.item.meal, lights: lights)
+          }
+          // A timed event folded into the row answers for it. Another for the same place has its own row.
+          return .event(title: planned.place.name, time: event.start,
+            lights: event.start == nil ? tableLights(planned, events: events, outcomes: outcomes) : lights(event))
         case let .reservation(event, place):
           return .event(title: place.name, time: event.start, lights: lights(event))
         }

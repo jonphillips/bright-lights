@@ -239,6 +239,27 @@ import Testing
     ])
   }
 
+  @Test func aLaterEventForAPinnedPlaceLightsItsOwnRowOnly() {
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(12), departure: .booked(date(14)))
+    let lilia = Place(id: UUID(), householdID: stay.householdID, name: "Invented Corner", latitude: 40.7,
+      longitude: -73.95)
+    let pin = StayPlanItem(id: UUID(), stayID: stay.id, placeID: lilia.id, day: date(12))
+    func event(_ id: String, hour: Int) -> CalendarObservedEvent {
+      CalendarObservedEvent(id: id, title: "Lunch at Invented Corner", temporal: .absolute(
+        start: date(12, hour), end: date(12, hour + 1), timeZone: ny.timeZone), calendarTitle: "Shared")
+    }
+    let plan = StayPlanProjection(stay: stay, stays: [stay], places: [lilia], planItems: [pin], visits: [],
+      listings: [], sources: [], reactions: [], now: date(10), calendar: ny)
+    let calendar = StayCalendarProjection(read: .events([event("noon", hour: 12), event("seven", hour: 19)]),
+      stay: stay, plan: plan, places: [lilia], listings: [], sources: [], reactions: [], dismissed: [], calendar: ny)
+    let day = StayGlance.days(plan: plan, calendar: calendar, newYork: ny, places: [lilia]).first
+    #expect(day?.isLit == true)
+    expectNoDifference(day?.items, [
+      .event(title: "Invented Corner", time: date(12, 12)),
+      .event(title: "Lunch at Invented Corner", time: date(12, 19), lights: true),
+    ])
+  }
+
   /// Widths are the room inside a stay's card: an iPad in landscape, one in portrait beside the sidebar, an iPhone.
   @Test(arguments: [(836.0, 6, 6), (836.0, 8, 8), (428.0, 6, 3), (428.0, 8, 3), (329.0, 6, 2), (329.0, 8, 2)])
   func everyDayGetsAColumnOnlyWhenEachIsWideEnough(width: Double, days: Int, columns: Int) {

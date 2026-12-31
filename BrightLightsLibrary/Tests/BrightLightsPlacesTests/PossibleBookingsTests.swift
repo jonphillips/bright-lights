@@ -1,3 +1,4 @@
+import BookingWindowKit
 import BrightLightsPlaces
 import BrightLightsSchema
 import Foundation
@@ -34,8 +35,9 @@ import Testing
     #expect(BookingRowText.closing(venue: nil, visitsBefore: 3, ends: "ends") == "3 visits before it ends")
   }
 
-  @Test func salesAndRunsGoInTheirGroupsByDate() {
-    let source = Source(id: UUID(), householdID: UUID(), registryID: "invented", name: "Pretend Ballroom",
+  @Test func eachGroupInterleavesItsKindsByDate() throws {
+    let householdID = UUID()
+    let source = Source(id: UUID(), householdID: householdID, registryID: "invented", name: "Pretend Ballroom",
       type: "venue", priority: "normal", area: "Brooklyn", mode: .automated, method: "test",
       listingURL: "https://example.invalid", registeredHosts: "[]", cadence: "weekly")
     func listing(_ title: String, onSale: Date? = nil, closes: Date? = nil) -> Listing {
@@ -46,14 +48,26 @@ import Testing
       listing("Invented Later Sale", onSale: date(10, 14)), listing("Invented Sale", onSale: date(10, 9)),
       listing("Invented Long Run", closes: date(11, 20)), listing("Invented Short Run", closes: date(10, 24)),
     ]
+    // Booking opens 35 days ahead of Nov 15: between the two sales.
+    let window = PlaceBookingWindow(rule: .daysAhead(35, releaseTime: nil), timeZoneID: "America/New_York",
+      source: .hand, foundAt: date(10, 1))
+    let bar = Place(id: UUID(), householdID: householdID, name: "Invented Bar", latitude: 40.7, longitude: -73.9,
+      facts: PlaceFacts(bookingWindow: window) ?? .empty)
+    // Ends between the two runs.
+    let garden = Place(id: UUID(), householdID: householdID, name: "Invented Garden", latitude: 40.7,
+      longitude: -73.9, when: .yearly(from: MonthDay(month: 10, day: 1), to: MonthDay(month: 11, day: 1)))
+    let stay = Stay(id: UUID(), householdID: householdID, arrivesOn: date(11, 15), departure: .booked(date(11, 18)))
+    let pin = StayPlanItem(id: UUID(), stayID: stay.id, placeID: bar.id, day: date(11, 15))
     let now = date(10, 8)
-    let projection = WhatsOnProjection(listings: listings, sources: [source], stays: [], reactions: [], now: now,
-      calendar: Calendar(identifier: .gregorian))
+    let projection = WhatsOnProjection(listings: listings, sources: [source], stays: [stay], reactions: [],
+      places: [bar, garden], now: now, calendar: Calendar(identifier: .gregorian))
     let bookings = ComingUpBookings(
-      StayOpenings(places: [], stays: [], planItems: [], outcomes: [], now: now), now: now)
+      StayOpenings(places: [bar, garden], stays: [stay], planItems: [pin], outcomes: [], now: now), now: now)
     let rows = PossibleBookings(bookings, deadlines: projection.deadlines, now: now)
     #expect(rows.openNow.isEmpty)
-    #expect(rows.opening.map(\.date) == [date(10, 9), date(10, 14)])
-    #expect(rows.closing.map(\.date) == [date(10, 24), date(11, 20)])
+    #expect(rows.opening.map { $0.id.prefix { $0 != ":" } } == ["sale", "pin", "sale"])
+    #expect(rows.opening.map(\.date) == rows.opening.map(\.date).sorted())
+    #expect(rows.closing.map { $0.id.prefix { $0 != ":" } } == ["run", "place", "run"])
+    #expect(rows.closing.map(\.date) == [date(10, 24), date(11, 1), date(11, 20)])
   }
 }

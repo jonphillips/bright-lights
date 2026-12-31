@@ -146,12 +146,12 @@ final class StaysUITests: BrightLightsUITestCase {
   }
 
   func testCalendarEventCountsAsBookedWithoutAReaction() {
-    let app = launchCalendarApp(["-BrightLightsCalendarBookingUITest"])
+    let seedDate = Date()
+    let app = launchCalendarApp(["-BrightLightsCalendarBookingUITest"], seedDate: seedDate)
     selectSidebar("All Visits", in: app)
     let summary = app.descendants(matching: .any)["stay-summary-00000000-0000-4000-8000-000000000701"].firstMatch
     XCTAssertTrue(summary.waitForExistence(timeout: 10), app.debugDescription)
     XCTAssertTrue(summary.label.contains("1 of 5 nights booked"), app.debugDescription)
-    let seedDate = Date()
     let evening = app.descendants(matching: .any)[glanceDayID(0, after: seedDate)].firstMatch
     XCTAssertTrue(evening.label.contains(", booked"), evening.label)
     // The daytime event shows on its day and doesn't count.
@@ -173,6 +173,9 @@ final class StaysUITests: BrightLightsUITestCase {
     XCTAssertTrue(empty.label.contains("nothing planned"), empty.label)
     XCTAssertEqual(busy.frame.minY, empty.frame.minY, accuracy: 1, app.debugDescription)
     XCTAssertEqual(busy.frame.height, empty.frame.height, accuracy: 1, app.debugDescription)
+    // The label would name a thing the cell doesn't draw. Drawn, four things make a cell of about 280 points,
+    // and two of them one under 180.
+    XCTAssertGreaterThan(busy.frame.height, 220, app.debugDescription)
   }
 
   func testAllVisitsOpensNextTrip() {

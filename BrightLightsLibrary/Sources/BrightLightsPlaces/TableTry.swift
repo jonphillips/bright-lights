@@ -124,6 +124,10 @@ public struct TableTry: Equatable, Identifiable, Sendable {
 
   /// "Sat Mar 14–Sun Mar 15, Tue Mar 17": nights in a row are one range.
   public static func dayRanges(_ days: [Date]) -> String {
+    dayRanges(days, format: BookingOpening.targetDate, separator: ", ")
+  }
+
+  static func dayRanges(_ days: [Date], format: (Date) -> String, separator: String) -> String {
     let calendar = BookingOpening.newYorkCalendar
     var runs: [(first: Date, last: Date)] = []
     for day in days {
@@ -134,10 +138,8 @@ public struct TableTry: Equatable, Identifiable, Sendable {
       }
     }
     return runs.map { run in
-      run.first == run.last
-        ? BookingOpening.targetDate(run.first)
-        : "\(BookingOpening.targetDate(run.first))–\(BookingOpening.targetDate(run.last))"
-    }.joined(separator: ", ")
+      run.first == run.last ? format(run.first) : "\(format(run.first))–\(format(run.last))"
+    }.joined(separator: separator)
   }
 }
 

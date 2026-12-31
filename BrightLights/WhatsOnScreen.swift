@@ -205,7 +205,8 @@ struct WhatsOnScreen: View {
       .tableActions(place: opening.place, stay: opening.stay, pin: opening.planItem, model: tableModel)
     case let .table(table, opensAt):
       // A waiting row keeps its answers in the swipe and the menu (ADR-0025 Amendment 1 D2).
-      BookingRow(tile: .on(opensAt), name: table.place.name, detail: BookingRowText.opening(table, opensAt: opensAt),
+      BookingRow(tile: .on(opensAt), name: table.place.name,
+        detail: BookingRowText.opening(table, now: bookingClock) ?? "",
         open: { destination = .place(table.place) }, answers: {},
         control: { calendarControl(BookingCalendarPlan.event(for: table, opensAt: opensAt, now: bookingClock)) })
       .tableActions(place: table.place, stay: table.stay, pin: pin(for: table), model: tableModel)

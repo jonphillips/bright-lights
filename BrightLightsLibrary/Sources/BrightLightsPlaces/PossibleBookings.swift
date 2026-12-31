@@ -11,8 +11,9 @@ public struct PossibleBookings: Sendable {
 
     public var id: String {
       switch self {
-      case let .pin(pin): "pin:" + pin.id
-      case let .table(table): "table:" + table.id
+      case let .pin(pin): "now-pin:" + pin.id
+      // A try can be here and in Opening at once, so the two ids differ.
+      case let .table(table): "now-table:" + table.id
       }
     }
   }
@@ -63,12 +64,18 @@ public struct PossibleBookings: Sendable {
   public var isEmpty: Bool { openNow.isEmpty && opening.isEmpty && closing.isEmpty }
 
   public init(_ bookings: ComingUpBookings, deadlines: WhatsOnDeadlines, now: Date) {
+    // A try waiting on a later night can still have nights open now, and nothing bookable is hidden
+    // (ADR-0025 Amendment 1 D1).
+    let partlyOpen = bookings.waiting.compactMap { row -> TableTry? in
+      guard case let .table(table, _) = row, !table.openDays(now: now).isEmpty else { return nil }
+      return table
+    }
     // The soonest night first, then by name.
-    openNow = (bookings.openPins.map(OpenNow.pin) + bookings.openTables.map(OpenNow.table)).sorted {
+    openNow = (bookings.openPins.map(OpenNow.pin) + (bookings.openTables + partlyOpen).map(OpenNow.table)).sorted {
       func key(_ row: OpenNow) -> (Date, String) {
         switch row {
         case let .pin(pin): (pin.day, pin.place.name)
-        case let .table(table): (table.upcomingDays(now: now).first ?? .distantFuture, table.place.name)
+        case let .table(table): (table.openDays(now: now).first ?? .distantFuture, table.place.name)
         }
       }
       let (lhs, rhs) = (key($0), key($1))
@@ -123,16 +130,13 @@ public enum BookingRowText {
     return "\(when) · \(target)"
   }
 
-  /// A try's next opening, and the nights it opens.
+  /// A try's next opening, and the nights still to come that it opens. Nil once every night has opened.
   public static func opening(
-    _ table: TableTry, opensAt: Date, deviceTimeZone: TimeZone = .current, locale: Locale = .current
-  ) -> String {
-    let when = moment(opensAt, place: table.place, deviceTimeZone: deviceTimeZone, locale: locale)
-    guard case let .opens(nights) = table.booking else { return when }
-    let days = nights.filter { $0.opensAt == opensAt }.map(\.day)
-    guard let first = days.first, let last = days.last else { return when }
-    // The nights one moment opens are a run of them.
-    let target = first == last ? night(first) : "\(night(first))–\(night(last))"
+    _ table: TableTry, now: Date, deviceTimeZone: TimeZone = .current, locale: Locale = .current
+  ) -> String? {
+    guard let next = table.nextOpening(now: now) else { return nil }
+    let when = moment(next.opensAt, place: table.place, deviceTimeZone: deviceTimeZone, locale: locale)
+    let target = TableTry.dayRanges(next.days, format: night, separator: " and ")
     return "\(when) · for \(target)"
   }
 
