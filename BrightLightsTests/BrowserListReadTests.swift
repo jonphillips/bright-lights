@@ -54,6 +54,30 @@ struct BrowserListReadTests {
     #expect(await requests.urls.map(\.path) == ["/icon.png"])
   }
 
+  @Test("a Reddit alias can supply the saved list’s icon")
+  func captureRedditAliasIcon() async throws {
+    let household = Household(id: UUID())
+    let now = Date(timeIntervalSince1970: 100)
+    let list = PlaceList(id: UUID(), householdID: household.id, title: "Thread",
+      pageURL: "https://www.reddit.com/r/foodnyc/comments/abc123", importedAt: now, createdAt: now, updatedAt: now)
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try PlaceList.insert { PlaceList.Draft(list) }.execute(db)
+    }
+    let requests = IconCaptureRequests()
+    await withDependencies {
+      $0.pictureFetchClient = PictureFetchClient(fetch: { url, _ in
+        await requests.record(url)
+        return PictureFetchResponse(data: Data(), statusCode: 403, effectiveURL: url, contentType: nil)
+      })
+    } operation: {
+      let model = BrowserModel()
+      await model.captureListIcon(at: URL(string: "https://old.reddit.com/r/FoodNYC/comments/ABC123/slug")!,
+        html: #"<link rel="icon" href="/icon.png">"#)
+    }
+    #expect(await requests.urls.map(\.absoluteString) == ["https://old.reddit.com/icon.png"])
+  }
+
   @Test("a page that settles twice requests its icon once until it is opened again")
   func captureListIconOncePerOpening() async throws {
     let household = Household(id: UUID())
@@ -79,7 +103,7 @@ struct BrowserListReadTests {
         await model.captureListIcon(at: page, html: html)
       }
       #expect(await requests.urls.count == 1)
-      model.navigationStarted(to: URL(string: "https://example.test/other"))
+      model.open(page)
       model.navigationStarted(to: page)
       await model.captureListIcon(at: page, html: html)
       #expect(await requests.urls.count == 2)

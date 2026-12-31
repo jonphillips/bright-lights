@@ -136,6 +136,7 @@ final class BrowserModel {
   }
 
   func open(_ source: Source) {
+    iconRequestedURL = nil
     cancelCaptureWalk()
     dismissCaptureWalk()
     currentRoundsSource = source
@@ -155,6 +156,7 @@ final class BrowserModel {
   }
 
   func open(_ url: URL) {
+    iconRequestedURL = nil
     cancelCaptureWalk()
     currentRoundsSource = nil
     navigationStarted(to: url)

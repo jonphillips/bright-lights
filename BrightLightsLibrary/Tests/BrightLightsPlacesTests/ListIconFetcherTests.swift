@@ -108,16 +108,26 @@ struct ListIconFetcherTests {
     }
     let newID = UUID()
     let now = Date(timeIntervalSince1970: 1_800_000_000)
-    let result = try await database.write { db in
-      try PlaceListOperations.importList(householdID: household.id, listID: newID, title: "New", publisher: nil,
-        pageURL: "https://example.test/new", entries: [], now: now, ids: { UUID() }, in: db)
+    let recorder = IconRequests()
+    let result = try await withDependencies {
+      $0.pictureFetchClient = PictureFetchClient(fetch: { url, limit in
+        await recorder.record(url, limit: limit)
+        throw URLError(.unsupportedURL)
+      })
+    } operation: {
+      let result = try await database.write { db in
+        try PlaceListOperations.importList(householdID: household.id, listID: newID, title: "New", publisher: nil,
+          pageURL: "https://example.test/new", entries: [], now: now, ids: { UUID() }, in: db)
+      }
+      try await ListIconFetcher().fill(householdID: household.id, pageURL: URL(string: result.list.pageURL)!,
+        candidates: [URL(string: "https://example.test/icon")!])
+      return result
     }
     #expect(result.list.publisherIcon != nil)
     let copied = try await database.read { try PlaceList.find(newID).fetchOne($0)?.publisherIcon }
     #expect(copied == result.list.publisherIcon)
     let missing = makeList(household.id, "https://example.test/missing")
     try await database.write { db in try PlaceList.insert { PlaceList.Draft(missing) }.execute(db) }
-    let recorder = IconRequests()
     try await withDependencies {
       $0.pictureFetchClient = PictureFetchClient(fetch: { url, limit in
         await recorder.record(url, limit: limit)
