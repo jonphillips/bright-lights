@@ -397,7 +397,8 @@ final class BrowserModel {
       let lists = try PlaceList.fetchAll(db)
       let entries = try PlaceListEntry.where { $0.pageURL.isNot(nil) }.fetchAll(db)
       return PlaceListPages.list(for: url.absoluteString, lists: lists, entries: entries)
-    }), match.publisherIcon == nil else { return }
+    }), match.publisherIcon == nil,
+      PlaceListOperations.publisherHost(url.absoluteString) == PlaceListOperations.publisherHost(match.pageURL) else { return }
     try? await ListIconFetcher().fill(householdID: match.householdID, pageURL: URL(string: match.pageURL) ?? url,
       candidates: PageIcon.candidates(in: html, pageURL: url))
   }

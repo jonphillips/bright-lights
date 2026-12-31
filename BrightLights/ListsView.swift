@@ -317,8 +317,8 @@ struct GalleryCard: View {
           PlaceScoreRing(score: score, diameter: 38)
         }
         HStack(spacing: 4) {
+          if let publisherIcon { PublisherIcon(data: publisherIcon) }
           if let detail {
-            if let publisherIcon { PublisherIcon(data: publisherIcon) }
             Text(detail).lineLimit(1)
             Text("·").fixedSize()
           }
@@ -326,6 +326,7 @@ struct GalleryCard: View {
         }
         .font(.caption)
         .foregroundStyle(.secondary)
+        .frame(minHeight: 20, alignment: .leading)
       }
       .padding(12)
     }

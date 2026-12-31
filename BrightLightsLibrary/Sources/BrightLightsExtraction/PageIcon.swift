@@ -2,7 +2,8 @@ import Foundation
 
 public enum PageIcon {
   public static func candidates(in html: String, pageURL: URL) -> [URL] {
-    let tags = matches(#"(?is)<link\b[^>]*>"#, in: html)
+    let markup = html.replacingOccurrences(of: #"(?is)<!--.*?-->"#, with: "", options: .regularExpression)
+    let tags = matches(#"(?is)<link\b(?:[^>"']|"[^"]*"|'[^']*')*>"#, in: markup)
     var icons: [(url: URL, touch: Bool, size: Int, index: Int)] = []
     for (index, tag) in tags.enumerated() {
       var attributes: [String: String] = [:]

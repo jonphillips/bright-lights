@@ -250,7 +250,8 @@ struct CaptureScreen: View {
       if let payload = model.listImportPayload {
         NavigationStack { ListImportReviewView(payload: payload) { result, isUpdate in
           model.addListPhotos(result.photos)
-          if let url = URL(string: payload.pageURL) {
+          if let url = URL(string: payload.pageURL),
+            PlaceListOperations.publisherHost(url.absoluteString) == PlaceListOperations.publisherHost(result.list.pageURL) {
             model.fillListIcon(householdID: result.list.householdID, url: url, candidates: payload.iconCandidates)
           }
           showListImportConfirmation(result, isUpdate: isUpdate)

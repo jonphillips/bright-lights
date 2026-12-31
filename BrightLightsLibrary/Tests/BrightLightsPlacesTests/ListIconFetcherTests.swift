@@ -74,6 +74,66 @@ struct ListIconFetcherTests {
     #expect(try await database.read { try PlaceList.find(list.id).fetchOne($0)?.publisherIcon } == nil)
   }
 
+  @Test(arguments: [true, false])
+  func stopsAtBlockedOrAfterTwoFailures(blocked: Bool) async throws {
+    let household = Household(id: UUID())
+    let list = makeList(household.id, "https://example.test/a")
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      try PlaceList.insert { PlaceList.Draft(list) }.execute(db)
+    }
+    let recorder = IconRequests()
+    let png = try iconPNG(size: 80)
+    try await withDependencies {
+      $0.pictureFetchClient = PictureFetchClient(fetch: { url, limit in
+        await recorder.record(url, limit: limit)
+        let status = blocked && url.path == "/first" ? 403 : (url.path == "/third" || blocked ? 200 : 404)
+        return PictureFetchResponse(data: png, statusCode: status, effectiveURL: url, contentType: "image/png")
+      })
+    } operation: {
+      try await ListIconFetcher().fill(householdID: household.id, pageURL: URL(string: list.pageURL)!,
+        candidates: ["first", "second", "third"].map { URL(string: "https://example.test/\($0)")! })
+    }
+    #expect(await recorder.paths == (blocked ? ["/first"] : ["/first", "/second"]))
+    #expect(try await database.read { try PlaceList.find(list.id).fetchOne($0)?.publisherIcon } == nil)
+  }
+
+  @Test func importCopiesKnownHostAndFillPreservesExistingIcons() async throws {
+    let household = Household(id: UUID())
+    let first = { var list = makeList(household.id, "https://example.test/a"); list.publisherIcon = Data([1]); return list }()
+    let second = { var list = makeList(household.id, "https://www.example.test/b"); list.publisherIcon = Data([2]); return list }()
+    try await database.write { db in
+      try Household.insert { Household.Draft(household) }.execute(db)
+      for list in [first, second] { try PlaceList.insert { PlaceList.Draft(list) }.execute(db) }
+    }
+    let newID = UUID()
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let result = try await database.write { db in
+      try PlaceListOperations.importList(householdID: household.id, listID: newID, title: "New", publisher: nil,
+        pageURL: "https://example.test/new", entries: [], now: now, ids: { UUID() }, in: db)
+    }
+    #expect(result.list.publisherIcon != nil)
+    let copied = try await database.read { try PlaceList.find(newID).fetchOne($0)?.publisherIcon }
+    #expect(copied == result.list.publisherIcon)
+    let missing = makeList(household.id, "https://example.test/missing")
+    try await database.write { db in try PlaceList.insert { PlaceList.Draft(missing) }.execute(db) }
+    let recorder = IconRequests()
+    try await withDependencies {
+      $0.pictureFetchClient = PictureFetchClient(fetch: { url, limit in
+        await recorder.record(url, limit: limit)
+        throw URLError(.unsupportedURL)
+      })
+    } operation: {
+      try await ListIconFetcher().fill(householdID: household.id, pageURL: URL(string: missing.pageURL)!,
+        candidates: [URL(string: "https://example.test/icon")!])
+    }
+    let icons = try await database.read { db in
+      try [first.id, second.id, missing.id].map { try PlaceList.find($0).fetchOne(db)?.publisherIcon }
+    }
+    #expect(icons[0] == Data([1]) && icons[1] == Data([2]) && icons[2] != nil)
+    #expect(await recorder.paths.isEmpty)
+  }
+
   private func makeList(_ household: UUID, _ url: String) -> PlaceList {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     return PlaceList(id: UUID(), householdID: household, title: "Example", pageURL: url,

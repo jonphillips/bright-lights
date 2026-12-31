@@ -154,7 +154,7 @@ public enum PlaceListOperations {
     let current = list ?? PlaceList(id: listID, householdID: householdID, title: title,
       publisher: publisher, pageURL: canonicalURL, importedAt: now, createdAt: now, updatedAt: now)
     var updated = current
-    if updated.publisherIcon == nil, let host = publisherHost(pageURL) {
+    if updated.publisherIcon == nil, let host = publisherHost(updated.pageURL) {
       updated.publisherIcon = allLists.first { publisherHost($0.pageURL) == host && $0.publisherIcon != nil }?.publisherIcon
     }
     updated.importedAt = now
@@ -393,7 +393,7 @@ public enum PlaceListSurvivors {
     let grouped = Dictionary(grouping: lists) { ids[$0.id] ?? $0.id }
     return grouped.values.compactMap { group in
       guard var survivor = group.first(where: { ids[$0.id] == $0.id }) else { return nil }
-      survivor.publisherIcon = survivor.publisherIcon ?? group.compactMap(\.publisherIcon).first
+      survivor.publisherIcon = survivor.publisherIcon ?? group.sorted(by: PlaceList.order).compactMap(\.publisherIcon).first
       if group.contains(where: { $0.coverage == .whole }) { survivor.coverage = .whole }
       else if survivor.coverage == nil { survivor.coverage = group.first(where: { $0.coverage != nil })?.coverage }
       return survivor
