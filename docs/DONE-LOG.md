@@ -3,6 +3,13 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-30 — The Lists page, redesigned (`effort/lists-gallery-s2`)
+
+- **Result:** Added synced publisher icons to list cards and list pages, with bounded site-icon capture and reuse across a host.
+- **Verification:** Ran against 9a05bf4 (pushed to origin/effort/lists-gallery-s2). Passed: scripts/app-tests; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled YES -parallel-testing-worker-count 3 -only-testing:BrightLightsTests; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. Package tests, lint, drift checks and app tests passed. Pre-review findings addressed and verification rerun.
+- **Waits:** 5 polls (0 short), 0.4M of 3.1M input
+- **Owed:** lists-gallery S2's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-30 — The Lists page, redesigned (`effort/lists-gallery`)
 
 - **Result:** S1: unified list and lens cards with joined 3:2 mosaics, aligned titles and scores, and grouped accessibility labels.

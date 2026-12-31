@@ -9,4 +9,3 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [lists-gallery](lists-gallery.md) | ADR-0011 Amendment 8 | Ready |
