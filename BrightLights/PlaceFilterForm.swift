@@ -29,6 +29,15 @@ struct PlaceFilterForm: View {
   @Shared(.appStorage("brightLightsPlaceListFilter")) private var listFilterRaw = PlaceFilter.ListChoice.anyPlace.storedValue
   @Shared(.appStorage("brightLightsPlaceLabelFilter")) private var labelFilterRaw = ""
 
+  /// The popover on the iPad needs room for every row; the iPhone's sheet takes its detent's height.
+  private var popoverSize: CGSize? {
+    #if os(iOS)
+    UIDevice.current.userInterfaceIdiom == .phone ? nil : CGSize(width: 360, height: 640)
+    #else
+    CGSize(width: 360, height: 640)
+    #endif
+  }
+
   private var selectedLabelIDs: Set<UUID> {
     Set(labelFilterRaw.split(separator: ",").compactMap { UUID(uuidString: String($0)) })
   }
@@ -75,7 +84,7 @@ struct PlaceFilterForm: View {
     .presentationDetents([.medium, .large])
     .presentationCompactAdaptation(.sheet)
     #endif
-    .frame(minWidth: 360, minHeight: 640)
+    .frame(minWidth: popoverSize?.width, minHeight: popoverSize?.height)
   }
 
   private func toggle(_ shared: Shared<Bool>, _ value: Bool) -> Binding<Bool> {
@@ -150,7 +159,9 @@ struct PlaceFilterForm: View {
     Picker("Meal", selection: Binding(get: { PlaceFilter.MealChoice(rawValue: mealFilterRaw) ?? .any }, set: { value in
       $mealFilterRaw.withLock { $0 = value.rawValue }
     })) {
-      ForEach(PlaceFilter.MealChoice.allCases, id: \.self) { Text($0.title).tag($0) }
+      ForEach(PlaceFilter.MealChoice.allCases, id: \.self) { choice in
+        Text(choice.title).tag(choice).accessibilityIdentifier("place-filter-meal-choice-\(choice.rawValue)")
+      }
     }
     .accessibilityIdentifier("place-filter-meal-menu")
   }

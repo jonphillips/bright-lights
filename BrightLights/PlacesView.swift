@@ -264,10 +264,10 @@ struct PlacesView: View {
       }
     }
     .onChange(of: framingKey, initial: true) { _, _ in
-      // A picked label narrows the list only once its assignments arrive, so frame then.
-      framingAwaitsAssignments = !selectedLabelIDs.isEmpty
       frameMap()
     }
+    // A picked label narrows the list only once its assignments arrive, so frame then; only a new pick waits.
+    .onChange(of: labelFilterRaw, initial: true) { _, _ in framingAwaitsAssignments = !selectedLabelIDs.isEmpty }
     .onChange(of: activeLabelAssignments) { _, assignments in
       guard framingAwaitsAssignments, !assignments.isEmpty,
         assignments.allSatisfy({ assignmentQueryLabelIDs.contains($0.labelID) }) else { return }
@@ -628,13 +628,8 @@ struct PlacesView: View {
   }
 
   private var activeChips: [PlaceFilter.ActiveChip] {
-    let chips = placeFilter.activeFilters(nearRadius: activeNearRadius, neighborhoodLabelIDs: neighborhoodLabelIDs,
+    placeFilter.activeFilters(nearRadius: activeNearRadius, neighborhoodLabelIDs: neighborhoodLabelIDs,
       neighborhoodName: NeighborhoodFilter.selectedName(chosenNeighborhoodLabels))
-    #if os(iOS)
-    // On the iPhone, Near me is always there and says the radius itself.
-    if horizontalSizeClass == .compact, apartmentRadius == nil { return chips.filter { $0.filter != .near } }
-    #endif
-    return chips
   }
 
   /// The kind, Near me on the iPhone, and each filter that's on; then the standing, full width.
@@ -644,7 +639,7 @@ struct PlacesView: View {
         HStack(spacing: 8) {
           kindMenu
           #if os(iOS)
-          if horizontalSizeClass == .compact { nearMeChip }
+          if UIDevice.current.userInterfaceIdiom == .phone, activeNearRadius == nil { nearMeChip }
           #endif
           ForEach(activeChips) { chip in
             Button { turnOff(chip.filter) } label: {
@@ -734,7 +729,7 @@ struct PlacesView: View {
   }
 
   private var hasNarrowingFilters: Bool {
-    mealFilter != .any || openDay != nil || listChoice != .anyPlace || !selectedLabelIDs.isEmpty
+    (isFoodSelected && mealFilter != .any) || openDay != nil || listChoice != .anyPlace || !selectedLabelIDs.isEmpty
       || includesNotForUs || hidesOutOfSeason || onlyTryingForTable || activeNearRadius != nil
   }
 
