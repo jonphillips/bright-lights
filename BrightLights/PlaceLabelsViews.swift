@@ -23,7 +23,7 @@ struct PlaceLabelFilterSheetContent: View {
 
 struct PlaceLabelAssignmentObserver: View {
   let onChange: ([PlaceLabelAssignment]) -> Void
-  @FetchAll private var assignments: [PlaceLabelAssignment]
+  @FetchAll(PlaceLabelAssignment.none) private var assignments: [PlaceLabelAssignment]
 
   init(labelIDs: Set<UUID>, onChange: @escaping ([PlaceLabelAssignment]) -> Void) {
     self.onChange = onChange

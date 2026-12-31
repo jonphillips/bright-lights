@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-31 — Taps that answer at once (`effort/quick-taps`)
+
+- **Result:** Start narrowed queries empty, reuse booking and artist projections, index artist plays, and refresh Places sharing when households change.
+- **Verification:** Ran against 099aa99 (pushed to origin/effort/quick-taps). Passed: scripts/app-tests StaysUITests PlacesAndListsUITests CaptureAndResponsivenessUITests; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled YES -parallel-testing-worker-count 3 -only-testing:BrightLightsTests -only-testing:Bright; scripts/app-tests; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled YES -parallel-testing-worker-count 3 -only-testing:BrightLightsTests; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none. The three requested UI classes passed through scripts/app-tests. Both final git grep checks returned no matches. No device pass is owed.
+- **Waits:** 14 polls (0 short), 1.5M of 8.2M input
+
 ## 2026-12-31 — Device passes pruned (`plan/quick-taps`)
 
 - **Result:** 22 gates were owed, over the 20 that requires a prune. 20 remain. No feel gate is 21 days old yet: the oldest,

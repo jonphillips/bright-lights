@@ -67,7 +67,7 @@ struct GettingHomeEstimate: ViewModifier {
 struct ListingGettingHome: ViewModifier {
   let listing: Listing
   let style: GettingHomeEstimate.Style
-  @FetchAll private var sources: [Source]
+  @FetchAll(Source.none) private var sources: [Source]
   @FetchAll private var households: [Household]
 
   init(listing: Listing, style: GettingHomeEstimate.Style) {

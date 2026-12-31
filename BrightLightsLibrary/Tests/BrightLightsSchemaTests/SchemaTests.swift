@@ -1,3 +1,4 @@
+import CloudKit
 import Dependencies
 import DependenciesTestSupport
 import Foundation
@@ -494,6 +495,30 @@ struct SchemaTests {
       #expect(try Person.bind(recordName: recordName, participantGivenName: "Wendy", in: household, db: db) == id)
       #expect(try Person.bind(recordName: recordName, participantGivenName: "Changed", in: household, db: db) == id)
       #expect(try Person.find(id).fetchOne(db)?.displayName == "Wendy")
+    }
+  }
+
+  @Test func sharingStatesDistinguishesOwnersAndOmitsMissingMetadata() async throws {
+    let privateHousehold = Household(id: UUID())
+    let sharedHousehold = Household(id: UUID())
+    let missingHousehold = Household(id: UUID())
+    try await database.write { db in
+      try db.execute(sql: """
+        INSERT INTO "sqlitedata_icloud_metadata"
+          ("recordPrimaryKey", "recordType", "zoneName", "ownerName", "userModificationTime")
+        VALUES (?, 'households', 'test-zone', ?, 0), (?, 'households', 'test-zone', ?, 0)
+        """, arguments: [
+          privateHousehold.id.uuidString.lowercased(), CKCurrentUserDefaultName,
+          sharedHousehold.id.uuidString.lowercased(), "another-owner"
+        ])
+      let states = try Household.sharingStates(in: db)
+      #expect(states[privateHousehold.id] == .private)
+      #expect(states[sharedHousehold.id] == .sharedWithMe)
+      #expect(states[missingHousehold.id] == nil)
+      let survivor = Household.survivor(in: [privateHousehold, sharedHousehold, missingHousehold]) {
+        states[$0.id, default: .private]
+      }
+      #expect(survivor.id == sharedHousehold.id)
     }
   }
 

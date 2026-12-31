@@ -24,7 +24,7 @@ struct PlacesView: View {
   @FetchAll private var placeLabels: [PlaceLabel]
   @FetchAll private var allLabelAssignments: [PlaceLabelAssignment]
   @FetchAll(PlaceImageCoverProjection.query) private var placeImageRows: [PlaceImageCoverRow]
-  @FetchAll(SyncMetadata.where { $0.recordType.eq("households") }) private var metadata: [SyncMetadata]
+  @State private var sharingStates: [UUID: HouseholdSharing] = [:]
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   @Environment(AppRouter.self) private var router
   @Dependency(\.defaultDatabase) private var database
@@ -71,7 +71,7 @@ struct PlacesView: View {
 
   private var household: Household? {
     guard !households.isEmpty else { return nil }
-    return Household.survivor(in: households) { Household.sharingState(of: $0, metadata: metadata) }
+    return Household.survivor(in: households) { sharingStates[$0.id, default: .private] }
   }
   private var projection: PlaceCheckSheet {
     if isSearchingPlaces, let household {
@@ -172,8 +172,29 @@ struct PlacesView: View {
       open: openFilterRaw, list: listFilterRaw, labels: labelFilterRaw,
       includesNotForUs: includesNotForUs, hidesOutOfSeason: hidesOutOfSeason, onlyTryingForTable: onlyTryingForTable)
   }
+  private func frameMap() {
+    let pins = PlaceMapPins.visiblePlaces(filteredPlaces: projection.filteredPlaces, cardPlace: openMapCardPlace)
+    if apartmentRadius != nil, let apartment = household?.apartment,
+      let region = MKCoordinateRegion.framing(pins, latitude: apartment.latitude, longitude: apartment.longitude) {
+      withAnimation { mapCamera = .region(region) }
+      return
+    }
+    #if os(iOS)
+    if nearRadius != nil, let nearbyCoordinate {
+      if let region = MKCoordinateRegion.framing(pins, including: nearbyCoordinate) {
+        withAnimation { mapCamera = .region(region) }
+      }
+      return
+    }
+    #endif
+    if let region = MKCoordinateRegion.framing(pins) { withAnimation { mapCamera = .region(region) } }
+  }
+
   private var isFoodSelected: Bool { kindFilter == .food }
-  private var householdPlaces: [Place] { places.filter { $0.householdID == household?.id } }
+  private var householdPlaces: [Place] {
+    let householdID = household?.id
+    return places.filter { $0.householdID == householdID }
+  }
   private var selectedPlaceID: Place.ID? {
     if case let .dossier(id) = destination { id } else { nil }
   }
@@ -260,22 +281,12 @@ struct PlacesView: View {
         .frame(width: 0, height: 0)
       }
     }
-    .onChange(of: framingKey, initial: true) { _, _ in
-      let pins = PlaceMapPins.visiblePlaces(filteredPlaces: projection.filteredPlaces, cardPlace: openMapCardPlace)
-      if apartmentRadius != nil, let apartment = household?.apartment,
-        let region = MKCoordinateRegion.framing(pins, latitude: apartment.latitude, longitude: apartment.longitude) {
-        withAnimation { mapCamera = .region(region) }
-        return
+    .onChange(of: framingKey, initial: true) { _, _ in frameMap() }
+    .onChange(of: households, initial: true) { _, _ in
+      let states = withErrorReporting("Couldn't read household sharing.") {
+        try database.read { db in try Household.sharingStates(in: db) }
       }
-      #if os(iOS)
-      if nearRadius != nil, let nearbyCoordinate {
-        if let region = MKCoordinateRegion.framing(pins, including: nearbyCoordinate) {
-          withAnimation { mapCamera = .region(region) }
-        }
-        return
-      }
-      #endif
-      if let region = MKCoordinateRegion.framing(pins) { withAnimation { mapCamera = .region(region) } }
+      if let states { sharingStates = states }
     }
     .onChange(of: apartmentRadius) { _, radius in
       if radius != nil, let apartment = household?.apartment,
@@ -286,8 +297,10 @@ struct PlacesView: View {
         withAnimation { mapCamera = .region(region) }
       }
     }
-    .onChange(of: household?.apartment) { _, apartment in
-      guard let apartment else { apartmentRadius = nil; return }
+    .onChange(of: household) { old, new in
+      if old?.id != new?.id { frameMap() }
+      guard old?.apartment != new?.apartment else { return }
+      guard let apartment = new?.apartment else { apartmentRadius = nil; return }
       if apartmentRadius != nil,
         let region = MKCoordinateRegion.framing(projection.filteredPlaces, latitude: apartment.latitude,
           longitude: apartment.longitude) {
@@ -814,7 +827,7 @@ struct PlacesView: View {
           }
           ForEach(places.filter { $0.id != selectedPlaceID } + places.filter { $0.id == selectedPlaceID }) { place in
             let coordinate = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
-            if selectedPlaceID == place.id || openMapCardPlace?.id == place.id {
+            if selectedPlaceID == place.id {
               Annotation(place.name, coordinate: coordinate, anchor: .bottom) {
                 Button {
                   destination = .dossier(place.id)
@@ -1321,12 +1334,12 @@ struct PlaceDetailView: View {
   @Environment(PlaceLabelSuggestionsModel.self) private var labelSuggestionsModel
   @FetchOne var livePlace: Place?
   @FetchAll private var households: [Household]
-  @FetchAll private var allVisits: [PlaceVisit]
-  @FetchAll private var allLists: [PlaceList]
-  @FetchAll private var allListEntries: [PlaceListEntry]
-  @FetchAll private var allFacets: [PlaceFacet]
-  @FetchAll private var allLabels: [PlaceLabel]
-  @FetchAll private var allLabelAssignments: [PlaceLabelAssignment]
+  @FetchAll(PlaceVisit.none) private var allVisits: [PlaceVisit]
+  @FetchAll(PlaceList.none) private var allLists: [PlaceList]
+  @FetchAll(PlaceListEntry.none) private var allListEntries: [PlaceListEntry]
+  @FetchAll(PlaceFacet.none) private var allFacets: [PlaceFacet]
+  @FetchAll(PlaceLabel.none) private var allLabels: [PlaceLabel]
+  @FetchAll(PlaceLabelAssignment.none) private var allLabelAssignments: [PlaceLabelAssignment]
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.continuousClock) private var clock
   @Dependency(\.date.now) private var dateNow
@@ -2284,7 +2297,7 @@ struct PlaceMapFilterKey: Equatable {
 private struct EditListEntryEditor: View {
   let list: PlaceList
   let entry: PlaceListEntry
-  @FetchAll private var entries: [PlaceListEntry]
+  @FetchAll(PlaceListEntry.none) private var entries: [PlaceListEntry]
   @State private var model = ListsModel()
 
   init(list: PlaceList, entry: PlaceListEntry) {
@@ -2305,7 +2318,7 @@ private struct EditListEntryEditor: View {
 private struct AddToListEditor: View {
   let list: PlaceList
   let place: Place
-  @FetchAll private var entries: [PlaceListEntry]
+  @FetchAll(PlaceListEntry.none) private var entries: [PlaceListEntry]
   @Dependency(\.defaultDatabase) private var database
   @Dependency(\.date.now) private var dateNow
 

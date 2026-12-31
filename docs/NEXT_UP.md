@@ -1,6 +1,5 @@
-# Next Up — Taps that answer at once
+# Next Up — nothing dispatched
 
-**Slices:** effort `quick-taps`
-**Briefs:** [docs/efforts/quick-taps.md](efforts/quick-taps.md)
-**Done when:** per the brief
+Nothing dispatched.
+
 **Owed:** see [device-passes.md](device-passes.md)

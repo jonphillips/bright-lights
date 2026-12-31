@@ -34,6 +34,11 @@ public enum BrightLightsDatabaseMigrations {
     migrator.registerMigration("Add list publisher icon v26") { db in
       try db.execute(sql: "ALTER TABLE \"placeLists\" ADD COLUMN \"publisherIcon\" BLOB")
     }
+    migrator.registerMigration("Add artist plays index v27") { db in
+      try db.execute(sql: """
+        CREATE INDEX "index_artistPlays_on_householdID_and_artistKey" ON "artistPlays"("householdID", "artistKey", "id")
+        """)
+    }
     return migrator
   }
 

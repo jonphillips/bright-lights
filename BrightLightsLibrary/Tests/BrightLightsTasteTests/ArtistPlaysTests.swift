@@ -83,13 +83,28 @@ import Testing
       play("one", name: "One", plays: 10, replay: 2025, household: household),
       play("two", name: "Two", plays: 214, selections: 2024, replay: 2025, household: household)
     ]
-    #expect(ArtistPlaysLine.line(for: listing("Show", performers: #"["One","Two"]"#), plays: plays)
+    #expect(ArtistPlaysLookup(plays: plays, householdID: household).line(for: listing("Show", performers: #"["One","Two"]"#))
       == "Jon played 214× · Two · Selections 2024")
-    #expect(ArtistPlaysLine.line(for: listing("One", performers: #"["One"]"#), plays: plays)
+    #expect(ArtistPlaysLookup(plays: plays, householdID: household).line(for: listing("One", performers: #"["One"]"#))
       == "Jon played 10× · One · Replay 2025")
-    #expect(ArtistPlaysLine.line(for: listing("One"), plays: [play("one", name: "One", plays: 10, household: household)]) == nil)
-    #expect(ArtistPlaysLine.line(for: listing("Two"), plays: [play("two", name: "Two", plays: 25, household: household)])
+    #expect(ArtistPlaysLookup(plays: [play("one", name: "One", plays: 10, household: household)], householdID: household).line(for: listing("One")) == nil)
+    #expect(ArtistPlaysLookup(plays: [play("two", name: "Two", plays: 25, household: household)], householdID: household).line(for: listing("Two"))
       == "Jon played 25× · Two")
+  }
+
+  @Test func lookupUsesOnlyTheHouseholdAndBreaksTiesByKey() {
+    let household = UUID()
+    let plays = [
+      play("beta", name: "Beta", plays: 30, household: household),
+      play("alpha", name: "Alpha", plays: 30, household: household),
+      play("other", name: "Other", plays: 100, household: UUID()),
+      play("low", name: "Low", plays: 24, household: household)
+    ]
+    let lookup = ArtistPlaysLookup(plays: plays, householdID: household)
+    #expect(lookup.artistKeys == ["alpha", "beta", "low"])
+    #expect(lookup.line(for: listing("Other")) == nil)
+    #expect(lookup.line(for: listing("Low")) == nil)
+    #expect(lookup.line(for: listing("Show", performers: #"["Beta","Alpha"]"#)) == "Jon played 30× · Alpha")
   }
 
   @Test func likelyFirstRespectsVerdictsAndNegativeShowOrPerformerEvidence() {

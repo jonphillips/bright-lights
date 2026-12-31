@@ -154,13 +154,22 @@ public enum ArtistPlaysMatch {
   }
 }
 
-public enum ArtistPlaysLine {
-  public static func line(for listing: Listing, plays: [ArtistPlay]) -> String? {
-    let candidates = ArtistPlaysMatch.candidates(for: listing)
-    let matches = plays.filter { play in
-      candidates.contains {
-        $0.key == play.artistKey
-          && (!$0.requiresStrongEvidence || play.plays >= 25 || play.selectionsYear != nil || play.replayYear != nil)
+public struct ArtistPlaysLookup: Sendable {
+  private let playsByKey: [String: [ArtistPlay]]
+  public let artistKeys: Set<String>
+  public let titleArtistKeys: Set<String>
+
+  public init(plays: [ArtistPlay], householdID: UUID?) {
+    let householdPlays = plays.filter { $0.householdID == householdID }
+    playsByKey = Dictionary(grouping: householdPlays, by: \.artistKey)
+    artistKeys = Set(householdPlays.map(\.artistKey))
+    titleArtistKeys = ArtistPlaysMatch.titleArtistKeys(in: householdPlays)
+  }
+
+  public func line(for listing: Listing) -> String? {
+    let matches = ArtistPlaysMatch.candidates(for: listing).flatMap { candidate in
+      (playsByKey[candidate.key] ?? []).filter {
+        !candidate.requiresStrongEvidence || $0.plays >= 25 || $0.selectionsYear != nil || $0.replayYear != nil
       }
     }
     guard let play = matches.sorted(by: {
