@@ -24,10 +24,10 @@ def read_at_base(path):
 def tests(source):
     found = {}
     modifiers = r"(?:(?:private|fileprivate|internal|public|open|final|override|static|class|nonisolated|isolated)[ \t]+)*"
-    attributes = r"(?:@[A-Za-z_][A-Za-z0-9_]*(?:\([^\n)]*\))?[ \t]+)*"
-    declaration = r"(?m)^[ \t]*" + attributes + modifiers + r"func[ \t]+(test\w+)[ \t]*\("
+    attributes = r"(?:@[A-Za-z_][A-Za-z0-9_]*(?:\([^)]*\))?[ \t]+)*"
+    declaration = r"(?m)^[ \t]*" + attributes + modifiers + r"(?P<func>func)[ \t]+(?P<name>test\w+)[ \t]*\([ \t]*\)"
     for match in re.finditer(declaration, source):
-        start = source.find("func", match.start(), match.end())
+        start = match.start("func")
         brace = source.find("{", match.end())
         if brace < 0:
             continue
@@ -43,7 +43,7 @@ def tests(source):
                 elif char == "}":
                     depth -= 1
                     if depth == 0:
-                        found[match.group(1)] = source[start:i + 1]
+                        found[match.group("name")] = source[start:i + 1]
                         break
                 if interpolation_parens:
                     if char == "(": interpolation_parens[-1] += 1

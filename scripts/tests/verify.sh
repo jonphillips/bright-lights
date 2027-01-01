@@ -29,8 +29,11 @@ check --list
 rm BrightLights/App.swift
 cat > BrightLightsUITests/SettingsUITests.swift <<'SWIFT'
 final class SettingsUITests {
+  private func testSeed(_ count: Int) {}
   func testAlerts() { let value = "\(\"}\")"; XCTAssertTrue(value.isEmpty) }
   func testPrivacy() { XCTAssertTrue(true) }
+  @available(*, deprecated, message: "Use function A")
+  func testAttributeStable() { XCTAssertTrue(true) }
 }
 SWIFT
 git add BrightLightsUITests/SettingsUITests.swift
@@ -91,7 +94,11 @@ echo helper > BrightLightsUITests/BrightLightsUITestCase.swift
 expected="$(printf 'scripts/check-drift.sh\nscripts/app-tests\nscripts/app-tests --changed-ui-tests %s --first-and-changed' "$base")"
 check --list
 smoke="$(scripts/changed-ui-tests "$base" --first-and-changed)"
+grep -q '^SettingsUITests/testAlerts$' <<< "$smoke"
 grep -q '^StaysUITests/testStay$' <<< "$smoke"
+if grep -q '^SettingsUITests/testSeed$' <<< "$smoke"; then
+  echo 'parameterized helper occupied the first-test slot' >&2; exit 1
+fi
 if grep -q '^StaysUITests/testAardvark$' <<< "$smoke"; then
   echo 'shared-base smoke selected alphabetical instead of first-declared test' >&2; exit 1
 fi
@@ -122,8 +129,12 @@ chmod +x bin/xcrun
 export PATH="$fixture/bin:$PATH"
 cat > BrightLightsUITests/SettingsUITests.swift <<'SWIFT'
 final class SettingsUITests {
-  @MainActor func testAlerts() { XCTAssertTrue(true) }
+  @available(
+    *, deprecated, message: "Use function B"
+  ) internal func testAlerts() { XCTAssertTrue(true) }
   internal func testInternal() { XCTAssertTrue(true) }
+  @available(*, deprecated, message: "Use function B")
+  func testAttributeStable() { XCTAssertTrue(true) }
   // func testCommentedOut() {}
 }
 SWIFT
@@ -137,6 +148,9 @@ scripts/app-tests --changed-ui-tests "$base"
 grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testAlerts' xcodebuild-args
 grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testInternal' xcodebuild-args
 grep -q -- '-only-testing:BrightLightsUITests/StaysUITests/testNewStay' xcodebuild-args
+if grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testAttributeStable' xcodebuild-args; then
+  echo 'attribute-only edit selected an unchanged test body' >&2; exit 1
+fi
 if grep -q -- '-only-testing:BrightLightsUITests/StaysUITests/testStay' xcodebuild-args; then
   echo 'unchanged test selected after adding an inline attribute' >&2; exit 1
 fi
