@@ -4,23 +4,6 @@ import re
 import subprocess
 import sys
 
-base = sys.argv[1]
-first_only = len(sys.argv) > 2 and sys.argv[2] in {"--first", "--first-and-changed"}
-first_and_changed = len(sys.argv) > 2 and sys.argv[2] == "--first-and-changed"
-root = pathlib.Path("BrightLightsUITests")
-tracked = subprocess.run(
-    ["git", "ls-tree", "-r", "--name-only", base, "--", str(root)],
-    check=True, text=True, capture_output=True,
-).stdout.splitlines()
-
-
-def read_at_base(path):
-    return subprocess.run(
-        ["git", "show", f"{base}:{path}"],
-        check=True, text=True, capture_output=True,
-    ).stdout
-
-
 def tests(source):
     found = {}
     declaration_source = mask_comments(source)
@@ -71,12 +54,20 @@ def tests(source):
 def mask_comments(source):
     chars = list(source)
     state, depth, i = "code", 0, 0
+    interpolation_parens = []
     while i < len(source):
         pair, char = source[i:i + 2], source[i]
         if state == "code":
             if pair == "//": state = "line"; chars[i:i + 2] = "  "; i += 2; continue
             if pair == "/*": state = "block"; depth = 1; chars[i:i + 2] = "  "; i += 2; continue
             if char == '"': state = "string"
+            if interpolation_parens:
+                if char == "(": interpolation_parens[-1] += 1
+                elif char == ")":
+                    interpolation_parens[-1] -= 1
+                    if interpolation_parens[-1] == 0:
+                        interpolation_parens.pop()
+                        state = "string"
         elif state == "line":
             if char == "\n": state = "code"
             else: chars[i] = " "
@@ -88,10 +79,35 @@ def mask_comments(source):
                 continue
             if char != "\n": chars[i] = " "
         elif state == "string":
+            if source.startswith("\\(", i):
+                interpolation_parens.append(1)
+                state = "code"; i += 2; continue
             if char == "\\": i += 2; continue
             if char == '"': state = "code"
         i += 1
     return "".join(chars)
+
+
+if len(sys.argv) > 1 and sys.argv[1] == "--declares":
+    if len(sys.argv) != 4:
+        sys.exit("changed-ui-tests: --declares needs a Swift file and method name")
+    sys.exit(0 if sys.argv[3] in tests(pathlib.Path(sys.argv[2]).read_text()) else 1)
+
+base = sys.argv[1]
+first_only = len(sys.argv) > 2 and sys.argv[2] in {"--first", "--first-and-changed"}
+first_and_changed = len(sys.argv) > 2 and sys.argv[2] == "--first-and-changed"
+root = pathlib.Path("BrightLightsUITests")
+tracked = subprocess.run(
+    ["git", "ls-tree", "-r", "--name-only", base, "--", str(root)],
+    check=True, text=True, capture_output=True,
+).stdout.splitlines()
+
+
+def read_at_base(path):
+    return subprocess.run(
+        ["git", "show", f"{base}:{path}"],
+        check=True, text=True, capture_output=True,
+    ).stdout
 
 
 all_previous = {}

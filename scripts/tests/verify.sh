@@ -29,7 +29,7 @@ check --list
 rm BrightLights/App.swift
 cat > BrightLightsUITests/SettingsUITests.swift <<'SWIFT'
 final class SettingsUITests {
-  private func testSeed(_ count: Int) {}
+  private func testSeed(_ count: Int) { let pattern = "Pattern: \(String("/*"))" }
   func testAlerts() { let value = "\(\"}\")"; XCTAssertTrue(value.isEmpty) }
   func testPrivacy() { XCTAssertTrue(true) }
   @available(*, deprecated, message: "Use function A") func testAttributeStable() { XCTAssertTrue(true) }
@@ -133,10 +133,12 @@ cat > BrightLightsUITests/SettingsUITests.swift <<'SWIFT'
   ) func testDisabled() {}
 */
 final class SettingsUITests {
+  private func testSeed(_ count: Int) { let pattern = "Pattern: \(String("/*"))" }
   @available(
     *, deprecated, message: "Use function B"
   ) internal func testAlerts() { XCTAssertTrue(true) }
   internal func testInternal() { XCTAssertTrue(true) }
+  @available(*, deprecated, message: "See https://example.com") func testURLDeclaration() { XCTAssertTrue(true) }
   @available(*, deprecated, message: "Use function B") func testAttributeStable() { XCTAssertTrue(true) }
   func testLaunch(
   ) { XCTAssertTrue(true) }
@@ -152,6 +154,7 @@ SWIFT
 scripts/app-tests --changed-ui-tests "$base"
 grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testAlerts' xcodebuild-args
 grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testInternal' xcodebuild-args
+grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testURLDeclaration' xcodebuild-args
 grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testLaunch' xcodebuild-args
 grep -q -- '-only-testing:BrightLightsUITests/StaysUITests/testNewStay' xcodebuild-args
 if grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testAttributeStable' xcodebuild-args; then
