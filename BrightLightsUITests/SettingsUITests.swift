@@ -7,10 +7,14 @@ final class SettingsUITests: BrightLightsUITestCase {
   }
 
   func testBookingRemindersUseMyNewYorkCalendarWithoutPicker() {
-    let app = launchSeededApp(extraArguments: [
-      "-BrightLightsCalendarUITest", "-brightLightsMyNewYorkCalendar", "invented-home",
-    ])
+    let app = launchSeededApp(extraArguments: ["-BrightLightsCalendarUITest"])
     openCalendarSettings(in: app)
+    let personal = app.switches["My New York calendar"]
+    XCTAssertTrue(personal.waitForExistence(timeout: 10), app.debugDescription)
+    if personal.value as? String == "1" { personal.switches.firstMatch.tap() }
+    personal.switches.firstMatch.tap()
+    XCTAssertTrue(app.navigationBars["My New York calendar"].waitForExistence(timeout: 10))
+    app.buttons["Invented Home"].tap()
     let reminders = app.switches["Booking reminders"]
     XCTAssertTrue(reminders.waitForExistence(timeout: 10), app.debugDescription)
     let control = reminders.switches.firstMatch
@@ -24,6 +28,9 @@ final class SettingsUITests: BrightLightsUITestCase {
     XCTAssertFalse(app.buttons["booking-calendar-row"].exists, app.debugDescription)
     control.tap()
     XCTAssertTrue(row.waitForNonExistence(timeout: 10), app.debugDescription)
+    personal.switches.firstMatch.tap()
+    XCTAssertEqual(reminders.value as? String, "0", app.debugDescription)
+    XCTAssertEqual(personal.value as? String, "0", app.debugDescription)
   }
 
   func testReadCalendarPickerListsCalendars() {

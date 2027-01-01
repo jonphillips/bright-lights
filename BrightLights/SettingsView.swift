@@ -607,7 +607,9 @@ private struct BookingCalendarSettingsRow: View {
     BookingReminderCalendarChoices.calendarID(
       bookingCalendarID: calendarID, myNewYorkCalendarID: newYorkCalendarID, calendars: client.calendars())
   }
-  private var selectedCalendarName: String? { calendars.first { $0.id == effectiveCalendarID }?.title }
+  private var selectedCalendarName: String? {
+    client.calendars().first { $0.id == effectiveCalendarID }?.title
+  }
   private var selectedCalendarIsMyNewYork: Bool {
     !newYorkCalendarID.isEmpty && effectiveCalendarID == newYorkCalendarID
       && client.calendars().contains(where: { $0.id == newYorkCalendarID && $0.allowsContentModifications })
