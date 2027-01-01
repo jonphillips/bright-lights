@@ -5,18 +5,17 @@ import subprocess
 import sys
 
 base = sys.argv[1]
+first_only = len(sys.argv) > 2 and sys.argv[2] == "--first"
 root = pathlib.Path("BrightLightsUITests")
-tracked = set(subprocess.run(
+tracked = subprocess.run(
     ["git", "ls-tree", "-r", "--name-only", base, "--", str(root)],
     check=True, text=True, capture_output=True,
-).stdout.splitlines())
+).stdout.splitlines()
 
 
 def read_at_base(path):
-    if path.as_posix() not in tracked:
-        return ""
     return subprocess.run(
-        ["git", "show", f"{base}:{path.as_posix()}"],
+        ["git", "show", f"{base}:{path}"],
         check=True, text=True, capture_output=True,
     ).stdout
 
@@ -29,6 +28,7 @@ def tests(source):
         if brace < 0:
             continue
         depth, i, state = 0, brace, "code"
+        interpolation_returns, interpolation_parens = [], []
         while i < len(source):
             char, pair = source[i], source[i:i + 2]
             if state == "code":
@@ -45,7 +45,18 @@ def tests(source):
                 if char == "\n": state = "code"
             elif state == "block":
                 if pair == "*/": state = "code"; i += 2; continue
+                if interpolation_parens:
+                    if char == "(": interpolation_parens[-1] += 1
+                    elif char == ")":
+                        interpolation_parens[-1] -= 1
+                        if interpolation_parens[-1] == 0:
+                            interpolation_parens.pop()
+                            state = interpolation_returns.pop()
             elif state == "string":
+                if source.startswith("\\(", i):
+                    interpolation_returns.append("string")
+                    interpolation_parens.append(1)
+                    state = "code"; i += 2; continue
                 if char == "\\": i += 2; continue
                 if char == '"': state = "code"
             i += 1
@@ -53,15 +64,13 @@ def tests(source):
 
 
 all_previous = {}
-per_class = {}
-for path in sorted(root.glob("*.swift")):
-    current = tests(path.read_text())
-    previous = tests(read_at_base(path))
-    per_class[path.stem] = current
-    for name, body in previous.items(): all_previous.setdefault(name, set()).add(body)
+for old_path in tracked:
+    for name, body in tests(read_at_base(old_path)).items():
+        all_previous.setdefault(name, set()).add(body)
 
 for path in sorted(root.glob("*.swift")):
-    current = per_class[path.stem]
-    for name in sorted(current):
-        if current[name] not in all_previous.get(name, set()):
+    current = tests(path.read_text())
+    names = sorted(current)[:1] if first_only else sorted(current)
+    for name in names:
+        if first_only or current[name] not in all_previous.get(name, set()):
             print(f"{path.stem}/{name}")

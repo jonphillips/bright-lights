@@ -29,13 +29,14 @@ check --list
 rm BrightLights/App.swift
 cat > BrightLightsUITests/SettingsUITests.swift <<'SWIFT'
 final class SettingsUITests {
-  func testAlerts() { XCTAssertTrue(true) }
+  func testAlerts() { let value = "\(\"}\")"; XCTAssertTrue(value.isEmpty) }
   func testPrivacy() { XCTAssertTrue(true) }
 }
 SWIFT
 git add BrightLightsUITests/SettingsUITests.swift
 cat > BrightLightsUITests/StaysUITests.swift <<'SWIFT'
 final class StaysUITests {
+  @MainActor
   func testStay() { XCTAssertTrue(true) }
 }
 SWIFT
@@ -44,12 +45,12 @@ git commit -qm 'add baseline UI tests'
 git update-ref refs/remotes/origin/main HEAD
 sed -i.bak 's/func testAlerts()/func testNew() { XCTAssertTrue(true) }\n  func testAlerts()/' BrightLightsUITests/SettingsUITests.swift
 rm BrightLightsUITests/SettingsUITests.swift.bak
-expected=$'scripts/check-drift.sh\nscripts/app-tests SettingsUITests/testNew'
+expected=$'scripts/check-drift.sh\nscripts/app-tests\nscripts/app-tests SettingsUITests/testNew'
 check --list
 git checkout -- BrightLightsUITests/SettingsUITests.swift
-sed -i.bak 's/testAlerts() { XCTAssertTrue(true) }/testAlerts() { XCTAssertTrue(false) }/' BrightLightsUITests/SettingsUITests.swift
+sed -i.bak 's/XCTAssertTrue(value.isEmpty)/XCTAssertFalse(value.isEmpty)/' BrightLightsUITests/SettingsUITests.swift
 rm BrightLightsUITests/SettingsUITests.swift.bak
-expected=$'scripts/check-drift.sh\nscripts/app-tests SettingsUITests/testAlerts'
+expected=$'scripts/check-drift.sh\nscripts/app-tests\nscripts/app-tests SettingsUITests/testAlerts'
 check --list
 git checkout -- BrightLightsUITests/SettingsUITests.swift
 # Moving an unchanged test across classes does not select it.
@@ -60,6 +61,14 @@ rm BrightLightsUITests/StaysUITests.swift.bak
 expected=$'scripts/check-drift.sh\nscripts/app-tests'
 check --list
 git checkout -- BrightLightsUITests/SettingsUITests.swift BrightLightsUITests/StaysUITests.swift
+# Renaming both a test file and class leaves its test bodies unchanged.
+mv BrightLightsUITests/SettingsUITests.swift BrightLightsUITests/PreferencesUITests.swift
+sed -i.bak 's/SettingsUITests/PreferencesUITests/' BrightLightsUITests/PreferencesUITests.swift
+rm BrightLightsUITests/PreferencesUITests.swift.bak
+expected=$'scripts/check-drift.sh\nscripts/app-tests'
+check --list
+git checkout HEAD -- BrightLightsUITests/SettingsUITests.swift BrightLightsUITests/StaysUITests.swift
+rm BrightLightsUITests/PreferencesUITests.swift
 # Deleting a test and editing a private helper each run unit tests only.
 sed -i.bak '/func testAlerts()/d' BrightLightsUITests/SettingsUITests.swift
 rm BrightLightsUITests/SettingsUITests.swift.bak
@@ -69,15 +78,15 @@ echo 'private helper' >> BrightLightsUITests/SettingsUITests.swift
 check --list
 git checkout -- BrightLightsUITests/SettingsUITests.swift
 echo helper > BrightLightsUITests/BrightLightsUITestCase.swift
-expected=$'scripts/check-drift.sh\nscripts/app-tests SettingsUITests/testAlerts StaysUITests/testStay'
+expected=$'scripts/check-drift.sh\nscripts/app-tests\nscripts/app-tests SettingsUITests/testAlerts\nscripts/app-tests StaysUITests/testStay'
 check --list
 rm BrightLightsUITests/BrightLightsUITestCase.swift
 git reset -q
-rm BrightLightsUITests/SettingsUITests.swift BrightLightsUITests/StaysUITests.swift
 echo project > project.yml
-expected=$'scripts/check-drift.sh\nscripts/app-tests'
+expected=$'scripts/check-drift.sh\nscripts/app-tests\nscripts/app-tests SettingsUITests/testAlerts\nscripts/app-tests StaysUITests/testStay'
 check --list
 rm project.yml
+rm BrightLightsUITests/SettingsUITests.swift BrightLightsUITests/StaysUITests.swift
 expected=$'scripts/check-drift.sh\nscripts/app-tests'
 check --list
 expected=$'scripts/check-drift.sh\nscripts/app-tests --all\nscripts/release-build'
@@ -97,12 +106,19 @@ chmod +x bin/xcodebuild
 chmod +x bin/xcrun
 export PATH="$fixture/bin:$PATH"
 cat > BrightLightsUITests/SettingsUITests.swift <<'SWIFT'
-final class SettingsUITests { func testAlerts() { XCTAssertTrue(true) } }
+final class SettingsUITests {
+  func testAlerts() { XCTAssertTrue(true) }
+}
 SWIFT
 if scripts/app-tests SettingsUITests/testMissing > error.log 2>&1; then
   echo 'app-tests accepted an unknown class' >&2; exit 1
 fi
 grep -q 'SettingsUITests/testMissing' error.log
+[[ ! -e xcodebuild-args ]] || exit 1
+if scripts/app-tests SettingsUITests/Alerts > error.log 2>&1; then
+  echo 'app-tests accepted a method-name suffix' >&2; exit 1
+fi
+grep -q 'SettingsUITests/Alerts' error.log
 [[ ! -e xcodebuild-args ]] || exit 1
 if scripts/app-tests NoSuchUITests > error.log 2>&1; then
   echo 'app-tests accepted an unknown class' >&2; exit 1
@@ -111,7 +127,13 @@ grep -q NoSuchUITests error.log
 [[ ! -e xcodebuild-args ]] || exit 1
 scripts/app-tests SettingsUITests/testAlerts
 grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testAlerts' xcodebuild-args
-! grep -q -- '-only-testing:BrightLightsTests' xcodebuild-args
+if grep -q -- '-only-testing:BrightLightsTests' xcodebuild-args; then
+  echo 'single-test run included app unit tests' >&2; exit 1
+fi
+scripts/app-tests SettingsUITests SettingsUITests/testAlerts
+grep -q -- '-only-testing:BrightLightsTests' xcodebuild-args
+# Restore the baseline UI tests before checking a renamed app source.
+git checkout HEAD -- BrightLightsUITests/SettingsUITests.swift
 # A renamed-away app source still triggers app tests.
 echo app > BrightLights/App.swift
 git add BrightLights/App.swift

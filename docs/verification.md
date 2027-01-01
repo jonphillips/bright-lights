@@ -8,15 +8,14 @@ drives or screenshots a simulator ("A runtime check is either a UI test or Jon's
 
 ## The commands
 
-Run `scripts/verify` before ready. It always runs `scripts/check-drift.sh` to regenerate the project, check the
-registry and installer, run SwiftLint, package tests and the check-report fixture, compile both app test targets,
-and build for macOS. For app or test changes it also runs app unit tests and each new or edited UI test. Tests
-are compared by name across UI-test files, so moving one alone does not select it. A change to the shared
-UI-test base or `project.yml` adds the first test from each UI-test class. `ran --required` checks the record;
-closeout runs it. While iterating, run the brief's own UI test alone with `scripts/app-tests Class/testName`.
-
-`scripts/verify --full` runs all app tests and the iOS Release build too; jon-platform's nightly run uses it on
-`main`. This is the only full UI-test run. The PR body and DONE-LOG entry name what ran, from `ran`.
+Run `scripts/verify` before ready. It runs `scripts/check-drift.sh` to regenerate the project, check registry and
+installer, run SwiftLint, package tests and the check-report fixture, compile test targets, and build for macOS.
+App changes run unit tests and each new or edited UI test, compared by name across files; unchanged moves are
+skipped. Shared base or project changes add each class's first test. `ran --required` checks records; use
+`scripts/app-tests Class/testName` to run one test while iterating. `scripts/verify --full` runs all app tests
+and the iOS Release build too; jon-platform's nightly run uses it on
+`main`. Reviewers run `scripts/verify` only; the nightly is the only full UI-test run. The PR body and DONE-LOG
+entry name what ran, from `ran`.
 
 ## Bright Lights gotchas
 
