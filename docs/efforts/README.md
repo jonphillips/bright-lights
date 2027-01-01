@@ -9,3 +9,4 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
+| [smaller-ui-test-classes](smaller-ui-test-classes.md) | `verification.md` § The commands and § Bright Lights gotchas | Ready |
