@@ -6,23 +6,24 @@ import sys
 
 def tests(source):
     found = {}
-    declaration_source = mask_comments(source)
-    modifiers = r"(?:(?:private|fileprivate|internal|public|open|final|override|static|class|nonisolated|isolated)[ \t]+)*"
-    attributes = r"(?:@[A-Za-z_][A-Za-z0-9_]*(?:\([^)]*\))?[ \t]+)*"
-    declaration = r"(?m)^[ \t]*" + attributes + modifiers + r"(?P<func>func)[ \t]+(?P<name>test\w+)[ \t]*\(\s*\)"
-    for match in re.finditer(declaration, declaration_source):
+    matches = declarations(source)
+    for match in matches:
         start = match.start("func")
         brace = source.find("{", match.end())
         if brace < 0:
             continue
-        depth, i, state = 0, brace, "code"
+        depth, i, state, block_depth, string_hashes = 0, brace, "code", 0, 0
         interpolation_returns, interpolation_parens = [], []
         while i < len(source):
             char, pair = source[i], source[i:i + 2]
             if state == "code":
                 if pair == "//": state = "line"; i += 2; continue
-                if pair == "/*": state = "block"; i += 2; continue
-                if char == '"': state = "string"; i += 1; continue
+                if pair == "/*": state = "block"; block_depth = 1; i += 2; continue
+                if char == '"':
+                    j = i - 1
+                    while j >= 0 and source[j] == "#": j -= 1
+                    string_hashes = i - j - 1
+                    state = "string"; i += 1; continue
                 if char == "{": depth += 1
                 elif char == "}":
                     depth -= 1
@@ -39,28 +40,46 @@ def tests(source):
             elif state == "line":
                 if char == "\n": state = "code"
             elif state == "block":
-                if pair == "*/": state = "code"; i += 2; continue
+                if pair == "/*": block_depth += 1; i += 2; continue
+                if pair == "*/":
+                    block_depth -= 1; i += 2
+                    if block_depth == 0: state = "code"
+                    continue
             elif state == "string":
-                if source.startswith("\\(", i):
+                interpolation = "\\" + "#" * string_hashes + "("
+                ending = '"' + "#" * string_hashes
+                if source.startswith(interpolation, i):
                     interpolation_returns.append("string")
                     interpolation_parens.append(1)
-                    state = "code"; i += 2; continue
-                if char == "\\": i += 2; continue
-                if char == '"': state = "code"
+                    state = "code"; i += len(interpolation); continue
+                if string_hashes == 0 and char == "\\": i += 2; continue
+                if source.startswith(ending, i): state = "code"; i += len(ending); continue
             i += 1
     return found
+
+
+def declarations(source):
+    declaration_source = mask_comments(source)
+    modifiers = r"(?:(?:private|fileprivate|internal|public|open|final|override|static|class|nonisolated|isolated)[ \t]+)*"
+    attributes = r"(?:@[A-Za-z_][A-Za-z0-9_]*(?:\([^)]*\))?[ \t]+)*"
+    declaration = r"(?m)^[ \t]*" + attributes + modifiers + r"(?P<func>func)[ \t]+(?P<name>test\w+)[ \t]*\(\s*\)"
+    return list(re.finditer(declaration, declaration_source))
 
 
 def mask_comments(source):
     chars = list(source)
     state, depth, i = "code", 0, 0
-    interpolation_parens = []
+    interpolation_parens, string_hashes = [], 0
     while i < len(source):
         pair, char = source[i:i + 2], source[i]
         if state == "code":
             if pair == "//": state = "line"; chars[i:i + 2] = "  "; i += 2; continue
             if pair == "/*": state = "block"; depth = 1; chars[i:i + 2] = "  "; i += 2; continue
-            if char == '"': state = "string"
+            if char == '"':
+                j = i - 1
+                while j >= 0 and source[j] == "#": j -= 1
+                string_hashes = i - j - 1
+                state = "string"
             if interpolation_parens:
                 if char == "(": interpolation_parens[-1] += 1
                 elif char == ")":
@@ -79,11 +98,13 @@ def mask_comments(source):
                 continue
             if char != "\n": chars[i] = " "
         elif state == "string":
-            if source.startswith("\\(", i):
+            interpolation = "\\" + "#" * string_hashes + "("
+            ending = '"' + "#" * string_hashes
+            if source.startswith(interpolation, i):
                 interpolation_parens.append(1)
-                state = "code"; i += 2; continue
-            if char == "\\": i += 2; continue
-            if char == '"': state = "code"
+                state = "code"; i += len(interpolation); continue
+            if string_hashes == 0 and char == "\\": i += 2; continue
+            if source.startswith(ending, i): state = "code"; i += len(ending); continue
         i += 1
     return "".join(chars)
 
@@ -91,7 +112,7 @@ def mask_comments(source):
 if len(sys.argv) > 1 and sys.argv[1] == "--declares":
     if len(sys.argv) != 4:
         sys.exit("changed-ui-tests: --declares needs a Swift file and method name")
-    sys.exit(0 if sys.argv[3] in tests(pathlib.Path(sys.argv[2]).read_text()) else 1)
+    sys.exit(0 if any(match.group("name") == sys.argv[3] for match in declarations(pathlib.Path(sys.argv[2]).read_text())) else 1)
 
 base = sys.argv[1]
 first_only = len(sys.argv) > 2 and sys.argv[2] in {"--first", "--first-and-changed"}

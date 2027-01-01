@@ -28,6 +28,7 @@ expected=$'scripts/check-drift.sh\nscripts/app-tests'
 check --list
 rm BrightLights/App.swift
 cat > BrightLightsUITests/SettingsUITests.swift <<'SWIFT'
+private let rawPattern = #"\(/*"#
 final class SettingsUITests {
   private func testSeed(_ count: Int) { let pattern = "Pattern: \(String("/*"))" }
   func testAlerts() { let value = "\(\"}\")"; XCTAssertTrue(value.isEmpty) }
@@ -127,6 +128,7 @@ chmod +x bin/xcodebuild
 chmod +x bin/xcrun
 export PATH="$fixture/bin:$PATH"
 cat > BrightLightsUITests/SettingsUITests.swift <<'SWIFT'
+private let rawPattern = #"\(/*"#
 /*
   @available(
     *, deprecated, message: "disabled"
@@ -142,6 +144,7 @@ final class SettingsUITests {
   @available(*, deprecated, message: "Use function B") func testAttributeStable() { XCTAssertTrue(true) }
   func testLaunch(
   ) { XCTAssertTrue(true) }
+  func testNestedComment() { /* outer /* nested */ {{ */ XCTAssertTrue(true) }
   // func testCommentedOut() {}
 }
 SWIFT
@@ -156,6 +159,7 @@ grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testAlerts' xcodeb
 grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testInternal' xcodebuild-args
 grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testURLDeclaration' xcodebuild-args
 grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testLaunch' xcodebuild-args
+grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testNestedComment' xcodebuild-args
 grep -q -- '-only-testing:BrightLightsUITests/StaysUITests/testNewStay' xcodebuild-args
 if grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testAttributeStable' xcodebuild-args; then
   echo 'attribute-only edit selected an unchanged test body' >&2; exit 1
