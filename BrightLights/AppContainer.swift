@@ -103,19 +103,18 @@ struct AppContainer: View {
 
   private var roundsBadgeCount: Int { RoundsProjection(sources: sources, stays: stays, now: .now).badgeCount }
   /// Everything the booking events are computed from: a change to any of it reconciles the calendar.
+  /// It holds the two settings, not the calendar they choose: finding that asks EventKit, too slow for every redraw.
   private struct BookingReconciliationKey: Equatable {
-    let calendarID: String
+    let bookingCalendarID: String
+    let myNewYorkCalendarID: String
     let places: [Place]
     let stays: [Stay]
     let planItems: [StayPlanItem]
     let outcomes: [TableOutcome]
   }
   private var bookingReconciliationKey: BookingReconciliationKey {
-    let calendarID = BookingReminderCalendarChoices.calendarID(
-      bookingCalendarID: bookingCalendarID, myNewYorkCalendarID: myNewYorkCalendarID,
-      calendars: calendarReader.calendars())
-    return BookingReconciliationKey(calendarID: calendarID, places: places, stays: stays,
-      planItems: stayPlanItems, outcomes: tableOutcomes)
+    BookingReconciliationKey(bookingCalendarID: bookingCalendarID, myNewYorkCalendarID: myNewYorkCalendarID,
+      places: places, stays: stays, planItems: stayPlanItems, outcomes: tableOutcomes)
   }
 
   var body: some View {

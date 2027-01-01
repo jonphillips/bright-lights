@@ -598,22 +598,18 @@ private struct CalendarPickerItem: Identifiable {
 private struct BookingCalendarSettingsRow: View {
   @Shared(.appStorage("brightLightsBookingCalendar")) private var calendarID = ""
   @Dependency(\.calendarReader) private var client
+  /// The writable calendars, read again when either setting changes.
   @State private var calendars: [CalendarSource] = []
   @State private var picker: CalendarPickerItem?
   @State private var errorMessage: String?
   @Shared(.appStorage("brightLightsMyNewYorkCalendar")) private var newYorkCalendarID = ""
 
-  private var effectiveCalendarID: String {
-    BookingReminderCalendarChoices.calendarID(
-      bookingCalendarID: calendarID, myNewYorkCalendarID: newYorkCalendarID, calendars: client.calendars())
-  }
   private var selectedCalendarName: String? {
-    client.calendars().first { $0.id == effectiveCalendarID }?.title
+    let id = BookingReminderCalendarChoices.calendarID(
+      bookingCalendarID: calendarID, myNewYorkCalendarID: newYorkCalendarID, calendars: calendars)
+    return calendars.first { $0.id == id }?.title
   }
-  private var selectedCalendarIsMyNewYork: Bool {
-    !newYorkCalendarID.isEmpty && effectiveCalendarID == newYorkCalendarID
-      && client.calendars().contains(where: { $0.id == newYorkCalendarID && $0.allowsContentModifications })
-  }
+  private var followsMyNewYork: Bool { calendars.contains { $0.id == newYorkCalendarID } }
 
   var body: some View {
     Group {
@@ -645,7 +641,7 @@ private struct BookingCalendarSettingsRow: View {
         get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
       )) { Button("OK", role: .cancel) { errorMessage = nil } } message: { Text(errorMessage ?? "") }
       if !calendarID.isEmpty {
-        if selectedCalendarIsMyNewYork {
+        if followsMyNewYork {
           LabeledContent("Calendar", value: selectedCalendarName ?? "Choose a calendar")
             .accessibilityIdentifier("booking-calendar-row")
         } else {
@@ -660,7 +656,7 @@ private struct BookingCalendarSettingsRow: View {
         }
       }
     }
-    .task {
+    .task(id: [calendarID, newYorkCalendarID]) {
       if !calendarID.isEmpty && client.hasFullAccess() {
         calendars = BookingReminderCalendarChoices.writable(from: client.calendars())
       }
@@ -676,7 +672,7 @@ private struct BookingCalendarSettingsRow: View {
       }
       calendars = BookingReminderCalendarChoices.writable(from: client.calendars())
         .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-      if calendars.contains(where: { $0.id == newYorkCalendarID }) {
+      if followsMyNewYork {
         setCalendarID(newYorkCalendarID)
         return
       }
