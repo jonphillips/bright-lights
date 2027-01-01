@@ -32,8 +32,7 @@ final class SettingsUITests {
   private func testSeed(_ count: Int) {}
   func testAlerts() { let value = "\(\"}\")"; XCTAssertTrue(value.isEmpty) }
   func testPrivacy() { XCTAssertTrue(true) }
-  @available(*, deprecated, message: "Use function A")
-  func testAttributeStable() { XCTAssertTrue(true) }
+  @available(*, deprecated, message: "Use function A") func testAttributeStable() { XCTAssertTrue(true) }
 }
 SWIFT
 git add BrightLightsUITests/SettingsUITests.swift
@@ -128,13 +127,19 @@ chmod +x bin/xcodebuild
 chmod +x bin/xcrun
 export PATH="$fixture/bin:$PATH"
 cat > BrightLightsUITests/SettingsUITests.swift <<'SWIFT'
+/*
+  @available(
+    *, deprecated, message: "disabled"
+  ) func testDisabled() {}
+*/
 final class SettingsUITests {
   @available(
     *, deprecated, message: "Use function B"
   ) internal func testAlerts() { XCTAssertTrue(true) }
   internal func testInternal() { XCTAssertTrue(true) }
-  @available(*, deprecated, message: "Use function B")
-  func testAttributeStable() { XCTAssertTrue(true) }
+  @available(*, deprecated, message: "Use function B") func testAttributeStable() { XCTAssertTrue(true) }
+  func testLaunch(
+  ) { XCTAssertTrue(true) }
   // func testCommentedOut() {}
 }
 SWIFT
@@ -147,6 +152,7 @@ SWIFT
 scripts/app-tests --changed-ui-tests "$base"
 grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testAlerts' xcodebuild-args
 grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testInternal' xcodebuild-args
+grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testLaunch' xcodebuild-args
 grep -q -- '-only-testing:BrightLightsUITests/StaysUITests/testNewStay' xcodebuild-args
 if grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testAttributeStable' xcodebuild-args; then
   echo 'attribute-only edit selected an unchanged test body' >&2; exit 1
@@ -160,6 +166,10 @@ fi
 rm -f xcodebuild-args
 if scripts/app-tests SettingsUITests/testCommentedOut > error.log 2>&1; then
   echo 'app-tests accepted a commented-out declaration' >&2; exit 1
+fi
+[[ ! -e xcodebuild-args ]] || exit 1
+if scripts/app-tests SettingsUITests/testDisabled > error.log 2>&1; then
+  echo 'app-tests accepted a block-commented declaration' >&2; exit 1
 fi
 [[ ! -e xcodebuild-args ]] || exit 1
 if scripts/app-tests --changed-ui-tests nonexistent-revision > error.log 2>&1; then
