@@ -2,8 +2,8 @@
 
 Summary: Bright Lights gets a look of its own, from its icon. A night with something booked is lit in amber, and amber means nothing else. Next Visit opens with a night-sky card whose day tiles pick the day, with the list left of the map and times in a column. All Visits shows each stay as one row of nights, with everything scheduled on each. Possible Bookings leads with dates, in three groups. Places trades 17 filter controls for a kind, what's on, and one Filter button, and its map goes to what you filtered. Nothing synced changes.
 
-*Architect, 2026-12-31. Decisions: [ADR-0026](../decisions/0026-the-look.md) (the look, with every color value) and
-[ADR-0008 Amendment 6](../decisions/0008-the-stay-plan.md#amendment-6--nights-and-one-color-of-pin-proposed-2026-12-31) (nights, pins,
+*Architect, 2026-12-31. Decisions: [ADR-0026](../../decisions/0026-the-look.md) (the look, with every color value) and
+[ADR-0008 Amendment 6](../../decisions/0008-the-stay-plan.md#amendment-6--nights-and-one-color-of-pin-proposed-2026-12-31) (nights, pins,
 groups). No model, no schema change. The repo is public, so every fixture uses invented listings, venues, places and events.*
 
 ## Slice ledger
@@ -17,7 +17,7 @@ groups). No model, no schema change. The repo is public, so every fixture uses i
 - [x] **S4** — Possible Bookings
 
 **Dispatch 3**
-- [ ] **S5** — Places
+- [x] **S5** — Places
 
 Each dispatch is one PR, one commit per slice or more, in this order.
 
@@ -28,11 +28,11 @@ before you write its view. Where one disagrees with this doc, this doc wins.
 
 | Screen | Mockup |
 | --- | --- |
-| The trip, iPad | [light](../mockups/M15/next.jpg), [dark with Wednesday picked](../mockups/M15/next-dark.jpg) |
-| The trip, iPhone | [light](../mockups/M15/next-iphone.jpg) |
-| All Visits | [light](../mockups/M15/all.jpg), [dark](../mockups/M15/all-dark.jpg) |
-| Possible Bookings | [light](../mockups/M15/bookings.jpg) |
-| Places | [light](../mockups/M15/places.jpg) |
+| The trip, iPad | [light](../../mockups/M15/next.jpg), [dark with Wednesday picked](../../mockups/M15/next-dark.jpg) |
+| The trip, iPhone | [light](../../mockups/M15/next-iphone.jpg) |
+| All Visits | [light](../../mockups/M15/all.jpg), [dark](../../mockups/M15/all-dark.jpg) |
+| Possible Bookings | [light](../../mockups/M15/bookings.jpg) |
+| Places | [light](../../mockups/M15/places.jpg) |
 
 Every slice keeps today's actions, context menus, swipes and accessibility identifiers unless it says otherwise. Text uses the system text styles, never a fixed
 size. At accessibility text sizes, a row that puts things side by side stacks them.

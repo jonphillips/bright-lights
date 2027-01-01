@@ -3,6 +3,12 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-31 — Booked nights are lit: Places (`m15/s5-booked-nights-are-lit-places`)
+
+- **Result:** Places gets one row of chips, a Filter form, a single-column list beside the map, and the map frames once a picked label's assignments arrive.
+- **Verification:** Ran against b5d49df (pushed to origin/m15/s5-booked-nights-are-lit-places). Passed: scripts/app-tests PlacesAndListsUITests; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled YES -parallel-testing-worker-count 3 -only-testing:BrightLightsTests -only-testing:Bright; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
+- **Waits:** polls not counted for Sonnet; 112 requests, 13.8M input
+
 ## 2026-12-31 — Booked nights are lit: All Visits and Possible Bookings (`m15/s3-booked-nights-are-lit-all-visits`)
 
 - **Result:** All Visits shows each stay as its own card, with one row of equal-height days listing everything scheduled, booked evenings lit and a count of booked nights. Possible Bookings is three groups, Open now, Opening and Closing, each row led by a date tile with one control; Show everything and Passed are in the toolbar menu. WhatsOnScreen moved to its own file. No schema change.

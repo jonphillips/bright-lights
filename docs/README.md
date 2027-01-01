@@ -28,7 +28,7 @@
 - [M12 — When to come next](milestones/archive/M12-when-to-come-next.md)
 - [M13 — Crowd lists](milestones/archive/M13-crowd-lists.md)
 - [M14 — The trip and the season](milestones/archive/M14-the-trip-and-the-season.md)
-- [M15 — Booked nights are lit](milestones/M15-booked-nights-are-lit.md)
+- [M15 — Booked nights are lit](milestones/archive/M15-booked-nights-are-lit.md)
 - [Chat Access setup](chat-access-setup.md)
 - [Product brainstorm](BRAINSTORM.md)
 - [Event source survey](sources/SURVEY.md)
