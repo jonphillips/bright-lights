@@ -27,6 +27,22 @@ def regex_open(source, index):
     return (hashes, end - index + 1) if hashes and end < len(source) and source[end] == "/" else None
 
 
+def bare_regex_start(source, index):
+    if source[index] != "/" or source.startswith(("//", "/*"), index):
+        return False
+    previous = source[:index].rstrip()
+    if not previous: return True
+    if previous[-1] in "=([{,:;!&|?": return True
+    return re.search(r"\b(?:return|throw|yield|case|in)$", previous) is not None
+
+
+def delimiter_is_unescaped(source, index):
+    backslashes, cursor = 0, index - 1
+    while cursor >= 0 and source[cursor] == "\\":
+        backslashes += 1; cursor -= 1
+    return backslashes % 2 == 0
+
+
 def mask_literals(source):
     chars = list(source)
     state, block_depth, regex_hashes, index = "code", 0, 0, 0
@@ -49,6 +65,8 @@ def mask_literals(source):
                 for pos in range(index, index + opening_length):
                     if chars[pos] != "\n": chars[pos] = " "
                 state = "regex"; index += opening_length; continue
+            if char == "/" and bare_regex_start(source, index):
+                regex_hashes, state = 0, "regex"; index += 1; continue
             if char == '"':
                 start, context, opening_length = string_open(source, index)
                 strings.append(context)
@@ -84,11 +102,7 @@ def mask_literals(source):
             if char != "\n": chars[index] = " "
         elif state == "regex":
             closing = "/" + "#" * regex_hashes
-            if source.startswith("\\" + closing, index):
-                for pos in range(index, index + len(closing) + 1):
-                    if chars[pos] != "\n": chars[pos] = " "
-                index += len(closing) + 1; continue
-            if source.startswith(closing, index):
+            if source.startswith(closing, index) and delimiter_is_unescaped(source, index):
                 for pos in range(index, index + len(closing)):
                     if chars[pos] != "\n": chars[pos] = " "
                 state = "code"; index += len(closing); continue
@@ -151,6 +165,8 @@ def tests(source):
                 if char == "#" and regex_open(source, index):
                     regex_hashes, opening_length = regex_open(source, index)
                     state = "regex"; index += opening_length; continue
+                if char == "/" and bare_regex_start(source, index):
+                    regex_hashes, state = 0, "regex"; index += 1; continue
                 if char == '"':
                     _, context, opening_length = string_open(source, index)
                     strings.append(context); state = "string"; index += opening_length; continue
@@ -176,8 +192,8 @@ def tests(source):
                     continue
             elif state == "regex":
                 closing = "/" + "#" * regex_hashes
-                if source.startswith("\\" + closing, index): index += len(closing) + 1; continue
-                if source.startswith(closing, index): state = "code"; index += len(closing); continue
+                if source.startswith(closing, index) and delimiter_is_unescaped(source, index):
+                    state = "code"; index += len(closing); continue
             elif state == "string":
                 context = strings[-1]
                 interpolation, escaped_quote, closing_quote = string_markers(context)
