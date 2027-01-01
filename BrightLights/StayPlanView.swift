@@ -1087,6 +1087,7 @@ struct CalendarEventDetail: UIViewControllerRepresentable {
 /// The system editor adds an event to the calendar the user chooses. It needs no calendar access.
 struct BookingEventEditor: UIViewControllerRepresentable {
   let event: AppEvent
+  let calendarID: String
   let onFinish: @MainActor () -> Void
 
   func makeCoordinator() -> Coordinator { Coordinator(onFinish: onFinish) }
@@ -1100,6 +1101,9 @@ struct BookingEventEditor: UIViewControllerRepresentable {
     native.url = event.url
     native.notes = event.notes
     native.alarms = event.alarmOffsets.map { EKAlarm(relativeOffset: $0) }
+    if let calendar = store.calendar(withIdentifier: calendarID), calendar.allowsContentModifications {
+      native.calendar = calendar
+    }
     let controller = EKEventEditViewController()
     controller.eventStore = store
     controller.event = native

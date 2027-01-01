@@ -92,6 +92,7 @@ struct AppContainer: View {
   @Dependency(\.calendarWriter) private var calendarWriter
   @Dependency(\.date.now) private var dateNow
   @Shared(.appStorage("brightLightsBookingCalendar")) private var bookingCalendarID = ""
+  @Shared(.appStorage("brightLightsMyNewYorkCalendar")) private var myNewYorkCalendarID = ""
   @Shared(.appStorage("brightLightsBookingEventIdentifiers")) private var bookingEventIdentifiers = ""
 
   init() {
@@ -102,16 +103,18 @@ struct AppContainer: View {
 
   private var roundsBadgeCount: Int { RoundsProjection(sources: sources, stays: stays, now: .now).badgeCount }
   /// Everything the booking events are computed from: a change to any of it reconciles the calendar.
+  /// It holds the two settings, not the calendar they choose: finding that asks EventKit, too slow for every redraw.
   private struct BookingReconciliationKey: Equatable {
-    let calendarID: String
+    let bookingCalendarID: String
+    let myNewYorkCalendarID: String
     let places: [Place]
     let stays: [Stay]
     let planItems: [StayPlanItem]
     let outcomes: [TableOutcome]
   }
   private var bookingReconciliationKey: BookingReconciliationKey {
-    BookingReconciliationKey(calendarID: bookingCalendarID, places: places, stays: stays,
-      planItems: stayPlanItems, outcomes: tableOutcomes)
+    BookingReconciliationKey(bookingCalendarID: bookingCalendarID, myNewYorkCalendarID: myNewYorkCalendarID,
+      places: places, stays: stays, planItems: stayPlanItems, outcomes: tableOutcomes)
   }
 
   var body: some View {
@@ -201,15 +204,18 @@ struct AppContainer: View {
   @MainActor
   private func reconcileBookingCalendar() {
     guard calendarReader.hasFullAccess() else { return }
+    let calendarID = BookingReminderCalendarChoices.calendarID(
+      bookingCalendarID: bookingCalendarID, myNewYorkCalendarID: myNewYorkCalendarID,
+      calendars: calendarReader.calendars())
     let data = bookingEventIdentifiers.data(using: .utf8) ?? Data()
     var identifiers = (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
     let openings = StayOpenings(places: places, stays: stays, planItems: stayPlanItems, outcomes: tableOutcomes,
       now: dateNow)
-    let desired = bookingCalendarID.isEmpty
+    let desired = calendarID.isEmpty
       ? [] : BookingCalendarPlan.desired(openings: openings.pinned, tries: openings.tries, now: dateNow)
     do {
       try AppEventReconciler(writer: calendarWriter).reconcile(
-        desired: desired, calendarID: bookingCalendarID, now: dateNow, storedIdentifiers: &identifiers
+        desired: desired, calendarID: calendarID, now: dateNow, storedIdentifiers: &identifiers
       )
       if let data = try? JSONEncoder().encode(identifiers), let value = String(data: data, encoding: .utf8) {
         $bookingEventIdentifiers.withLock { $0 = value }
