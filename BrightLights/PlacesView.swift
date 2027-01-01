@@ -53,7 +53,10 @@ struct PlacesView: View {
   @State private var mapPressStartLocation: CGPoint?
   @State private var didOpenResponsivenessPlace = false
   @State private var activeLabelAssignments: [PlaceLabelAssignment] = []
+  /// Which label pick the map has been framed for: a new pick frames once its assignments load.
+  @State private var labelPickFraming = LabelPickFraming()
   @State private var errorMessage: String?
+  @Namespace private var mapScope
   @Shared(.appStorage("brightLightsPlaceKindFilter")) private var kindFilterRaw = PlaceFilter.Kind.all.rawValue
   @Shared(.appStorage("brightLightsPlaceMealFilter")) private var mealFilterRaw = PlaceFilter.MealChoice.any.rawValue
   @Shared(.appStorage("brightLightsPlaceOpenFilter")) private var openFilterRaw = ""
@@ -106,7 +109,6 @@ struct PlacesView: View {
     let assignedIDs = Set(allLabelAssignments.filter { placeIDs.contains($0.placeID) }.map(\.labelID))
     return placeLabels.filter { neighborhoodLabelIDs.contains($0.id) && assignedIDs.contains($0.id) }
   }
-  private var neighborhoodOrder: NeighborhoodLabelOrder { NeighborhoodFilter.order(neighborhoodLabels) }
   private var chosenNeighborhoodLabels: [PlaceLabel] {
     placeLabels.filter { neighborhoodLabelIDs.contains($0.id) && selectedLabelIDs.contains($0.id) }
   }
@@ -208,7 +210,6 @@ struct PlacesView: View {
   }
 
   private var chatBannerTitle: String {
-    if chatInbox.entries.isEmpty { return "From Chat · Recent" }
     if chatInbox.entries.count == 1, case let .places(_, _, url) = chatInbox.entries[0],
       let progress = chatInbox.matching.progress[url] {
       return "From Chat · \(MatchingProgress.short(done: progress.done, total: progress.total, toCheck: progress.toCheck))"
@@ -228,30 +229,12 @@ struct PlacesView: View {
       filteredPlaces: projection.filteredPlaces, cardPlace: openMapCardPlace
     )
     VStack(spacing: 0) {
-      if !isSearchingPlaces && (!chatInbox.entries.isEmpty || !chatInbox.recentRefreshes.isEmpty) {
-        Button {
-          if chatInbox.entries.count == 1 {
-            switch chatInbox.entries[0] {
-            case let .places(contract, _, url):
-              chatInbox.matching.prioritize(url)
-              selectedChatReview = ChatReviewRequest(places: contract, fileURL: url)
-            case let .refresh(contract, _, url): selectedChatReview = ChatReviewRequest(refresh: contract, fileURL: url)
-            case .unreadable: showingChatInbox = true
-            }
-          } else { showingChatInbox = true }
-        } label: {
-          Label(chatBannerTitle,
-            systemImage: "bubble.left.and.text.bubble.right")
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal)
-            .padding(.vertical, 10)
-            .background(Color.accentColor.opacity(0.10))
-        }
-        .buttonStyle(.plain)
-      }
-      if !isSearchingPlaces { filterBar }
       PlaceMapSplitView(place: openMapCardPlace, onClose: { destination = nil }, list: {
         VStack(spacing: 0) {
+          if !isSearchingPlaces {
+            if !chatInbox.entries.isEmpty { chatBanner }
+            filterChips
+          }
           if horizontalSizeClass == .compact {
             if !isSearchingPlaces {
               Picker("Places view", selection: $compactPresentation) {
@@ -275,13 +258,21 @@ struct PlacesView: View {
       query: $placeSearch))
     .background {
       if !assignmentQueryLabelIDs.isEmpty {
-        PlaceLabelAssignmentObserver(labelIDs: assignmentQueryLabelIDs) { assignments in
+        PlaceLabelAssignmentObserver(pick: selectedLabelIDs, labelIDs: assignmentQueryLabelIDs) { pick, assignments in
           activeLabelAssignments = assignments
+          if labelPickFraming.loaded(for: pick) { frameMap() }
         }
+        .id(selectedLabelIDs)
         .frame(width: 0, height: 0)
       }
     }
-    .onChange(of: framingKey, initial: true) { _, _ in frameMap() }
+    .onChange(of: framingKey, initial: true) { _, _ in
+      frameMap()
+    }
+    // A picked label narrows the list only once its assignments arrive; the observer frames then, once per pick.
+    .onChange(of: labelFilterRaw, initial: true) { _, _ in
+      if selectedLabelIDs.isEmpty { labelPickFraming.reset() }
+    }
     .onChange(of: households, initial: true) { _, _ in
       let states = withErrorReporting("Couldn't read household sharing.") {
         try database.read { db in try Household.sharingStates(in: db) }
@@ -354,6 +345,12 @@ struct PlacesView: View {
     }
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
+        Button("Filter", systemImage: hasNarrowingFilters ? "line.3.horizontal.decrease.circle.fill"
+          : "line.3.horizontal.decrease") { destination = .filters }
+          .popover(isPresented: filtersPresented) { filterForm }
+          .accessibilityIdentifier("place-filter-button")
+      }
+      ToolbarItem(placement: .primaryAction) {
         Button("Add place", systemImage: "plus") { mapsQuery = ""; destination = .search }
           .disabled(household == nil)
       }
@@ -385,23 +382,6 @@ struct PlacesView: View {
     ), titleVisibility: .visible) {
       Button("Delete place and visits", role: .destructive) { deletePlace(deletingPlace) }
       Button("Cancel", role: .cancel) { deletingPlace = nil }
-    }
-    .sheet(item: labelFilterDestination) { _ in
-      NavigationStack {
-        // Neighborhood has its own chip, so the sheet neither lists it nor clears it.
-        PlaceLabelFilterSheetContent(householdID: household?.id,
-          facets: placeFacets.filter { $0.seedKey != .neighborhood },
-          labels: placeLabels.filter { !neighborhoodLabelIDs.contains($0.id) },
-          selectedIDs: Binding(
-          get: { selectedLabelIDs.subtracting(neighborhoodLabelIDs) }, set: { value in
-            let kept = value.subtracting(neighborhoodLabelIDs).union(selectedLabelIDs.intersection(neighborhoodLabelIDs))
-            $labelFilterRaw.withLock { $0 = kept.sorted { $0.uuidString < $1.uuidString }.map(\.uuidString).joined(separator: ",") }
-          }
-        ))
-      }
-      #if os(iOS)
-      .presentationDetents([.medium, .large])
-      #endif
     }
     .alert("Places", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
       Button("OK", role: .cancel) { errorMessage = nil }
@@ -580,25 +560,6 @@ struct PlacesView: View {
     }
   }
 
-  private var apartmentChip: some View {
-    Menu {
-      Button("Off") { apartmentRadius = nil }
-      ForEach(NearRadius.allCases, id: \.self) { radius in
-        Button {
-          apartmentRadius = radius
-          #if os(iOS)
-          location.setNearRadius(nil)
-          #endif
-        } label: {
-          if apartmentRadius == radius { Label("Within \(radius.title)", systemImage: "checkmark") }
-          else { Text("Within \(radius.title)") }
-        }
-      }
-    } label: {
-      PlaceFilterMenuLabel(title: "Near the apartment", selected: apartmentRadius != nil, symbol: "house")
-    }.accessibilityIdentifier("places-near-apartment")
-  }
-
   #if os(iOS)
   private var nearMeChip: some View {
     Group {
@@ -644,140 +605,147 @@ struct PlacesView: View {
     $listFilterRaw.withLock { $0 = choice.storedValue }
   }
 
-  private var filterBar: some View {
-    VStack(alignment: .leading, spacing: 10) {
+  private var chatBanner: some View {
+    Button {
+      if chatInbox.entries.count == 1 {
+        switch chatInbox.entries[0] {
+        case let .places(contract, _, url):
+          chatInbox.matching.prioritize(url)
+          selectedChatReview = ChatReviewRequest(places: contract, fileURL: url)
+        case let .refresh(contract, _, url): selectedChatReview = ChatReviewRequest(refresh: contract, fileURL: url)
+        case .unreadable: showingChatInbox = true
+        }
+      } else { showingChatInbox = true }
+    } label: {
+      Label(chatBannerTitle, systemImage: "bubble.left.and.text.bubble.right")
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+        .background(Color.accentColor.opacity(0.10))
+    }
+    .buttonStyle(.plain)
+  }
+
+  private var activeChips: [PlaceFilter.ActiveChip] {
+    let chips = placeFilter.activeFilters(nearRadius: activeNearRadius, nearIsApartment: apartmentRadius != nil,
+      neighborhoodLabelIDs: neighborhoodLabelIDs,
+      neighborhoodName: NeighborhoodFilter.selectedName(chosenNeighborhoodLabels))
+    #if os(iOS)
+    // On the iPhone, Near me is always there and says its own radius; an apartment radius gets its chip.
+    if UIDevice.current.userInterfaceIdiom == .phone, apartmentRadius == nil { return chips.filter { $0.filter != .near } }
+    #endif
+    return chips
+  }
+
+  /// The kind, Near me on the iPhone, and each filter that's on; then the standing, full width.
+  private var filterChips: some View {
+    VStack(spacing: 10) {
       ScrollView(.horizontal) {
         HStack(spacing: 8) {
-          ForEach(PlaceFilter.Kind.allCases, id: \.self) { filter in
-            PlaceFilterChip(title: filter.title, symbol: filter.placeKind?.symbol, isSelected: kindFilter == filter) {
-              kindFilter = filter
+          kindMenu
+          #if os(iOS)
+          if UIDevice.current.userInterfaceIdiom == .phone { nearMeChip }
+          #endif
+          ForEach(activeChips) { chip in
+            Button { turnOff(chip.filter) } label: {
+              HStack(spacing: 6) {
+                Text(chip.title)
+                Image(systemName: "xmark").font(.caption2.weight(.bold))
+              }
+              .font(.subheadline.weight(.semibold))
+              .foregroundStyle(Color.accentColor)
+              .padding(.horizontal, 11).padding(.vertical, 7)
+              .background(Color.accentColor.opacity(0.2), in: Capsule())
             }
-            .accessibilityIdentifier("place-filter-kind-\(filter.rawValue)")
-            .accessibilityValue(kindFilter == filter ? "Selected" : "Not selected")
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(chip.title), turn off")
+            .accessibilityIdentifier("place-filter-chip-\(chip.id)")
           }
         }
         .padding(.horizontal)
       }
       .scrollIndicators(.hidden)
-      ScrollView(.horizontal) {
-        HStack(spacing: 8) {
-          #if os(iOS)
-          nearMeChip
-          #endif
-          if household?.apartment != nil { apartmentChip }
-          Picker("Standing", selection: Binding(get: { standingFilter }, set: { standingFilter = $0 })) {
-            ForEach(PlaceFilter.Standing.allCases, id: \.self) { filter in Text(filter.title).tag(filter) }
-          }
-          .pickerStyle(.segmented)
-          .fixedSize()
-          .accessibilityIdentifier("place-standing-filter")
-          if isFoodSelected {
-            Menu {
-              ForEach(PlaceFilter.MealChoice.allCases, id: \.self) { filter in
-                Button { mealFilter = filter } label: {
-                  if mealFilter == filter { Label(filter.title, systemImage: "checkmark") } else { Text(filter.title) }
-                }
-                .accessibilityIdentifier("place-filter-meal-choice-\(filter.rawValue)")
-              }
-            } label: {
-              PlaceFilterMenuLabel(title: PlaceFilter.ChipTitle.meal(mealFilter), selected: mealFilter != .any)
-            }
-            .accessibilityIdentifier("place-filter-meal-menu")
-          }
-          Menu {
-            Button { openDay = nil } label: { if openDay == nil { Label("Any", systemImage: "checkmark") } else { Text("Any") } }
-            Button { openDay = .today } label: { if openDay == .today { Label("Today", systemImage: "checkmark") } else { Text("Today") } }
-            Divider()
-            ForEach(PlaceFilter.OpenDay.weekdays, id: \.storedValue) { day in
-              Button { openDay = day } label: { if openDay == day { Label(day.title, systemImage: "checkmark") } else { Text(day.title) } }
-            }
-          } label: {
-            PlaceFilterMenuLabel(title: PlaceFilter.ChipTitle.open(openDay), selected: openDay != nil)
-          }
-          .accessibilityIdentifier("place-filter-open-menu")
-          Menu {
-            Button { setListFilter(.anyPlace) } label: {
-              if listChoice == .anyPlace { Label("Any place", systemImage: "checkmark") } else { Text("Any place") }
-            }
-            Button { setListFilter(.onAnyList) } label: {
-              if listChoice == .onAnyList { Label("On any list", systemImage: "checkmark") } else { Text("On any list") }
-            }
-            if !placeLists.isEmpty { Divider() }
-            ForEach(uniquePlaceLists.sorted { NameOrder.areInIncreasingOrder(PlaceListShortName.value(for: $0),
-              PlaceListShortName.value(for: $1)) }) { list in
-              Button { setListFilter(.list(list.id)) } label: {
-                let title = PlaceListShortName.value(for: list)
-                if case let .list(id) = listChoice, id == list.id { Label(title, systemImage: "checkmark") } else { Text(title) }
-              }
-            }
-          } label: {
-            PlaceFilterMenuLabel(title: PlaceFilter.ChipTitle.list(listChoice, lists: uniquePlaceLists), selected: listChoice != .anyPlace)
-          }
-          .accessibilityIdentifier("place-filter-list-menu")
-          if !neighborhoodLabels.isEmpty {
-            Menu {
-              Button { selectNeighborhood(nil) } label: {
-                if chosenNeighborhoodLabels.isEmpty { Label("Any", systemImage: "checkmark") } else { Text("Any") }
-              }
-              Divider()
-              ForEach(neighborhoodOrder.likely) { label in neighborhoodChoice(label) }
-              if !neighborhoodOrder.more.isEmpty {
-                Menu("More") {
-                  ForEach(neighborhoodOrder.more) { label in neighborhoodChoice(label) }
-                }
-              }
-            } label: {
-              PlaceFilterMenuLabel(title: NeighborhoodFilter.selectedName(chosenNeighborhoodLabels) ?? "Neighborhood",
-                selected: !chosenNeighborhoodLabels.isEmpty, symbol: "mappin.and.ellipse")
-            }
-            .accessibilityIdentifier("place-filter-neighborhood-menu")
-          }
-          let nonNeighborhoodIDs = selectedLabelIDs.subtracting(neighborhoodLabelIDs)
-          PlaceFilterChip(title: PlaceFilter.ChipTitle.labels(count: nonNeighborhoodIDs.count), symbol: "tag",
-            isSelected: !nonNeighborhoodIDs.isEmpty) { destination = .labelFilter }
-            .accessibilityIdentifier("place-filter-labels")
-          Menu {
-            Toggle("Not for us", isOn: Binding(get: { includesNotForUs }, set: { newValue in $includesNotForUs.withLock { $0 = newValue } }))
-              .accessibilityIdentifier("place-filter-not-for-us")
-            Toggle("Trying for a table", isOn: Binding(get: { onlyTryingForTable }, set: { value in $onlyTryingForTable.withLock { $0 = value } }))
-              .accessibilityIdentifier("place-filter-trying-for-table")
-            Toggle("Hide out of season", isOn: Binding(get: { hidesOutOfSeason }, set: { newValue in $hidesOutOfSeason.withLock { $0 = newValue } }))
-              .accessibilityIdentifier("place-filter-hide-out-of-season")
-          } label: {
-            PlaceFilterMenuLabel(title: PlaceFilter.ChipTitle.filters(includesNotForUs: includesNotForUs,
-              hidesOutOfSeason: hidesOutOfSeason, onlyTryingForTable: onlyTryingForTable), selected: includesNotForUs || hidesOutOfSeason || onlyTryingForTable,
-              symbol: "line.3.horizontal.decrease")
-          }
-          .accessibilityIdentifier("place-filter-toggles-menu")
-          if hasNarrowingFilters {
-            PlaceFilterChip(title: "Clear", symbol: "xmark", isSelected: false, outlined: true, action: clearNarrowingFilters)
-              .accessibilityIdentifier("place-filter-clear")
-          }
-        }
+      Picker("Standing", selection: Binding(get: { standingFilter }, set: { standingFilter = $0 })) {
+        ForEach(PlaceFilter.Standing.allCases, id: \.self) { filter in Text(filter.title).tag(filter) }
       }
-      .scrollIndicators(.hidden)
-      .padding(.horizontal, horizontalSizeClass == .regular ? 16 : 12)
+      .pickerStyle(.segmented)
+      .padding(.horizontal)
+      .accessibilityIdentifier("place-standing-filter")
     }
     .padding(.vertical, 10)
     .background(.bar)
     .overlay(alignment: .bottom) { Divider() }
   }
 
-  @ViewBuilder private func neighborhoodChoice(_ label: PlaceLabel) -> some View {
-    Button { selectNeighborhood(label.id) } label: {
-      if chosenNeighborhoodLabels.contains(where: { $0.id == label.id }) {
-        Label(label.name, systemImage: "checkmark")
-      } else { Text(label.name) }
+  private var kindMenu: some View {
+    Menu {
+      ForEach(PlaceFilter.Kind.allCases, id: \.self) { filter in
+        Button { kindFilter = filter } label: {
+          if kindFilter == filter { Label(filter.title, systemImage: "checkmark") } else { Text(filter.title) }
+        }
+        .accessibilityIdentifier("place-filter-kind-\(filter.rawValue)")
+      }
+    } label: {
+      PlaceFilterMenuLabel(title: kindFilter.title, selected: kindFilter != .all, symbol: kindFilter.placeKind?.symbol)
+    }
+    .accessibilityIdentifier("place-filter-kind-menu")
+  }
+
+  /// A chip's × turns off that one filter and leaves the rest as they were.
+  private func turnOff(_ filter: PlaceFilter.ActiveFilter) {
+    let off = placeFilter.turningOff(filter, neighborhoodLabelIDs: neighborhoodLabelIDs)
+    switch filter {
+    case .near:
+      apartmentRadius = nil
+      #if os(iOS)
+      location.setNearRadius(nil)
+      #endif
+    case .open: openDay = off.open
+    case .meal: mealFilter = off.meal
+    case .list: setListFilter(off.listChoice)
+    case .neighborhood, .labels:
+      $labelFilterRaw.withLock { $0 = off.selectedLabelIDs.sorted { $0.uuidString < $1.uuidString }.map(\.uuidString).joined(separator: ",") }
+    case .notForUs: $includesNotForUs.withLock { $0 = false }
+    case .outOfSeason: $hidesOutOfSeason.withLock { $0 = false }
+    case .tryingForTable: $onlyTryingForTable.withLock { $0 = false }
     }
   }
 
-  private func selectNeighborhood(_ labelID: UUID?) {
-    let selected = NeighborhoodFilter.selecting(labelID, neighborhoodIDs: neighborhoodLabelIDs, from: selectedLabelIDs)
-    $labelFilterRaw.withLock { $0 = selected.sorted { $0.uuidString < $1.uuidString }.map(\.uuidString).joined(separator: ",") }
+  private var filtersPresented: Binding<Bool> {
+    Binding(get: { if case .filters = destination { true } else { false } },
+      set: { if !$0, case .filters = destination { destination = nil } })
+  }
+
+  /// A popover needs a size of its own; a sheet (the iPhone, or a narrow iPad window) takes its detent's.
+  private var filtersOpenInPopover: Bool {
+    #if os(iOS)
+    UIDevice.current.userInterfaceIdiom != .phone && horizontalSizeClass != .compact
+    #else
+    true
+    #endif
+  }
+
+  private var filterForm: some View {
+    #if os(iOS)
+    PlaceFilterForm(
+      householdID: household?.id, hasApartment: household?.apartment != nil, apartmentRadius: $apartmentRadius,
+      location: location,
+      lists: uniquePlaceLists, facets: placeFacets, labels: placeLabels,
+      neighborhoodLabelIDs: neighborhoodLabelIDs, neighborhoodLabels: neighborhoodLabels,
+      canClear: hasNarrowingFilters || mealFilter != .any, isPopover: filtersOpenInPopover,
+      onClear: clearNarrowingFilters)
+    #else
+    PlaceFilterForm(
+      householdID: household?.id, hasApartment: household?.apartment != nil, apartmentRadius: $apartmentRadius,
+      lists: uniquePlaceLists, facets: placeFacets, labels: placeLabels,
+      neighborhoodLabelIDs: neighborhoodLabelIDs, neighborhoodLabels: neighborhoodLabels,
+      canClear: hasNarrowingFilters || mealFilter != .any, isPopover: filtersOpenInPopover,
+      onClear: clearNarrowingFilters)
+    #endif
   }
 
   private var hasNarrowingFilters: Bool {
-    mealFilter != .any || openDay != nil || listChoice != .anyPlace || !selectedLabelIDs.isEmpty
+    (isFoodSelected && mealFilter != .any) || openDay != nil || listChoice != .anyPlace || !selectedLabelIDs.isEmpty
       || includesNotForUs || hidesOutOfSeason || onlyTryingForTable || activeNearRadius != nil
   }
 
@@ -794,6 +762,28 @@ struct PlacesView: View {
     $hidesOutOfSeason.withLock { $0 = false }
     $onlyTryingForTable.withLock { $0 = false }
   }
+
+  #if os(iOS)
+  @ViewBuilder private var locationControl: some View {
+    switch location.state {
+    case .offered, .asking:
+      Button {
+        Task { await location.locationButtonTapped() }
+      } label: {
+        Image(systemName: "location")
+          .padding(10)
+          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+      }
+      .disabled(location.state == .asking)
+      .accessibilityLabel("Show my location")
+      .padding(.trailing, 10)
+    case .tracking:
+      MapUserLocationButton(scope: mapScope).padding(.trailing, 10)
+    case .withheld:
+      EmptyView()
+    }
+  }
+  #endif
 
   private func mapPane(places: [Place]) -> some View {
     VStack(spacing: 0) {
@@ -815,7 +805,7 @@ struct PlacesView: View {
         .background(.bar)
       }
       MapReader { proxy in
-        Map(position: $mapCamera, selection: $mapSelection) {
+        Map(position: $mapCamera, selection: $mapSelection, scope: mapScope) {
           #if os(iOS)
           if location.state == .tracking { UserAnnotation() }
           #endif
@@ -861,26 +851,8 @@ struct PlacesView: View {
             .annotationTitles(.hidden)
           }
         }
-        #if os(iOS)
-        .mapControls {
-          if location.state == .tracking { MapUserLocationButton() }
-        }
-        .overlay(alignment: .topTrailing) {
-          if location.state == .offered || location.state == .asking {
-            Button {
-              Task { await location.locationButtonTapped() }
-            } label: {
-              Image(systemName: "location")
-                .padding(10)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-            }
-            .disabled(location.state == .asking)
-            .accessibilityLabel("Show my location")
-            .padding(.trailing, 10)
-          }
-        }
-        #endif
         .modifier(MapPOIDetailModifier())
+        .ignoresSafeArea(.container, edges: horizontalSizeClass == .regular ? .top : [])
         .onMapCameraChange(frequency: .onEnd) { context in
           visibleMapRegion = context.region
           mapSearch.visibleRegionChanged(MapPlaceViewport(region: context.region))
@@ -917,11 +889,18 @@ struct PlacesView: View {
         }
         // Outside the drop-pin press, so holding on the field or a result never drops a pin.
         .safeAreaInset(edge: .top, spacing: 0) {
-          MapPlaceSearchOverlay(
-            search: mapSearch, places: householdPlaces, householdID: household?.id,
-            onSelect: selectMapSearchResult, onClear: dismissSearchMapPlace
-          )
+          VStack(spacing: 10) {
+            MapPlaceSearchOverlay(
+              search: mapSearch, places: householdPlaces, householdID: household?.id,
+              onSelect: selectMapSearchResult, onClear: dismissSearchMapPlace
+            )
+            #if os(iOS)
+            // Below the search field, in the safe area: the map runs up under the toolbar, its controls don't.
+            HStack { Spacer(); locationControl }
+            #endif
+          }
         }
+        .mapScope(mapScope)
       }
     }
     .overlay {
@@ -1068,11 +1047,6 @@ struct PlacesView: View {
       set: { if $0 == nil, case .search = destination { destination = nil } })
   }
 
-  private var labelFilterDestination: Binding<PlaceDestination?> {
-    Binding(get: { if case .labelFilter = destination { destination } else { nil } },
-      set: { if $0 == nil, case .labelFilter = destination { destination = nil } })
-  }
-
   private func selectedPin(_ place: Place) -> some View {
     VStack(spacing: -5) {
       Image(systemName: place.kind.symbol).font(.system(size: 21, weight: .semibold))
@@ -1156,7 +1130,7 @@ private struct PhonePlacesBar: ViewModifier {
 
   func body(content: Content) -> some View {
     #if os(iOS)
-    searchable(content).navigationBarTitleDisplayMode(isPhone ? .inline : .automatic)
+    searchable(content).navigationBarTitleDisplayMode(.inline)
     #else
     content
     #endif
@@ -1174,7 +1148,7 @@ private struct PhonePlacesBar: ViewModifier {
 
 private enum PlaceDestination: Identifiable {
   case search
-  case labelFilter
+  case filters
   case mapItem(MKMapItem)
   case searchMapItem(MapPlace)
   case dossier(Place.ID)
@@ -1183,7 +1157,7 @@ private enum PlaceDestination: Identifiable {
   var id: String {
     switch self {
     case .search: return "search"
-    case .labelFilter: return "label-filter"
+    case .filters: return "filters"
     case let .mapItem(item): return "map-item-\(ObjectIdentifier(item).hashValue)"
     case let .searchMapItem(place): return "search-map-item-\(place.id)"
     case let .dossier(placeID): return "dossier-\(placeID)"
@@ -1196,7 +1170,6 @@ private struct PlaceFilterChip: View {
   let title: String
   var symbol: String? = nil
   let isSelected: Bool
-  var outlined = false
   let action: () -> Void
 
   var body: some View {
@@ -1209,7 +1182,6 @@ private struct PlaceFilterChip: View {
       .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
       .padding(.horizontal, 11).padding(.vertical, 7)
       .background(isSelected ? Color.accentColor.opacity(0.2) : Color.primary.opacity(0.08), in: Capsule())
-      .overlay { if outlined { Capsule().strokeBorder(Color.red.opacity(0.5), lineWidth: 1) } }
     }
     .buttonStyle(.plain)
     .accessibilityValue(isSelected ? "Selected" : "Not selected")
@@ -1258,7 +1230,7 @@ private struct PlaceCheckSheetRowView: View {
   }
   var body: some View {
     HStack(spacing: 12) {
-      PlaceImageThumbnail(cover: cover, size: 44, symbol: row.place.kind.symbol)
+      PlaceImageThumbnail(cover: cover, size: 44, symbol: row.place.kind.symbol, isAccented: true)
       VStack(alignment: .leading, spacing: 3) {
         Text(row.place.name).font(.headline)
         if !row.listBadges.isEmpty { Text(row.listBadges.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary).lineLimit(2) }

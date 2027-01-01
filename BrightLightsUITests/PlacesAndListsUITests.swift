@@ -76,8 +76,9 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     expectation(for: switchedOn, evaluatedWith: toggle)
     waitForExpectations(timeout: 10)
     app.buttons["Close"].tap()
-    app.buttons["place-filter-toggles-menu"].tap()
-    app.descendants(matching: .any)["place-filter-trying-for-table"].tap()
+    app.buttons["place-filter-button"].tap()
+    tapToggle("place-filter-trying-for-table", in: app)
+    app.buttons["place-filter-done"].tap()
     XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
     XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Eagle Room")).firstMatch.exists)
   }
@@ -413,32 +414,81 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     assertPlaceSheetStaysOpen(mapPlaceTitle, in: app)
   }
 
+  private func element(_ id: String, in app: XCUIApplication) -> XCUIElement {
+    app.descendants(matching: .any)[id].firstMatch
+  }
+
+  private func tapToggle(_ id: String, in app: XCUIApplication) {
+    let toggle = app.switches[id]
+    XCTAssertTrue(toggle.waitForExistence(timeout: 10), app.debugDescription)
+    let inner = toggle.switches.firstMatch
+    (inner.exists ? inner : toggle).tap()
+  }
+
   func testPlaceFiltersClearNarrowingChoicesAndKeepKindAndStanding() {
     let app = launchSeededApp()
     selectSidebar("Places", in: app)
-    attachScreenshot("Places filter bar", from: app)
+    attachScreenshot("Places filter chips", from: app)
 
-    let food = app.buttons["place-filter-kind-food"]
-    XCTAssertTrue(food.waitForExistence(timeout: 10), app.debugDescription)
-    food.tap()
+    let kind = app.buttons["place-filter-kind-menu"]
+    XCTAssertTrue(kind.waitForExistence(timeout: 10), app.debugDescription)
+    kind.tap()
+    app.buttons["place-filter-kind-food"].tap()
     app.buttons["Everything"].tap()
-    app.buttons["place-filter-meal-menu"].tap()
-    app.buttons["place-filter-meal-choice-lunch"].tap()
-    app.buttons["place-filter-open-menu"].tap()
+    app.buttons["place-filter-button"].tap()
+    element("place-filter-meal-menu", in: app).tap()
+    app.buttons["Lunch"].tap()
+    element("place-filter-open-menu", in: app).tap()
     app.buttons["Today"].tap()
-    app.buttons["place-filter-toggles-menu"].tap()
-    app.descendants(matching: .any)["place-filter-not-for-us"].tap()
+    tapToggle("place-filter-not-for-us", in: app)
+    XCTAssertTrue(app.buttons["place-filter-chip-meal"].exists, app.debugDescription)
+    XCTAssertTrue(app.buttons["place-filter-chip-open"].exists, app.debugDescription)
+    XCTAssertTrue(app.buttons["place-filter-chip-notForUs"].exists, app.debugDescription)
 
     let clear = app.buttons["place-filter-clear"]
-    XCTAssertTrue(clear.waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertTrue(clear.isEnabled, app.debugDescription)
     clear.tap()
 
-    XCTAssertFalse(app.buttons["place-filter-clear"].exists, app.debugDescription)
-    XCTAssertTrue(app.buttons["place-filter-meal-menu"].label.contains("Meal"), app.debugDescription)
-    XCTAssertTrue(app.buttons["place-filter-open-menu"].label == "Open", app.debugDescription)
-    XCTAssertTrue(app.buttons["place-filter-toggles-menu"].label.contains("Filters"), app.debugDescription)
-    XCTAssertEqual(food.value as? String, "Selected", app.debugDescription)
+    XCTAssertTrue(app.buttons["place-filter-chip-meal"].waitForNonExistence(timeout: 5), app.debugDescription)
+    XCTAssertFalse(app.buttons["place-filter-chip-open"].exists, app.debugDescription)
+    XCTAssertFalse(app.buttons["place-filter-chip-notForUs"].exists, app.debugDescription)
+    XCTAssertFalse(app.buttons["place-filter-clear"].isEnabled, app.debugDescription)
+    app.buttons["place-filter-done"].tap()
+    XCTAssertTrue(kind.label.contains("Food"), app.debugDescription)
     XCTAssertTrue(app.buttons["Everything"].isSelected, app.debugDescription)
+  }
+
+  func testMapGoesToASavedNeighborhoodWhoseOnlyPlaceIsOffTheMap() {
+    let app = XCUIApplication()
+    // The saved neighborhood goes last, so it wins over the reset's empty one.
+    app.launchArguments = ["-BrightLightsNavigationUITest", "-BrightLightsFarNeighborhoodUITest"] + resetFilterArguments
+      + ["-brightLightsPlaceLabelFilter", "00000000-0000-4000-8000-000000000107"]
+    app.launch()
+    selectSidebar("Places", in: app)
+
+    let pin = app.maps.firstMatch.otherElements.matching(
+      NSPredicate(format: "identifier == 'VKPointFeature' AND label CONTAINS %@", "Fictional Far Test Place")
+    ).firstMatch
+    XCTAssertTrue(pin.waitForExistence(timeout: 15), app.debugDescription)
+    XCTAssertTrue(pin.isHittable, app.debugDescription)
+  }
+
+  func testAChipTurnsOffOnlyItsOwnFilter() {
+    let app = launchSeededApp()
+    selectSidebar("Places", in: app)
+    XCTAssertTrue(app.buttons["place-filter-button"].waitForExistence(timeout: 10), app.debugDescription)
+    app.buttons["place-filter-button"].tap()
+    tapToggle("place-filter-not-for-us", in: app)
+    tapToggle("place-filter-hide-out-of-season", in: app)
+    app.buttons["place-filter-done"].tap()
+
+    let notForUs = app.buttons["place-filter-chip-notForUs"]
+    let outOfSeason = app.buttons["place-filter-chip-outOfSeason"]
+    XCTAssertTrue(notForUs.waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertTrue(outOfSeason.exists, app.debugDescription)
+    notForUs.tap()
+    XCTAssertTrue(notForUs.waitForNonExistence(timeout: 5), app.debugDescription)
+    XCTAssertTrue(outOfSeason.exists, app.debugDescription)
   }
 
   func testNeighborhoodMenuFiltersPlacesWithoutCountingAsLabels() {
@@ -447,7 +497,8 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
 
     let otherPlace = app.staticTexts[otherPlaceTitle]
     XCTAssertTrue(otherPlace.waitForExistence(timeout: 10), app.debugDescription)
-    let neighborhood = app.buttons["place-filter-neighborhood-menu"]
+    app.buttons["place-filter-button"].tap()
+    let neighborhood = element("place-filter-neighborhood-menu", in: app)
     XCTAssertTrue(neighborhood.waitForExistence(timeout: 10), app.debugDescription)
     neighborhood.tap()
     XCTAssertTrue(app.buttons["Greenpoint"].waitForExistence(timeout: 5), app.debugDescription)
@@ -455,29 +506,30 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
 
     XCTAssertTrue(app.staticTexts[mapPlaceTitle].waitForExistence(timeout: 10), app.debugDescription)
     XCTAssertTrue(otherPlace.waitForNonExistence(timeout: 10), app.debugDescription)
-    XCTAssertEqual(app.buttons["place-filter-labels"].label, "Labels", app.debugDescription)
-    XCTAssertTrue(app.buttons["place-filter-clear"].exists, app.debugDescription)
+    XCTAssertTrue(app.buttons["place-filter-chip-neighborhood"].exists, app.debugDescription)
+    XCTAssertFalse(app.buttons["place-filter-chip-labels"].exists, app.debugDescription)
 
-    // The Labels sheet's Clear keeps the neighborhood choice.
-    app.buttons["place-filter-labels"].tap()
+    // The Labels page's Clear keeps the neighborhood choice.
+    element("place-filter-labels", in: app).tap()
     XCTAssertTrue(app.navigationBars["Labels"].waitForExistence(timeout: 10), app.debugDescription)
-    let sheetClear = app.buttons["label-filter-clear"]
-    for _ in 0..<8 where !sheetClear.exists { app.swipeUp() }
-    sheetClear.tap()
+    let pageClear = app.buttons["label-filter-clear"]
+    for _ in 0..<8 where !pageClear.exists { app.swipeUp() }
+    pageClear.tap()
     app.navigationBars["Labels"].buttons["Done"].tap()
     XCTAssertTrue(app.navigationBars["Labels"].waitForNonExistence(timeout: 10), app.debugDescription)
-    XCTAssertTrue(neighborhood.label.contains("Greenpoint"), app.debugDescription)
+    XCTAssertTrue(app.buttons["place-filter-chip-neighborhood"].label.contains("Greenpoint"), app.debugDescription)
     XCTAssertFalse(otherPlace.exists, app.debugDescription)
 
     app.buttons["place-filter-clear"].tap()
-    XCTAssertFalse(app.buttons["place-filter-clear"].exists, app.debugDescription)
+    XCTAssertTrue(app.buttons["place-filter-chip-neighborhood"].waitForNonExistence(timeout: 5), app.debugDescription)
     XCTAssertTrue(otherPlace.waitForExistence(timeout: 10), app.debugDescription)
   }
 
   func testListFilterSortsAlphabetically() {
     let app = launchSeededApp()
     selectSidebar("Places", in: app)
-    app.buttons["place-filter-list-menu"].tap()
+    app.buttons["place-filter-button"].tap()
+    element("place-filter-list-menu", in: app).tap()
 
     let alpha = app.buttons["Alpha"]
     let beta = app.buttons["Beta"]
@@ -492,10 +544,12 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
   func testApartmentFilterAndSettings() {
     let app = launchSeededApp(extraArguments: ["-BrightLightsApartmentUITest"])
     selectSidebar("Places", in: app)
-    let chip = app.buttons["places-near-apartment"]
-    XCTAssertTrue(chip.waitForExistence(timeout: 10), app.debugDescription)
-    chip.tap()
+    app.buttons["place-filter-button"].tap()
+    let picker = element("places-near-apartment", in: app)
+    XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
+    picker.tap()
     app.buttons["Within 1 mi"].tap()
+    app.buttons["place-filter-done"].tap()
     let first = app.staticTexts["Imaginary Zebra"]
     let second = app.staticTexts["Imaginary Mango"]
     let third = app.staticTexts["Imaginary Apple"]
@@ -505,16 +559,38 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     XCTAssertLessThan(first.frame.minY, second.frame.minY)
     XCTAssertLessThan(second.frame.minY, third.frame.minY)
     XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'ft' OR label CONTAINS 'mi'")).firstMatch.exists)
+    XCTAssertTrue(app.buttons["Within 1 mi of the apartment, turn off"].exists, app.debugDescription)
     selectSidebar("Settings", in: app)
     openSettingsPane("Household", in: app)
     XCTAssertTrue(app.descendants(matching: .any)["settings-apartment"].exists)
     XCTAssertTrue(app.staticTexts["12 Imaginary Lane"].exists)
   }
 
+  /// The map runs up under the toolbar on the iPad, so the button that asks for location is laid out below
+  /// the search field, not behind the toolbar. Before the fix its `minY` was the map's top, above the field.
+  func testShowMyLocationSitsBelowTheMapSearchField() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsLocationOfferedUITest"])
+    guard app.windows.firstMatch.horizontalSizeClass == .regular else { return }
+    selectSidebar("Places", in: app)
+    let search = app.textFields.matching(NSPredicate(format: "placeholderValue == %@", "Search places and Maps")).firstMatch
+    XCTAssertTrue(search.waitForExistence(timeout: 10), app.debugDescription)
+    let locate = app.buttons["Show my location"]
+    XCTAssertTrue(locate.waitForExistence(timeout: 10), app.debugDescription)
+    // `isHittable` is false for every element in the map pane here (the search field too), so check the layout.
+    XCTAssertTrue(locate.isEnabled, app.debugDescription)
+    XCTAssertTrue(app.windows.firstMatch.frame.contains(locate.frame), app.debugDescription)
+    XCTAssertGreaterThan(locate.frame.minY, search.frame.maxY, app.debugDescription)
+    // The tap reaches the location client: it's asked, says yes, and the offer gives way to the map's own button.
+    locate.tap()
+    XCTAssertTrue(locate.waitForNonExistence(timeout: 10), app.debugDescription)
+  }
+
   func testApartmentFilterAbsentWithoutApartment() {
     let app = launchSeededApp()
     selectSidebar("Places", in: app)
-    XCTAssertFalse(app.buttons["places-near-apartment"].exists)
+    app.buttons["place-filter-button"].tap()
+    XCTAssertTrue(app.buttons["place-filter-done"].waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertFalse(element("places-near-apartment", in: app).exists)
   }
 
   func testRefreshReviewNamesThePlaceItLeavesOut() {

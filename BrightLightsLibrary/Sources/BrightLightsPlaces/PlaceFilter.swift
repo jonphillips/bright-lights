@@ -16,13 +16,13 @@ public struct PlaceFilter: Equatable, Sendable {
       case let .list(id): lists.first(where: { $0.id == id }).map(PlaceListShortName.value(for:)) ?? "List"
       }
     }
-    public static func labels(count: Int) -> String { count == 0 ? "Labels" : "Labels \(count)" }
-    public static func filters(includesNotForUs: Bool, hidesOutOfSeason: Bool, onlyTryingForTable: Bool = false) -> String {
-      let count = [includesNotForUs, hidesOutOfSeason, onlyTryingForTable].filter { $0 }.count
-      return count == 0 ? "Filters" : "Filters \(count)"
+    /// Near me says only its radius; the apartment's says whose it is.
+    public static func near(_ radius: NearRadius, ofApartment: Bool) -> String {
+      ofApartment ? "Within \(radius.title) of the apartment" : "Within \(radius.title)"
     }
+    public static func labels(count: Int) -> String { count == 0 ? "Labels" : "Labels \(count)" }
   }
-  public enum OpenDay: Equatable, Sendable {
+  public enum OpenDay: Hashable, Sendable {
     case today
     case weekday(Weekday)
 
@@ -56,7 +56,7 @@ public struct PlaceFilter: Equatable, Sendable {
     }
   }
 
-  public enum ListChoice: Equatable, Sendable {
+  public enum ListChoice: Hashable, Sendable {
     case anyPlace
     case onAnyList
     case list(UUID)

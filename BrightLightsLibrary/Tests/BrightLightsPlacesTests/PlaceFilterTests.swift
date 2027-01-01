@@ -12,7 +12,6 @@ import Testing
     let other = makePlace(name: "Other", kind: .food)
     marked.triesForTableSince = Date(timeIntervalSince1970: 100)
     #expect(PlaceFilter(onlyTryingForTable: true).filtered([marked, other]).map(\.id) == [marked.id])
-    #expect(PlaceFilter.ChipTitle.filters(includesNotForUs: true, hidesOutOfSeason: false, onlyTryingForTable: true) == "Filters 2")
   }
 
   @Test func missingMealsCountRespectsTryingFilter() {

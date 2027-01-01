@@ -3,6 +3,13 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2026-12-31 — Booked nights are lit: Places (`m15/s5-booked-nights-are-lit-places`)
+
+- **Result:** Places gets one row of chips, a Filter form, a single-column list beside the map, and the map frames once a picked label's assignments arrive.
+- **Verification:** scripts/verify was green on e7977de: app unit tests, all 32 tests in PlacesAndListsUITests, package tests, lint, drift, and the macOS and iOS builds. 44a19f7 then changed only testShowMyLocationSitsBelowTheMapSearchField and its launch-argument setup; that test passed on its own and scripts/check-drift.sh passed again. The full class wasn't rerun. The off-map framing test failed with the fix off, and the location test failed on the old layout (button minY 86, search field maxY 127).
+- **Waits:** polls not counted for Sonnet; 112 requests, 13.8M input
+- **Owed:** M15 S5's device gate, in [device-passes.md](device-passes.md).
+
 ## 2026-12-31 — Booked nights are lit: All Visits and Possible Bookings (`m15/s3-booked-nights-are-lit-all-visits`)
 
 - **Result:** All Visits shows each stay as its own card, with one row of equal-height days listing everything scheduled, booked evenings lit and a count of booked nights. Possible Bookings is three groups, Open now, Opening and Closing, each row led by a date tile with one control; Show everything and Passed are in the toolbar menu. WhatsOnScreen moved to its own file. No schema change.

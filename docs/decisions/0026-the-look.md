@@ -70,5 +70,5 @@ blue gives. Text on `Lit` is above 9 in both. `Bulb` is above 3, enough for a gl
 
 - The app gets its first asset catalog and a small `Theme` file. Views name `Theme` colors, never hex.
 - `DayPalette` goes (ADR-0008 Amendment 6).
-- The mockups in [`docs/mockups/M15`](../milestones/M15-booked-nights-are-lit.md#the-mockups) are the spec for look. Where one
+- The mockups in [`docs/mockups/M15`](../milestones/archive/M15-booked-nights-are-lit.md#the-mockups) are the spec for look. Where one
   disagrees with a brief, the brief wins.
