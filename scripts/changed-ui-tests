@@ -4,109 +4,155 @@ import re
 import subprocess
 import sys
 
-def tests(source):
-    found = {}
-    matches = declarations(source)
-    for match in matches:
-        start = match.start("func")
-        brace = source.find("{", match.end())
-        if brace < 0:
-            continue
-        depth, i, state, block_depth, string_hashes = 0, brace, "code", 0, 0
-        interpolation_returns, interpolation_parens = [], []
-        while i < len(source):
-            char, pair = source[i], source[i:i + 2]
-            if state == "code":
-                if pair == "//": state = "line"; i += 2; continue
-                if pair == "/*": state = "block"; block_depth = 1; i += 2; continue
-                if char == '"':
-                    j = i - 1
-                    while j >= 0 and source[j] == "#": j -= 1
-                    string_hashes = i - j - 1
-                    state = "string"; i += 1; continue
-                if char == "{": depth += 1
-                elif char == "}":
-                    depth -= 1
-                    if depth == 0:
-                        found[match.group("name")] = source[start:i + 1]
-                        break
+
+def string_open(source, index):
+    start = index
+    while start > 0 and source[start - 1] == "#":
+        start -= 1
+    hashes = index - start
+    multiline = source.startswith('"""', index)
+    return start, (hashes, multiline), (3 if multiline else 1)
+
+
+def string_markers(context):
+    hashes, multiline = context
+    quote = '"""' if multiline else '"'
+    return "\\" + "#" * hashes + "(", "\\" + "#" * hashes + quote, quote + "#" * hashes
+
+
+def mask_literals(source):
+    chars = list(source)
+    state, block_depth, index = "code", 0, 0
+    strings, interpolation_parens = [], []
+    while index < len(source):
+        pair, char = source[index:index + 2], source[index]
+        if state == "code":
+            if pair == "//":
+                state = "line"
+                chars[index:index + 2] = "  "
+                index += 2
+                continue
+            if pair == "/*":
+                state, block_depth = "block", 1
+                chars[index:index + 2] = "  "
+                index += 2
+                continue
+            if char == '"':
+                start, context, opening_length = string_open(source, index)
+                strings.append(context)
+                for pos in range(start, index + opening_length):
+                    if chars[pos] != "\n": chars[pos] = " "
+                state = "string"
+                index += opening_length
+                continue
+            if strings:
+                if char != "\n": chars[index] = " "
                 if interpolation_parens:
                     if char == "(": interpolation_parens[-1] += 1
                     elif char == ")":
                         interpolation_parens[-1] -= 1
                         if interpolation_parens[-1] == 0:
                             interpolation_parens.pop()
-                            state = interpolation_returns.pop()
-            elif state == "line":
-                if char == "\n": state = "code"
-            elif state == "block":
-                if pair == "/*": block_depth += 1; i += 2; continue
-                if pair == "*/":
-                    block_depth -= 1; i += 2
-                    if block_depth == 0: state = "code"
-                    continue
-            elif state == "string":
-                interpolation = "\\" + "#" * string_hashes + "("
-                ending = '"' + "#" * string_hashes
-                if source.startswith(interpolation, i):
-                    interpolation_returns.append("string")
-                    interpolation_parens.append(1)
-                    state = "code"; i += len(interpolation); continue
-                if string_hashes == 0 and char == "\\": i += 2; continue
-                if source.startswith(ending, i): state = "code"; i += len(ending); continue
-            i += 1
-    return found
+                            state = "string"
+        elif state == "line":
+            if char == "\n": state = "code"
+            else: chars[index] = " "
+        elif state == "block":
+            if pair == "/*":
+                block_depth += 1
+                chars[index:index + 2] = "  "
+                index += 2
+                continue
+            if pair == "*/":
+                block_depth -= 1
+                chars[index:index + 2] = "  "
+                index += 2
+                if block_depth == 0: state = "code"
+                continue
+            if char != "\n": chars[index] = " "
+        elif state == "string":
+            context = strings[-1]
+            interpolation, escaped_quote, closing_quote = string_markers(context)
+            if source.startswith(interpolation, index):
+                for pos in range(index, index + len(interpolation)):
+                    if chars[pos] != "\n": chars[pos] = " "
+                interpolation_parens.append(1)
+                state = "code"
+                index += len(interpolation)
+                continue
+            if escaped_quote and source.startswith(escaped_quote, index):
+                for pos in range(index, index + len(escaped_quote)):
+                    if chars[pos] != "\n": chars[pos] = " "
+                index += len(escaped_quote)
+                continue
+            if source.startswith(closing_quote, index):
+                for pos in range(index, index + len(closing_quote)):
+                    if chars[pos] != "\n": chars[pos] = " "
+                strings.pop()
+                state = "code"
+                index += len(closing_quote)
+                continue
+            if char != "\n": chars[index] = " "
+        index += 1
+    return "".join(chars)
 
 
 def declarations(source):
-    declaration_source = mask_comments(source)
     modifiers = r"(?:(?:private|fileprivate|internal|public|open|final|override|static|class|nonisolated|isolated)[ \t]+)*"
     attributes = r"(?:@[A-Za-z_][A-Za-z0-9_]*(?:\([^)]*\))?[ \t]+)*"
     declaration = r"(?m)^[ \t]*" + attributes + modifiers + r"(?P<func>func)[ \t]+(?P<name>test\w+)[ \t]*\(\s*\)"
-    return list(re.finditer(declaration, declaration_source))
+    return list(re.finditer(declaration, mask_literals(source)))
 
 
-def mask_comments(source):
-    chars = list(source)
-    state, depth, i = "code", 0, 0
-    interpolation_parens, string_hashes = [], 0
-    while i < len(source):
-        pair, char = source[i:i + 2], source[i]
-        if state == "code":
-            if pair == "//": state = "line"; chars[i:i + 2] = "  "; i += 2; continue
-            if pair == "/*": state = "block"; depth = 1; chars[i:i + 2] = "  "; i += 2; continue
-            if char == '"':
-                j = i - 1
-                while j >= 0 and source[j] == "#": j -= 1
-                string_hashes = i - j - 1
-                state = "string"
-            if interpolation_parens:
-                if char == "(": interpolation_parens[-1] += 1
-                elif char == ")":
-                    interpolation_parens[-1] -= 1
-                    if interpolation_parens[-1] == 0:
-                        interpolation_parens.pop()
-                        state = "string"
-        elif state == "line":
-            if char == "\n": state = "code"
-            else: chars[i] = " "
-        elif state == "block":
-            if pair == "/*": depth += 1; chars[i:i + 2] = "  "; i += 2; continue
-            if pair == "*/":
-                depth -= 1; chars[i:i + 2] = "  "; i += 2
-                if depth == 0: state = "code"
-                continue
-            if char != "\n": chars[i] = " "
-        elif state == "string":
-            interpolation = "\\" + "#" * string_hashes + "("
-            ending = '"' + "#" * string_hashes
-            if source.startswith(interpolation, i):
-                interpolation_parens.append(1)
-                state = "code"; i += len(interpolation); continue
-            if string_hashes == 0 and char == "\\": i += 2; continue
-            if source.startswith(ending, i): state = "code"; i += len(ending); continue
-        i += 1
-    return "".join(chars)
+def tests(source):
+    found = {}
+    for match in declarations(source):
+        start = match.start("func")
+        brace = source.find("{", match.end())
+        if brace < 0:
+            continue
+        depth, block_depth, index, state = 0, 0, brace, "code"
+        strings, interpolation_parens = [], []
+        while index < len(source):
+            pair, char = source[index:index + 2], source[index]
+            if state == "code":
+                if pair == "//": state = "line"; index += 2; continue
+                if pair == "/*": state, block_depth = "block", 1; index += 2; continue
+                if char == '"':
+                    _, context, opening_length = string_open(source, index)
+                    strings.append(context); state = "string"; index += opening_length; continue
+                if char == "{": depth += 1
+                elif char == "}":
+                    depth -= 1
+                    if depth == 0:
+                        found[match.group("name")] = source[start:index + 1]
+                        break
+                if strings and interpolation_parens:
+                    if char == "(": interpolation_parens[-1] += 1
+                    elif char == ")":
+                        interpolation_parens[-1] -= 1
+                        if interpolation_parens[-1] == 0:
+                            interpolation_parens.pop(); state = "string"
+            elif state == "line":
+                if char == "\n": state = "code"
+            elif state == "block":
+                if pair == "/*": block_depth += 1; index += 2; continue
+                if pair == "*/":
+                    block_depth -= 1; index += 2
+                    if block_depth == 0: state = "code"
+                    continue
+            elif state == "string":
+                context = strings[-1]
+                interpolation, escaped_quote, closing_quote = string_markers(context)
+                if source.startswith(interpolation, index):
+                    interpolation_parens.append(1); state = "code"; index += len(interpolation); continue
+                if escaped_quote and source.startswith(escaped_quote, index):
+                    index += len(escaped_quote); continue
+                if source.startswith(closing_quote, index):
+                    strings.pop(); state = "code"; index += len(closing_quote); continue
+                if context[0] == 0 and char == "\\": index += 2; continue
+            index += 1
+    return found
 
 
 if len(sys.argv) > 1 and sys.argv[1] == "--declares":
@@ -125,10 +171,7 @@ tracked = subprocess.run(
 
 
 def read_at_base(path):
-    return subprocess.run(
-        ["git", "show", f"{base}:{path}"],
-        check=True, text=True, capture_output=True,
-    ).stdout
+    return subprocess.run(["git", "show", f"{base}:{path}"], check=True, text=True, capture_output=True).stdout
 
 
 all_previous = {}
