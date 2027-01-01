@@ -9,4 +9,3 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [booking-reminders-calendar](booking-reminders-calendar.md) | ADR-0018 D11, ADR-0025 Amendment 1 | Ready |

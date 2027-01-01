@@ -3,7 +3,7 @@
 Status: Ready
 Summary: Reminders to book a restaurant go on your My New York calendar instead of one you share with Wendy. Booking reminders follows that setting, moves the reminders it already made, and stops asking for a calendar of its own. Add to Calendar on a Possible Bookings row starts on that calendar too. With no My New York calendar, both work as they do today. Nothing synced changes.
 
-**Implements:** [ADR-0018](../decisions/0018-chat-refreshes-places.md) D11 and [ADR-0025](../decisions/0025-try-for-a-table.md) Amendment 1 D3, as amended 2027-01-01.
+**Implements:** [ADR-0018](../../decisions/0018-chat-refreshes-places.md) D11 and [ADR-0025](../../decisions/0025-try-for-a-table.md) Amendment 1 D3, as amended 2027-01-01.
 
 - [ ] One dispatch, one PR.
 
