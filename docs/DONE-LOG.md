@@ -3,6 +3,17 @@
 History, newest first. The PR that completes a dispatch adds its entry naming its branch
 (jon-platform ADR-0005 D5). No dispatch reads this file.
 
+## 2027-01-01 — Device passes pruned (`plan/smaller-ui-test-classes`)
+
+- **Result:** 23 gates were owed, over the 20 that requires a prune. 20 remain. No feel gate is 21 days old yet: places-dossier and
+  near-me lapse on 2027-01-05, settings-panes on 01-06, and when-to-come-next, several-lists and one-review on 01-09.
+- **Replaced:** M14, by M15 S1 to S4, which redrew the trip and All Visits. Its one step that still holds, a pin's bar on the iPhone, moved there.
+- **Merged:** M15 S1 to S4 into one line, since they need the same build and devices. phone-tabs-and-search into the two M15 lines, by screen.
+- **Changed because the app did:** places-dossier loses its filter-framing step, which M15 S5 covers. booked-and-list-names counts booked nights.
+- **Setup steps done:** a `cktool` export on 2027-01-01 shows `attendsAt` and `publisherIcon`, with their companion fields, in Production. Build 266 (7800e4f) is on
+  TestFlight, and the mini has 1ef2b11. One step replaces them: a build with M15.
+- **Verification:** Docs only, nothing to build. No gate was marked passed.
+
 ## 2026-12-31 — Booked nights are lit: Places (`m15/s5-booked-nights-are-lit-places`)
 
 - **Result:** Places gets one row of chips, a Filter form, a single-column list beside the map, and the map frames once a picked label's assignments arrive.
