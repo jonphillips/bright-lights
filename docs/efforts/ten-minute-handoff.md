@@ -27,7 +27,8 @@ is that a UI test the change broke without touching it shows up the next morning
 
 ## 3. Docs
 
-`docs/verification.md` says what `verify` runs now, that the nightly is the only full UI run, and that the executor doesn't run a whole class before handoff. Replace the sentences this changes;
+`docs/verification.md` says what `verify` runs now, that the nightly is the only full UI run, and that the executor doesn't run a whole class before handoff. The same goes for the reviewer: `scripts/verify`
+at most, never extra UI-test classes (it ran them by hand on #263 and #266). Replace the sentences this changes;
 the file ends up no longer than it is today.
 
 **Tests,** in `scripts/tests/verify.sh`, with `xcodebuild` and `xcrun` stubbed so no simulator starts: a single test; an unknown test in a known class; a new test; an edited one; a moved,
