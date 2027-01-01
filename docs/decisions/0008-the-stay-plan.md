@@ -18,6 +18,9 @@ plan for the current or next stay, with a map colored by day; Stays is the seaso
 *Amended 2026-12-30 (Amendment 5, below, proposed): Stays is now **All Visits** and Coming up is **Possible Bookings**, which no longer
 lists the stays. Anything on the calendar during a stay counts as booked.*
 
+*Amended 2027-01-01 (Amendment 7, below, proposed): what we kept shows by name on All Visits, and on Possible Bookings when no visit covers it;
+All Visits shows the weeks at home; with a day picked, the map's pins say the time.*
+
 ## Context
 
 Jon wants a calendar view of an upcoming stay that can hold things to do as well as shows, and he doesn't want to
@@ -384,3 +387,41 @@ day colors: orange and yellow are two of them. Looking at the screens for it als
 - **Two lines a day, then "+N more",** led by what lights the night. This amendment's first draft. It kept the boxes short by hiding
   the plan, and the plan is what the overview is for.
 - **"4 dinners".** Shows and dinners both fill a night, which is what the count is for.
+
+## Amendment 7 — what we kept, and the weeks at home (proposed 2027-01-01)
+
+### Context
+
+Jon, 2027-01-01, after using M15:
+
+- "If I keep an event but it does not occur during a planned visit, it just kind of disappears." It does: once a stay is entered, only Show
+  everything still lists it, and only for 60 days ahead.
+- "If I went to the trouble to keep an event as an option, I'd like to see it there without having to click," on All Visits, knowing it makes
+  the days taller.
+- All Visits doesn't show "how many weeks are at home … The goal is to feel good that we are not travelling all the time."
+- Pins that all say the day in blue will confuse "if more things are booked, like dinner before a show".
+
+On 2026-12-10 he wanted events we'll be away for to "go away". A group at the end of Possible Bookings, out of the way of what needs doing, answers both.
+
+### Decision
+
+1. **Possible Bookings ends with Not during a visit:** every listing we kept, marked interested or booked that's still to come and that no
+   stay covers, by date, however far ahead. One near a stay says so ("2 days after Feb 23–Mar 1"), since a longer stay would catch it. This adds a
+   fourth group to Amendment 6 D9's three.
+2. **A day on All Visits names its options,** under the word Options, after what's scheduled. This replaces Amendment 6 D3's "N options" on the day. The
+   stay's line keeps its count. What's on all week, and what's on if we stay a day longer, get a line under the days.
+3. **The weeks between visits are on All Visits, one small row each,** with a dot for each day, filled at home and hollow away. A week says Home or names its
+   trip. Above them: "33 of 38 days at home". This replaces the line for each trip.
+4. **Home means no trip on the shared calendar.** When that calendar can't be read there are no weeks, because we'd be guessing.
+5. **With a day picked, its pins say when:** "6:15 PM", "8 PM", or the meal. With All days they keep the weekday (Amendment 6 D5), since there the question is
+   which day. Pins stay night blue.
+6. **A booked show is pinned at its venue,** from the source registry (ADR-0024), when its calendar event has no location. Dinner was on the map and the show after
+   it wasn't. Options still aren't pinned.
+
+### Considered and rejected
+
+- **Bringing back a color per day.** Dinner and the show after it are on the same day, so they'd be the same color.
+- **The weekday and the time on every pin.** "Tue 7:30 PM" is more than twice as wide as "Tue", and a week's pins would cover each other.
+- **Numbered pins.** Amendment 4 D4 still holds. A time says the order without promising one we didn't plan.
+- **"5 weeks at home" above the weeks.** Visits start and end midweek, so a count of weeks needs a rule for the partial ones. Days don't.
+- **A "Would go, but away" reaction.** Nothing needs it yet: these show in one place, and Pass still takes one off.
