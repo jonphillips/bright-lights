@@ -559,10 +559,27 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     XCTAssertLessThan(first.frame.minY, second.frame.minY)
     XCTAssertLessThan(second.frame.minY, third.frame.minY)
     XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'ft' OR label CONTAINS 'mi'")).firstMatch.exists)
+    XCTAssertTrue(app.buttons["Within 1 mi of the apartment, turn off"].exists, app.debugDescription)
     selectSidebar("Settings", in: app)
     openSettingsPane("Household", in: app)
     XCTAssertTrue(app.descendants(matching: .any)["settings-apartment"].exists)
     XCTAssertTrue(app.staticTexts["12 Imaginary Lane"].exists)
+  }
+
+  /// The map runs up under the toolbar on the iPad, so the button that asks for location is laid out below
+  /// the search field, not behind the toolbar. Before the fix its `minY` was the map's top, above the field.
+  func testShowMyLocationSitsBelowTheMapSearchField() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsLocationOfferedUITest"])
+    guard app.windows.firstMatch.horizontalSizeClass == .regular else { return }
+    selectSidebar("Places", in: app)
+    let search = app.textFields.matching(NSPredicate(format: "placeholderValue == %@", "Search places and Maps")).firstMatch
+    XCTAssertTrue(search.waitForExistence(timeout: 10), app.debugDescription)
+    let locate = app.buttons["Show my location"]
+    XCTAssertTrue(locate.waitForExistence(timeout: 10), app.debugDescription)
+    // `isHittable` is false for every element in the map pane here (the search field too), so check the layout.
+    XCTAssertTrue(locate.isEnabled, app.debugDescription)
+    XCTAssertTrue(app.windows.firstMatch.frame.contains(locate.frame), app.debugDescription)
+    XCTAssertGreaterThan(locate.frame.minY, search.frame.maxY, app.debugDescription)
   }
 
   func testApartmentFilterAbsentWithoutApartment() {

@@ -41,6 +41,8 @@ import Testing
     #expect(chips(PlaceFilter(hidesOutOfSeason: true)).map(\.filter) == [.outOfSeason])
     #expect(chips(PlaceFilter(onlyTryingForTable: true)).map(\.filter) == [.tryingForTable])
     #expect(PlaceFilter().activeFilters(nearRadius: .mile).map(\.title) == ["Within 1 mi"])
+    #expect(PlaceFilter().activeFilters(nearRadius: .mile, nearIsApartment: true).map(\.title)
+      == ["Within 1 mi of the apartment"])
   }
 
   @Test func allOnComeInTheFixedOrder() {

@@ -22,17 +22,21 @@ struct PlaceLabelFilterSheetContent: View {
 }
 
 struct PlaceLabelAssignmentObserver: View {
-  let onChange: ([PlaceLabelAssignment]) -> Void
+  /// Reports the pick it loaded for with its rows, on the first load and on every change, even when the rows
+  /// are empty or equal to the last pick's. The caller gives the view the pick as its `.id`, so a new pick always loads afresh.
+  let pick: Set<UUID>
+  let onChange: (Set<UUID>, [PlaceLabelAssignment]) -> Void
   @FetchAll(PlaceLabelAssignment.none) private var assignments: [PlaceLabelAssignment]
 
-  init(labelIDs: Set<UUID>, onChange: @escaping ([PlaceLabelAssignment]) -> Void) {
+  init(pick: Set<UUID>, labelIDs: Set<UUID>, onChange: @escaping (Set<UUID>, [PlaceLabelAssignment]) -> Void) {
+    self.pick = pick
     self.onChange = onChange
     _assignments = FetchAll(PlaceLabelAssignment.where { $0.labelID.in(labelIDs) })
   }
 
   var body: some View {
     Color.clear
-      .onChange(of: assignments, initial: true) { _, assignments in onChange(assignments) }
+      .onChange(of: assignments, initial: true) { _, assignments in onChange(pick, assignments) }
   }
 }
 

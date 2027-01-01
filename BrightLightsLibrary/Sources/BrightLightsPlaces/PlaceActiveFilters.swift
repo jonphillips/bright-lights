@@ -17,12 +17,16 @@ extension PlaceFilter {
   /// The filters that are on, in a fixed order, titled by `ChipTitle`. The kind and the standing aren't here:
   /// they have their own controls. `nearRadius` is the radius picked, which can be set before a place to
   /// measure from is known. `neighborhoodLabelIDs` is every neighborhood label, so a neighborhood isn't
-  /// counted as a label; `neighborhoodName` is what the chosen one is called.
+  /// counted as a label; `neighborhoodName` is what the chosen one is called. `nearIsApartment` says the
+  /// radius is measured from the apartment rather than from the device.
   public func activeFilters(
-    nearRadius: NearRadius? = nil, neighborhoodLabelIDs: Set<UUID> = [], neighborhoodName: String? = nil
+    nearRadius: NearRadius? = nil, nearIsApartment: Bool = false, neighborhoodLabelIDs: Set<UUID> = [],
+    neighborhoodName: String? = nil
   ) -> [ActiveChip] {
     var chips: [ActiveChip] = []
-    if let radius = nearRadius ?? near?.radius { chips.append(ActiveChip(filter: .near, title: "Within \(radius.title)")) }
+    if let radius = nearRadius ?? near?.radius {
+      chips.append(ActiveChip(filter: .near, title: ChipTitle.near(radius, ofApartment: nearIsApartment)))
+    }
     if let open { chips.append(ActiveChip(filter: .open, title: ChipTitle.open(open))) }
     if kind == .food, meal != .any { chips.append(ActiveChip(filter: .meal, title: ChipTitle.meal(meal))) }
     if listChoice != .anyPlace { chips.append(ActiveChip(filter: .list, title: ChipTitle.list(listChoice, lists: lists))) }

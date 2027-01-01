@@ -16,6 +16,10 @@ public struct PlaceFilter: Equatable, Sendable {
       case let .list(id): lists.first(where: { $0.id == id }).map(PlaceListShortName.value(for:)) ?? "List"
       }
     }
+    /// Near me says only its radius; the apartment's says whose it is.
+    public static func near(_ radius: NearRadius, ofApartment: Bool) -> String {
+      ofApartment ? "Within \(radius.title) of the apartment" : "Within \(radius.title)"
+    }
     public static func labels(count: Int) -> String { count == 0 ? "Labels" : "Labels \(count)" }
   }
   public enum OpenDay: Hashable, Sendable {

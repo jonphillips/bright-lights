@@ -47,6 +47,12 @@ struct BrightLightsApp: App {
           if ProcessInfo.processInfo.arguments.contains(where: {
             $0.hasPrefix("-BrightLights") && ($0.hasSuffix("UITest") || $0 == "-BrightLightsNavigationCrashTest")
           }) {
+            #if os(iOS)
+              if ProcessInfo.processInfo.arguments.contains("-BrightLightsLocationOfferedUITest") {
+                $0.locationClient = LocationClient(
+                  authorization: { .notDetermined }, updates: { AsyncStream { $0.finish() } })
+              }
+            #endif
             if ProcessInfo.processInfo.arguments.contains("-BrightLightsCalendarUITest") {
               var reader = CalendarReader.testValue
               reader.calendars = {

@@ -53,9 +53,10 @@ struct PlacesView: View {
   @State private var mapPressStartLocation: CGPoint?
   @State private var didOpenResponsivenessPlace = false
   @State private var activeLabelAssignments: [PlaceLabelAssignment] = []
-  /// A label was picked and its assignments haven't arrived, so the list can't be framed yet.
-  @State private var framingAwaitsAssignments = false
+  /// Which label pick the map has been framed for: a new pick frames once its assignments load.
+  @State private var labelPickFraming = LabelPickFraming()
   @State private var errorMessage: String?
+  @Namespace private var mapScope
   @Shared(.appStorage("brightLightsPlaceKindFilter")) private var kindFilterRaw = PlaceFilter.Kind.all.rawValue
   @Shared(.appStorage("brightLightsPlaceMealFilter")) private var mealFilterRaw = PlaceFilter.MealChoice.any.rawValue
   @Shared(.appStorage("brightLightsPlaceOpenFilter")) private var openFilterRaw = ""
@@ -257,22 +258,20 @@ struct PlacesView: View {
       query: $placeSearch))
     .background {
       if !assignmentQueryLabelIDs.isEmpty {
-        PlaceLabelAssignmentObserver(labelIDs: assignmentQueryLabelIDs) { assignments in
+        PlaceLabelAssignmentObserver(pick: selectedLabelIDs, labelIDs: assignmentQueryLabelIDs) { pick, assignments in
           activeLabelAssignments = assignments
+          if labelPickFraming.loaded(for: pick) { frameMap() }
         }
+        .id(selectedLabelIDs)
         .frame(width: 0, height: 0)
       }
     }
     .onChange(of: framingKey, initial: true) { _, _ in
       frameMap()
     }
-    // A picked label narrows the list only once its assignments arrive, so frame then; only a new pick waits.
-    .onChange(of: labelFilterRaw, initial: true) { _, _ in framingAwaitsAssignments = !selectedLabelIDs.isEmpty }
-    .onChange(of: activeLabelAssignments) { _, assignments in
-      guard framingAwaitsAssignments, !assignments.isEmpty,
-        assignments.allSatisfy({ assignmentQueryLabelIDs.contains($0.labelID) }) else { return }
-      framingAwaitsAssignments = false
-      frameMap()
+    // A picked label narrows the list only once its assignments arrive; the observer frames then, once per pick.
+    .onChange(of: labelFilterRaw, initial: true) { _, _ in
+      if selectedLabelIDs.isEmpty { labelPickFraming.reset() }
     }
     .onChange(of: households, initial: true) { _, _ in
       let states = withErrorReporting("Couldn't read household sharing.") {
@@ -628,7 +627,8 @@ struct PlacesView: View {
   }
 
   private var activeChips: [PlaceFilter.ActiveChip] {
-    let chips = placeFilter.activeFilters(nearRadius: activeNearRadius, neighborhoodLabelIDs: neighborhoodLabelIDs,
+    let chips = placeFilter.activeFilters(nearRadius: activeNearRadius, nearIsApartment: apartmentRadius != nil,
+      neighborhoodLabelIDs: neighborhoodLabelIDs,
       neighborhoodName: NeighborhoodFilter.selectedName(chosenNeighborhoodLabels))
     #if os(iOS)
     // On the iPhone, Near me is always there and says its own radius; an apartment radius gets its chip.
@@ -763,6 +763,28 @@ struct PlacesView: View {
     $onlyTryingForTable.withLock { $0 = false }
   }
 
+  #if os(iOS)
+  @ViewBuilder private var locationControl: some View {
+    switch location.state {
+    case .offered, .asking:
+      Button {
+        Task { await location.locationButtonTapped() }
+      } label: {
+        Image(systemName: "location")
+          .padding(10)
+          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+      }
+      .disabled(location.state == .asking)
+      .accessibilityLabel("Show my location")
+      .padding(.trailing, 10)
+    case .tracking:
+      MapUserLocationButton(scope: mapScope).padding(.trailing, 10)
+    case .withheld:
+      EmptyView()
+    }
+  }
+  #endif
+
   private func mapPane(places: [Place]) -> some View {
     VStack(spacing: 0) {
       if let candidate = pendingMapPlace {
@@ -783,7 +805,7 @@ struct PlacesView: View {
         .background(.bar)
       }
       MapReader { proxy in
-        Map(position: $mapCamera, selection: $mapSelection) {
+        Map(position: $mapCamera, selection: $mapSelection, scope: mapScope) {
           #if os(iOS)
           if location.state == .tracking { UserAnnotation() }
           #endif
@@ -829,25 +851,6 @@ struct PlacesView: View {
             .annotationTitles(.hidden)
           }
         }
-        #if os(iOS)
-        .mapControls {
-          if location.state == .tracking { MapUserLocationButton() }
-        }
-        .overlay(alignment: .topTrailing) {
-          if location.state == .offered || location.state == .asking {
-            Button {
-              Task { await location.locationButtonTapped() }
-            } label: {
-              Image(systemName: "location")
-                .padding(10)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-            }
-            .disabled(location.state == .asking)
-            .accessibilityLabel("Show my location")
-            .padding(.trailing, 10)
-          }
-        }
-        #endif
         .modifier(MapPOIDetailModifier())
         .ignoresSafeArea(.container, edges: horizontalSizeClass == .regular ? .top : [])
         .onMapCameraChange(frequency: .onEnd) { context in
@@ -886,11 +889,18 @@ struct PlacesView: View {
         }
         // Outside the drop-pin press, so holding on the field or a result never drops a pin.
         .safeAreaInset(edge: .top, spacing: 0) {
-          MapPlaceSearchOverlay(
-            search: mapSearch, places: householdPlaces, householdID: household?.id,
-            onSelect: selectMapSearchResult, onClear: dismissSearchMapPlace
-          )
+          VStack(spacing: 10) {
+            MapPlaceSearchOverlay(
+              search: mapSearch, places: householdPlaces, householdID: household?.id,
+              onSelect: selectMapSearchResult, onClear: dismissSearchMapPlace
+            )
+            #if os(iOS)
+            // Below the search field, in the safe area: the map runs up under the toolbar, its controls don't.
+            HStack { Spacer(); locationControl }
+            #endif
+          }
         }
+        .mapScope(mapScope)
       }
     }
     .overlay {
