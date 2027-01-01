@@ -104,6 +104,7 @@ public struct WhatsOnProjection: Sendable {
   public let whileHere: WhileHere
   public let showEverythingByWeek: [WhatsOnStayGroup]
   public let deadlines: WhatsOnDeadlines
+  public let outsideVisits: [WhatsOnItem]
   public let passedItems: [WhatsOnItem]
   public var passedCount: Int { passedItems.count }
 
@@ -123,6 +124,12 @@ public struct WhatsOnProjection: Sendable {
     currentStay = current
     nextStay = next
     let allItems = Self.items(listings: CoveredListing.uncovered(listings, sources: sources), sources: sources, reactions: reactions)
+    outsideVisits = allItems.filter { item in
+      guard [.kept, .interested, .booked].contains(item.reaction?.kind),
+        Self.isOn(item.listing, at: now, calendar: calendar)
+      else { return false }
+      return !sortedStays.contains { Self.stayCovers(item.listing, stay: $0, now: now, calendar: calendar) }
+    }.sorted(by: Self.itemOrder)
     passedItems = allItems.filter { $0.reaction?.kind == .pass && Self.isOn($0.listing, at: now, calendar: calendar) }
     if let current {
       let group = Self.stayListings(current, listings: listings, sources: sources, reactions: reactions, now: now, calendar: calendar)
@@ -222,6 +229,23 @@ public struct WhatsOnProjection: Sendable {
     return WhatsOnStayGroup(stay: stay, title: title, days: days, extraDay: extraDay, running: running)
   }
 
+  /// Uses the same date span as `stayListings`: tentative and open departures show their following day,
+  /// while a run is covered whenever it overlaps any displayed day.
+  private static func stayCovers(_ listing: Listing, stay: Stay, now: Date, calendar: Calendar) -> Bool {
+    let today = calendar.startOfDay(for: now)
+    let arrival = calendar.startOfDay(for: stay.arrivesOn)
+    let firstDay = max(today, arrival)
+    let lastDay = StayWindows.lastDay(of: stay, calendar: calendar)
+    let displayEnd = stay.departureKind == .booked ? lastDay : calendar.date(byAdding: .day, value: 1, to: lastDay)!
+    guard displayEnd >= today else { return false }
+    if let close = listing.closesAt {
+      let afterDisplayEnd = calendar.date(byAdding: .day, value: 1, to: displayEnd)!
+      return listing.startsAt < afterDisplayEnd && close >= firstDay
+    }
+    let listingDay = calendar.startOfDay(for: listing.startsAt)
+    return listingDay >= firstDay && listingDay <= displayEnd
+  }
+
   public static func staysBefore(_ date: Date, stays: [Stay], today: Date) -> Int {
     stays.filter { $0.arrivesOn > today && $0.arrivesOn <= date }.count
   }
@@ -268,7 +292,7 @@ public struct WhatsOnProjection: Sendable {
     return listing.startsAt >= now.addingTimeInterval(-2 * 60 * 60)
   }
 
-  private static func itemOrder(_ lhs: WhatsOnItem, _ rhs: WhatsOnItem) -> Bool {
+  static func itemOrder(_ lhs: WhatsOnItem, _ rhs: WhatsOnItem) -> Bool {
     if lhs.listing.startsAt != rhs.listing.startsAt { return lhs.listing.startsAt < rhs.listing.startsAt }
     if lhs.sourceName != rhs.sourceName { return lhs.sourceName < rhs.sourceName }
     return lhs.listing.id.uuidString < rhs.listing.id.uuidString

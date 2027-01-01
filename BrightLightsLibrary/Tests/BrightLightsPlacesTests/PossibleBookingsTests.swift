@@ -35,6 +35,33 @@ import Testing
     #expect(BookingRowText.closing(venue: nil, visitsBefore: 3, ends: "ends") == "3 visits before it ends")
   }
 
+  @Test func outsideVisitDetailNamesBookingBadgeVenueRunAndNearbyStay() {
+    let sourceID = UUID()
+    let source = Source(id: sourceID, householdID: UUID(), registryID: "venue", name: "Imaginary Hall", type: "venue",
+      priority: "", area: "", mode: .manual, method: "", listingURL: "https://example.invalid", registeredHosts: "[]", cadence: "")
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(3, 20), departure: .tentative(date(3, 22)))
+    let run = Listing(id: UUID(), sourceID: sourceID, stableKey: "run", title: "Invented Run", startsAt: date(3, 15),
+      closesAt: date(3, 18), status: .soldOut, rung: .model, capturedBy: .mac)
+    let item = WhatsOnItem(listing: run, sourceName: source.name, reaction: Reaction(id: UUID(), listingID: run.id, kind: .booked),
+      badge: "Sold out")
+    #expect(BookingRowText.outsideVisit(item, stays: [stay], now: date(3, 10))
+      == "Booked · Sold out · Imaginary Hall · through Mar 18 · 2 days before \(StayWindows.title(stay, calendar: Calendar(identifier: .gregorian)))")
+  }
+
+  @Test func outsideVisitProximityStopsAtThreeDaysAndLaterStayWinsTies() {
+    let listing = Listing(id: UUID(), sourceID: UUID(), stableKey: "show", title: "Invented Show", startsAt: date(3, 25),
+      rung: .model, capturedBy: .mac)
+    let item = WhatsOnItem(listing: listing, sourceName: "Imaginary Hall", reaction: nil, badge: nil)
+    let first = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(3, 20), departure: .tentative(date(3, 22)))
+    let later = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(3, 27), departure: .booked(date(3, 29)))
+    #expect(BookingRowText.outsideVisit(item, stays: [first, later], now: date(3, 10))
+      .hasSuffix("2 days before \(StayWindows.title(later, calendar: Calendar(identifier: .gregorian)))"))
+    let before = Listing(id: UUID(), sourceID: UUID(), stableKey: "before", title: "Before", startsAt: date(3, 19), rung: .model, capturedBy: .mac)
+    let after = Listing(id: UUID(), sourceID: UUID(), stableKey: "after", title: "After", startsAt: date(3, 27), rung: .model, capturedBy: .mac)
+    #expect(BookingRowText.outsideVisit(WhatsOnItem(listing: before, sourceName: "Hall", reaction: nil, badge: nil), stays: [first], now: date(3, 10)).contains("1 day before"))
+    #expect(!BookingRowText.outsideVisit(WhatsOnItem(listing: after, sourceName: "Hall", reaction: nil, badge: nil), stays: [first], now: date(3, 10)).contains("after"))
+  }
+
   @Test func eachGroupInterleavesItsKindsByDate() throws {
     let householdID = UUID()
     let source = Source(id: UUID(), householdID: householdID, registryID: "invented", name: "Pretend Ballroom",

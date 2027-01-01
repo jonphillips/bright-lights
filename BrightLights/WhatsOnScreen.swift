@@ -36,6 +36,7 @@ struct WhatsOnScreen: View {
   @Dependency(\.date.now) private var dateNow
   @State private var tableModel = TableActionsModel()
   @State private var showEverything = false
+  @State private var showAllOutsideVisits = false
   @State private var showingPassed = false
   @State private var destination: BookingDestination?
   @Environment(\.openURL) private var openURL
@@ -64,10 +65,7 @@ struct WhatsOnScreen: View {
   }
 
   private var allListings: [Listing] {
-    let calendar = Calendar.newYork
-    let today = calendar.startOfDay(for: dateNow)
-    let horizon = calendar.date(byAdding: .day, value: 60, to: today)!
-    return Dictionary((listings.filter { $0.startsAt < horizon } + runs).map { ($0.id, $0) }, uniquingKeysWith: { current, _ in current })
+    Dictionary((listings + runs).map { ($0.id, $0) }, uniquingKeysWith: { current, _ in current })
       .values.sorted { $0.startsAt < $1.startsAt }
   }
 
@@ -232,7 +230,8 @@ struct WhatsOnScreen: View {
 
   private func comingUpContent(projection: WhatsOnProjection, openings: StayOpenings) -> some View {
     let bookings = ComingUpBookings(openings, now: bookingClock)
-    let rows = PossibleBookings(bookings, deadlines: projection.deadlines, now: bookingClock)
+    let rows = PossibleBookings(bookings, deadlines: projection.deadlines, outsideVisits: projection.outsideVisits,
+      stays: stays, now: bookingClock)
     return List {
       if !rows.openNow.isEmpty {
         Section("Open now") { ForEach(rows.openNow) { openNowRow($0) } }
@@ -242,6 +241,20 @@ struct WhatsOnScreen: View {
       }
       if !rows.closing.isEmpty {
         Section("Closing") { ForEach(rows.closing) { closingRow($0) } }
+      }
+      if !rows.outsideVisits.isEmpty {
+        Section("Not during a visit") {
+          ForEach(Array(rows.outsideVisits.prefix(showAllOutsideVisits ? .max : 6))) { item in
+            BookingRow(tile: .on(item.listing.closesAt.flatMap { $0 <= bookingClock ? $0 : nil } ?? item.listing.startsAt),
+              name: item.listing.title,
+              detail: BookingRowText.outsideVisit(item, stays: stays, now: bookingClock),
+              open: { destination = .listing(item) }, answers: {}, control: {})
+              .modifier(ListingActions(item: item))
+          }
+          if rows.outsideVisits.count > 6 && !showAllOutsideVisits {
+            Button("Show all \(rows.outsideVisits.count)") { showAllOutsideVisits = true }
+          }
+        }
       }
       if rows.isEmpty {
         ContentUnavailableView("Nothing to do in the next 60 days", systemImage: "checklist")

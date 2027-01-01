@@ -60,10 +60,11 @@ public struct PossibleBookings: Sendable {
   public let openNow: [OpenNow]
   public let opening: [Opening]
   public let closing: [Closing]
+  public let outsideVisits: [WhatsOnItem]
 
-  public var isEmpty: Bool { openNow.isEmpty && opening.isEmpty && closing.isEmpty }
+  public var isEmpty: Bool { openNow.isEmpty && opening.isEmpty && closing.isEmpty && outsideVisits.isEmpty }
 
-  public init(_ bookings: ComingUpBookings, deadlines: WhatsOnDeadlines, now: Date) {
+  public init(_ bookings: ComingUpBookings, deadlines: WhatsOnDeadlines, outsideVisits: [WhatsOnItem] = [], stays: [Stay] = [], now: Date) {
     // A try waiting on a later night can still have nights open now, and nothing bookable is hidden
     // (ADR-0025 Amendment 1 D1).
     let partlyOpen = bookings.waiting.compactMap { row -> TableTry? in
@@ -100,6 +101,12 @@ public struct PossibleBookings: Sendable {
       Closing.place($0.place, endsOn: $0.endsOn, visitsBefore: $0.staysBefore)
     }
     closing = (runs + places).sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date }
+    let alreadyShown = Set(deadlines.onSale.map(\.id) + deadlines.closing.map { $0.item.id })
+    self.outsideVisits = outsideVisits.filter { !alreadyShown.contains($0.id) }.sorted {
+      let lhsDate = $0.listing.closesAt.flatMap { $0 <= now ? $0 : nil } ?? $0.listing.startsAt
+      let rhsDate = $1.listing.closesAt.flatMap { $0 <= now ? $0 : nil } ?? $1.listing.startsAt
+      return lhsDate == rhsDate ? NameOrder.areInIncreasingOrder($0.listing.title, $1.listing.title) : lhsDate < rhsDate
+    }
   }
 }
 
@@ -155,6 +162,44 @@ public enum BookingRowText {
     }
     guard let venue else { return note.prefix(1).uppercased() + note.dropFirst() }
     return "\(venue) · \(note)"
+  }
+
+  public static func outsideVisit(
+    _ item: WhatsOnItem, stays: [Stay], now: Date, calendar suppliedCalendar: Calendar? = nil
+  ) -> String {
+    var calendar = suppliedCalendar ?? Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/New_York")!
+    var parts: [String] = []
+    if item.reaction?.kind == .booked { parts.append("Booked") }
+    if let badge = item.badge { parts.append(badge) }
+    parts.append(item.sourceName)
+    if let close = item.listing.closesAt {
+      let date = close.formatted(Date.FormatStyle(locale: Locale(identifier: "en_US"), timeZone: calendar.timeZone).month(.abbreviated).day())
+      parts.append("through \(date)")
+    }
+    if let nearest = nearestStay(to: item.listing, stays: stays, now: now, calendar: calendar) {
+      parts.append(nearest)
+    }
+    return parts.joined(separator: " · ")
+  }
+
+  private static func nearestStay(to listing: Listing, stays: [Stay], now: Date, calendar: Calendar) -> String? {
+    let day = calendar.startOfDay(for: listing.closesAt ?? listing.startsAt)
+    let choices = stays.compactMap { stay -> (distance: Int, arrival: Date, text: String)? in
+      let arrival = calendar.startOfDay(for: stay.arrivesOn)
+      let last = StayWindows.lastDay(of: stay, calendar: calendar)
+      let end = stay.departureKind == .booked ? last : calendar.date(byAdding: .day, value: 1, to: last)!
+      if day < arrival {
+        let distance = calendar.dateComponents([.day], from: day, to: arrival).day ?? 0
+        return (distance, arrival, "\(distance) day\(distance == 1 ? "" : "s") before \(StayWindows.title(stay, calendar: calendar))")
+      }
+      if day > end {
+        let distance = calendar.dateComponents([.day], from: end, to: day).day ?? 0
+        return (distance, arrival, "\(distance) day\(distance == 1 ? "" : "s") after \(StayWindows.title(stay, calendar: calendar))")
+      }
+      return nil
+    }.filter { $0.distance <= 3 }
+    return choices.sorted { $0.distance == $1.distance ? $0.arrival > $1.arrival : $0.distance < $1.distance }.first?.text
   }
 
   /// The weekday and time in the device's zone, with the place's own time named when the zones differ.
