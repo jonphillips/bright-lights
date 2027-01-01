@@ -200,6 +200,8 @@ What exists:
     - **A device-local setting, off by default:** Settings → **Booking reminders** → a calendar. Jon turns it on
       for one device, his iPhone. Only that device writes events, so two devices never make two of each. Choosing a
       calendar shared with Wendy lets her see them too.
+      *(Jon, 2027-01-01: reminders to book go on **My New York calendar** (ADR-0019 Amendment 3) when one is chosen, not on
+      the calendar shared with Wendy. The separate choice is only for a device without one.)*
     - **An event per opening:** "Book Lilia (for Sat Mar 14)", 15 minutes long, starting when booking opens, with
       alerts 30 minutes before and at the time. Its URL is the booking link, so tapping it from the alert opens
       Resy. Its notes give the rule in words, the quote and the source page, so a wrong rule shows itself.

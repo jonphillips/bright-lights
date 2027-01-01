@@ -104,7 +104,8 @@ And maybe on this screen, have a button to add the booking date to the calendar?
 2. **The two answers are buttons.** A **Trying for a table** row shows **Got it** and **Not this time** under its text.
    These rows are few, and each one is a question. Deadlines rows keep both in the swipe and the long-press menu.
 3. **Add to Calendar on a waiting row.** It opens the system's event editor, filled in as Booking reminders would fill
-   it: title, time, alerts, booking link and notes. Jon picks the calendar and taps Add. It needs no setting turned on.
+   it: title, time, alerts, booking link and notes. It starts on My New York calendar when one is chosen (Jon, 2027-01-01). Jon can
+   pick another, and taps Add. It needs no setting turned on.
 4. **A row whose opening is on a calendar says so,** with a calendar mark in place of the button. The app looks for its
    own event ("Added by Bright Lights") for that restaurant at that moment, on any calendar the device can read. So the
    mark also shows on the iPad for an event the iPhone made. Without calendar access, the button always shows.
