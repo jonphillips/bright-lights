@@ -85,6 +85,13 @@ def mask_literals(source):
                     if chars[pos] != "\n": chars[pos] = " "
                 index += len(escaped_quote)
                 continue
+            if context[0] == 0 and char == "\\":
+                index += 2
+                continue
+            escaped_backslash = "\\" + "#" * context[0] + "\\"
+            if context[0] and source.startswith(escaped_backslash, index):
+                index += len(escaped_backslash)
+                continue
             if source.startswith(closing_quote, index):
                 for pos in range(index, index + len(closing_quote)):
                     if chars[pos] != "\n": chars[pos] = " "
@@ -148,9 +155,12 @@ def tests(source):
                     interpolation_parens.append(1); state = "code"; index += len(interpolation); continue
                 if escaped_quote and source.startswith(escaped_quote, index):
                     index += len(escaped_quote); continue
+                if context[0] == 0 and char == "\\": index += 2; continue
+                escaped_backslash = "\\" + "#" * context[0] + "\\"
+                if context[0] and source.startswith(escaped_backslash, index):
+                    index += len(escaped_backslash); continue
                 if source.startswith(closing_quote, index):
                     strings.pop(); state = "code"; index += len(closing_quote); continue
-                if context[0] == 0 and char == "\\": index += 2; continue
             index += 1
     return found
 

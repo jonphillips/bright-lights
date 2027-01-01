@@ -29,10 +29,12 @@ check --list
 rm BrightLights/App.swift
 cat > BrightLightsUITests/SettingsUITests.swift <<'SWIFT'
 private let rawPattern = #"\(/*"#
+private let backslashPath = "\\"
 final class SettingsUITests {
   private func testSeed(_ count: Int) { let pattern = "Pattern: \(String("/*"))" }
   func testAlerts() { let value = "\("}")"; XCTAssertTrue(value.isEmpty) }
-  func testNestedRawString() { let value = "\(String(#"hello"#))"; XCTAssertTrue(value.isEmpty) }
+  func testNestedRawString() { let value = "\(String(#"hello"#))"; let escaped = #"foo\#\#"#; XCTAssertTrue(value.isEmpty) }
+  func testAfterNestedRaw() { XCTAssertTrue(true) }
   func testMultilineRaw() {
     let value = #"""
       "end"#
@@ -138,6 +140,7 @@ chmod +x bin/xcrun
 export PATH="$fixture/bin:$PATH"
 cat > BrightLightsUITests/SettingsUITests.swift <<'SWIFT'
 private let rawPattern = #"\(/*"#
+private let backslashPath = "\\"
 /*
   @available(
     *, deprecated, message: "disabled"
@@ -148,7 +151,8 @@ final class SettingsUITests {
   @available(
     *, deprecated, message: "Use function B"
   ) internal func testAlerts() { XCTAssertTrue(true) }
-  func testNestedRawString() { let value = "\(String(#"hello"#))"; XCTAssertFalse(value.isEmpty) }
+  func testNestedRawString() { let value = "\(String(#"hello"#))"; let escaped = #"foo\#\#"#; XCTAssertTrue(value.isEmpty) }
+  func testAfterNestedRaw() { XCTAssertFalse(true) }
   func testMultilineRaw() {
     let value = #"""
       "end"#
@@ -174,7 +178,10 @@ final class StaysUITests {
 SWIFT
 scripts/app-tests --changed-ui-tests "$base"
 grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testAlerts' xcodebuild-args
-grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testNestedRawString' xcodebuild-args
+grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testAfterNestedRaw' xcodebuild-args
+if grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testNestedRawString' xcodebuild-args; then
+  echo 'nested raw string test body consumed a following edit' >&2; exit 1
+fi
 grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testMultilineRaw' xcodebuild-args
 grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testEscapedRawQuote' xcodebuild-args
 grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testInternal' xcodebuild-args
