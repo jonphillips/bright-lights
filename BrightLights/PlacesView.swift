@@ -628,8 +628,13 @@ struct PlacesView: View {
   }
 
   private var activeChips: [PlaceFilter.ActiveChip] {
-    placeFilter.activeFilters(nearRadius: activeNearRadius, neighborhoodLabelIDs: neighborhoodLabelIDs,
+    let chips = placeFilter.activeFilters(nearRadius: activeNearRadius, neighborhoodLabelIDs: neighborhoodLabelIDs,
       neighborhoodName: NeighborhoodFilter.selectedName(chosenNeighborhoodLabels))
+    #if os(iOS)
+    // On the iPhone, Near me is always there and says its own radius; an apartment radius gets its chip.
+    if UIDevice.current.userInterfaceIdiom == .phone, apartmentRadius == nil { return chips.filter { $0.filter != .near } }
+    #endif
+    return chips
   }
 
   /// The kind, Near me on the iPhone, and each filter that's on; then the standing, full width.
@@ -639,7 +644,7 @@ struct PlacesView: View {
         HStack(spacing: 8) {
           kindMenu
           #if os(iOS)
-          if UIDevice.current.userInterfaceIdiom == .phone, activeNearRadius == nil { nearMeChip }
+          if UIDevice.current.userInterfaceIdiom == .phone { nearMeChip }
           #endif
           ForEach(activeChips) { chip in
             Button { turnOff(chip.filter) } label: {
@@ -718,13 +723,13 @@ struct PlacesView: View {
       location: location,
       lists: uniquePlaceLists, facets: placeFacets, labels: placeLabels,
       neighborhoodLabelIDs: neighborhoodLabelIDs, neighborhoodLabels: neighborhoodLabels,
-      canClear: hasNarrowingFilters, onClear: clearNarrowingFilters)
+      canClear: hasNarrowingFilters || mealFilter != .any, onClear: clearNarrowingFilters)
     #else
     PlaceFilterForm(
       householdID: household?.id, hasApartment: household?.apartment != nil, apartmentRadius: $apartmentRadius,
       lists: uniquePlaceLists, facets: placeFacets, labels: placeLabels,
       neighborhoodLabelIDs: neighborhoodLabelIDs, neighborhoodLabels: neighborhoodLabels,
-      canClear: hasNarrowingFilters, onClear: clearNarrowingFilters)
+      canClear: hasNarrowingFilters || mealFilter != .any, onClear: clearNarrowingFilters)
     #endif
   }
 

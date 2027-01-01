@@ -63,8 +63,12 @@ import Testing
       #expect(filter == .open || off.open == everything.open)
       #expect(filter == .meal || off.meal == .dinner)
       #expect(filter == .list || off.listChoice == everything.listChoice)
-      #expect(filter == .neighborhood || off.selectedLabelIDs.contains(neighborhood))
-      #expect(filter == .labels || off.selectedLabelIDs.isSuperset(of: [label, otherLabel]))
+      let survivors: Set<UUID> = switch filter {
+      case .neighborhood: [label, otherLabel]
+      case .labels: [neighborhood]
+      default: [neighborhood, label, otherLabel]
+      }
+      #expect(off.selectedLabelIDs == survivors)
       #expect(filter == .notForUs || off.includesNotForUs)
       #expect(filter == .outOfSeason || off.hidesOutOfSeason)
       #expect(filter == .tryingForTable || off.onlyTryingForTable)
