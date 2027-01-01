@@ -161,4 +161,33 @@ import Testing
     #expect(!pins.contains { $0.title == cancelled.title })
   }
 
+  @Test func timedDinnerAndBookedShowOnTheSameDayBothCarryTimes() {
+    var ny = Calendar(identifier: .gregorian)
+    ny.timeZone = TimeZone(identifier: "America/New_York")!
+    let day = ny.date(from: DateComponents(year: 2027, month: 2, day: 1))!
+    let household = UUID()
+    let cafe = Place(id: UUID(), householdID: household, name: "Imaginary Cafe", latitude: 40.7, longitude: -73.9)
+    let stay = Stay(id: UUID(), householdID: household, arrivesOn: day, departure: .booked(day))
+    let pin = StayPlanItem(id: UUID(), stayID: stay.id, placeID: cafe.id, day: day, meal: .dinner)
+    let showSourceID = UUID()
+    let showSource = Source(id: showSourceID, householdID: household, registryID: "bell-house", name: "The Bell House",
+      type: "venue", priority: "", area: "", mode: .manual, method: "", listingURL: "https://example.invalid",
+      registeredHosts: "[]", cadence: "")
+    let show = Listing(id: UUID(), sourceID: showSourceID, stableKey: "show", title: "Imaginary Show",
+      startsAt: day.addingTimeInterval(20 * 3_600), rung: .model, capturedBy: .mac)
+    let dinnerStart = day.addingTimeInterval(19 * 3_600 + 30 * 60)
+    let dinner = CalendarObservedEvent(id: "dinner", title: cafe.name,
+      temporal: .absolute(start: dinnerStart, end: dinnerStart.addingTimeInterval(3_600), timeZone: ny.timeZone),
+      calendarTitle: "Shared")
+    let plan = StayPlanProjection(stay: stay, stays: [stay], places: [cafe], planItems: [pin], visits: [],
+      listings: [show], sources: [showSource], reactions: [Reaction(id: UUID(), listingID: show.id, kind: .booked)],
+      now: day, calendar: ny)
+    let calendar = StayCalendarProjection(read: .events([dinner]), stay: stay, plan: plan, places: [cafe],
+      listings: [show], sources: [showSource], reactions: [Reaction(id: UUID(), listingID: show.id, kind: .booked)],
+      dismissed: [], calendar: ny)
+    let pins = StayTripMap.pins(plan: plan, calendar: calendar, places: [cafe], sources: [showSource])
+    #expect(pins.map(\.title) == ["Imaginary Cafe", "Imaginary Show"])
+    #expect(pins.map(\.time) == ["7:30 PM", "8 PM"])
+  }
+
 }

@@ -154,7 +154,7 @@ private struct StayDayCell: View {
         Text(GlanceFormat.options(day.options.count)).font(.caption.weight(.semibold))
           .foregroundStyle(day.isLit ? Theme.onLit : Color.accentColor)
         ForEach(Array(day.options.enumerated()), id: \.offset) { _, option in
-          Text("\(TripText.time(option.time)) \(option.badge.map { "\($0) · " } ?? "")\(option.title)")
+          Text("\(option.time.map(TripText.time).map { "\($0) " } ?? "")\(option.badge.map { "\($0) · " } ?? "")\(option.title)")
             .font(.subheadline).fontWeight(.regular).lineLimit(2)
             .foregroundStyle(day.isLit ? Theme.onLit : Color.primary)
         }
@@ -249,7 +249,7 @@ struct WeekBetweenRow: View {
 
   private var words: some View {
     VStack(alignment: .leading, spacing: 1) {
-      Text("Home").foregroundStyle(.primary)
+      if week.homeDays > 0 { Text("Home").foregroundStyle(.primary) }
       if !week.trips.isEmpty {
         Text(week.trips.map(tripTitle).joined(separator: " · "))
           .foregroundStyle(.secondary).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
@@ -298,7 +298,8 @@ struct WeekBetweenRow: View {
       return "\(trip.title)\(days)"
     }
     let home = "\(week.homeDays) day\(week.homeDays == 1 ? "" : "s") at home"
-    return trips.isEmpty ? "\(range), home" : ([range] + trips + [home]).joined(separator: ", ")
+    if trips.isEmpty { return "\(range), home" }
+    return ([range] + trips + (week.homeDays > 0 ? [home] : [])).joined(separator: ", ")
   }
 }
 
@@ -346,7 +347,7 @@ private struct GlanceFormat {
       }
     }
     let options = day.options.isEmpty ? "" : "; \(Self.options(day.options.count)): " + day.options.map {
-      "\(TripText.time($0.time)) \($0.badge.map { "\($0) · " } ?? "")\($0.title)"
+      "\($0.time.map(TripText.time).map { "\($0) " } ?? "")\($0.badge.map { "\($0) · " } ?? "")\($0.title)"
     }.joined(separator: ", ")
     return "\(heading): \(items.isEmpty ? "nothing planned" : items.joined(separator: ", "))\(options)"
   }

@@ -69,11 +69,19 @@ import Testing
     #expect(gap.homeDays == 2)
   }
 
+  @Test func aFullAwayWeekHasNoHomeDays() {
+    let gap = WeeksBetween.gaps(stays: [stay(date(3, 8), date(3, 9))],
+      trips: [trip("Imaginary Ski Trip", date(3, 1), date(3, 7))], today: date(3, 1), calendar: ny)[0]
+    #expect(gap.weeks[0].homeDays == 0)
+    #expect(gap.weeks[0].slots == Array(repeating: .away, count: 7))
+  }
+
   @Test func marchClockChangeUsesNewYorkCalendarDays() {
-    let gap = WeeksBetween.gaps(stays: [stay(date(3, 10), date(3, 12))], trips: [],
-      today: date(3, 6), calendar: ny)[0]
-    #expect(gap.totalDays == 4)
-    #expect(gap.weeks.reduce(0) { $0 + $1.homeDays } == 4)
+    let gap = WeeksBetween.gaps(stays: [stay(date(3, 18), date(3, 20))], trips: [],
+      today: date(3, 10), calendar: ny)[0]
+    #expect(gap.totalDays == 8)
+    #expect(gap.firstDay == date(3, 10) && gap.lastDay == date(3, 17))
+    #expect(gap.weeks.reduce(0) { $0 + $1.homeDays } == 8)
   }
 
   @Test func newYearGapKeepsItsCivilDates() {

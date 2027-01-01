@@ -779,6 +779,15 @@ private func seedNavigationUITestData(householdID: UUID, includeCrashList: Bool,
     cadence: "monthly", createdAt: now
   )
   try Source.upsert { Source.Draft(source) }.execute(db)
+  if ProcessInfo.processInfo.arguments.contains("-BrightLightsOutsideVisitUITest") {
+    let id = UUID(uuidString: "00000000-0000-4000-8000-000000000704")!
+    let listing = Listing(id: id, sourceID: sourceID, stableKey: "outside-visit-show",
+      title: "Invented Outside Visit Show", startsAt: uiTestStayTime(day: -7, hour: 20),
+      rung: .adapter, capturedBy: .browser, firstSeenAt: now, updatedAt: now)
+    try Listing.upsert { Listing.Draft(listing) }.execute(db)
+    let reaction = Reaction(id: id, listingID: id, kind: .kept, updatedAt: now)
+    try Reaction.upsert { Reaction.Draft(reaction) }.execute(db)
+  }
   if ProcessInfo.processInfo.arguments.contains("-BrightLightsNextStayUITest") {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "America/New_York")!

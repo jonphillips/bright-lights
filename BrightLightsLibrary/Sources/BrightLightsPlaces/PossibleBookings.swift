@@ -188,13 +188,12 @@ public enum BookingRowText {
     let choices = stays.compactMap { stay -> (distance: Int, arrival: Date, text: String)? in
       let arrival = calendar.startOfDay(for: stay.arrivesOn)
       let last = StayWindows.lastDay(of: stay, calendar: calendar)
-      let end = stay.departureKind == .booked ? last : calendar.date(byAdding: .day, value: 1, to: last)!
       if day < arrival {
         let distance = calendar.dateComponents([.day], from: day, to: arrival).day ?? 0
         return (distance, arrival, "\(distance) day\(distance == 1 ? "" : "s") before \(StayWindows.title(stay, calendar: calendar))")
       }
-      if day > end {
-        let distance = calendar.dateComponents([.day], from: end, to: day).day ?? 0
+      if day > last {
+        let distance = calendar.dateComponents([.day], from: last, to: day).day ?? 0
         return (distance, arrival, "\(distance) day\(distance == 1 ? "" : "s") after \(StayWindows.title(stay, calendar: calendar))")
       }
       return nil

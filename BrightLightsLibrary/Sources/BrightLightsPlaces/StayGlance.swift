@@ -7,7 +7,7 @@ import Foundation
 public enum StayGlance {
   public struct Option: Equatable, Sendable {
     public let title: String
-    public let time: Date
+    public let time: Date?
     public let badge: String?
   }
 
@@ -99,11 +99,17 @@ public enum StayGlance {
       return Day(
         date: day.date, items: items,
         options: day.options.compactMap { option in
-          guard case .performance = option.listing.time,
-            !events.contains(where: { $0.matchedListingID == option.id && isBooking($0) })
-          else { return nil }
-          return Option(title: option.listing.title, time: option.listing.startsAt, badge: option.badge)
-        }.sorted { $0.time == $1.time ? NameOrder.areInIncreasingOrder($0.title, $1.title) : $0.time < $1.time },
+          guard !events.contains(where: { $0.matchedListingID == option.id && isBooking($0) }) else { return nil }
+          let time: Date? = if case .performance = option.listing.time { option.listing.startsAt } else { nil }
+          return Option(title: option.listing.title, time: time, badge: option.badge)
+        }.sorted {
+          switch ($0.time, $1.time) {
+          case let (lhs?, rhs?) where lhs != rhs: lhs < rhs
+          case (nil, .some): true
+          case (.some, nil): false
+          default: NameOrder.areInIncreasingOrder($0.title, $1.title)
+          }
+        },
         isLit: isLit(day: day, events: events, outcomes: outcomes)
       )
     }

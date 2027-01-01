@@ -77,7 +77,7 @@ struct WhatsOnProjectionTests {
     let stay = Stay(id: UUID(), householdID: household, arrivesOn: date(2027, 3, 20), departure: .tentative(date(2027, 3, 22)))
     let kept = listing("Kept", start: date(2027, 3, 15), sourceID: source.id)
     let interested = listing("Interested", start: date(2027, 3, 25), sourceID: source.id)
-    let booked = listing("Booked", start: date(2027, 7, 1), sourceID: source.id)
+    let booked = listing("Booked", start: date(2027, 7, 1), sourceID: source.id, onSale: date(2027, 3, 11))
     let coveredExtraDay = listing("Extra day", start: date(2027, 3, 23), sourceID: source.id)
     let coveringRun = listing("Covering run", start: date(2027, 3, 1), close: date(2027, 3, 20), sourceID: source.id)
     let noReaction = listing("No reaction", start: date(2027, 3, 16), sourceID: source.id)
@@ -99,6 +99,20 @@ struct WhatsOnProjectionTests {
       sources: [source], stays: [stay], reactions: reactions, now: now, calendar: ny
     )
     #expect(result.outsideVisits.map(\.listing.title) == ["Kept", "Interested", "Booked"])
+    #expect(result.deadlines.onSale.isEmpty)
+  }
+
+  @Test func aLatePerformanceStillCountsAsCoveredOnTheFollowingCivilDay() {
+    let now = date(2027, 3, 21, 0).addingTimeInterval(30 * 60)
+    let arrival = date(2027, 3, 20)
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: arrival, departure: .booked(date(2027, 3, 22)))
+    let source = Source(id: UUID(), householdID: UUID(), registryID: "venue", name: "Imaginary Hall", type: "venue",
+      priority: "", area: "", mode: .manual, method: "", listingURL: "https://example.invalid", registeredHosts: "[]", cadence: "")
+    let late = listing("Late show", start: date(2027, 3, 20, 23) + 30 * 60, sourceID: source.id)
+    let kept = Reaction(id: UUID(), listingID: late.id, kind: .kept)
+    let projection = WhatsOnProjection(listings: [late], sources: [source], stays: [stay], reactions: [kept], now: now, calendar: ny)
+    #expect(projection.whileHere.group?.days.flatMap(\.items).map(\.id) == [late.id])
+    #expect(projection.outsideVisits.isEmpty)
   }
 
   @Test func earliestOverlappingCurrentStayWinsAndNextStayIsSelected() {
