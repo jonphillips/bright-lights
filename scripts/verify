@@ -17,6 +17,7 @@ if [[ "$full" == 1 ]]; then
   commands+=("scripts/app-tests --all" "scripts/release-build")
 else
   base="${base:-$(git merge-base HEAD origin/main)}"
+  base="$(git rev-parse "$base^{commit}")"
   changed="$( { git -c core.quotepath=false diff --no-renames --name-only "$base"; git -c core.quotepath=false ls-files --others --exclude-standard; } | LC_ALL=C sort -u)"
   if printf '%s\n' "$changed" | grep -Eq '^(BrightLights/|BrightLightsTests/|BrightLightsUITests/|project\.yml$)'; then
     selectors="$(scripts/changed-ui-tests "$base")"

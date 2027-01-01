@@ -23,7 +23,8 @@ def read_at_base(path):
 
 def tests(source):
     found = {}
-    for match in re.finditer(r"\bfunc\s+(test\w+)\s*\(", source):
+    declaration = r"(?m)^[ \t]*(?:@[A-Za-z_][A-Za-z0-9_]*(?:\([^\n)]*\))?[ \t]+)*func[ \t]+(test\w+)[ \t]*\("
+    for match in re.finditer(declaration, source):
         start = match.start()
         brace = source.find("{", match.end())
         if brace < 0:

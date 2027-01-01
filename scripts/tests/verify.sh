@@ -38,6 +38,7 @@ cat > BrightLightsUITests/StaysUITests.swift <<'SWIFT'
 final class StaysUITests {
   @MainActor
   func testStay() { XCTAssertTrue(true) }
+  func testAardvark() { XCTAssertTrue(true) }
 }
 SWIFT
 git add BrightLightsUITests/StaysUITests.swift
@@ -48,6 +49,12 @@ git update-ref refs/remotes/origin/main HEAD
 base="$(git rev-parse origin/main)"
 sed -i.bak 's/func testAlerts()/func testNew() { XCTAssertTrue(true) }\n  func testAlerts()/' BrightLightsUITests/SettingsUITests.swift
 rm BrightLightsUITests/SettingsUITests.swift.bak
+resolved_base="$(git rev-parse 'HEAD^{/add baseline UI tests}')"
+actual="$(scripts/verify --list 'HEAD^{/add baseline UI tests}')"
+expected="$(printf 'scripts/check-drift.sh\nscripts/app-tests\nscripts/app-tests --changed-ui-tests %s' "$resolved_base")"
+if [[ "$actual" != "$expected" ]]; then
+  printf 'expected:\n%s\nactual:\n%s\n' "$expected" "$actual" >&2; exit 1
+fi
 expected="$(printf 'scripts/check-drift.sh\nscripts/app-tests\nscripts/app-tests --changed-ui-tests %s' "$base")"
 check --list
 git checkout -- BrightLightsUITests/SettingsUITests.swift
@@ -110,10 +117,31 @@ chmod +x bin/xcrun
 export PATH="$fixture/bin:$PATH"
 cat > BrightLightsUITests/SettingsUITests.swift <<'SWIFT'
 final class SettingsUITests {
-  @MainActor
-  func testAlerts() { XCTAssertTrue(true) }
+  @MainActor func testAlerts() { XCTAssertTrue(true) }
+  // func testCommentedOut() {}
 }
 SWIFT
+cat > BrightLightsUITests/StaysUITests.swift <<'SWIFT'
+final class StaysUITests {
+  func testNewStay() { XCTAssertTrue(true) }
+}
+SWIFT
+scripts/app-tests --changed-ui-tests "$base"
+grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testAlerts' xcodebuild-args
+grep -q -- '-only-testing:BrightLightsUITests/StaysUITests/testNewStay' xcodebuild-args
+if grep -q -- '-only-testing:BrightLightsTests' xcodebuild-args; then
+  echo 'changed UI-test batch included app unit tests' >&2; exit 1
+fi
+rm -f xcodebuild-args
+if scripts/app-tests SettingsUITests/testCommentedOut > error.log 2>&1; then
+  echo 'app-tests accepted a commented-out declaration' >&2; exit 1
+fi
+[[ ! -e xcodebuild-args ]] || exit 1
+if scripts/app-tests --changed-ui-tests nonexistent-revision > error.log 2>&1; then
+  echo 'app-tests accepted a missing merge base' >&2; exit 1
+fi
+[[ ! -e xcodebuild-args ]] || exit 1
+rm BrightLightsUITests/StaysUITests.swift
 if scripts/app-tests SettingsUITests/testMissing > error.log 2>&1; then
   echo 'app-tests accepted an unknown class' >&2; exit 1
 fi

@@ -18,9 +18,10 @@ else
       exit 1
     fi
     all_single_tests=1
+    changed_selectors="$(scripts/changed-ui-tests "$2" "${3:-}")"
     while IFS= read -r requested; do
       [[ -n "$requested" ]] && requested_selectors+=("$requested")
-    done < <(scripts/changed-ui-tests "$2" "${3:-}")
+    done <<< "$changed_selectors"
     set -- "${requested_selectors[@]}"
   fi
   for requested in "$@"; do
@@ -36,7 +37,13 @@ else
       exit 1
     fi
     if [[ -n "$test_name" ]]; then
-      if ! rg -q "func[[:space:]]+$test_name[[:space:]]*[(]" "BrightLightsUITests/$class.swift"; then
+      if ! python3 - "BrightLightsUITests/$class.swift" "$test_name" <<'PY'
+import pathlib, re, sys
+path, name = pathlib.Path(sys.argv[1]), re.escape(sys.argv[2])
+declaration = re.compile(r"(?m)^[ \t]*(?:@[A-Za-z_][A-Za-z0-9_]*(?:\([^)]*\))?[ \t]+)*func[ \t]+" + name + r"[ \t]*\(")
+sys.exit(0 if declaration.search(path.read_text()) else 1)
+PY
+      then
         echo "app-tests: unknown UI test: $class/$test_name" >&2
         exit 1
       fi
