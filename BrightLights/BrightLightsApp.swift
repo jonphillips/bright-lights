@@ -49,8 +49,11 @@ struct BrightLightsApp: App {
           }) {
             #if os(iOS)
               if ProcessInfo.processInfo.arguments.contains("-BrightLightsLocationOfferedUITest") {
+                // Not asked yet; starting the stream is the ask, and it's answered yes.
+                let asked = LockIsolated(false)
                 $0.locationClient = LocationClient(
-                  authorization: { .notDetermined }, updates: { AsyncStream { $0.finish() } })
+                  authorization: { asked.value ? .authorized : .notDetermined },
+                  updates: { asked.setValue(true); return AsyncStream { $0.finish() } })
               }
             #endif
             if ProcessInfo.processInfo.arguments.contains("-BrightLightsCalendarUITest") {

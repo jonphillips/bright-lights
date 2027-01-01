@@ -580,6 +580,9 @@ final class PlacesAndListsUITests: BrightLightsUITestCase {
     XCTAssertTrue(locate.isEnabled, app.debugDescription)
     XCTAssertTrue(app.windows.firstMatch.frame.contains(locate.frame), app.debugDescription)
     XCTAssertGreaterThan(locate.frame.minY, search.frame.maxY, app.debugDescription)
+    // The tap reaches the location client: it's asked, says yes, and the offer gives way to the map's own button.
+    locate.tap()
+    XCTAssertTrue(locate.waitForNonExistence(timeout: 10), app.debugDescription)
   }
 
   func testApartmentFilterAbsentWithoutApartment() {
