@@ -6,8 +6,9 @@ History, newest first. The PR that completes a dispatch adds its entry naming it
 ## 2026-12-31 — Booked nights are lit: Places (`m15/s5-booked-nights-are-lit-places`)
 
 - **Result:** Places gets one row of chips, a Filter form, a single-column list beside the map, and the map frames once a picked label's assignments arrive.
-- **Verification:** Ran against b5d49df (pushed to origin/m15/s5-booked-nights-are-lit-places). Passed: scripts/app-tests PlacesAndListsUITests; xcodebuild test -project BrightLights.xcodeproj -scheme BrightLights -destination platform=iOS Simulator,id=03293BEA-F3D2-42A7-9E19-6C7B2CFD5504 -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled YES -parallel-testing-worker-count 3 -only-testing:BrightLightsTests -only-testing:Bright; scripts/check-drift.sh; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=macOS -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO build; xcodebuild -project BrightLights.xcodeproj -scheme BrightLights -destination generic/platform=iOS Simulator -onlyUsePackageVersionsFromResolvedFile build-for-testing; swift test --package-path BrightLightsMCP; swift test --package-path BrightLightsLibrary; swiftlint lint --strict. Failed: none.
+- **Verification:** scripts/verify was green on e7977de: app unit tests, all 32 tests in PlacesAndListsUITests, package tests, lint, drift, and the macOS and iOS builds. 44a19f7 then changed only testShowMyLocationSitsBelowTheMapSearchField and its launch-argument setup; that test passed on its own and scripts/check-drift.sh passed again. The full class wasn't rerun. The off-map framing test failed with the fix off, and the location test failed on the old layout (button minY 86, search field maxY 127).
 - **Waits:** polls not counted for Sonnet; 112 requests, 13.8M input
+- **Owed:** M15 S5's device gate, in [device-passes.md](device-passes.md).
 
 ## 2026-12-31 — Booked nights are lit: All Visits and Possible Bookings (`m15/s3-booked-nights-are-lit-all-visits`)
 
