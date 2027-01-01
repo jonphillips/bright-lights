@@ -573,7 +573,6 @@ struct SettingsView: View {
   #endif
 }
 
-#if os(iOS)
 enum BookingReminderCalendarChoices {
   static func writable(from calendars: [CalendarSource]) -> [CalendarSource] {
     calendars.filter(\.allowsContentModifications)
@@ -590,6 +589,7 @@ enum BookingReminderCalendarChoices {
   }
 }
 
+#if os(iOS)
 private struct CalendarPickerItem: Identifiable {
   let id = UUID()
   let calendars: [CalendarSource]
