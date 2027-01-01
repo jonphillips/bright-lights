@@ -12,21 +12,14 @@
 - **A stay that's only one of us** (Jon, 2026-12-28: "I'm going to be in NYC more than Wendy"). A stay is the household's,
   so a solo trip shows for Wendy as "our" stay, counts for table openings, and shapes When to come next. The candidate is
   an optional "who" on a stay (a schema change). Decide after a solo trip or two, from what felt wrong on either device.
-- **Interested in a listing we'll be away for** (Jon, 2026-12-09). For now: keep it in Events to Review if we'd go were we in
-  town. It's a real taste signal, and it feeds "When should we come next?". Possible Bookings shows only what falls inside a
-  stay once the next stay is entered, so it drops out without a reaction. Pass is wrong for it, since pass records
-  a no. If these still linger, the candidate is a "Would go, but away" reaction that hides like pass and counts
-  like a keep. Decide after a month of real stays.
-  - **Asked again 2026-12-10,** with "I also want it to go away." Same answer: keep it, or mark it Interested.
-    It leaves Possible Bookings once the next stay is entered. One place it can still linger is the deadlines (on sale
-    soon, closing soon), which show any listing not passed or cleared, whatever the stays. If that's where it
-    nags, the fix is to drop picked listings that fall outside every stay from the deadlines, with no new
-    reaction. Jon says where it lingers, and that decides it.
+- **Interested in a listing we'll be away for** (Jon, 2026-12-09, and "I also want it to go away", 2026-12-10). ADR-0008 Amendment 7 (2027-01-01) lists these
+  last on Possible Bookings, under Not during a visit. Pass takes one off, but records a no. If the group fills with things we'd have gone to,
+  the candidate is a "Would go, but away" reaction that hides like pass and counts like a keep.
 - **Booked for days with no stay yet** (Jon, 2026-12-30: "if things are booked and no trip is defined yet, I think I should also
   have a sense of that … i don't want to include things booked in Chapel Hill"). Stays already offers a stay for a flight to New
   York or an all-day New York event of three days or more, but a lone dinner or show offers nothing. The candidate: an event outside every stay that
   matches one of our places or listings (`StayCalendarProjection.hasMatchingCandidate`), or that's on My New York calendar, offers
-  "Add a stay around …" on Stays. Chapel Hill events match neither. Decide after All Visits' booked count has been used for a few weeks.
+  "Add a stay around …" on Stays. Chapel Hill events match neither. A *listing* marked Booked with no stay shows on Possible Bookings (ADR-0008 Amendment 7); a calendar event still doesn't. Decide after All Visits' booked count has been used for a few weeks.
 - **A chat stages a booking** (2026-12-30). ChatGPT read Jon's Ticketmaster email for the date, time and seats, and suggested that Bright Lights read
   Gmail. The app won't (ADR-0002 A3). The candidate keeps the pattern we have: a `stage_booking` tool, where the chat offers
   a listing, its night and the seats, and Jon accepts it in the app. Decide after booked-and-list-names S2, from how often the calendar

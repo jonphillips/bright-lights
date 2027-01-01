@@ -9,3 +9,4 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
+| [kept-and-home](kept-and-home.md) | ADR-0008 Amendment 7 | Ready |
