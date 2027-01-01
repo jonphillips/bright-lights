@@ -17,18 +17,25 @@ if [[ "$full" == 1 ]]; then
   commands+=("scripts/app-tests --all" "scripts/release-build")
 else
   base="${base:-$(git merge-base HEAD origin/main)}"
+  base="$(git rev-parse --verify "$base")"
+  base="$(git rev-parse --verify "$base^{commit}")"
   changed="$( { git -c core.quotepath=false diff --no-renames --name-only "$base"; git -c core.quotepath=false ls-files --others --exclude-standard; } | LC_ALL=C sort -u)"
   if printf '%s\n' "$changed" | grep -Eq '^(BrightLights/|BrightLightsTests/|BrightLightsUITests/|project\.yml$)'; then
-    if printf '%s\n' "$changed" | grep -Eq '(^|/)BrightLightsUITestCase\.swift$|^project\.yml$'; then
-      commands+=("scripts/app-tests --all")
+    selectors="$(scripts/changed-ui-tests "$base")"
+    changed_smoke=0
+    if printf '%s\n' "$changed" | grep -Eq '^BrightLightsUITests/BrightLightsUITestCase\.swift$|^project\.yml$'; then
+      changed_smoke=1
+      selectors="$(scripts/changed-ui-tests "$base" --first-and-changed)"
+    fi
+    if [[ -n "$selectors" ]]; then
+      commands+=("scripts/app-tests")
+      if [[ "$changed_smoke" == 1 ]]; then
+        commands+=("scripts/app-tests --changed-ui-tests $base --first-and-changed")
+      else
+        commands+=("scripts/app-tests --changed-ui-tests $base")
+      fi
     else
-      classes="$(while IFS= read -r path; do
-        case "$path" in
-          BrightLightsUITests/*UITests.swift)
-            if [[ -f "$path" ]]; then class="${path##*/}"; printf '%s\n' "${class%.swift}"; fi ;;
-        esac
-      done <<< "$changed" | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//')"
-      commands+=("scripts/app-tests${classes:+ $classes}")
+      commands+=("scripts/app-tests")
     fi
   fi
 fi

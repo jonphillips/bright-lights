@@ -2,20 +2,18 @@
 
 What every Bright Lights dispatch runs before it hands off, and what the architect reruns at the PR head. The house
 rules for running it are jon-platform's and aren't restated here: noisy commands go through `quiet-run`, builds and
-tests run elevated from the first attempt, a red check is the executor's to fix and rerun (`AGENTS.md`
-§ Token discipline; `agent-collaboration.md` § Codex, "Red means fix it"), and no agent
-drives or screenshots a simulator ("A runtime check is either a UI test or Jon's").
+tests run elevated from the first attempt, a red check is the executor's to fix and rerun (`executor.md`),
+and no agent drives or screenshots a simulator (`agent-collaboration.md` § The loop).
 
 ## The commands
 
-Run `scripts/verify` before ready. It always runs `scripts/check-drift.sh` to regenerate the project, check the
-registry and installer, run SwiftLint, package tests and the check-report fixture, compile both app test targets,
-and build for macOS. For app or test changes it also runs app unit tests and the UI-test classes whose files
-changed. A change to the shared UI-test base or `project.yml` runs every UI-test class. `ran --required` checks
-the record; closeout runs it. While iterating, run the brief's own UI test alone.
-
-`scripts/verify --full` runs all app tests and the iOS Release build too; jon-platform's nightly run uses it on
-`main`. The PR body and DONE-LOG entry name what ran, from `ran`.
+Run `scripts/verify` before ready. It runs `scripts/check-drift.sh` to regenerate the project, check registry and
+installer, run SwiftLint, package tests and the check-report fixture, compile test targets, and build for macOS.
+App changes run unit tests and each new or edited UI test, compared by name across files; unchanged moves are
+skipped. Shared base or project changes add each class's first test. `ran --required` checks records. Use
+`scripts/app-tests Class/testName` to run one test while iterating. `scripts/verify --full` runs all app tests and
+the iOS Release build; the nightly uses it on `main`. Executors select tests only, never whole classes. Reviewers
+run `scripts/verify`; the nightly is the only full UI-test run.
 
 ## Bright Lights gotchas
 
@@ -33,5 +31,5 @@ the record; closeout runs it. While iterating, run the brief's own UI test alone
 - **The Xcode project is generated from `project.yml` and never committed;** only
   `project.xcworkspace/xcshareddata/swiftpm/Package.resolved` is tracked (jon-platform `docs/ios/drift-control.md`).
   `check-drift.sh` regenerates it. A new `.swift` file is invisible to its target until the project regenerates.
-- **A brief that changes a screen pins a UI test in that screen’s class.** Changing `BrightLightsUITestCase.swift` runs every class.
+- **A brief that changes a screen pins a UI test in that screen’s class.** Changing `BrightLightsUITestCase.swift` runs each class's first test.
 - **Every fixture is invented:** the repo is public.

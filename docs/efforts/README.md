@@ -9,4 +9,3 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [ten-minute-handoff](ten-minute-handoff.md) | `verification.md` § The commands | Ready |

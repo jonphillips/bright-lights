@@ -1,17 +1,55 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-selectors=(-only-testing:BrightLightsTests)
+selectors=()
 if [[ "${1:-}" == --all && "$#" == 1 ]]; then
   selectors=()
 else
-  for class in "$@"; do
-    if [[ ! "$class" =~ ^[A-Za-z_][A-Za-z0-9_]*$ || ! -f "BrightLightsUITests/$class.swift" ]]; then
+  include_unit_tests=1
+  all_single_tests=1
+  requested_selectors=()
+  if [[ "${1:-}" == --changed-ui-tests ]]; then
+    if [[ "$#" -lt 2 || "$#" -gt 3 ]]; then
+      echo 'app-tests: --changed-ui-tests needs a merge base and optional --first-and-changed' >&2
+      exit 1
+    fi
+    if [[ "${3:-}" != "" && "${3:-}" != --first-and-changed ]]; then
+      echo "app-tests: unknown option ${3}" >&2
+      exit 1
+    fi
+    all_single_tests=1
+    changed_selectors="$(scripts/changed-ui-tests "$2" "${3:-}")"
+    while IFS= read -r requested; do
+      [[ -n "$requested" ]] && requested_selectors+=("$requested")
+    done <<< "$changed_selectors"
+    set -- ${requested_selectors[@]+"${requested_selectors[@]}"}
+  fi
+  for requested in "$@"; do
+    if [[ "$requested" =~ ^([A-Za-z_][A-Za-z0-9_]*)(/([A-Za-z_][A-Za-z0-9_]*))?$ ]]; then
+      class="${BASH_REMATCH[1]}"
+      test_name="${BASH_REMATCH[3]:-}"
+    else
+      echo "app-tests: invalid UI-test selector: $requested" >&2
+      exit 1
+    fi
+    if [[ ! -f "BrightLightsUITests/$class.swift" ]]; then
       echo "app-tests: unknown UI-test class: $class" >&2
       exit 1
     fi
-    selectors+=("-only-testing:BrightLightsUITests/$class")
+    if [[ -n "$test_name" ]]; then
+      if ! scripts/changed-ui-tests --declares "BrightLightsUITests/$class.swift" "$test_name"; then
+        echo "app-tests: unknown UI test: $class/$test_name" >&2
+        exit 1
+      fi
+      selectors+=("-only-testing:BrightLightsUITests/$class/$test_name")
+    else
+      all_single_tests=0
+      include_unit_tests=1
+      selectors+=("-only-testing:BrightLightsUITests/$class")
+    fi
   done
+  if [[ "$#" -gt 0 && "$all_single_tests" == 1 ]]; then include_unit_tests=0; fi
+  if [[ "$include_unit_tests" == 1 ]]; then selectors=(-only-testing:BrightLightsTests ${selectors[@]+"${selectors[@]}"}); fi
 fi
 if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode-beta.app/Contents/Developer ]]; then
   export DEVELOPER_DIR=/Applications/Xcode-beta.app/Contents/Developer
