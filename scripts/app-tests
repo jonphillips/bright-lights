@@ -7,6 +7,22 @@ if [[ "${1:-}" == --all && "$#" == 1 ]]; then
 else
   include_unit_tests=1
   all_single_tests=1
+  requested_selectors=()
+  if [[ "${1:-}" == --changed-ui-tests ]]; then
+    if [[ "$#" -lt 2 || "$#" -gt 3 ]]; then
+      echo 'app-tests: --changed-ui-tests needs a merge base and optional --first-and-changed' >&2
+      exit 1
+    fi
+    if [[ "${3:-}" != "" && "${3:-}" != --first-and-changed ]]; then
+      echo "app-tests: unknown option ${3}" >&2
+      exit 1
+    fi
+    all_single_tests=1
+    while IFS= read -r requested; do
+      [[ -n "$requested" ]] && requested_selectors+=("$requested")
+    done < <(scripts/changed-ui-tests "$2" "${3:-}")
+    set -- "${requested_selectors[@]}"
+  fi
   for requested in "$@"; do
     if [[ "$requested" =~ ^([A-Za-z_][A-Za-z0-9_]*)(/([A-Za-z_][A-Za-z0-9_]*))?$ ]]; then
       class="${BASH_REMATCH[1]}"
@@ -20,7 +36,7 @@ else
       exit 1
     fi
     if [[ -n "$test_name" ]]; then
-      if ! rg -q "^[[:space:]]*func[[:space:]]+$test_name[[:space:]]*[(]" "BrightLightsUITests/$class.swift"; then
+      if ! rg -q "func[[:space:]]+$test_name[[:space:]]*[(]" "BrightLightsUITests/$class.swift"; then
         echo "app-tests: unknown UI test: $class/$test_name" >&2
         exit 1
       fi

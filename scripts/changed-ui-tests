@@ -5,7 +5,8 @@ import subprocess
 import sys
 
 base = sys.argv[1]
-first_only = len(sys.argv) > 2 and sys.argv[2] == "--first"
+first_only = len(sys.argv) > 2 and sys.argv[2] in {"--first", "--first-and-changed"}
+first_and_changed = len(sys.argv) > 2 and sys.argv[2] == "--first-and-changed"
 root = pathlib.Path("BrightLightsUITests")
 tracked = subprocess.run(
     ["git", "ls-tree", "-r", "--name-only", base, "--", str(root)],
@@ -41,10 +42,6 @@ def tests(source):
                     if depth == 0:
                         found[match.group(1)] = source[start:i + 1]
                         break
-            elif state == "line":
-                if char == "\n": state = "code"
-            elif state == "block":
-                if pair == "*/": state = "code"; i += 2; continue
                 if interpolation_parens:
                     if char == "(": interpolation_parens[-1] += 1
                     elif char == ")":
@@ -52,6 +49,10 @@ def tests(source):
                         if interpolation_parens[-1] == 0:
                             interpolation_parens.pop()
                             state = interpolation_returns.pop()
+            elif state == "line":
+                if char == "\n": state = "code"
+            elif state == "block":
+                if pair == "*/": state = "code"; i += 2; continue
             elif state == "string":
                 if source.startswith("\\(", i):
                     interpolation_returns.append("string")
@@ -65,12 +66,16 @@ def tests(source):
 
 all_previous = {}
 for old_path in tracked:
+    if not old_path.endswith(".swift"):
+        continue
     for name, body in tests(read_at_base(old_path)).items():
         all_previous.setdefault(name, set()).add(body)
 
 for path in sorted(root.glob("*.swift")):
     current = tests(path.read_text())
-    names = sorted(current)[:1] if first_only else sorted(current)
+    names = list(current) if first_and_changed else (list(current)[:1] if first_only else sorted(current))
     for name in names:
-        if first_only or current[name] not in all_previous.get(name, set()):
+        first = first_only and name == next(iter(current), None)
+        changed = current[name] not in all_previous.get(name, set())
+        if first or changed:
             print(f"{path.stem}/{name}")

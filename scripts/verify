@@ -20,15 +20,18 @@ else
   changed="$( { git -c core.quotepath=false diff --no-renames --name-only "$base"; git -c core.quotepath=false ls-files --others --exclude-standard; } | LC_ALL=C sort -u)"
   if printf '%s\n' "$changed" | grep -Eq '^(BrightLights/|BrightLightsTests/|BrightLightsUITests/|project\.yml$)'; then
     selectors="$(scripts/changed-ui-tests "$base")"
+    changed_smoke=0
     if printf '%s\n' "$changed" | grep -Eq '^BrightLightsUITests/BrightLightsUITestCase\.swift$|^project\.yml$'; then
-      first_tests="$(scripts/changed-ui-tests "$base" --first)"
-      selectors="$(printf '%s\n%s\n' "$selectors" "$first_tests" | sed '/^$/d' | LC_ALL=C sort -u)"
+      changed_smoke=1
+      selectors="$(scripts/changed-ui-tests "$base" --first-and-changed)"
     fi
     if [[ -n "$selectors" ]]; then
       commands+=("scripts/app-tests")
-      while IFS= read -r selector; do
-        [[ -n "$selector" ]] && commands+=("scripts/app-tests $selector")
-      done <<< "$selectors"
+      if [[ "$changed_smoke" == 1 ]]; then
+        commands+=("scripts/app-tests --changed-ui-tests $base --first-and-changed")
+      else
+        commands+=("scripts/app-tests --changed-ui-tests $base")
+      fi
     else
       commands+=("scripts/app-tests")
     fi

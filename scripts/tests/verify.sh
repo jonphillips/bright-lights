@@ -41,16 +41,19 @@ final class StaysUITests {
 }
 SWIFT
 git add BrightLightsUITests/StaysUITests.swift
+printf '\377' > BrightLightsUITests/fixture.bin
+git add BrightLightsUITests/fixture.bin
 git commit -qm 'add baseline UI tests'
 git update-ref refs/remotes/origin/main HEAD
+base="$(git rev-parse origin/main)"
 sed -i.bak 's/func testAlerts()/func testNew() { XCTAssertTrue(true) }\n  func testAlerts()/' BrightLightsUITests/SettingsUITests.swift
 rm BrightLightsUITests/SettingsUITests.swift.bak
-expected=$'scripts/check-drift.sh\nscripts/app-tests\nscripts/app-tests SettingsUITests/testNew'
+expected="$(printf 'scripts/check-drift.sh\nscripts/app-tests\nscripts/app-tests --changed-ui-tests %s' "$base")"
 check --list
 git checkout -- BrightLightsUITests/SettingsUITests.swift
 sed -i.bak 's/XCTAssertTrue(value.isEmpty)/XCTAssertFalse(value.isEmpty)/' BrightLightsUITests/SettingsUITests.swift
 rm BrightLightsUITests/SettingsUITests.swift.bak
-expected=$'scripts/check-drift.sh\nscripts/app-tests\nscripts/app-tests SettingsUITests/testAlerts'
+expected="$(printf 'scripts/check-drift.sh\nscripts/app-tests\nscripts/app-tests --changed-ui-tests %s' "$base")"
 check --list
 git checkout -- BrightLightsUITests/SettingsUITests.swift
 # Moving an unchanged test across classes does not select it.
@@ -78,12 +81,12 @@ echo 'private helper' >> BrightLightsUITests/SettingsUITests.swift
 check --list
 git checkout -- BrightLightsUITests/SettingsUITests.swift
 echo helper > BrightLightsUITests/BrightLightsUITestCase.swift
-expected=$'scripts/check-drift.sh\nscripts/app-tests\nscripts/app-tests SettingsUITests/testAlerts\nscripts/app-tests StaysUITests/testStay'
+expected="$(printf 'scripts/check-drift.sh\nscripts/app-tests\nscripts/app-tests --changed-ui-tests %s --first-and-changed' "$base")"
 check --list
 rm BrightLightsUITests/BrightLightsUITestCase.swift
 git reset -q
 echo project > project.yml
-expected=$'scripts/check-drift.sh\nscripts/app-tests\nscripts/app-tests SettingsUITests/testAlerts\nscripts/app-tests StaysUITests/testStay'
+expected="$(printf 'scripts/check-drift.sh\nscripts/app-tests\nscripts/app-tests --changed-ui-tests %s --first-and-changed' "$base")"
 check --list
 rm project.yml
 rm BrightLightsUITests/SettingsUITests.swift BrightLightsUITests/StaysUITests.swift
@@ -107,6 +110,7 @@ chmod +x bin/xcrun
 export PATH="$fixture/bin:$PATH"
 cat > BrightLightsUITests/SettingsUITests.swift <<'SWIFT'
 final class SettingsUITests {
+  @MainActor
   func testAlerts() { XCTAssertTrue(true) }
 }
 SWIFT
