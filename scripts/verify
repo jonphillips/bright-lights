@@ -19,16 +19,20 @@ else
   base="${base:-$(git merge-base HEAD origin/main)}"
   changed="$( { git -c core.quotepath=false diff --no-renames --name-only "$base"; git -c core.quotepath=false ls-files --others --exclude-standard; } | LC_ALL=C sort -u)"
   if printf '%s\n' "$changed" | grep -Eq '^(BrightLights/|BrightLightsTests/|BrightLightsUITests/|project\.yml$)'; then
-    if printf '%s\n' "$changed" | grep -Eq '(^|/)BrightLightsUITestCase\.swift$|^project\.yml$'; then
-      commands+=("scripts/app-tests --all")
+    selectors="$(scripts/changed-ui-tests "$base")"
+    if printf '%s\n' "$changed" | grep -Eq '^BrightLightsUITests/BrightLightsUITestCase\.swift$|^project\.yml$'; then
+      first_tests="$(while IFS= read -r path; do
+        [[ -f "$path" ]] || continue
+        class="${path##*/}"; class="${class%.swift}"
+        test_name="$(sed -nE 's/^[[:space:]]*func[[:space:]]+(test[A-Za-z0-9_]*)[[:space:]]*\(.*/\1/p' "$path" | head -n 1)"
+        [[ -n "$test_name" ]] && printf '%s/%s\n' "$class" "$test_name"
+      done < <(find BrightLightsUITests -maxdepth 1 -name '*.swift' -print | LC_ALL=C sort))"
+      selectors="$(printf '%s\n%s\n' "$selectors" "$first_tests" | sed '/^$/d' | LC_ALL=C sort -u)"
+    fi
+    if [[ -n "$selectors" ]]; then
+      commands+=("scripts/app-tests $(printf '%s\n' "$selectors" | tr '\n' ' ' | sed 's/ $//')")
     else
-      classes="$(while IFS= read -r path; do
-        case "$path" in
-          BrightLightsUITests/*UITests.swift)
-            if [[ -f "$path" ]]; then class="${path##*/}"; printf '%s\n' "${class%.swift}"; fi ;;
-        esac
-      done <<< "$changed" | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//')"
-      commands+=("scripts/app-tests${classes:+ $classes}")
+      commands+=("scripts/app-tests")
     fi
   fi
 fi
