@@ -5,6 +5,12 @@ import Foundation
 
 /// The day boxes use the same ordering and matches as the stay plan.
 public enum StayGlance {
+  public struct Option: Equatable, Sendable {
+    public let title: String
+    public let time: Date?
+    public let badge: String?
+  }
+
   /// One thing scheduled on a day. `lights` marks what makes the night a booked one (ADR-0008 Amendment 6).
   public enum Item: Equatable, Sendable {
     /// A calendar event, or a place with one. No time means it's all day.
@@ -16,7 +22,7 @@ public enum StayGlance {
   public struct Day: Identifiable, Equatable, Sendable {
     public let date: Date
     public let items: [Item]
-    public let optionCount: Int
+    public let options: [Option]
     /// Something booked starts this evening (ADR-0008 Amendment 6).
     public let isLit: Bool
     public var id: Date { date }
@@ -92,9 +98,18 @@ public enum StayGlance {
       items += unmealed.map { .place(name: $0.place.name, meal: nil) }
       return Day(
         date: day.date, items: items,
-        optionCount: day.options.filter { option in
-          !events.contains { $0.matchedListingID == option.id && isBooking($0) }
-        }.count,
+        options: day.options.compactMap { option in
+          guard !events.contains(where: { $0.matchedListingID == option.id && isBooking($0) }) else { return nil }
+          let time: Date? = if case .performance = option.listing.time { option.listing.startsAt } else { nil }
+          return Option(title: option.listing.title, time: time, badge: option.badge)
+        }.sorted {
+          switch ($0.time, $1.time) {
+          case let (lhs?, rhs?) where lhs != rhs: lhs < rhs
+          case (nil, .some): true
+          case (.some, nil): false
+          default: NameOrder.areInIncreasingOrder($0.title, $1.title)
+          }
+        },
         isLit: isLit(day: day, events: events, outcomes: outcomes)
       )
     }

@@ -29,9 +29,7 @@ struct StayTripMapView: View {
           }
           .buttonStyle(.plain)
           .accessibilityLabel(pin.title)
-          .accessibilityValue(pin.dayIndex.map {
-            days[$0].date.formatted(Date.FormatStyle(timeZone: Calendar.newYorkTimeZone).weekday(.wide))
-          } ?? "")
+          .accessibilityValue(accessibilityValue(pin))
         }.annotationTitles(.automatic)
       }
     }
@@ -40,7 +38,7 @@ struct StayTripMapView: View {
   @ViewBuilder private func marker(_ pin: StayTripMap.Pin) -> some View {
     let selected = selectedPin == pin.target
     if let code = pin.dayCode {
-      Text(code)
+      Text(selectedDay == pin.dayIndex ? (pin.time ?? code) : code)
         .font(selected ? .subheadline.weight(.bold) : .caption.weight(.bold))
         .foregroundStyle(.white)
         .lineLimit(1)
@@ -53,6 +51,12 @@ struct StayTripMapView: View {
         .frame(width: selected ? 24 : 18, height: selected ? 24 : 18)
         .overlay(Circle().strokeBorder(.white, lineWidth: 2))
     }
+  }
+
+  private func accessibilityValue(_ pin: StayTripMap.Pin) -> String {
+    guard let dayIndex = pin.dayIndex else { return pin.time ?? "" }
+    let weekday = days[dayIndex].date.formatted(Date.FormatStyle(timeZone: Calendar.newYorkTimeZone).weekday(.wide))
+    return [weekday, pin.time].compactMap { $0 }.joined(separator: ", ")
   }
 }
 

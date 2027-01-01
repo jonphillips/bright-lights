@@ -104,6 +104,7 @@ public struct WhatsOnProjection: Sendable {
   public let whileHere: WhileHere
   public let showEverythingByWeek: [WhatsOnStayGroup]
   public let deadlines: WhatsOnDeadlines
+  public let outsideVisits: [WhatsOnItem]
   public let passedItems: [WhatsOnItem]
   public var passedCount: Int { passedItems.count }
 
@@ -123,7 +124,12 @@ public struct WhatsOnProjection: Sendable {
     currentStay = current
     nextStay = next
     let allItems = Self.items(listings: CoveredListing.uncovered(listings, sources: sources), sources: sources, reactions: reactions)
-    passedItems = allItems.filter { $0.reaction?.kind == .pass && Self.isOn($0.listing, at: now, calendar: calendar) }
+    outsideVisits = allItems.filter { item in
+      guard [.kept, .interested, .booked].contains(item.reaction?.kind),
+        Self.isOn(item.listing, at: now, calendar: calendar)
+      else { return false }
+      return !sortedStays.contains { Self.stayCovers(item.listing, stay: $0, today: today, calendar: calendar) }
+    }.sorted(by: Self.itemOrder)
     if let current {
       let group = Self.stayListings(current, listings: listings, sources: sources, reactions: reactions, now: now, calendar: calendar)
       whileHere = .here(WhatsOnStayGroup(stay: group.stay, title: WhileHere.here(group).title, days: group.days, extraDay: group.extraDay, running: group.running))
@@ -135,11 +141,18 @@ public struct WhatsOnProjection: Sendable {
       whileHere = .noStay
     }
     let windowEnd = calendar.date(byAdding: .day, value: 60, to: today)!
+    passedItems = allItems.filter {
+      $0.reaction?.kind == .pass && Self.isOn($0.listing, at: now, calendar: calendar)
+        && ($0.listing.closesAt != nil || $0.listing.startsAt < windowEnd)
+    }
     let allWindowItems = Self.visibleItems(allItems, now: now, calendar: calendar).filter {
       $0.listing.startsAt < windowEnd && ($0.listing.startsAt >= today || ($0.listing.closesAt.map { $0 >= today } ?? false))
     }
     showEverythingByWeek = Self.weekGroups(allWindowItems, today: today, calendar: calendar)
-    let deadlineItems = allItems.filter { Self.isListable($0.listing, reaction: $0.reaction) && $0.reaction?.kind.isHidden != true }
+    let deadlineItems = allItems.filter {
+      Self.isListable($0.listing, reaction: $0.reaction) && $0.reaction?.kind.isHidden != true
+        && ($0.listing.closesAt != nil || $0.listing.startsAt < windowEnd)
+    }
     deadlines = Self.makeDeadlines(deadlineItems, places: places, stays: sortedStays, now: now, today: today, windowEnd: windowEnd, calendar: calendar)
   }
 
@@ -191,8 +204,6 @@ public struct WhatsOnProjection: Sendable {
     var calendar = calendar
     calendar.timeZone = TimeZone(identifier: "America/New_York")!
     let today = calendar.startOfDay(for: now)
-    let arrival = calendar.startOfDay(for: stay.arrivesOn)
-    let firstDay = max(today, arrival)
     let title = StayWindows.title(stay, calendar: calendar)
     let items = visibleItems(items(listings: CoveredListing.uncovered(listings, sources: sources), sources: sources, reactions: reactions), now: now, calendar: calendar)
     let end = StayWindows.lastDay(of: stay, calendar: calendar)
@@ -200,9 +211,8 @@ public struct WhatsOnProjection: Sendable {
     guard displayEnd >= today else {
       return WhatsOnStayGroup(stay: stay, title: title, days: [], running: [])
     }
-    let afterDisplayEnd = calendar.date(byAdding: .day, value: 1, to: displayEnd)!
-    let performances = items.filter { $0.listing.closesAt == nil && isOn($0.listing, at: now, calendar: calendar)
-      && $0.listing.startsAt >= arrival && $0.listing.startsAt < afterDisplayEnd }
+    let performances = items.filter { $0.listing.closesAt == nil
+      && stayCovers($0.listing, stay: stay, today: today, calendar: calendar) }
     let extraDate = stay.departureKind == .booked ? nil : calendar.date(byAdding: .day, value: 1, to: end)
     let days = dayGroups(performances.filter { item in
       guard let extraDate else { return true }
@@ -215,11 +225,24 @@ public struct WhatsOnProjection: Sendable {
     } else {
       extraDay = nil
     }
-    let running = items.filter { item in
-      guard let close = item.listing.closesAt else { return false }
-      return item.listing.startsAt < afterDisplayEnd && close >= firstDay
-    }
+    let running = items.filter { $0.listing.closesAt != nil
+      && stayCovers($0.listing, stay: stay, today: today, calendar: calendar) }
     return WhatsOnStayGroup(stay: stay, title: title, days: days, extraDay: extraDay, running: running)
+  }
+
+  /// Uses the same date span as `stayListings`: tentative and open departures show their following day,
+  /// while a run is covered whenever it overlaps any displayed day.
+  private static func stayCovers(_ listing: Listing, stay: Stay, today: Date, calendar: Calendar) -> Bool {
+    let arrival = calendar.startOfDay(for: stay.arrivesOn)
+    let lastDay = StayWindows.lastDay(of: stay, calendar: calendar)
+    let displayEnd = stay.departureKind == .booked ? lastDay : calendar.date(byAdding: .day, value: 1, to: lastDay)!
+    guard displayEnd >= today else { return false }
+    if let close = listing.closesAt {
+      let afterDisplayEnd = calendar.date(byAdding: .day, value: 1, to: displayEnd)!
+      return listing.startsAt < afterDisplayEnd && close >= max(today, arrival)
+    }
+    let afterDisplayEnd = calendar.date(byAdding: .day, value: 1, to: displayEnd)!
+    return listing.startsAt >= arrival && listing.startsAt < afterDisplayEnd
   }
 
   public static func staysBefore(_ date: Date, stays: [Stay], today: Date) -> Int {
@@ -268,7 +291,7 @@ public struct WhatsOnProjection: Sendable {
     return listing.startsAt >= now.addingTimeInterval(-2 * 60 * 60)
   }
 
-  private static func itemOrder(_ lhs: WhatsOnItem, _ rhs: WhatsOnItem) -> Bool {
+  static func itemOrder(_ lhs: WhatsOnItem, _ rhs: WhatsOnItem) -> Bool {
     if lhs.listing.startsAt != rhs.listing.startsAt { return lhs.listing.startsAt < rhs.listing.startsAt }
     if lhs.sourceName != rhs.sourceName { return lhs.sourceName < rhs.sourceName }
     return lhs.listing.id.uuidString < rhs.listing.id.uuidString

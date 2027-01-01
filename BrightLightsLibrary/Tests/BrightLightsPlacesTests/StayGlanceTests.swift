@@ -81,13 +81,15 @@ import Testing
 
   @Test func countsOptionsAndSummarizesTheWholeStay() {
     let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(12), departure: .tentative(date(13)))
-    let listings = [12, 13, 13, 14].enumerated().map { index, day in
-      Listing(id: UUID(), sourceID: UUID(), stableKey: "show-\(index)", title: "Fictional show \(day)",
-        startsAt: date(day, 19), rung: .model, capturedBy: .mac)
+    let listings = [(12, 19), (13, 20), (13, 16), (14, 19)].enumerated().map { index, dayAndHour in
+      Listing(id: UUID(), sourceID: UUID(), stableKey: "show-\(index)", title: "Fictional show \(index)",
+        startsAt: date(dayAndHour.0, dayAndHour.1), rung: .model, capturedBy: .mac)
     }
+    let dateOnly = Listing(id: UUID(), sourceID: UUID(), stableKey: "date-only", title: "Date only option",
+      startsAt: date(13), rung: .model, capturedBy: .mac)
     let booked = Listing(id: UUID(), sourceID: UUID(), stableKey: "booked", title: "Fictional booking",
       startsAt: date(13, 20), rung: .model, capturedBy: .mac)
-    let reactions = listings.map { Reaction(id: UUID(), listingID: $0.id, kind: .kept) }
+    let reactions = (listings + [dateOnly]).map { Reaction(id: UUID(), listingID: $0.id, kind: .kept) }
       + [Reaction(id: UUID(), listingID: booked.id, kind: .booked)]
     let places = ["Fictional Day Place", "Fictional Stay Place"].map {
       Place(id: UUID(), householdID: stay.householdID, name: $0, latitude: 40.7, longitude: -73.95)
@@ -97,13 +99,14 @@ import Testing
       StayPlanItem(id: UUID(), stayID: stay.id, placeID: places[1].id),
     ]
     let plan = StayPlanProjection(stay: stay, stays: [stay], places: places, planItems: pins, visits: [],
-      listings: listings + [booked], sources: [], reactions: reactions, now: date(10), calendar: ny)
+      listings: listings + [dateOnly, booked], sources: [], reactions: reactions, now: date(10), calendar: ny)
     let calendar = StayCalendarProjection(read: .unavailable(.noAccess), stay: stay, plan: plan,
-      places: places, listings: listings + [booked], sources: [], reactions: reactions, dismissed: [], calendar: ny)
+      places: places, listings: listings + [dateOnly, booked], sources: [], reactions: reactions, dismissed: [], calendar: ny)
     let days = StayGlance.days(plan: plan, calendar: calendar, newYork: ny)
-    expectNoDifference(days.map(\.optionCount), [1, 2])
+    expectNoDifference(days.map { $0.options.map(\.title) }, [["Fictional show 0"], ["Date only option", "Fictional show 2", "Fictional show 1"]])
+    expectNoDifference(days[1].options.map(\.time), [nil, date(13, 16), date(13, 20)])
     let summary = StayGlance.summary(plan: plan)
-    #expect(summary.options == 4)
+    #expect(summary.options == 5)
     #expect(summary.places == 2)
   }
 
@@ -184,7 +187,7 @@ import Testing
     let summary = StayGlance.summary(plan: plan, calendar: calendar, outcomes: [outcome])
     #expect(summary.options == 0)
     #expect(summary.places == 0)
-    #expect(StayGlance.days(plan: plan, calendar: calendar, newYork: ny).first?.optionCount == 0)
+    #expect(StayGlance.days(plan: plan, calendar: calendar, newYork: ny).first?.options.isEmpty == true)
   }
   @Test(arguments: [ReactionKind.booked, .kept])
   func multipleEventsMatchBookedOrKeptListing(kind: ReactionKind) {

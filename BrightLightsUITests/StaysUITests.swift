@@ -142,7 +142,37 @@ final class StaysUITests: BrightLightsUITestCase {
     let arrival = ny.date(byAdding: .day, value: 10, to: ny.startOfDay(for: seedDate))!
     let day = app.descendants(matching: .any)["stay-glance-day-\(Int(arrival.timeIntervalSince1970))"].firstMatch
     XCTAssertTrue(day.exists, app.debugDescription)
-    XCTAssertTrue(day.label.hasSuffix("; 1 option"), app.debugDescription)
+    XCTAssertTrue(day.label.hasSuffix("; 1 option: 7 PM Fictional Stay Option"), app.debugDescription)
+  }
+
+  func testAllVisitsShowsHomeWeeksAndAnInventedTripBetweenVisits() {
+    let app = launchCalendarApp(["-BrightLightsWeeksBetweenUITest"], seedDate: Date())
+    selectSidebar("All Visits", in: app)
+    let weekRows = app.descendants(matching: .any).matching(NSPredicate(
+      format: "identifier BEGINSWITH %@", "weeks-between-week-"
+    ))
+    XCTAssertTrue(weekRows.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertTrue(weekRows.matching(NSPredicate(format: "label ENDSWITH %@", ", home")).firstMatch.exists, app.debugDescription)
+    let trip = weekRows.matching(NSPredicate(format: "label CONTAINS %@", "Invented Away Trip")).firstMatch
+    XCTAssertTrue(trip.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertFalse(trip.label.hasSuffix(", home"), app.debugDescription)
+    let stay = app.descendants(matching: .any)["stay-card-00000000-0000-4000-8000-000000000701"].firstMatch
+    XCTAssertTrue(stay.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertLessThan(trip.frame.minY, stay.frame.minY, app.debugDescription)
+  }
+
+  func testPassingAnOutsideVisitShowRemovesItFromPossibleBookings() {
+    let app = launchSeededApp(extraArguments: ["-BrightLightsNextStayUITest", "-BrightLightsOutsideVisitUITest"], staySeedDate: Date())
+    selectSidebar("Possible Bookings", in: app)
+    let row = app.descendants(matching: .any).matching(NSPredicate(
+      format: "label CONTAINS %@", "Invented Outside Visit Show"
+    )).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 10), app.debugDescription)
+    row.press(forDuration: 1)
+    let pass = app.buttons["Pass"]
+    XCTAssertTrue(pass.waitForExistence(timeout: 5), app.debugDescription)
+    pass.tap()
+    XCTAssertTrue(row.waitForNonExistence(timeout: 10), app.debugDescription)
   }
 
   func testCalendarEventCountsAsBookedWithoutAReaction() {

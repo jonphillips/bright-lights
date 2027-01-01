@@ -640,6 +640,21 @@ private func calendarUITestEvents() -> [CalendarObservedEvent] {
   if arguments.contains("-BrightLightsMyNewYorkUITest") {
     events.append(event("Invented My New York Event", day: 1, hour: 11))
   }
+  if arguments.contains("-BrightLightsWeeksBetweenUITest") {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/New_York")!
+    let first = calendar.startOfDay(for: uiTestStayTime(day: -7, hour: 0))
+    let lastExclusive = calendar.date(byAdding: .day, value: 4, to: first)!
+    let startParts = calendar.dateComponents([.year, .month, .day], from: first)
+    let endParts = calendar.dateComponents([.year, .month, .day], from: lastExclusive)
+    events.append(CalendarObservedEvent(
+      id: "\(uiTestCalendarToken)-Invented Away Trip", title: "Invented Away Trip",
+      temporal: .allDay(
+        start: CalendarCivilDate(year: startParts.year!, month: startParts.month!, day: startParts.day!)!,
+        endExclusive: CalendarCivilDate(year: endParts.year!, month: endParts.month!, day: endParts.day!)!
+      ), calendarTitle: "Invented Shared"
+    ))
+  }
   return events
 }
 
@@ -764,6 +779,15 @@ private func seedNavigationUITestData(householdID: UUID, includeCrashList: Bool,
     cadence: "monthly", createdAt: now
   )
   try Source.upsert { Source.Draft(source) }.execute(db)
+  if ProcessInfo.processInfo.arguments.contains("-BrightLightsOutsideVisitUITest") {
+    let id = UUID(uuidString: "00000000-0000-4000-8000-000000000704")!
+    let listing = Listing(id: id, sourceID: sourceID, stableKey: "outside-visit-show",
+      title: "Invented Outside Visit Show", startsAt: uiTestStayTime(day: -7, hour: 20),
+      rung: .adapter, capturedBy: .browser, firstSeenAt: now, updatedAt: now)
+    try Listing.upsert { Listing.Draft(listing) }.execute(db)
+    let reaction = Reaction(id: id, listingID: id, kind: .kept, updatedAt: now)
+    try Reaction.upsert { Reaction.Draft(reaction) }.execute(db)
+  }
   if ProcessInfo.processInfo.arguments.contains("-BrightLightsNextStayUITest") {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "America/New_York")!

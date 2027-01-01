@@ -6,6 +6,8 @@ import SwiftUI
 struct StayGlanceCard: View {
   let stay: Stay
   let days: [StayGlance.Day]
+  let running: [String]
+  let extraDay: (date: Date, titles: [String])?
   /// What follows the title: tentative, how far off, the nights, options and places.
   let line: String
   let today: Date
@@ -28,6 +30,14 @@ struct StayGlanceCard: View {
               format: GlanceFormat(calendar: calendar)
             )
           }
+        }
+        if !running.isEmpty {
+          Text("On all week: \(running.joined(separator: ", "))")
+            .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+        }
+        if let extraDay, !extraDay.titles.isEmpty {
+          Text("If you stay through \(GlanceFormat(calendar: calendar).extraDay(extraDay.date)): \(extraDay.titles.joined(separator: ", "))")
+            .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -140,9 +150,14 @@ private struct StayDayCell: View {
       ForEach(Array(day.items.enumerated()), id: \.offset) { _, item in
         row(item)
       }
-      if day.optionCount > 0 {
-        Text(GlanceFormat.options(day.optionCount)).font(.caption.weight(.semibold))
+      if !day.options.isEmpty {
+        Text(day.options.count == 1 ? "Option" : "Options").font(.caption.weight(.semibold))
           .foregroundStyle(day.isLit ? Theme.onLit : Color.accentColor)
+        ForEach(Array(day.options.enumerated()), id: \.offset) { _, option in
+          Text("\(option.time.map(TripText.time).map { "\($0) " } ?? "")\(option.badge.map { "\($0) · " } ?? "")\(option.title)")
+            .font(.subheadline).fontWeight(.regular).lineLimit(2)
+            .foregroundStyle(day.isLit ? Theme.onLit : Color.primary)
+        }
       }
     }
     .padding(8)
@@ -197,27 +212,77 @@ private struct StayDayCell: View {
   }
 }
 
-/// A trip between stays: a quiet line on the page's background.
-struct AwayTripRow: View {
-  let trip: AwayTrips.AwayTrip
+/// The weeks between two visits: how much of it is at home, then a small row for each week. They share one list row,
+/// since a list won't draw a row as short as these.
+struct WeeksBetweenView: View {
+  let gap: WeeksBetween.Gap
   let calendar: Calendar
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 12) {
-      Image(systemName: "suitcase")
-      let layout = dynamicTypeSize.isAccessibilitySize
-        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-        : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
-      layout {
-        Text(StayWindows.rangeTitle(first: trip.firstDay, last: trip.lastDay, calendar: calendar)).fontWeight(.medium)
-        Text(trip.title).lineLimit(1).truncationMode(.tail)
-      }
+    VStack(alignment: .leading, spacing: dynamicTypeSize.isAccessibilitySize ? 12 : 8) {
+      Text("\(gap.homeDays) of \(gap.totalDays) \(gap.totalDays == 1 ? "day" : "days") at home").fontWeight(.medium)
+      ForEach(gap.weeks) { WeekBetweenRow(week: $0, calendar: calendar) }
     }
     .font(.subheadline)
-    .foregroundStyle(.secondary)
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+/// One week, Monday to Sunday: its dates, a dot for each day, filled at home and hollow away, then Home or its trip.
+/// A day that's part of a visit leaves a gap, so the days line up from week to week.
+private struct WeekBetweenRow: View {
+  let week: WeeksBetween.Week
+  let calendar: Calendar
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  /// Wide enough for "Mar 29–Apr 4".
+  @ScaledMetric(relativeTo: .subheadline) private var dateWidth = 100.0
+  @ScaledMetric(relativeTo: .subheadline) private var dotSize = 8.0
+
+  var body: some View {
+    Group {
+      if dynamicTypeSize.isAccessibilitySize {
+        VStack(alignment: .leading, spacing: 2) {
+          dates
+          words
+        }
+      } else {
+        HStack(spacing: 12) {
+          dates.lineLimit(1).frame(width: dateWidth, alignment: .leading)
+          HStack(spacing: 5) {
+            ForEach(Array(week.slots.enumerated()), id: \.offset) { _, slot in dot(slot) }
+          }
+          words.lineLimit(1)
+        }
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(GlanceFormat(calendar: calendar).accessibilityTrip(trip))
+    .accessibilityLabel(week.spoken(calendar: calendar))
+    .accessibilityIdentifier("weeks-between-week-\(Int(week.firstDay.timeIntervalSince1970))")
+  }
+
+  private var dates: some View {
+    Text(week.dates(calendar: calendar)).monospacedDigit().foregroundStyle(.secondary)
+  }
+
+  @ViewBuilder private var words: some View {
+    if let trip = week.tripText(calendar: calendar) {
+      Text(trip).foregroundStyle(.secondary)
+    } else {
+      Text("Home")
+    }
+  }
+
+  @ViewBuilder private func dot(_ slot: WeeksBetween.Slot) -> some View {
+    Group {
+      switch slot {
+      case .home: Circle().fill(Color.accentColor)
+      case .away: Circle().strokeBorder(Color.secondary, lineWidth: 1)
+      case .outsideGap: Color.clear
+      }
+    }
+    .frame(width: dotSize, height: dotSize)
   }
 }
 
@@ -244,6 +309,11 @@ private struct GlanceFormat {
     "\(count) \(count == 1 ? "option" : "options")"
   }
 
+  func extraDay(_ day: Date) -> String {
+    day.formatted(Date.FormatStyle(locale: Locale(identifier: "en_US"), timeZone: calendar.timeZone)
+      .weekday(.abbreviated).month(.abbreviated).day())
+  }
+
   func accessibilityDay(_ day: StayGlance.Day) -> String {
     let weekday = day.date.formatted(style.weekday(.wide))
     let month = day.date.formatted(style.month(.wide))
@@ -259,17 +329,9 @@ private struct GlanceFormat {
       case let .place(name, _, _): name
       }
     }
-    let options = day.optionCount > 0 ? "; \(Self.options(day.optionCount))" : ""
+    let options = day.options.isEmpty ? "" : "; \(Self.options(day.options.count)): " + day.options.map {
+      "\($0.time.map(TripText.time).map { "\($0) " } ?? "")\($0.badge.map { "\($0) · " } ?? "")\($0.title)"
+    }.joined(separator: ", ")
     return "\(heading): \(items.isEmpty ? "nothing planned" : items.joined(separator: ", "))\(options)"
-  }
-
-  func accessibilityTrip(_ trip: AwayTrips.AwayTrip) -> String {
-    func monthDay(_ day: Date) -> String {
-      "\(day.formatted(style.month(.wide))) \(calendar.component(.day, from: day))"
-    }
-    let first = monthDay(trip.firstDay)
-    let last = calendar.isDate(trip.firstDay, equalTo: trip.lastDay, toGranularity: .month)
-      ? String(calendar.component(.day, from: trip.lastDay)) : monthDay(trip.lastDay)
-    return "Away, \(first) to \(last), \(trip.title)"
   }
 }
