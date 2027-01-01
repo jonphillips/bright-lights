@@ -49,8 +49,8 @@ git update-ref refs/remotes/origin/main HEAD
 base="$(git rev-parse origin/main)"
 sed -i.bak 's/func testAlerts()/func testNew() { XCTAssertTrue(true) }\n  func testAlerts()/' BrightLightsUITests/SettingsUITests.swift
 rm BrightLightsUITests/SettingsUITests.swift.bak
-resolved_base="$(git rev-parse 'HEAD^{/add baseline UI tests}')"
-actual="$(scripts/verify --list 'HEAD^{/add baseline UI tests}')"
+resolved_base="$(git rev-parse ':/add baseline UI tests')"
+actual="$(scripts/verify --list ':/add baseline UI tests')"
 expected="$(printf 'scripts/check-drift.sh\nscripts/app-tests\nscripts/app-tests --changed-ui-tests %s' "$resolved_base")"
 if [[ "$actual" != "$expected" ]]; then
   printf 'expected:\n%s\nactual:\n%s\n' "$expected" "$actual" >&2; exit 1
@@ -90,6 +90,11 @@ git checkout -- BrightLightsUITests/SettingsUITests.swift
 echo helper > BrightLightsUITests/BrightLightsUITestCase.swift
 expected="$(printf 'scripts/check-drift.sh\nscripts/app-tests\nscripts/app-tests --changed-ui-tests %s --first-and-changed' "$base")"
 check --list
+smoke="$(scripts/changed-ui-tests "$base" --first-and-changed)"
+grep -q '^StaysUITests/testStay$' <<< "$smoke"
+if grep -q '^StaysUITests/testAardvark$' <<< "$smoke"; then
+  echo 'shared-base smoke selected alphabetical instead of first-declared test' >&2; exit 1
+fi
 rm BrightLightsUITests/BrightLightsUITestCase.swift
 git reset -q
 echo project > project.yml
@@ -118,17 +123,23 @@ export PATH="$fixture/bin:$PATH"
 cat > BrightLightsUITests/SettingsUITests.swift <<'SWIFT'
 final class SettingsUITests {
   @MainActor func testAlerts() { XCTAssertTrue(true) }
+  internal func testInternal() { XCTAssertTrue(true) }
   // func testCommentedOut() {}
 }
 SWIFT
 cat > BrightLightsUITests/StaysUITests.swift <<'SWIFT'
 final class StaysUITests {
+  @MainActor func testStay() { XCTAssertTrue(true) }
   func testNewStay() { XCTAssertTrue(true) }
 }
 SWIFT
 scripts/app-tests --changed-ui-tests "$base"
 grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testAlerts' xcodebuild-args
+grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testInternal' xcodebuild-args
 grep -q -- '-only-testing:BrightLightsUITests/StaysUITests/testNewStay' xcodebuild-args
+if grep -q -- '-only-testing:BrightLightsUITests/StaysUITests/testStay' xcodebuild-args; then
+  echo 'unchanged test selected after adding an inline attribute' >&2; exit 1
+fi
 if grep -q -- '-only-testing:BrightLightsTests' xcodebuild-args; then
   echo 'changed UI-test batch included app unit tests' >&2; exit 1
 fi

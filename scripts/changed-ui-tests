@@ -23,9 +23,11 @@ def read_at_base(path):
 
 def tests(source):
     found = {}
-    declaration = r"(?m)^[ \t]*(?:@[A-Za-z_][A-Za-z0-9_]*(?:\([^\n)]*\))?[ \t]+)*func[ \t]+(test\w+)[ \t]*\("
+    modifiers = r"(?:(?:private|fileprivate|internal|public|open|final|override|static|class|nonisolated|isolated)[ \t]+)*"
+    attributes = r"(?:@[A-Za-z_][A-Za-z0-9_]*(?:\([^\n)]*\))?[ \t]+)*"
+    declaration = r"(?m)^[ \t]*" + attributes + modifiers + r"func[ \t]+(test\w+)[ \t]*\("
     for match in re.finditer(declaration, source):
-        start = match.start()
+        start = source.find("func", match.start(), match.end())
         brace = source.find("{", match.end())
         if brace < 0:
             continue

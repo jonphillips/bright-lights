@@ -40,7 +40,9 @@ else
       if ! python3 - "BrightLightsUITests/$class.swift" "$test_name" <<'PY'
 import pathlib, re, sys
 path, name = pathlib.Path(sys.argv[1]), re.escape(sys.argv[2])
-declaration = re.compile(r"(?m)^[ \t]*(?:@[A-Za-z_][A-Za-z0-9_]*(?:\([^)]*\))?[ \t]+)*func[ \t]+" + name + r"[ \t]*\(")
+attributes = r"(?:@[A-Za-z_][A-Za-z0-9_]*(?:\([^\n)]*\))?[ \t]+)*"
+modifiers = r"(?:(?:private|fileprivate|internal|public|open|final|override|static|class|nonisolated|isolated)[ \t]+)*"
+declaration = re.compile(r"(?m)^[ \t]*" + attributes + modifiers + r"func[ \t]+" + name + r"[ \t]*\(")
 sys.exit(0 if declaration.search(path.read_text()) else 1)
 PY
       then
