@@ -578,6 +578,16 @@ enum BookingReminderCalendarChoices {
   static func writable(from calendars: [CalendarSource]) -> [CalendarSource] {
     calendars.filter(\.allowsContentModifications)
   }
+
+  static func calendarID(
+    bookingCalendarID: String, myNewYorkCalendarID: String, calendars: [CalendarSource]
+  ) -> String {
+    guard !bookingCalendarID.isEmpty else { return "" }
+    guard calendars.contains(where: {
+      $0.id == myNewYorkCalendarID && $0.allowsContentModifications
+    }) else { return bookingCalendarID }
+    return myNewYorkCalendarID
+  }
 }
 
 private struct CalendarPickerItem: Identifiable {
@@ -591,8 +601,17 @@ private struct BookingCalendarSettingsRow: View {
   @State private var calendars: [CalendarSource] = []
   @State private var picker: CalendarPickerItem?
   @State private var errorMessage: String?
+  @Shared(.appStorage("brightLightsMyNewYorkCalendar")) private var newYorkCalendarID = ""
 
-  private var selectedCalendarName: String? { calendars.first { $0.id == calendarID }?.title }
+  private var effectiveCalendarID: String {
+    BookingReminderCalendarChoices.calendarID(
+      bookingCalendarID: calendarID, myNewYorkCalendarID: newYorkCalendarID, calendars: client.calendars())
+  }
+  private var selectedCalendarName: String? { calendars.first { $0.id == effectiveCalendarID }?.title }
+  private var selectedCalendarIsMyNewYork: Bool {
+    !newYorkCalendarID.isEmpty && effectiveCalendarID == newYorkCalendarID
+      && client.calendars().contains(where: { $0.id == newYorkCalendarID && $0.allowsContentModifications })
+  }
 
   var body: some View {
     Group {
@@ -624,14 +643,19 @@ private struct BookingCalendarSettingsRow: View {
         get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
       )) { Button("OK", role: .cancel) { errorMessage = nil } } message: { Text(errorMessage ?? "") }
       if !calendarID.isEmpty {
-        Button {
-          calendars = BookingReminderCalendarChoices.writable(from: client.calendars())
-            .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-          picker = CalendarPickerItem(calendars: calendars)
-        } label: {
+        if selectedCalendarIsMyNewYork {
           LabeledContent("Calendar", value: selectedCalendarName ?? "Choose a calendar")
+            .accessibilityIdentifier("booking-calendar-row")
+        } else {
+          Button {
+            calendars = BookingReminderCalendarChoices.writable(from: client.calendars())
+              .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+            picker = CalendarPickerItem(calendars: calendars)
+          } label: {
+            LabeledContent("Calendar", value: selectedCalendarName ?? "Choose a calendar")
+          }
+          .accessibilityIdentifier("booking-calendar-row")
         }
-        .accessibilityIdentifier("booking-calendar-row")
       }
     }
     .task {
@@ -650,6 +674,10 @@ private struct BookingCalendarSettingsRow: View {
       }
       calendars = BookingReminderCalendarChoices.writable(from: client.calendars())
         .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+      if calendars.contains(where: { $0.id == newYorkCalendarID }) {
+        setCalendarID(newYorkCalendarID)
+        return
+      }
       guard !calendars.isEmpty else {
         errorMessage = "No writable calendars are available."
         return

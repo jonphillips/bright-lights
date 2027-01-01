@@ -92,6 +92,7 @@ struct AppContainer: View {
   @Dependency(\.calendarWriter) private var calendarWriter
   @Dependency(\.date.now) private var dateNow
   @Shared(.appStorage("brightLightsBookingCalendar")) private var bookingCalendarID = ""
+  @Shared(.appStorage("brightLightsMyNewYorkCalendar")) private var myNewYorkCalendarID = ""
   @Shared(.appStorage("brightLightsBookingEventIdentifiers")) private var bookingEventIdentifiers = ""
 
   init() {
@@ -110,7 +111,10 @@ struct AppContainer: View {
     let outcomes: [TableOutcome]
   }
   private var bookingReconciliationKey: BookingReconciliationKey {
-    BookingReconciliationKey(calendarID: bookingCalendarID, places: places, stays: stays,
+    let calendarID = BookingReminderCalendarChoices.calendarID(
+      bookingCalendarID: bookingCalendarID, myNewYorkCalendarID: myNewYorkCalendarID,
+      calendars: calendarReader.calendars())
+    return BookingReconciliationKey(calendarID: calendarID, places: places, stays: stays,
       planItems: stayPlanItems, outcomes: tableOutcomes)
   }
 
@@ -201,15 +205,18 @@ struct AppContainer: View {
   @MainActor
   private func reconcileBookingCalendar() {
     guard calendarReader.hasFullAccess() else { return }
+    let calendarID = BookingReminderCalendarChoices.calendarID(
+      bookingCalendarID: bookingCalendarID, myNewYorkCalendarID: myNewYorkCalendarID,
+      calendars: calendarReader.calendars())
     let data = bookingEventIdentifiers.data(using: .utf8) ?? Data()
     var identifiers = (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
     let openings = StayOpenings(places: places, stays: stays, planItems: stayPlanItems, outcomes: tableOutcomes,
       now: dateNow)
-    let desired = bookingCalendarID.isEmpty
+    let desired = calendarID.isEmpty
       ? [] : BookingCalendarPlan.desired(openings: openings.pinned, tries: openings.tries, now: dateNow)
     do {
       try AppEventReconciler(writer: calendarWriter).reconcile(
-        desired: desired, calendarID: bookingCalendarID, now: dateNow, storedIdentifiers: &identifiers
+        desired: desired, calendarID: calendarID, now: dateNow, storedIdentifiers: &identifiers
       )
       if let data = try? JSONEncoder().encode(identifiers), let value = String(data: data, encoding: .utf8) {
         $bookingEventIdentifiers.withLock { $0 = value }

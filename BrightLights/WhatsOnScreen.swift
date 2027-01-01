@@ -42,6 +42,7 @@ struct WhatsOnScreen: View {
   @Environment(\.openURL) private var openURL
   @Environment(\.scenePhase) private var scenePhase
   @Dependency(\.calendarReader) private var calendarReader
+  @Shared(.appStorage("brightLightsMyNewYorkCalendar")) private var myNewYorkCalendarID = ""
   @State private var calendarEvents: [CalendarObservedEvent] = []
   @State private var bookingClock: Date
   #if os(iOS)
@@ -128,7 +129,9 @@ struct WhatsOnScreen: View {
       #if os(iOS)
       .sheet(item: $selectedBookingEvent, onDismiss: {
         readBookingEvents(ComingUpBookings(stayOpenings, now: bookingClock).waiting)
-      }) { event in BookingEventEditor(event: event) { selectedBookingEvent = nil } }
+      }) { event in
+        BookingEventEditor(event: event, calendarID: myNewYorkCalendarID) { selectedBookingEvent = nil }
+      }
       #endif
   }
 
