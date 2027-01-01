@@ -101,7 +101,7 @@ import Testing
     let calendar = StayCalendarProjection(read: .unavailable(.noAccess), stay: stay, plan: plan,
       places: places, listings: listings + [booked], sources: [], reactions: reactions, dismissed: [], calendar: ny)
     let days = StayGlance.days(plan: plan, calendar: calendar, newYork: ny)
-    expectNoDifference(days.map(\.optionCount), [1, 2])
+    expectNoDifference(days.map { $0.options.map(\.title) }, [["Fictional show 12"], ["Fictional show 13", "Fictional show 13"]])
     let summary = StayGlance.summary(plan: plan)
     #expect(summary.options == 4)
     #expect(summary.places == 2)
@@ -184,7 +184,7 @@ import Testing
     let summary = StayGlance.summary(plan: plan, calendar: calendar, outcomes: [outcome])
     #expect(summary.options == 0)
     #expect(summary.places == 0)
-    #expect(StayGlance.days(plan: plan, calendar: calendar, newYork: ny).first?.optionCount == 0)
+    #expect(StayGlance.days(plan: plan, calendar: calendar, newYork: ny).first?.options.isEmpty == true)
   }
   @Test(arguments: [ReactionKind.booked, .kept])
   func multipleEventsMatchBookedOrKeptListing(kind: ReactionKind) {

@@ -6,6 +6,8 @@ import SwiftUI
 struct StayGlanceCard: View {
   let stay: Stay
   let days: [StayGlance.Day]
+  let running: [String]
+  let extraDay: (date: Date, titles: [String])?
   /// What follows the title: tentative, how far off, the nights, options and places.
   let line: String
   let today: Date
@@ -28,6 +30,14 @@ struct StayGlanceCard: View {
               format: GlanceFormat(calendar: calendar)
             )
           }
+        }
+        if !running.isEmpty {
+          Text("On all week: \(running.joined(separator: ", "))")
+            .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+        }
+        if let extraDay, !extraDay.titles.isEmpty {
+          Text("If you stay through \(GlanceFormat(calendar: calendar).extraDay(extraDay.date)): \(extraDay.titles.joined(separator: ", "))")
+            .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -140,9 +150,14 @@ private struct StayDayCell: View {
       ForEach(Array(day.items.enumerated()), id: \.offset) { _, item in
         row(item)
       }
-      if day.optionCount > 0 {
-        Text(GlanceFormat.options(day.optionCount)).font(.caption.weight(.semibold))
+      if !day.options.isEmpty {
+        Text(GlanceFormat.options(day.options.count)).font(.caption.weight(.semibold))
           .foregroundStyle(day.isLit ? Theme.onLit : Color.accentColor)
+        ForEach(Array(day.options.enumerated()), id: \.offset) { _, option in
+          Text("\(TripText.time(option.time)) \(option.badge.map { "\($0) · " } ?? "")\(option.title)")
+            .font(.subheadline).fontWeight(.regular).lineLimit(2)
+            .foregroundStyle(day.isLit ? Theme.onLit : Color.primary)
+        }
       }
     }
     .padding(8)
@@ -244,6 +259,11 @@ private struct GlanceFormat {
     "\(count) \(count == 1 ? "option" : "options")"
   }
 
+  func extraDay(_ day: Date) -> String {
+    day.formatted(Date.FormatStyle(locale: Locale(identifier: "en_US"), timeZone: calendar.timeZone)
+      .weekday(.abbreviated).month(.abbreviated).day())
+  }
+
   func accessibilityDay(_ day: StayGlance.Day) -> String {
     let weekday = day.date.formatted(style.weekday(.wide))
     let month = day.date.formatted(style.month(.wide))
@@ -259,7 +279,9 @@ private struct GlanceFormat {
       case let .place(name, _, _): name
       }
     }
-    let options = day.optionCount > 0 ? "; \(Self.options(day.optionCount))" : ""
+    let options = day.options.isEmpty ? "" : "; \(Self.options(day.options.count)): " + day.options.map {
+      "\(TripText.time($0.time)) \($0.badge.map { "\($0) · " } ?? "")\($0.title)"
+    }.joined(separator: ", ")
     return "\(heading): \(items.isEmpty ? "nothing planned" : items.joined(separator: ", "))\(options)"
   }
 

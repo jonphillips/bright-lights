@@ -142,7 +142,7 @@ final class StaysUITests: BrightLightsUITestCase {
     let arrival = ny.date(byAdding: .day, value: 10, to: ny.startOfDay(for: seedDate))!
     let day = app.descendants(matching: .any)["stay-glance-day-\(Int(arrival.timeIntervalSince1970))"].firstMatch
     XCTAssertTrue(day.exists, app.debugDescription)
-    XCTAssertTrue(day.label.hasSuffix("; 1 option"), app.debugDescription)
+    XCTAssertTrue(day.label.hasSuffix("; 1 option: 7 PM Fictional Stay Option"), app.debugDescription)
   }
 
   func testCalendarEventCountsAsBookedWithoutAReaction() {

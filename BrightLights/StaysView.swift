@@ -305,7 +305,9 @@ struct StaysView: View {
       isCurrentOrNext: stay.id == future.first?.id, now: dateNow
     )
     return StayGlanceCard(
-      stay: stay, days: days, line: line, today: today, calendar: .newYork,
+      stay: stay, days: days, running: plan.running.map { $0.listing.title },
+      extraDay: plan.extraDay.map { (date: $0.date, titles: $0.items.map { $0.listing.title }) },
+      line: line, today: today, calendar: .newYork,
       onEdit: { editingStay = stay }, onDelete: { requestDelete(stay) }
     )
   }
