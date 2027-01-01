@@ -3,7 +3,7 @@
 Status: Ready
 Summary: An event we kept shows by name on its day in All Visits, and one that no visit covers shows at the end of Possible Bookings instead of disappearing. Between visits, All Visits has a small row for each week, home or away, under a line like "33 of 38 days at home". On the trip's map, picking a day changes its pins from the weekday to the time, and a booked show is pinned at its venue. Nothing synced changes.
 
-**Implements:** [ADR-0008 Amendment 7](../decisions/0008-the-stay-plan.md#amendment-7--what-we-kept-and-the-weeks-at-home-proposed-2027-01-01). [ADR-0026](../decisions/0026-the-look.md) still
+**Implements:** [ADR-0008 Amendment 7](../../decisions/0008-the-stay-plan.md#amendment-7--what-we-kept-and-the-weeks-at-home-proposed-2027-01-01). [ADR-0026](../../decisions/0026-the-look.md) still
 governs the look: amber means booked and nothing else, and color is never the only sign.
 
 - [ ] One dispatch, one PR, one commit per item, in this order.
