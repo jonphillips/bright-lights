@@ -17,10 +17,6 @@ public struct PlaceFilter: Equatable, Sendable {
       }
     }
     public static func labels(count: Int) -> String { count == 0 ? "Labels" : "Labels \(count)" }
-    public static func filters(includesNotForUs: Bool, hidesOutOfSeason: Bool, onlyTryingForTable: Bool = false) -> String {
-      let count = [includesNotForUs, hidesOutOfSeason, onlyTryingForTable].filter { $0 }.count
-      return count == 0 ? "Filters" : "Filters \(count)"
-    }
   }
   public enum OpenDay: Hashable, Sendable {
     case today

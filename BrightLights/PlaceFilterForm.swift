@@ -18,6 +18,7 @@ struct PlaceFilterForm: View {
   let neighborhoodLabelIDs: Set<UUID>
   let neighborhoodLabels: [PlaceLabel]
   let canClear: Bool
+  let isPopover: Bool
   let onClear: () -> Void
   @Environment(\.dismiss) private var dismiss
   @Shared(.appStorage("brightLightsPlaceKindFilter")) private var kindFilterRaw = PlaceFilter.Kind.all.rawValue
@@ -28,15 +29,6 @@ struct PlaceFilterForm: View {
   @Shared(.appStorage("brightLightsOnlyTryingForTable")) private var onlyTryingForTable = false
   @Shared(.appStorage("brightLightsPlaceListFilter")) private var listFilterRaw = PlaceFilter.ListChoice.anyPlace.storedValue
   @Shared(.appStorage("brightLightsPlaceLabelFilter")) private var labelFilterRaw = ""
-
-  /// The popover on the iPad needs room for every row; the iPhone's sheet takes its detent's height.
-  private var popoverSize: CGSize? {
-    #if os(iOS)
-    UIDevice.current.userInterfaceIdiom == .phone ? nil : CGSize(width: 360, height: 640)
-    #else
-    CGSize(width: 360, height: 640)
-    #endif
-  }
 
   private var selectedLabelIDs: Set<UUID> {
     Set(labelFilterRaw.split(separator: ",").compactMap { UUID(uuidString: String($0)) })
@@ -84,7 +76,7 @@ struct PlaceFilterForm: View {
     .presentationDetents([.medium, .large])
     .presentationCompactAdaptation(.sheet)
     #endif
-    .frame(minWidth: popoverSize?.width, minHeight: popoverSize?.height)
+    .frame(minWidth: isPopover ? 360 : nil, minHeight: isPopover ? 640 : nil)
   }
 
   private func toggle(_ shared: Shared<Bool>, _ value: Bool) -> Binding<Bool> {

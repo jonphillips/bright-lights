@@ -346,14 +346,14 @@ struct PlacesView: View {
     }
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
-        Button("Add place", systemImage: "plus") { mapsQuery = ""; destination = .search }
-          .disabled(household == nil)
-      }
-      ToolbarItem {
         Button("Filter", systemImage: hasNarrowingFilters ? "line.3.horizontal.decrease.circle.fill"
-          : "line.3.horizontal.decrease.circle") { destination = .filters }
+          : "line.3.horizontal.decrease") { destination = .filters }
           .popover(isPresented: filtersPresented) { filterForm }
           .accessibilityIdentifier("place-filter-button")
+      }
+      ToolbarItem(placement: .primaryAction) {
+        Button("Add place", systemImage: "plus") { mapsQuery = ""; destination = .search }
+          .disabled(household == nil)
       }
       ToolbarItem {
         Menu {
@@ -716,6 +716,15 @@ struct PlacesView: View {
       set: { if !$0, case .filters = destination { destination = nil } })
   }
 
+  /// A popover needs a size of its own; a sheet (the iPhone, or a narrow iPad window) takes its detent's.
+  private var filtersOpenInPopover: Bool {
+    #if os(iOS)
+    UIDevice.current.userInterfaceIdiom != .phone && horizontalSizeClass != .compact
+    #else
+    true
+    #endif
+  }
+
   private var filterForm: some View {
     #if os(iOS)
     PlaceFilterForm(
@@ -723,13 +732,15 @@ struct PlacesView: View {
       location: location,
       lists: uniquePlaceLists, facets: placeFacets, labels: placeLabels,
       neighborhoodLabelIDs: neighborhoodLabelIDs, neighborhoodLabels: neighborhoodLabels,
-      canClear: hasNarrowingFilters || mealFilter != .any, onClear: clearNarrowingFilters)
+      canClear: hasNarrowingFilters || mealFilter != .any, isPopover: filtersOpenInPopover,
+      onClear: clearNarrowingFilters)
     #else
     PlaceFilterForm(
       householdID: household?.id, hasApartment: household?.apartment != nil, apartmentRadius: $apartmentRadius,
       lists: uniquePlaceLists, facets: placeFacets, labels: placeLabels,
       neighborhoodLabelIDs: neighborhoodLabelIDs, neighborhoodLabels: neighborhoodLabels,
-      canClear: hasNarrowingFilters || mealFilter != .any, onClear: clearNarrowingFilters)
+      canClear: hasNarrowingFilters || mealFilter != .any, isPopover: filtersOpenInPopover,
+      onClear: clearNarrowingFilters)
     #endif
   }
 
@@ -1149,7 +1160,6 @@ private struct PlaceFilterChip: View {
   let title: String
   var symbol: String? = nil
   let isSelected: Bool
-  var outlined = false
   let action: () -> Void
 
   var body: some View {
@@ -1162,7 +1172,6 @@ private struct PlaceFilterChip: View {
       .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
       .padding(.horizontal, 11).padding(.vertical, 7)
       .background(isSelected ? Color.accentColor.opacity(0.2) : Color.primary.opacity(0.08), in: Capsule())
-      .overlay { if outlined { Capsule().strokeBorder(Color.red.opacity(0.5), lineWidth: 1) } }
     }
     .buttonStyle(.plain)
     .accessibilityValue(isSelected ? "Selected" : "Not selected")
