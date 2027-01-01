@@ -212,27 +212,93 @@ private struct StayDayCell: View {
   }
 }
 
-/// A trip between stays: a quiet line on the page's background.
-struct AwayTripRow: View {
-  let trip: AwayTrips.AwayTrip
+/// One Monday-based week between visits, with the seven day states aligned across rows.
+struct WeekBetweenRow: View {
+  let week: WeeksBetween.Week
   let calendar: Calendar
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @ScaledMetric(relativeTo: .body) private var dateWidth = 66.0
 
   var body: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 12) {
-      Image(systemName: "suitcase")
-      let layout = dynamicTypeSize.isAccessibilitySize
-        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-        : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
-      layout {
-        Text(StayWindows.rangeTitle(first: trip.firstDay, last: trip.lastDay, calendar: calendar)).fontWeight(.medium)
-        Text(trip.title).lineLimit(1).truncationMode(.tail)
+    let accessible = dynamicTypeSize.isAccessibilitySize
+    Group {
+      if accessible {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(dateRange)
+          words
+        }
+      } else {
+        HStack(alignment: .top, spacing: 10) {
+          Text(dateRange).frame(width: dateWidth, alignment: .leading)
+          HStack(spacing: 5) {
+            ForEach(Array(week.slots.enumerated()), id: \.offset) { _, slot in dot(slot) }
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          words
+        }
       }
     }
     .font(.subheadline)
-    .foregroundStyle(.secondary)
+    .padding(.vertical, 2)
+    .frame(minHeight: 28, alignment: .topLeading)
+    .contentShape(Rectangle())
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(GlanceFormat(calendar: calendar).accessibilityTrip(trip))
+    .accessibilityLabel(accessibilityLabel)
+    .accessibilityIdentifier("weeks-between-week-\(Int(week.firstDay.timeIntervalSince1970))")
+  }
+
+  private var words: some View {
+    VStack(alignment: .leading, spacing: 1) {
+      Text("Home").foregroundStyle(.primary)
+      if !week.trips.isEmpty {
+        Text(week.trips.map(tripTitle).joined(separator: " · "))
+          .foregroundStyle(.secondary).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  private func dot(_ slot: WeeksBetween.Slot) -> some View {
+    Circle()
+      .fill(slot == .home ? Color.accentColor : Color.clear)
+      .overlay { Circle().strokeBorder(slot == .away ? Color.secondary : Color.clear, lineWidth: 1) }
+      .frame(width: 6, height: 6)
+      .opacity(slot == .outsideGap ? 0 : 1)
+  }
+
+  private var dateRange: String {
+    let first = week.firstDay.formatted(Date.FormatStyle(locale: Locale(identifier: "en_US"), timeZone: calendar.timeZone).month(.abbreviated).day())
+    let last = week.lastDay.formatted(Date.FormatStyle(locale: Locale(identifier: "en_US"), timeZone: calendar.timeZone).month(.abbreviated).day())
+    if calendar.isDate(week.firstDay, equalTo: week.lastDay, toGranularity: .month) {
+      return "\(first)–\(calendar.component(.day, from: week.lastDay))"
+    }
+    return "\(first)–\(last)"
+  }
+
+  private func tripTitle(_ trip: WeeksBetween.Trip) -> String {
+    let days = trip.dayCount == 7 ? "" : ", \(weekdayRange(first: trip.firstDay, last: trip.lastDay))"
+    return "\(trip.title)\(days)"
+  }
+
+  private func weekdayRange(first: Date, last: Date) -> String {
+    let style = Date.FormatStyle(locale: Locale(identifier: "en_US"), timeZone: calendar.timeZone).weekday(.abbreviated)
+    let start = first.formatted(style)
+    let end = calendar.isDate(first, inSameDayAs: last) ? "" : last.formatted(style)
+    return end.isEmpty ? start : "\(start)–\(end)"
+  }
+
+  private var accessibilityLabel: String {
+    let style = Date.FormatStyle(locale: Locale(identifier: "en_US"), timeZone: calendar.timeZone).weekday(.wide).month(.wide).day()
+    let first = week.firstDay.formatted(style)
+    let last = week.lastDay.formatted(style)
+    let range = calendar.isDate(week.firstDay, equalTo: week.lastDay, toGranularity: .month)
+      ? "\(first) to \(calendar.component(.day, from: week.lastDay))" : "\(first) to \(last)"
+    let trips = week.trips.map { trip in
+      let days = trip.dayCount == 7 ? "" : ", \(weekdayRange(first: trip.firstDay, last: trip.lastDay).replacingOccurrences(of: "–", with: " to "))"
+      return "\(trip.title)\(days)"
+    }
+    let home = "\(week.homeDays) day\(week.homeDays == 1 ? "" : "s") at home"
+    return trips.isEmpty ? "\(range), home" : ([range] + trips + [home]).joined(separator: ", ")
   }
 }
 

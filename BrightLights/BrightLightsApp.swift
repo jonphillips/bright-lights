@@ -640,6 +640,21 @@ private func calendarUITestEvents() -> [CalendarObservedEvent] {
   if arguments.contains("-BrightLightsMyNewYorkUITest") {
     events.append(event("Invented My New York Event", day: 1, hour: 11))
   }
+  if arguments.contains("-BrightLightsWeeksBetweenUITest") {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/New_York")!
+    let first = calendar.startOfDay(for: uiTestStayTime(day: -7, hour: 0))
+    let lastExclusive = calendar.date(byAdding: .day, value: 4, to: first)!
+    let startParts = calendar.dateComponents([.year, .month, .day], from: first)
+    let endParts = calendar.dateComponents([.year, .month, .day], from: lastExclusive)
+    events.append(CalendarObservedEvent(
+      id: "\(uiTestCalendarToken)-Invented Away Trip", title: "Invented Away Trip",
+      temporal: .allDay(
+        start: CalendarCivilDate(year: startParts.year!, month: startParts.month!, day: startParts.day!)!,
+        endExclusive: CalendarCivilDate(year: endParts.year!, month: endParts.month!, day: endParts.day!)!
+      ), calendarTitle: "Invented Shared"
+    ))
+  }
   return events
 }
 

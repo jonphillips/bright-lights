@@ -72,14 +72,22 @@ struct StaysView: View {
 
   private var timeline: [StaysEntry] {
     var entries = future.map(StaysEntry.stay)
-    #if os(iOS)
-      entries += AwayTrips.trips(from: upcomingPair.shared, stays: stays, today: today, calendar: .newYork).map(StaysEntry.trip)
-    #endif
+    entries += weeksBetween.map(StaysEntry.gap)
     return entries.sorted {
       if $0.firstDay != $1.firstDay { return $0.firstDay < $1.firstDay }
       if $0.isStay != $1.isStay { return $0.isStay }
       return $0.id < $1.id
     }
+  }
+
+  private var weeksBetween: [WeeksBetween.Gap] {
+    #if os(iOS)
+      guard case .events = upcomingPair.shared else { return [] }
+      let trips = AwayTrips.trips(from: upcomingPair.shared, stays: stays, today: today, calendar: .newYork)
+      return WeeksBetween.gaps(stays: stays, trips: trips, today: today, calendar: .newYork)
+    #else
+      return []
+    #endif
   }
 
   var body: some View {
@@ -118,11 +126,16 @@ struct StaysView: View {
         switch entry {
         case let .stay(stay):
           Section { stayCard(stay) }
-        case let .trip(trip):
+        case let .gap(gap):
           Section {
-            AwayTripRow(trip: trip, calendar: .newYork)
-              .listRowBackground(Color.clear)
-              .listRowSeparator(.hidden)
+            Text("\(gap.homeDays) of \(gap.totalDays) days at home")
+              .font(.subheadline).foregroundStyle(.primary)
+              .listRowBackground(Color.clear).listRowSeparator(.hidden)
+            ForEach(gap.weeks) { week in
+              WeekBetweenRow(week: week, calendar: .newYork)
+                .environment(\.defaultMinListRowHeight, 0)
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
+            }
           }
         }
       }
@@ -358,19 +371,19 @@ private struct CalendarRequest: Equatable {
 
 private enum StaysEntry: Identifiable {
   case stay(Stay)
-  case trip(AwayTrips.AwayTrip)
+  case gap(WeeksBetween.Gap)
 
   var id: String {
     switch self {
     case let .stay(stay): "stay|\(stay.id.uuidString)"
-    case let .trip(trip): "trip|\(trip.id)"
+    case let .gap(gap): "gap|\(gap.id.timeIntervalSince1970)"
     }
   }
 
   var firstDay: Date {
     switch self {
     case let .stay(stay): Calendar.newYork.startOfDay(for: stay.arrivesOn)
-    case let .trip(trip): trip.firstDay
+    case let .gap(gap): gap.firstDay
     }
   }
 

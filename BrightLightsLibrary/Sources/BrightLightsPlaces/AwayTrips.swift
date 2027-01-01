@@ -10,6 +10,13 @@ public enum AwayTrips {
     public let title: String
     public let firstDay: Date
     public let lastDay: Date
+
+    public init(id: String, title: String, firstDay: Date, lastDay: Date) {
+      self.id = id
+      self.title = title
+      self.firstDay = firstDay
+      self.lastDay = lastDay
+    }
   }
 
   public static func trips(
