@@ -30,6 +30,7 @@ rm BrightLights/App.swift
 cat > BrightLightsUITests/SettingsUITests.swift <<'SWIFT'
 private let rawPattern = #"\(/*"#
 private let backslashPath = "\\"
+private let regexPattern = #/"\\"/*"/#
 final class SettingsUITests {
   private func testSeed(_ count: Int) { let pattern = "Pattern: \(String("/*"))" }
   func testAlerts() { let value = "\("}")"; XCTAssertTrue(value.isEmpty) }
@@ -141,6 +142,7 @@ export PATH="$fixture/bin:$PATH"
 cat > BrightLightsUITests/SettingsUITests.swift <<'SWIFT'
 private let rawPattern = #"\(/*"#
 private let backslashPath = "\\"
+private let regexPattern = #/"\\"/*"/#
 /*
   @available(
     *, deprecated, message: "disabled"
