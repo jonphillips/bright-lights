@@ -103,3 +103,45 @@ public enum WeeksBetween {
     return result
   }
 }
+
+/// What a week between visits says, on screen and to VoiceOver.
+public extension WeeksBetween.Week {
+  /// "Mar 2–8", or "Mar 7" for a single day.
+  func dates(calendar: Calendar) -> String {
+    StayWindows.rangeTitle(first: firstDay, last: lastDay, calendar: calendar)
+  }
+
+  /// "Imaginary Ski Trip, Thu–Sun", or only its name when it takes the whole week. Nil for a week at home.
+  func tripText(calendar: Calendar) -> String? {
+    trips.isEmpty ? nil : trips.map { named($0, style: formatStyle.weekday(.abbreviated), joiner: "–") }.joined(separator: " · ")
+  }
+
+  /// "March 9 to 15, Imaginary Ski Trip, Thursday to Sunday, 3 days at home".
+  func spoken(calendar: Calendar) -> String {
+    let style = formatStyle.month(.wide).day()
+    var range = firstDay.formatted(style)
+    if firstDay != lastDay {
+      var newYork = calendar
+      newYork.timeZone = Self.newYork
+      let sameMonth = newYork.isDate(firstDay, equalTo: lastDay, toGranularity: .month)
+      range += " to " + (sameMonth ? "\(newYork.component(.day, from: lastDay))" : lastDay.formatted(style))
+    }
+    guard !trips.isEmpty else { return "\(range), home" }
+    let away = trips.map { named($0, style: formatStyle.weekday(.wide), joiner: " to ") }
+    let home = homeDays == 0 ? [] : ["\(homeDays) \(homeDays == 1 ? "day" : "days") at home"]
+    return ([range] + away + home).joined(separator: ", ")
+  }
+
+  private static var newYork: TimeZone { TimeZone(identifier: "America/New_York")! }
+
+  private var formatStyle: Date.FormatStyle {
+    Date.FormatStyle(date: .omitted, time: .omitted, locale: Locale(identifier: "en_US_POSIX"), timeZone: Self.newYork)
+  }
+
+  private func named(_ trip: WeeksBetween.Trip, style: Date.FormatStyle, joiner: String) -> String {
+    if trip.firstDay == firstDay && trip.lastDay == lastDay { return trip.title }
+    let first = trip.firstDay.formatted(style)
+    return trip.firstDay == trip.lastDay
+      ? "\(trip.title), \(first)" : "\(trip.title), \(first)\(joiner)\(trip.lastDay.formatted(style))"
+  }
+}

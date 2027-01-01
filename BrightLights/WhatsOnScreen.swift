@@ -231,7 +231,7 @@ struct WhatsOnScreen: View {
   private func comingUpContent(projection: WhatsOnProjection, openings: StayOpenings) -> some View {
     let bookings = ComingUpBookings(openings, now: bookingClock)
     let rows = PossibleBookings(bookings, deadlines: projection.deadlines, outsideVisits: projection.outsideVisits,
-      stays: stays, now: bookingClock)
+      now: bookingClock)
     return List {
       if !rows.openNow.isEmpty {
         Section("Open now") { ForEach(rows.openNow) { openNowRow($0) } }

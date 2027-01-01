@@ -64,7 +64,7 @@ public struct PossibleBookings: Sendable {
 
   public var isEmpty: Bool { openNow.isEmpty && opening.isEmpty && closing.isEmpty && outsideVisits.isEmpty }
 
-  public init(_ bookings: ComingUpBookings, deadlines: WhatsOnDeadlines, outsideVisits: [WhatsOnItem] = [], stays: [Stay] = [], now: Date) {
+  public init(_ bookings: ComingUpBookings, deadlines: WhatsOnDeadlines, outsideVisits: [WhatsOnItem] = [], now: Date) {
     // A try waiting on a later night can still have nights open now, and nothing bookable is hidden
     // (ADR-0025 Amendment 1 D1).
     let partlyOpen = bookings.waiting.compactMap { row -> TableTry? in
@@ -183,17 +183,22 @@ public enum BookingRowText {
     return parts.joined(separator: " · ")
   }
 
+  /// A stay still to end that's within three days: a longer one would catch the listing. A run is measured from its
+  /// last day before a stay, and from its first day after one.
   private static func nearestStay(to listing: Listing, stays: [Stay], now: Date, calendar: Calendar) -> String? {
-    let day = calendar.startOfDay(for: listing.closesAt ?? listing.startsAt)
+    let today = calendar.startOfDay(for: now)
+    let first = calendar.startOfDay(for: listing.startsAt)
+    let close = calendar.startOfDay(for: listing.closesAt ?? listing.startsAt)
     let choices = stays.compactMap { stay -> (distance: Int, arrival: Date, text: String)? in
       let arrival = calendar.startOfDay(for: stay.arrivesOn)
       let last = StayWindows.lastDay(of: stay, calendar: calendar)
-      if day < arrival {
-        let distance = calendar.dateComponents([.day], from: day, to: arrival).day ?? 0
+      guard last >= today else { return nil }
+      if close < arrival {
+        let distance = calendar.dateComponents([.day], from: close, to: arrival).day ?? 0
         return (distance, arrival, "\(distance) day\(distance == 1 ? "" : "s") before \(StayWindows.title(stay, calendar: calendar))")
       }
-      if day > last {
-        let distance = calendar.dateComponents([.day], from: last, to: day).day ?? 0
+      if first > last {
+        let distance = calendar.dateComponents([.day], from: last, to: first).day ?? 0
         return (distance, arrival, "\(distance) day\(distance == 1 ? "" : "s") after \(StayWindows.title(stay, calendar: calendar))")
       }
       return nil

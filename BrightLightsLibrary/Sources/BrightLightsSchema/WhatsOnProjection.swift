@@ -130,7 +130,6 @@ public struct WhatsOnProjection: Sendable {
       else { return false }
       return !sortedStays.contains { Self.stayCovers(item.listing, stay: $0, today: today, calendar: calendar) }
     }.sorted(by: Self.itemOrder)
-    passedItems = allItems.filter { $0.reaction?.kind == .pass && Self.isOn($0.listing, at: now, calendar: calendar) }
     if let current {
       let group = Self.stayListings(current, listings: listings, sources: sources, reactions: reactions, now: now, calendar: calendar)
       whileHere = .here(WhatsOnStayGroup(stay: group.stay, title: WhileHere.here(group).title, days: group.days, extraDay: group.extraDay, running: group.running))
@@ -142,6 +141,10 @@ public struct WhatsOnProjection: Sendable {
       whileHere = .noStay
     }
     let windowEnd = calendar.date(byAdding: .day, value: 60, to: today)!
+    passedItems = allItems.filter {
+      $0.reaction?.kind == .pass && Self.isOn($0.listing, at: now, calendar: calendar)
+        && ($0.listing.closesAt != nil || $0.listing.startsAt < windowEnd)
+    }
     let allWindowItems = Self.visibleItems(allItems, now: now, calendar: calendar).filter {
       $0.listing.startsAt < windowEnd && ($0.listing.startsAt >= today || ($0.listing.closesAt.map { $0 >= today } ?? false))
     }

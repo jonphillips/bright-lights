@@ -128,14 +128,9 @@ struct StaysView: View {
           Section { stayCard(stay) }
         case let .gap(gap):
           Section {
-            Text("\(gap.homeDays) of \(gap.totalDays) days at home")
-              .font(.subheadline).foregroundStyle(.primary)
-              .listRowBackground(Color.clear).listRowSeparator(.hidden)
-            ForEach(gap.weeks) { week in
-              WeekBetweenRow(week: week, calendar: .newYork)
-                .environment(\.defaultMinListRowHeight, 0)
-                .listRowBackground(Color.clear).listRowSeparator(.hidden)
-            }
+            WeeksBetweenView(gap: gap, calendar: .newYork)
+              .listRowBackground(Color.clear)
+              .listRowSeparator(.hidden)
           }
         }
       }

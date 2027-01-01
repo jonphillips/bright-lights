@@ -159,6 +159,15 @@ import Testing
     let pins = StayTripMap.pins(plan: plan, calendar: calendar, places: [cafe], sources: [source])
     #expect(pins.map(\.time) == ["Dinner"])
     #expect(!pins.contains { $0.title == cancelled.title })
+
+    // Its calendar event's own location still pins it.
+    let start = cancelled.startsAt
+    let event = CalendarObservedEvent(id: "event", title: cancelled.title, latitude: 40.71, longitude: -73.95,
+      temporal: .absolute(start: start, end: start.addingTimeInterval(3_600), timeZone: ny.timeZone), calendarTitle: "Shared")
+    let located = StayCalendarProjection(read: .events([event]), stay: stay, plan: plan, places: [cafe],
+      listings: [cancelled], sources: [source], reactions: [reaction], dismissed: [], calendar: ny)
+    #expect(StayTripMap.pins(plan: plan, calendar: located, places: [cafe], sources: [source])
+      .contains { $0.latitude == 40.71 })
   }
 
   @Test func timedDinnerAndBookedShowOnTheSameDayBothCarryTimes() {

@@ -101,12 +101,11 @@ public enum StayTripMap {
   private static func bookingPin(
     _ item: WhatsOnItem, event: StayCalendarProjection.Row?, day: Date, index: Int, dayCount: Int, sources: [Source]
   ) -> Pin? {
-    guard item.listing.status != .cancelled else { return nil }
     let target = event.map { Pin.Target.event($0.id) } ?? .event("booking|\(item.listing.id)")
     let coordinates: (Double, Double)?
     if let event, let latitude = event.event.latitude, let longitude = event.event.longitude {
       coordinates = (latitude, longitude)
-    } else if let source = sources.first(where: { $0.id == item.listing.sourceID }),
+    } else if item.listing.status != .cancelled, let source = sources.first(where: { $0.id == item.listing.sourceID }),
       let venue = Source.venueLocation(for: source.registryID) {
       coordinates = (venue.latitude, venue.longitude)
     } else { coordinates = nil }

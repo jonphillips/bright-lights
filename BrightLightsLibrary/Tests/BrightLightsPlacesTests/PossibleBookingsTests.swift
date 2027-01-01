@@ -69,6 +69,15 @@ import Testing
     #expect(tieDetail.hasSuffix("2 days before \(StayWindows.title(later, calendar: Calendar(identifier: .gregorian)))"))
   }
 
+  @Test func aRunIsMeasuredFromItsNearEndAndAnEndedStayIsNeverNamed() {
+    let stay = Stay(id: UUID(), householdID: UUID(), arrivesOn: date(3, 20), departure: .booked(date(3, 22)))
+    let run = Listing(id: UUID(), sourceID: UUID(), stableKey: "run", title: "Invented Run", startsAt: date(3, 24),
+      closesAt: date(5, 1), rung: .model, capturedBy: .mac)
+    let item = WhatsOnItem(listing: run, sourceName: "Hall", reaction: nil, badge: nil)
+    #expect(BookingRowText.outsideVisit(item, stays: [stay], now: date(3, 22)).hasSuffix("2 days after Mar 20–22"))
+    #expect(BookingRowText.outsideVisit(item, stays: [stay], now: date(3, 23)) == "Hall · through May 1")
+  }
+
   @Test func eachGroupInterleavesItsKindsByDate() throws {
     let householdID = UUID()
     let source = Source(id: UUID(), householdID: householdID, registryID: "invented", name: "Pretend Ballroom",

@@ -82,6 +82,7 @@ struct WhatsOnProjectionTests {
     let coveringRun = listing("Covering run", start: date(2027, 3, 1), close: date(2027, 3, 20), sourceID: source.id)
     let noReaction = listing("No reaction", start: date(2027, 3, 16), sourceID: source.id)
     let passed = listing("Passed", start: date(2027, 3, 17), sourceID: source.id)
+    let passedFar = listing("Passed far off", start: date(2027, 7, 2), sourceID: source.id)
     let went = listing("Went", start: date(2027, 3, 18), sourceID: source.id)
     let cleared = listing("Cleared", start: date(2027, 3, 19), sourceID: source.id)
     let reactions = [
@@ -91,14 +92,16 @@ struct WhatsOnProjectionTests {
       Reaction(id: UUID(), listingID: coveredExtraDay.id, kind: .kept),
       Reaction(id: UUID(), listingID: coveringRun.id, kind: .kept),
       Reaction(id: UUID(), listingID: passed.id, kind: .pass),
+      Reaction(id: UUID(), listingID: passedFar.id, kind: .pass),
       Reaction(id: UUID(), listingID: went.id, kind: .went),
       Reaction(id: UUID(), listingID: cleared.id, kind: .cleared),
     ]
     let result = WhatsOnProjection(
-      listings: [kept, interested, booked, coveredExtraDay, coveringRun, noReaction, passed, went, cleared],
+      listings: [kept, interested, booked, coveredExtraDay, coveringRun, noReaction, passed, passedFar, went, cleared],
       sources: [source], stays: [stay], reactions: reactions, now: now, calendar: ny
     )
     #expect(result.outsideVisits.map(\.listing.title) == ["Kept", "Interested", "Booked"])
+    #expect(result.passedItems.map(\.listing.title) == ["Passed"])
     #expect(result.deadlines.onSale.isEmpty)
   }
 

@@ -92,4 +92,21 @@ import Testing
     #expect(gaps[0].totalDays == 5)
     #expect(gaps[0].lastDay == ny.date(from: DateComponents(year: 2028, month: 1, day: 2)))
   }
+
+  @Test func aWeekSaysHomeOrNamesItsTrip() {
+    let weeks = WeeksBetween.gaps(stays: [stay(date(4, 6), date(4, 8))], trips: [
+      trip("Imaginary Ski Trip", date(3, 11), date(3, 14)), trip("Invented Conference", date(3, 15), date(3, 21)),
+      trip("Invented Overnight", date(3, 28), date(3, 29)),
+    ], today: date(3, 1), calendar: ny)[0].weeks
+    #expect(weeks.map { $0.dates(calendar: ny) }
+      == ["Mar 1–7", "Mar 8–14", "Mar 15–21", "Mar 22–28", "Mar 29–Apr 4", "Apr 5"])
+    #expect(weeks.map { $0.tripText(calendar: ny) } == [
+      nil, "Imaginary Ski Trip, Thu–Sun", "Invented Conference", "Invented Overnight, Sun", "Invented Overnight, Mon", nil,
+    ])
+    #expect(weeks.map { $0.spoken(calendar: ny) } == [
+      "March 1 to 7, home", "March 8 to 14, Imaginary Ski Trip, Thursday to Sunday, 3 days at home",
+      "March 15 to 21, Invented Conference", "March 22 to 28, Invented Overnight, Sunday, 6 days at home",
+      "March 29 to April 4, Invented Overnight, Monday, 6 days at home", "April 5, home",
+    ])
+  }
 }

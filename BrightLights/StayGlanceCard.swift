@@ -151,7 +151,7 @@ private struct StayDayCell: View {
         row(item)
       }
       if !day.options.isEmpty {
-        Text(GlanceFormat.options(day.options.count)).font(.caption.weight(.semibold))
+        Text(day.options.count == 1 ? "Option" : "Options").font(.caption.weight(.semibold))
           .foregroundStyle(day.isLit ? Theme.onLit : Color.accentColor)
         ForEach(Array(day.options.enumerated()), id: \.offset) { _, option in
           Text("\(option.time.map(TripText.time).map { "\($0) " } ?? "")\(option.badge.map { "\($0) · " } ?? "")\(option.title)")
@@ -212,94 +212,77 @@ private struct StayDayCell: View {
   }
 }
 
-/// One Monday-based week between visits, with the seven day states aligned across rows.
-struct WeekBetweenRow: View {
+/// The weeks between two visits: how much of it is at home, then a small row for each week. They share one list row,
+/// since a list won't draw a row as short as these.
+struct WeeksBetweenView: View {
+  let gap: WeeksBetween.Gap
+  let calendar: Calendar
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: dynamicTypeSize.isAccessibilitySize ? 12 : 8) {
+      Text("\(gap.homeDays) of \(gap.totalDays) \(gap.totalDays == 1 ? "day" : "days") at home").fontWeight(.medium)
+      ForEach(gap.weeks) { WeekBetweenRow(week: $0, calendar: calendar) }
+    }
+    .font(.subheadline)
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+/// One week, Monday to Sunday: its dates, a dot for each day, filled at home and hollow away, then Home or its trip.
+/// A day that's part of a visit leaves a gap, so the days line up from week to week.
+private struct WeekBetweenRow: View {
   let week: WeeksBetween.Week
   let calendar: Calendar
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-  @ScaledMetric(relativeTo: .body) private var dateWidth = 66.0
+  /// Wide enough for "Mar 29–Apr 4".
+  @ScaledMetric(relativeTo: .subheadline) private var dateWidth = 100.0
+  @ScaledMetric(relativeTo: .subheadline) private var dotSize = 8.0
 
   var body: some View {
-    let accessible = dynamicTypeSize.isAccessibilitySize
     Group {
-      if accessible {
+      if dynamicTypeSize.isAccessibilitySize {
         VStack(alignment: .leading, spacing: 2) {
-          Text(dateRange)
+          dates
           words
         }
       } else {
-        HStack(alignment: .top, spacing: 10) {
-          Text(dateRange).frame(width: dateWidth, alignment: .leading)
+        HStack(spacing: 12) {
+          dates.lineLimit(1).frame(width: dateWidth, alignment: .leading)
           HStack(spacing: 5) {
             ForEach(Array(week.slots.enumerated()), id: \.offset) { _, slot in dot(slot) }
           }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          words
+          words.lineLimit(1)
         }
       }
     }
-    .font(.subheadline)
-    .padding(.vertical, 2)
-    .frame(minHeight: 28, alignment: .topLeading)
-    .contentShape(Rectangle())
+    .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(accessibilityLabel)
+    .accessibilityLabel(week.spoken(calendar: calendar))
     .accessibilityIdentifier("weeks-between-week-\(Int(week.firstDay.timeIntervalSince1970))")
   }
 
-  private var words: some View {
-    VStack(alignment: .leading, spacing: 1) {
-      if week.homeDays > 0 { Text("Home").foregroundStyle(.primary) }
-      if !week.trips.isEmpty {
-        Text(week.trips.map(tripTitle).joined(separator: " · "))
-          .foregroundStyle(.secondary).lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+  private var dates: some View {
+    Text(week.dates(calendar: calendar)).monospacedDigit().foregroundStyle(.secondary)
+  }
+
+  @ViewBuilder private var words: some View {
+    if let trip = week.tripText(calendar: calendar) {
+      Text(trip).foregroundStyle(.secondary)
+    } else {
+      Text("Home")
+    }
+  }
+
+  @ViewBuilder private func dot(_ slot: WeeksBetween.Slot) -> some View {
+    Group {
+      switch slot {
+      case .home: Circle().fill(Color.accentColor)
+      case .away: Circle().strokeBorder(Color.secondary, lineWidth: 1)
+      case .outsideGap: Color.clear
       }
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
-  }
-
-  private func dot(_ slot: WeeksBetween.Slot) -> some View {
-    Circle()
-      .fill(slot == .home ? Color.accentColor : Color.clear)
-      .overlay { Circle().strokeBorder(slot == .away ? Color.secondary : Color.clear, lineWidth: 1) }
-      .frame(width: 6, height: 6)
-      .opacity(slot == .outsideGap ? 0 : 1)
-  }
-
-  private var dateRange: String {
-    let first = week.firstDay.formatted(Date.FormatStyle(locale: Locale(identifier: "en_US"), timeZone: calendar.timeZone).month(.abbreviated).day())
-    let last = week.lastDay.formatted(Date.FormatStyle(locale: Locale(identifier: "en_US"), timeZone: calendar.timeZone).month(.abbreviated).day())
-    if calendar.isDate(week.firstDay, equalTo: week.lastDay, toGranularity: .month) {
-      return "\(first)–\(calendar.component(.day, from: week.lastDay))"
-    }
-    return "\(first)–\(last)"
-  }
-
-  private func tripTitle(_ trip: WeeksBetween.Trip) -> String {
-    let days = trip.dayCount == 7 ? "" : ", \(weekdayRange(first: trip.firstDay, last: trip.lastDay))"
-    return "\(trip.title)\(days)"
-  }
-
-  private func weekdayRange(first: Date, last: Date) -> String {
-    let style = Date.FormatStyle(locale: Locale(identifier: "en_US"), timeZone: calendar.timeZone).weekday(.abbreviated)
-    let start = first.formatted(style)
-    let end = calendar.isDate(first, inSameDayAs: last) ? "" : last.formatted(style)
-    return end.isEmpty ? start : "\(start)–\(end)"
-  }
-
-  private var accessibilityLabel: String {
-    let style = Date.FormatStyle(locale: Locale(identifier: "en_US"), timeZone: calendar.timeZone).weekday(.wide).month(.wide).day()
-    let first = week.firstDay.formatted(style)
-    let last = week.lastDay.formatted(style)
-    let range = calendar.isDate(week.firstDay, equalTo: week.lastDay, toGranularity: .month)
-      ? "\(first) to \(calendar.component(.day, from: week.lastDay))" : "\(first) to \(last)"
-    let trips = week.trips.map { trip in
-      let days = trip.dayCount == 7 ? "" : ", \(weekdayRange(first: trip.firstDay, last: trip.lastDay).replacingOccurrences(of: "–", with: " to "))"
-      return "\(trip.title)\(days)"
-    }
-    let home = "\(week.homeDays) day\(week.homeDays == 1 ? "" : "s") at home"
-    if trips.isEmpty { return "\(range), home" }
-    return ([range] + trips + (week.homeDays > 0 ? [home] : [])).joined(separator: ", ")
+    .frame(width: dotSize, height: dotSize)
   }
 }
 
@@ -350,15 +333,5 @@ private struct GlanceFormat {
       "\($0.time.map(TripText.time).map { "\($0) " } ?? "")\($0.badge.map { "\($0) · " } ?? "")\($0.title)"
     }.joined(separator: ", ")
     return "\(heading): \(items.isEmpty ? "nothing planned" : items.joined(separator: ", "))\(options)"
-  }
-
-  func accessibilityTrip(_ trip: AwayTrips.AwayTrip) -> String {
-    func monthDay(_ day: Date) -> String {
-      "\(day.formatted(style.month(.wide))) \(calendar.component(.day, from: day))"
-    }
-    let first = monthDay(trip.firstDay)
-    let last = calendar.isDate(trip.firstDay, equalTo: trip.lastDay, toGranularity: .month)
-      ? String(calendar.component(.day, from: trip.lastDay)) : monthDay(trip.lastDay)
-    return "Away, \(first) to \(last), \(trip.title)"
   }
 }
