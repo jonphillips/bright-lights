@@ -2,9 +2,8 @@
 
 What every Bright Lights dispatch runs before it hands off, and what the architect reruns at the PR head. The house
 rules for running it are jon-platform's and aren't restated here: noisy commands go through `quiet-run`, builds and
-tests run elevated from the first attempt, a red check is the executor's to fix and rerun (`AGENTS.md`
-§ Token discipline; `agent-collaboration.md` § Codex, "Red means fix it"), and no agent
-drives or screenshots a simulator ("A runtime check is either a UI test or Jon's").
+tests run elevated from the first attempt, a red check is the executor's to fix and rerun (`executor.md`),
+and no agent drives or screenshots a simulator (`agent-collaboration.md` § The loop).
 
 ## The commands
 
@@ -32,5 +31,5 @@ run `scripts/verify`; the nightly is the only full UI-test run.
 - **The Xcode project is generated from `project.yml` and never committed;** only
   `project.xcworkspace/xcshareddata/swiftpm/Package.resolved` is tracked (jon-platform `docs/ios/drift-control.md`).
   `check-drift.sh` regenerates it. A new `.swift` file is invisible to its target until the project regenerates.
-- **A brief that changes a screen pins a UI test in that screen’s class.** Changing `BrightLightsUITestCase.swift` runs every class.
+- **A brief that changes a screen pins a UI test in that screen’s class.** Changing `BrightLightsUITestCase.swift` runs each class's first test.
 - **Every fixture is invented:** the repo is public.

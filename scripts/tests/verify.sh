@@ -181,4 +181,39 @@ fi
 scripts/app-tests SettingsUITests SettingsUITests/testAlerts
 grep -q -- '-only-testing:BrightLightsTests' xcodebuild-args
 
+# With no arguments it runs the unit tests only, under macOS's own bash 3.2 too, where an empty array is unbound.
+for shell in /bin/bash bash; do
+  rm -f xcodebuild-args
+  "$shell" scripts/app-tests
+  grep -q -- '-only-testing:BrightLightsTests' xcodebuild-args
+  if grep -q -- '-only-testing:BrightLightsUITests' xcodebuild-args; then
+    echo "a plain run included UI tests ($shell)" >&2; exit 1
+  fi
+done
+rm -f xcodebuild-args
+if scripts/app-tests NoSuchUITests > error.log 2>&1; then
+  echo 'accepted an unknown class' >&2; exit 1
+fi
+grep -q NoSuchUITests error.log
+[[ ! -e xcodebuild-args ]] || { echo 'unknown class reached xcodebuild' >&2; exit 1; }
+
+expected=$'scripts/check-drift.sh\nscripts/app-tests --all\nscripts/release-build'
+check --full --list
+
+# A renamed-away app source still triggers app tests, as does a non-ASCII path.
+echo app > BrightLights/App.swift
+git add BrightLights/App.swift
+git commit -qm app
+git mv BrightLights/App.swift App.swift
+expected=$'scripts/check-drift.sh\nscripts/app-tests'
+check --list HEAD
+git reset -q --hard HEAD
+echo app > 'BrightLights/Été.swift'
+check --list HEAD
+rm 'BrightLights/Été.swift'
+
+# A deleted UI class still triggers the unit tests, and isn't selected.
+git rm -q BrightLightsUITests/SettingsUITests.swift
+check --list HEAD
+
 echo 'verify fixtures passed'

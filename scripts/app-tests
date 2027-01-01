@@ -22,7 +22,7 @@ else
     while IFS= read -r requested; do
       [[ -n "$requested" ]] && requested_selectors+=("$requested")
     done <<< "$changed_selectors"
-    set -- "${requested_selectors[@]}"
+    set -- ${requested_selectors[@]+"${requested_selectors[@]}"}
   fi
   for requested in "$@"; do
     if [[ "$requested" =~ ^([A-Za-z_][A-Za-z0-9_]*)(/([A-Za-z_][A-Za-z0-9_]*))?$ ]]; then
@@ -49,7 +49,7 @@ else
     fi
   done
   if [[ "$#" -gt 0 && "$all_single_tests" == 1 ]]; then include_unit_tests=0; fi
-  if [[ "$include_unit_tests" == 1 ]]; then selectors=(-only-testing:BrightLightsTests "${selectors[@]}"); fi
+  if [[ "$include_unit_tests" == 1 ]]; then selectors=(-only-testing:BrightLightsTests ${selectors[@]+"${selectors[@]}"}); fi
 fi
 if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode-beta.app/Contents/Developer ]]; then
   export DEVELOPER_DIR=/Applications/Xcode-beta.app/Contents/Developer
