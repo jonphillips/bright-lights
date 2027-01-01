@@ -103,8 +103,8 @@ public struct PossibleBookings: Sendable {
     closing = (runs + places).sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date }
     let alreadyShown = Set(deadlines.onSale.map(\.id) + deadlines.closing.map { $0.item.id })
     self.outsideVisits = outsideVisits.filter { !alreadyShown.contains($0.id) }.sorted {
-      let lhsDate = $0.listing.closesAt.flatMap { $0 <= now ? $0 : nil } ?? $0.listing.startsAt
-      let rhsDate = $1.listing.closesAt.flatMap { $0 <= now ? $0 : nil } ?? $1.listing.startsAt
+      let lhsDate = $0.listing.startsAt <= now ? ($0.listing.closesAt ?? $0.listing.startsAt) : $0.listing.startsAt
+      let rhsDate = $1.listing.startsAt <= now ? ($1.listing.closesAt ?? $1.listing.startsAt) : $1.listing.startsAt
       return lhsDate == rhsDate ? NameOrder.areInIncreasingOrder($0.listing.title, $1.listing.title) : lhsDate < rhsDate
     }
   }

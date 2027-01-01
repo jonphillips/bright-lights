@@ -124,7 +124,7 @@ struct StayPlanView: View {
     let projection = makeProjection()
     let calendarProjection = makeCalendarProjection(projection)
     let recap = makeRecap(isEnded: projection.isEnded)
-    let pins = StayTripMap.pins(plan: projection, calendar: calendarProjection, places: places)
+    let pins = StayTripMap.pins(plan: projection, calendar: calendarProjection, places: places, sources: sources)
     let card = makeCard(projection, calendarProjection)
     let chooseDay: (Int?) -> Void = { day in
       selectedDay = day
@@ -496,6 +496,7 @@ struct StayPlanView: View {
 
   private func bookingRow(_ item: WhatsOnItem, event: StayCalendarProjection.Row?) -> some View {
     let time: Date? = if case .day = item.listing.time { event?.start } else { item.listing.startsAt }
+    let target = event.map { StayTripMap.Pin.Target.event($0.id) } ?? .event("booking|\(item.listing.id)")
     return NavigationLink { ListingDetailView(item: item) } label: {
       TripListingRow(
         item: item, time: time, isBooked: true,
@@ -509,7 +510,8 @@ struct StayPlanView: View {
         Button("Not this", systemImage: "xmark") { dismiss(event.event) }
       }
     }
-    .id(event.map { StayTripMap.Pin.Target.event($0.id) } ?? .event("booking|\(item.listing.id)"))
+    .id(target)
+    .listRowBackground(selectedPin == target ? Color.accentColor.opacity(0.08) : nil)
   }
 
   private func optionRow(_ item: WhatsOnItem) -> some View {
@@ -840,6 +842,8 @@ struct StayPlanView: View {
         case let .event(id):
           if let row = calendar.days.flatMap(\.events).first(where: { $0.id == id }) {
             Button { openCalendarEvent(row.event) } label: { pinBar(pin, days: days) }
+          } else if let item = pin.bookingItem {
+            NavigationLink { ListingDetailView(item: item) } label: { pinBar(pin, days: days) }
           }
         }
       }
@@ -850,7 +854,7 @@ struct StayPlanView: View {
     HStack {
       VStack(alignment: .leading) {
         Text(pin.title).font(.headline)
-        Text(pin.dayIndex.map { dayTitle(days[$0].date) } ?? "This stay")
+        Text([pin.dayIndex.map { dayTitle(days[$0].date) } ?? "This stay", pin.time].compactMap { $0 }.joined(separator: " · "))
           .font(.subheadline).foregroundStyle(.secondary)
       }
       Spacer()

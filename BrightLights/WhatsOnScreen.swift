@@ -245,7 +245,7 @@ struct WhatsOnScreen: View {
       if !rows.outsideVisits.isEmpty {
         Section("Not during a visit") {
           ForEach(Array(rows.outsideVisits.prefix(showAllOutsideVisits ? .max : 6))) { item in
-            BookingRow(tile: .on(item.listing.closesAt.flatMap { $0 <= bookingClock ? $0 : nil } ?? item.listing.startsAt),
+            BookingRow(tile: .on(item.listing.closesAt.flatMap { item.listing.startsAt <= bookingClock ? $0 : nil } ?? item.listing.startsAt),
               name: item.listing.title,
               detail: BookingRowText.outsideVisit(item, stays: stays, now: bookingClock),
               open: { destination = .listing(item) }, answers: {}, control: {})
