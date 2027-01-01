@@ -32,8 +32,12 @@ def bare_regex_start(source, index):
         return False
     previous = source[:index].rstrip()
     if not previous: return True
-    if previous[-1] in "=([{,:;!&|?": return True
-    return re.search(r"\b(?:return|throw|yield|case|in)$", previous) is not None
+    if previous[-1] in "=([{,:;": return True
+    if re.search(r"\b(?:if|while|guard|return|throw|yield|case|in|where|await|try)$", previous): return True
+    if previous[-1] == "!":
+        before = previous[:-1].rstrip()
+        return not before or before[-1] in "=([{,:;" or re.search(r"\b(?:if|while|guard|return|throw|yield|case|in|where)$", before) is not None
+    return False
 
 
 def delimiter_is_unescaped(source, index):

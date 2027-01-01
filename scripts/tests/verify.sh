@@ -38,6 +38,12 @@ final class SettingsUITests {
   func testAlerts() { let value = "\("}")"; XCTAssertTrue(value.isEmpty) }
   func testNestedRawString() { let value = "\(String(#"hello"#))"; let escaped = #"foo\#\#"#; XCTAssertTrue(value.isEmpty) }
   func testAfterNestedRaw() { XCTAssertTrue(true) }
+  func testRegexContexts() {
+    let divisor: Int? = 4
+    let halves = divisor! / 2
+    if /a?/.wholeMatch(in: "a") != nil { _ = halves }
+    XCTAssertTrue(halves == 2)
+  }
   func testMultilineRaw() {
     let value = #"""
       "end"#
@@ -159,6 +165,12 @@ final class SettingsUITests {
   ) internal func testAlerts() { XCTAssertTrue(true) }
   func testNestedRawString() { let value = "\(String(#"hello"#))"; let escaped = #"foo\#\#"#; XCTAssertTrue(value.isEmpty) }
   func testAfterNestedRaw() { XCTAssertFalse(true) }
+  func testRegexContexts() {
+    let divisor: Int? = 4
+    let halves = divisor! / 2
+    if /a?/.wholeMatch(in: "a") != nil { _ = halves }
+    XCTAssertFalse(halves == 2)
+  }
   func testMultilineRaw() {
     let value = #"""
       "end"#
@@ -185,6 +197,7 @@ SWIFT
 scripts/app-tests --changed-ui-tests "$base"
 grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testAlerts' xcodebuild-args
 grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testAfterNestedRaw' xcodebuild-args
+grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testRegexContexts' xcodebuild-args
 if grep -q -- '-only-testing:BrightLightsUITests/SettingsUITests/testNestedRawString' xcodebuild-args; then
   echo 'nested raw string test body consumed a following edit' >&2; exit 1
 fi
