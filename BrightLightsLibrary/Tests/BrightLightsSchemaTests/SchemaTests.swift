@@ -357,12 +357,12 @@ struct SchemaTests {
     #expect(RegistryVersion(rawValue: "one.two") == nil)
   }
 
-  @Test func registry19SeedsReviewedSources() async throws {
+  @Test func registry110SeedsReviewedSources() async throws {
     try await database.write { db in
       try Source.syncFromRegistry(in: db, sharing: { _ in .private })
       let sources = try Source.fetchAll(db)
       let byID = Dictionary(uniqueKeysWithValues: sources.map { ($0.registryID, $0) })
-      #expect(try Household.fetchAll(db).first?.registryVersion == "1.9")
+      #expect(try Household.fetchAll(db).first?.registryVersion == "1.10")
       for id in ["babys-all-right", "forest-hills", "brooklyn-paramount", "irving-plaza", "bell-house",
         "playwrights-horizons", "timeout-ny", "vulture", "new-yorker"] {
         let source = try #require(byID[id])
@@ -1805,13 +1805,13 @@ struct SchemaTests {
     #expect(openStay.departure == .open)
   }
 
-  @Test func registrySeeds44ActiveSourcesAndPreservesCheckHistory() async throws {
+  @Test func registrySeeds45ActiveSourcesAndPreservesCheckHistory() async throws {
     try await database.write { db in
       try Source.syncFromRegistry(in: db, sharing: { _ in .private })
       let seeded = try Source.fetchAll(db)
-      #expect(seeded.count == 44)
+      #expect(seeded.count == 45)
       #expect(seeded.filter { $0.mode == .automated }.count == 19)
-      #expect(seeded.filter { $0.mode == .manual }.count == 25)
+      #expect(seeded.filter { $0.mode == .manual }.count == 26)
       guard let source = seeded.first else { return }
       try Source.find(source.id).update {
         $0.lastCheckedAt = #bind(Date(timeIntervalSince1970: 1_800_000_000))
@@ -1929,7 +1929,7 @@ struct SchemaTests {
       )
       try Source.insert { Source.Draft(duplicate) }.execute(db)
       let canonicalBeforeConvergence = try Source.canonical.fetchAll(db)
-      #expect(canonicalBeforeConvergence.count == 44)
+      #expect(canonicalBeforeConvergence.count == 45)
       #expect(canonicalBeforeConvergence.first { $0.registryID == original.registryID }?.id == duplicate.id)
       let listing = Listing(
         id: UUID(), sourceID: original.id, stableKey: "source-test:event", title: "Test",
@@ -2075,7 +2075,7 @@ struct SchemaTests {
       try Household.insert { Household.Draft(privateHousehold) }.execute(db)
       try Source.syncFromRegistry(in: db, sharing: { _ in .private })
       let privateSources = try Source.fetchAll(db)
-      #expect(privateSources.count == 44)
+      #expect(privateSources.count == 45)
 
       try Household.insert { Household.Draft(sharedHousehold) }.execute(db)
       let sharedSources = privateSources.map { copy($0, to: sharedHousehold.id) }
@@ -2098,7 +2098,7 @@ struct SchemaTests {
       #expect(survivor.id == sharedHousehold.id)
       #expect(try Household.fetchAll(db).map(\.id) == [sharedHousehold.id])
       let remainingSources = try Source.fetchAll(db)
-      #expect(remainingSources.count == 44)
+      #expect(remainingSources.count == 45)
       #expect(Set(remainingSources.map(\.id)) == Set(sharedSources.map(\.id)))
       #expect(Set(remainingSources.map(\.id)).isDisjoint(with: Set(privateSources.map(\.id))))
       #expect(try Listing.find(privateListing.id).fetchOne(db) == nil)
@@ -3048,7 +3048,7 @@ struct SchemaTests {
     #expect(applied.contains("Add listing event URL v17"))
   }
 
-  private func registryData(id: String, name: String, listingURL: String, version: String = "1.9") -> Data {
+  private func registryData(id: String, name: String, listingURL: String, version: String = "1.10") -> Data {
     let registry: [String: Any] = ["registry_version": version, "sources": [[
       "id": id, "name": name, "source_type": "venue", "area": "NYC", "priority": "core",
       "listing_url": listingURL, "registered_hosts": ["thetownhall.org"], "mode": "manual",
