@@ -78,7 +78,8 @@ Sources seeded from the survey; automated checks on the Mac; the extraction engi
   Fuller Wrapped-style recaps, and a Beli-style ranking, are ideas in [open-questions.md](open-questions.md).
 - **Inviting Wendy**, TestFlight, and the CloudKit Production schema.
 - **Share sheet:** a place from Apple Maps, a contact card or a web page, and search on the map
-  ([ADR-0016](decisions/0016-map-search-and-the-share-sheet.md)). Listings from a shared page stay deferred.
+  ([ADR-0016](decisions/0016-map-search-and-the-share-sheet.md)). A shared web page can also be added as an event, checked in the app
+  before it lands ([ADR-0016 Amendment 1](decisions/0016-map-search-and-the-share-sheet.md#amendment-1--share-an-event-proposed-2027-01-02)).
 - **Places:** a map and an ideas list of anything worth going to, with a shared check sheet (to try, tried, not
   for us), seasonal places like the Christmas windows, and a food filter for lunch or dinner
   ([ADR-0007](decisions/0007-places-and-the-check-sheet.md)).
