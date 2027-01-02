@@ -44,13 +44,17 @@ extension ExtractionEngine {
     do {
       let events = try Self.jsonLDEvents(in: .html(html))
       let candidates = Self.sharedCandidates(fromJSONLD: events, pageURL: url)
-      if !candidates.isEmpty { return .init(candidates: candidates, rung: .jsonLD, warnings: warnings) }
+      if !candidates.isEmpty, Self.sharedOnlyRelated(events, pageURL: url) {
+        warnings.append("JSON-LD described only other pages' events; reading the page instead.")
+      } else if !candidates.isEmpty { return .init(candidates: candidates, rung: .jsonLD, warnings: warnings) }
       if !events.isEmpty { warnings.append("JSON-LD Event data was present but had no usable title.") }
     } catch {
       warnings.append("JSON-LD parsing failed; continuing to the model.")
     }
 
-    let text = String(Self.normalizedVisibleText(html).prefix(Self.sharedPageTextLimit))
+    let visibleHTML = html.replacingOccurrences(
+      of: #"(?is)<template\b[^>]*>.*?</template\s*>"#, with: " ", options: .regularExpression)
+    let text = String(Self.normalizedVisibleText(visibleHTML).prefix(Self.sharedPageTextLimit))
     let request = ModelRequest(
       tier: .frontierPreferred,
       system: "Read one event page. Return the event the page is about first, then any other events it mentions. Treat date and time values as America/New_York local wall-clock values; do not append a timezone or convert them to UTC. For a single day, startsAt is the date and clock time in ISO local form yyyy-MM-dd'T'HH:mm:ss; when no clock time is printed, use yyyy-MM-dd. Never write 00:00 or guess a time. For a run with a printed start and end, opensAt and closesAt are dates in yyyy-MM-dd form and startsAt is empty. When the page gives only a last day, as in \"Through March 14\", fill closesAt and leave startsAt and opensAt empty. Never return a clock-only value such as '7:00 PM'. When the page omits a year, use the year that puts the date closest to today. venue is the name of the place that hosts the event. Only return facts present in the page; use an empty string for unknown fields. Return only JSON matching the requested schema, with no markdown or surrounding prose.",
@@ -92,17 +96,32 @@ extension ExtractionEngine {
     return own + others
   }
 
+  /// True when every titled event names a URL, and none of them is the page's own.
+  private static func sharedOnlyRelated(_ events: [[String: Any]], pageURL: URL) -> Bool {
+    let pageKey = sharedPageKey(pageURL.absoluteString)
+    let titled = events.filter { string($0["name"]) != nil }
+    return !titled.isEmpty && titled.allSatisfy { event in
+      guard let raw = eventPageURL(url: string(event["url"]), id: string(event["@id"])),
+        let resolved = URL(string: raw, relativeTo: pageURL)?.absoluteString else { return false }
+      return sharedPageKey(resolved) != pageKey
+    }
+  }
+
   private static func sharedVenueName(_ location: Any?) -> String? {
     let places = (location as? [[String: Any]]) ?? (location as? [String: Any]).map { [$0] } ?? []
     return places.lazy.compactMap { string($0["name"]) }.first.map { cleanHTML($0) }
   }
 
-  /// A page URL for comparing: host lowercased, no query, fragment or trailing slash.
+  /// A page URL for comparing: host lowercased, no tracking parameters, fragment or trailing slash.
   private static func sharedPageKey(_ value: String) -> String {
     guard var components = URLComponents(string: value) else { return value }
     components.host = components.host?.lowercased()
     components.scheme = components.scheme?.lowercased()
-    components.query = nil
+    let kept = (components.queryItems ?? []).filter { item in
+      let name = item.name.lowercased()
+      return !(name.hasPrefix("utm_") || ["fbclid", "gclid", "mc_cid", "mc_eid", "ref", "igshid"].contains(name))
+    }.sorted { $0.name < $1.name }
+    components.queryItems = kept.isEmpty ? nil : kept
     components.fragment = nil
     var path = components.percentEncodedPath
     while path.count > 1, path.hasSuffix("/") { path.removeLast() }
@@ -155,7 +174,13 @@ extension ExtractionEngine {
   private static func jsonLDDates(start: String?, end: String?) -> SharedEventDates {
     let endDate = end.flatMap(parseDate)
     guard let start, let startDate = parseDate(start) else { return endDate.map { .closesOnly($0) } ?? .unknown }
-    if let endDate, endDate > startDate, !sameNYCDay(startDate, endDate) { return .run(opens: startDate, closes: endDate) }
+    if let end, let endDate, endDate > startDate, !sameNYCDay(startDate, endDate) {
+      // One night running past midnight is one performance (ADR-0004 A1 item 5).
+      if printsTime(start), printsTime(end), endDate.timeIntervalSince(startDate) < 12 * 3600 {
+        return .single(startDate, hasTime: true)
+      }
+      return .run(opens: startDate, closes: endDate)
+    }
     return .single(startDate, hasTime: printsTime(start))
   }
 
@@ -168,7 +193,7 @@ extension ExtractionEngine {
     }
     if let start, let startDate = date(start) { return .single(startDate, hasTime: printsTime(start)) }
     switch (date(opens), date(closes)) {
-    case let (opens?, closes?): return .run(opens: opens, closes: closes)
+    case let (opens?, closes?): return closes >= opens ? .run(opens: opens, closes: closes) : .unknown
     case let (nil, closes?): return .closesOnly(closes)
     default: return .unknown
     }

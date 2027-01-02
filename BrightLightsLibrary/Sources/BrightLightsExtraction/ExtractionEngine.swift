@@ -338,7 +338,7 @@ public struct ExtractionEngine: Sendable {
   }
 
   static func links(in text: String) -> String {
-    guard let regex = try? NSRegularExpression(pattern: #"(?is)<a\b[^>]*href=["']([^"']+)["'][^>]*>(.*?)</a\s*>"#) else { return "" }
+    guard let regex = try? NSRegularExpression(pattern: #"(?is)<a\b(?:[^>]*?[\s"'])?href=["']([^"']+)["'][^>]*>(.*?)</a\s*>"#) else { return "" }
     return regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
       guard let hrefRange = Range(match.range(at: 1), in: text), let labelRange = Range(match.range(at: 2), in: text) else { return nil }
       return "\(cleanHTML(String(text[labelRange]))) — \(String(text[hrefRange]))"

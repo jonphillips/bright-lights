@@ -109,8 +109,8 @@ import Testing
     let requests = await recorder.requests
     #expect(requests.count == 1)
     let text = try #require(requests.first?.messages.first?.text)
-    #expect(text.contains("Paragraph number 1 of"))
-    #expect(!text.contains("Paragraph number 3000 of"))
+    let visible = try #require(text.components(separatedBy: "Visible page text:\n").last?.components(separatedBy: "\n\nPage links:").first)
+    #expect(visible.count == 30_000)
   }
 
   @Test("JSON-LD with no usable title falls through to the model")
@@ -122,9 +122,35 @@ import Testing
     #expect(reading.candidates.count == 1)
   }
 
+  @Test("a query that identifies the event keeps the page's own event first; overnight is one performance; inverted runs are unknown")
+  func queryOvernightInverted() async throws {
+    let pageURL = URL(string: "https://museum.example/show?id=2")!
+    let html = page(jsonLD: """
+      [{"@type":"Event","name":"One","url":"https://museum.example/show?id=1"},
+       {"@type":"Event","name":"Two","url":"https://museum.example/show?id=2&utm_source=x",
+        "startDate":"2027-02-01T23:00:00","endDate":"2027-02-02T01:00:00"}]
+      """)
+    let reading = try await withDependencies { $0.modelClient = StubModelClient.constant("") } operation: {
+      try await ExtractionEngine().readEventPage(html: html, url: pageURL, now: now)
+    }
+    #expect(reading.candidates.map(\.title) == ["Two", "One"])
+    #expect(reading.candidates.first?.dates == .single(nyDate("2027-02-01T23:00"), hasTime: true))
+    let inverted = #"{"events":[{"title":"T","venue":"V","startsAt":"","opensAt":"2027-05-01","closesAt":"2027-02-01","ticketURL":""}]}"#
+    #expect(try await read(page(), model: .constant(inverted)).candidates == [SharedEventCandidate(title: "T", venueName: "V")])
+  }
+
+  @Test("JSON-LD about only a related page falls to the model; script type with spaces is read")
+  func relatedOnlyAndSpacedType() async throws {
+    let related = page(jsonLD: #"{"@type":"Event","name":"Related","url":"https://museum.example/other/"}"#)
+    let output = #"{"events":[{"title":"Main","venue":"","startsAt":"2027-02-01","opensAt":"","closesAt":"","ticketURL":""}]}"#
+    #expect(try await read(related, model: .constant(output)).candidates.map(\.title) == ["Main"])
+    let spaced = #"<script type = "application/ld+json">{"@type":"Event","name":"Spaced","startDate":"2027-02-01"}</script>"#
+    #expect(try await read(spaced).candidates.map(\.title) == ["Spaced"])
+  }
+
   /// Reads every `.html` file in the folder named by `BRIGHT_LIGHTS_SHARED_PAGES` with the live model, using the key in
-  /// `ANTHROPIC_API_KEY`. Neither the pages nor the key are committed. Each page's URL is its `.url` sibling's text, if
-  /// there is one, else `https://shared.invalid/<name>`.
+  /// `ANTHROPIC_API_KEY`. Neither the pages nor the key are committed. Each page's URL is its `.url` sibling's text, else its
+  /// canonical link, else `https://shared.invalid/<name>`.
   @Test(.enabled(if: ProcessInfo.processInfo.environment["BRIGHT_LIGHTS_SHARED_PAGES"] != nil))
   func probeSharedPages() async throws {
     let folder = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["BRIGHT_LIGHTS_SHARED_PAGES"]))
@@ -137,7 +163,9 @@ import Testing
       let name = file.deletingPathExtension().lastPathComponent
       let urlText = (try? String(contentsOf: file.deletingPathExtension().appendingPathExtension("url"), encoding: .utf8))?
         .trimmingCharacters(in: .whitespacesAndNewlines)
-      let url = urlText.flatMap(URL.init(string:)) ?? URL(string: "https://shared.invalid/\(name)")!
+      let canonical = html.range(of: #"(?is)<link[^>]*rel=["']canonical["'][^>]*href=["']([^"']+)["']"#, options: .regularExpression)
+        .flatMap { String(html[$0]).components(separatedBy: #"href=""#).last?.components(separatedBy: "\"").first }
+      let url = (urlText ?? canonical).flatMap(URL.init(string:)) ?? URL(string: "https://shared.invalid/\(name)")!
       let reading = try await withDependencies {
         $0.modelClient = AnthropicModelClient(apiKey: key)
       } operation: {
