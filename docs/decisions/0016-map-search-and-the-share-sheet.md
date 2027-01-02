@@ -80,3 +80,41 @@ The work runs right after Device-pass round 2, before M7 S3.
   update, every place, list and reaction is still there, and a change still syncs both ways.
 - No schema change. `Place` already carries `mapItemIdentifier`, which is what deduplication needs.
 - `PRODUCT.md`'s Later line for the share extension now points here.
+
+## Amendment 1 — share an event (proposed 2027-01-02)
+
+*Summary: a web page shared from Safari can be added as an event. Jon checks the title, venue and dates in the app, and
+it lands as kept. This replaces "Listings still come in only through Capture".*
+
+### Context
+
+Jon, 2027-01-02, looking at an exhibition at a museum we don't follow: "if I run across an event like this, what are my
+options/odds of being able to just hand it to the app and say 'create an event'". There were none. The share sheet adds
+places, and Capture reads only pages reached from a source or a list.
+
+### Decision
+
+1. **A shared web page is a place or an event.** The confirm sheet has the choice. Apple Maps places and contact cards
+   are places only.
+2. **The extension hands the page over; the app reads it.** Safari gives the extension the rendered page, so nothing is
+   fetched. The extension saves it in the app group and says to open Bright Lights. The app reads it and asks Jon to
+   check it. The model key and the model call stay out of the extension. The saved page stays on that device and is
+   never synced.
+3. **One reading for one page:** the page's event metadata, else a model over its visible text, for title, venue, dates
+   and ticket link. What's missing is left blank for Jon. Nothing is added without his tap, and every field can be
+   typed by hand.
+4. **An added event is kept.** It skips Events to Review.
+5. **Its venue is a source.** The venue named on the sheet is an existing source, or a new **shared** one: manual,
+   never in Rounds, never captured on its own. Sharing an event doesn't follow the venue; the source registry does.
+6. **The Mac mini has no part in it** for now. It could later read bare links, or recheck a shared run for an extension.
+
+### Not now
+
+Bare links from apps that give no page, photos of posters, and text. A site that refuses the app's fetch would still be
+a page Jon opens himself.
+
+### Consequences
+
+- No schema change. The registry version is bumped so an older build can't retire a shared source (ADR-0009 point 5).
+- Two dispatches ([share-an-event](../efforts/share-an-event.md)): the reading first, tried on real pages, then the
+  share flow.
