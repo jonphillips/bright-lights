@@ -5,7 +5,7 @@ public enum JSONLDReader {
     if isJSON {
       return [try JSONSerialization.jsonObject(with: Data(document.utf8))]
     }
-    let pattern = #"(?is)<script\b[^>]*type=[\"']application/ld\+json[\"'][^>]*>(.*?)</script\s*>"#
+    let pattern = #"(?is)<script\b[^>]*type\s*=\s*[\"']application/ld\+json[\"'][^>]*>(.*?)</script\s*>"#
     guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
     return regex.matches(in: document, range: NSRange(document.startIndex..., in: document)).compactMap { match in
       guard let range = Range(match.range(at: 1), in: document) else { return nil }

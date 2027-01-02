@@ -79,7 +79,7 @@ enum ExtractedListingFactory {
 public struct ExtractionEngine: Sendable {
   // Bump when the prompt, output schema, or model-row parsing changes.
   public static let modelExtractionVersion = "4"
-  @Dependency(\.modelClient) private var modelClient
+  @Dependency(\.modelClient) var modelClient
 
   public init() {}
 
@@ -338,7 +338,7 @@ public struct ExtractionEngine: Sendable {
   }
 
   static func links(in text: String) -> String {
-    guard let regex = try? NSRegularExpression(pattern: #"(?is)<a\b[^>]*href=["']([^"']+)["'][^>]*>(.*?)</a\s*>"#) else { return "" }
+    guard let regex = try? NSRegularExpression(pattern: #"(?is)<a\b(?:[^>]*?[\s"'])?href=["']([^"']+)["'][^>]*>(.*?)</a\s*>"#) else { return "" }
     return regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
       guard let hrefRange = Range(match.range(at: 1), in: text), let labelRange = Range(match.range(at: 2), in: text) else { return nil }
       return "\(cleanHTML(String(text[labelRange]))) — \(String(text[hrefRange]))"
@@ -353,7 +353,7 @@ public struct ExtractionEngine: Sendable {
     return formatter.date(from: "\(date) \(time)")
   }
 
-  private static func parseDate(_ value: String) -> Date? {
+  static func parseDate(_ value: String) -> Date? {
     let iso = ISO8601DateFormatter()
     iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     if let date = iso.date(from: value) { return date }
@@ -369,7 +369,7 @@ public struct ExtractionEngine: Sendable {
     return nil
   }
 
-  private static func parseModelDate(_ value: String) -> Date? {
+  static func parseModelDate(_ value: String) -> Date? {
     let localValue = value.replacingOccurrences(
       of: #"(?:Z|[+-]\d{2}:?\d{2})$"#, with: "", options: .regularExpression
     )
@@ -393,7 +393,7 @@ public struct ExtractionEngine: Sendable {
     return (value as? [[String: Any]] ?? []).compactMap { string($0["name"]) }
   }
 
-  private static func string(_ value: Any?) -> String? {
+  static func string(_ value: Any?) -> String? {
     guard let value = value as? String else { return nil }
     let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
     return trimmed.isEmpty ? nil : trimmed
@@ -406,7 +406,7 @@ public struct ExtractionEngine: Sendable {
     return object
   }
 
-  private static func jsonObject(inModelResponse text: String) -> [String: Any]? {
+  static func jsonObject(inModelResponse text: String) -> [String: Any]? {
     if let data = text.data(using: .utf8), let value = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
       return value
     }
