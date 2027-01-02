@@ -1,6 +1,6 @@
 {
-  "registry_version": "1.9",
-  "as_of": "2026-12-05",
+  "registry_version": "1.10",
+  "as_of": "2027-01-01",
   "purpose": "NYC cultural discovery for one-week-per-month visits; personalized intimate music, stand-up, live podcasts, talks and theater",
   "about": "The curated list of sources Bright Lights follows, and the seed for the Source table (M1 S2). Corrected from the 2026-11-18 source survey; survey.json holds the evidence behind each field. mode: automated (the Mac checks it, ADR-0003), manual (Rounds and the in-app browser, ADR-0005), or skip. method: how the survey found it can be read. adapter: a named ADR-0004 adapter, if any. cadence: how often to check outside a stay (manual sources are weekly so Rounds doesn't nag while away); every source is checked nightly during a stay. registered_hosts: sites where browser capture applies (a host or any subdomain of it, ADR-0005). excluded_hosts: links to drop from model extraction, such as a sister venue (ADR-0004 amendment). adapter_venue: the venue filter for a shared adapter feed.",
   "priorities": {
@@ -1161,6 +1161,31 @@
       "operational_status": "active_site_response",
       "horizon_days_observed": null,
       "extraction_focus": "highly targeted keyword and organizer matches"
+    },
+    {
+      "id": "metrograph",
+      "name": "Metrograph",
+      "source_type": "venue",
+      "area": "Lower East Side",
+      "priority": "core",
+      "personal_relevance": "Repertory and new film, 35mm and DCP, series and events",
+      "content_mode": "event",
+      "website": "https://metrograph.com",
+      "listing_url": "https://metrograph.com/nyc/",
+      "registered_hosts": [
+        "metrograph.com"
+      ],
+      "mode": "manual",
+      "method": "manual",
+      "cadence": "weekly",
+      "operational_status": "active_site_response",
+      "horizon_days_observed": 31,
+      "extraction_focus": "film title, director and year, format, showtimes, ticket link",
+      "location": {
+        "address": "7 Ludlow St",
+        "latitude": 40.715098,
+        "longitude": -73.991009
+      }
     }
   ]
 }

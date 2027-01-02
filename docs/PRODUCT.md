@@ -7,7 +7,7 @@
 
 A private app for **Jon and Wendy** (two users, never on the App Store) for their monthly stays at an NYC apartment,
 in north Brooklyn. It follows the venues and presenters they care about (indie rock and pop, stand-up, live
-podcasts, talks, Off-Broadway) and answers three questions:
+podcasts, talks, Off-Broadway, repertory film) and answers three questions:
 
 1. **Current Visit**, or **Next Visit** between stays: the trip. This stay, or the next one, day by day and on a
    map: what's fixed, what we picked, and is it worth staying an extra day? (M14)
