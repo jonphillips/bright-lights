@@ -94,7 +94,7 @@ import Testing
     #expect(fromModel.candidates == [SharedEventCandidate(title: "Invented Show", venueName: "Invented Museum", dates: .unknown)])
 
     let html = page(jsonLD: #"{"@type":"Event","name":"Invented Show","startDate":"soon","location":{"name":"Invented Museum"}}"#)
-    let fromJSONLD = try await read(html)
+    let fromJSONLD = try await read(html, model: .constant(#"{"events":[]}"#))
     #expect(fromJSONLD.candidates == [SharedEventCandidate(title: "Invented Show", venueName: "Invented Museum", dates: .unknown)])
   }
 
@@ -148,9 +148,57 @@ import Testing
     #expect(try await read(spaced).candidates.map(\.title) == ["Spaced"])
   }
 
+  @Test("undated JSON-LD asks the model for the date, and survives a model that can't be reached")
+  func undatedJSONLD() async throws {
+    let html = page(jsonLD: #"{"@type":"Event","name":"Invented Show"}"#)
+    let output = #"{"events":[{"title":"Invented Show","venue":"","startsAt":"2027-02-01","opensAt":"","closesAt":"","ticketURL":""}]}"#
+    let dated = try await read(html, model: .constant(output))
+    #expect(dated.rung == .model)
+    #expect(dated.candidates.first?.dates == .single(nyDate("2027-02-01"), hasTime: false))
+    let offline = try await read(html, model: StubModelClient { _ in throw URLError(.notConnectedToInternet) })
+    #expect(offline.rung == .jsonLD)
+    #expect(offline.candidates == [SharedEventCandidate(title: "Invented Show")])
+  }
+
+  @Test("commented-out and noscript text never reaches the model")
+  func hiddenText() async throws {
+    let recorder = Recorder()
+    let body = "<main><!-- <p>Old dates: May 3</p> --><noscript><p>Enable scripts</p></noscript><p>Invented Show</p></main>"
+    _ = try await read(page(body: body), model: StubModelClient { request in
+      await recorder.save(request)
+      return ModelResponse(text: #"{"events":[]}"#)
+    })
+    let text = try #require(await recorder.requests.first?.messages.first?.text)
+    #expect(!text.contains("Old dates"))
+    #expect(!text.contains("Enable scripts"))
+    #expect(text.contains("Invented Show"))
+  }
+
+  @Test("a saved page's address comes from its canonical or Open Graph tag, in either attribute order")
+  func savedPageAddress() {
+    let address = "https://museum.example/show"
+    for tag in [
+      #"<link rel="canonical" href="https://museum.example/show">"#,
+      #"<link href='https://museum.example/show' rel='canonical'>"#,
+      #"<meta content="https://museum.example/show" property="og:url">"#,
+    ] { #expect(Self.savedAddress(in: tag) == address) }
+    #expect(Self.savedAddress(in: #"<link rel="icon" href="/x.png">"#) == nil)
+  }
+
+  private static func savedAddress(in html: String) -> String? {
+    for (marker, attribute) in [(#"rel=["']canonical["']"#, "href"), (#"property=["']og:url["']"#, "content")] {
+      guard let tag = html.range(of: "(?is)<(link|meta)\\b[^>]*\(marker)[^>]*>", options: .regularExpression)
+        .map({ String(html[$0]) }),
+        let value = tag.range(of: "(?i)\\s\(attribute)=[\"'][^\"']+", options: .regularExpression)
+      else { continue }
+      return String(tag[value].drop { $0 != "=" }.dropFirst(2))
+    }
+    return nil
+  }
+
   /// Reads every `.html` file in the folder named by `BRIGHT_LIGHTS_SHARED_PAGES` with the live model, using the key in
   /// `ANTHROPIC_API_KEY`. Neither the pages nor the key are committed. Each page's URL is its `.url` sibling's text, else its
-  /// canonical link, else `https://shared.invalid/<name>`.
+  /// canonical or Open Graph address, else `https://shared.invalid/<name>`.
   @Test(.enabled(if: ProcessInfo.processInfo.environment["BRIGHT_LIGHTS_SHARED_PAGES"] != nil))
   func probeSharedPages() async throws {
     let folder = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["BRIGHT_LIGHTS_SHARED_PAGES"]))
@@ -163,8 +211,7 @@ import Testing
       let name = file.deletingPathExtension().lastPathComponent
       let urlText = (try? String(contentsOf: file.deletingPathExtension().appendingPathExtension("url"), encoding: .utf8))?
         .trimmingCharacters(in: .whitespacesAndNewlines)
-      let canonical = html.range(of: #"(?is)<link[^>]*rel=["']canonical["'][^>]*href=["']([^"']+)["']"#, options: .regularExpression)
-        .flatMap { String(html[$0]).components(separatedBy: #"href=""#).last?.components(separatedBy: "\"").first }
+      let canonical = Self.savedAddress(in: html)
       let url = (urlText ?? canonical).flatMap(URL.init(string:)) ?? URL(string: "https://shared.invalid/\(name)")!
       let reading = try await withDependencies {
         $0.modelClient = AnthropicModelClient(apiKey: key)

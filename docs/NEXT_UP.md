@@ -1,6 +1,5 @@
-# Next Up — Share an event: the share flow (after the trial)
+# Next Up — nothing dispatched
 
-**Slices:** effort `share-an-event` · dispatch 2, the share flow. Not started until the trial in the brief has passed.
-**Briefs:** [docs/efforts/share-an-event.md](efforts/share-an-event.md)
-**Done when:** per the brief
-**Owed:** see [device-passes.md](device-passes.md)
+Nothing dispatched.
+
+`share-an-event` dispatch 2 waits on the trial in [its brief](efforts/share-an-event.md): five saved pages from Jon.

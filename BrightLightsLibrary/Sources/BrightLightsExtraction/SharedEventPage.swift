@@ -38,22 +38,31 @@ extension ExtractionEngine {
   /// The most visible text sent to the model for one shared page.
   static let sharedPageTextLimit = 30_000
 
-  /// Reads one event page: its JSON-LD `Event` data, else one model call over its visible text and links.
+  /// Reads one event page: its JSON-LD `Event` data when the page's event has a title and a date, else one model call
+  /// over its visible text and links. Undated JSON-LD is what's left if that call fails or finds nothing.
   public func readEventPage(html: String, url: URL, now: Date = .now) async throws -> SharedEventReading {
     var warnings: [String] = []
+    var undated: [SharedEventCandidate] = []
     do {
       let events = try Self.jsonLDEvents(in: .html(html))
       let candidates = Self.sharedCandidates(fromJSONLD: events, pageURL: url)
       if !candidates.isEmpty, Self.sharedOnlyRelated(events, pageURL: url) {
         warnings.append("JSON-LD described only other pages' events; reading the page instead.")
-      } else if !candidates.isEmpty { return .init(candidates: candidates, rung: .jsonLD, warnings: warnings) }
-      if !events.isEmpty { warnings.append("JSON-LD Event data was present but had no usable title.") }
+      } else if candidates.first?.dates == .unknown {
+        warnings.append("JSON-LD Event data had no usable date; reading the page instead.")
+        undated = candidates
+      } else if !candidates.isEmpty {
+        return .init(candidates: candidates, rung: .jsonLD, warnings: warnings)
+      } else if !events.isEmpty {
+        warnings.append("JSON-LD Event data was present but had no usable title.")
+      }
     } catch {
       warnings.append("JSON-LD parsing failed; continuing to the model.")
     }
 
+    // Commented-out markup can hold old dates, and the tag stripper would leave its text behind.
     let visibleHTML = html.replacingOccurrences(
-      of: #"(?is)<template\b[^>]*>.*?</template\s*>"#, with: " ", options: .regularExpression)
+      of: #"(?is)<!--.*?-->|<(template|noscript)\b[^>]*>.*?</\1\s*>"#, with: " ", options: .regularExpression)
     let text = String(Self.normalizedVisibleText(visibleHTML).prefix(Self.sharedPageTextLimit))
     let request = ModelRequest(
       tier: .frontierPreferred,
@@ -62,15 +71,24 @@ extension ExtractionEngine {
       maxTokens: 4000,
       responseFormat: .jsonSchema(name: "shared_event_page", schema: Self.sharedEventSchema())
     )
-    let response = try await modelClient.complete(request)
+    let response: ModelResponse
+    do {
+      response = try await modelClient.complete(request)
+    } catch let error where !undated.isEmpty && !(error is CancellationError) {
+      warnings.append("The model couldn't be reached: \(error.localizedDescription)")
+      return .init(candidates: undated, rung: .jsonLD, warnings: warnings)
+    }
     guard let object = Self.jsonObject(inModelResponse: response.text),
       let rows = object["events"] as? [[String: Any]]
     else {
       warnings.append("Model output was not valid structured data.")
-      return .init(candidates: [], rung: .model, warnings: warnings)
+      return .init(candidates: undated, rung: undated.isEmpty ? .model : .jsonLD, warnings: warnings)
     }
     let candidates = rows.compactMap { Self.sharedCandidate(fromModelRow: $0, pageURL: url) }
-    if candidates.isEmpty { warnings.append("Model found no event on the page.") }
+    if candidates.isEmpty {
+      warnings.append("Model found no event on the page.")
+      if !undated.isEmpty { return .init(candidates: undated, rung: .jsonLD, warnings: warnings) }
+    }
     return .init(candidates: candidates, rung: .model, warnings: warnings)
   }
 
@@ -115,8 +133,8 @@ extension ExtractionEngine {
   /// A page URL for comparing: host lowercased, no tracking parameters, fragment or trailing slash.
   private static func sharedPageKey(_ value: String) -> String {
     guard var components = URLComponents(string: value) else { return value }
-    components.host = components.host?.lowercased()
-    components.scheme = components.scheme?.lowercased()
+    components.host = components.host?.lowercased().replacingOccurrences(of: "^www\\.", with: "", options: .regularExpression)
+    components.scheme = components.scheme?.lowercased() == "http" ? "https" : components.scheme?.lowercased()
     let kept = (components.queryItems ?? []).filter { item in
       let name = item.name.lowercased()
       return !(name.hasPrefix("utm_") || ["fbclid", "gclid", "mc_cid", "mc_eid", "ref", "igshid"].contains(name))

@@ -1,6 +1,6 @@
 # Effort — Share an event
 
-Status: Ready
+Status: Blocked
 Summary: Share an event's page from Safari, check the title, venue and dates in Bright Lights, and add it as a kept event, even for a venue we don't follow. It comes in two steps. The first only reads one event page, and is tried on about five real pages you'd want to share. The share flow is built only if that reading holds up. No schema change.
 
 **Implements:** [ADR-0016 Amendment 1](../decisions/0016-map-search-and-the-share-sheet.md#amendment-1--share-an-event-proposed-2027-01-02).
@@ -17,7 +17,7 @@ Package only, in `BrightLightsExtraction`. Nothing in the app changes.
 - **A candidate** has a title, an optional venue name, an optional ticket link, and its dates as one enum: one date
   (with or without a clock time), a run (opens and closes), closes only, or unknown. No source ID and no stable key.
 - **Ladder.** JSON-LD `Event` data first: venue from `location.name`; an event whose URL is the page's comes first. If
-  none is usable, **one** model call over the visible text (the first 30,000 characters) and links, with its own prompt
+  the page's event has no title or no date, **one** model call over the visible text (the first 30,000 characters) and links, with its own prompt
   and schema. The prompt asks for the event the page is about, and then any others. Same rules on dates as the listing
   prompt: New York time, never guess a time, infer a missing year as the closest.
 - **Code validates** the model's dates. A date it can't parse is unknown, never dropped with the whole event.

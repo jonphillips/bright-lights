@@ -9,4 +9,4 @@ with `jon-platform/scripts/archive-brief`. **The table's row order is the queue*
 
 | Brief | Implements | Status |
 | --- | --- | --- |
-| [share-an-event](share-an-event.md) | ADR-0016 Amendment 1 | Ready |
+| [share-an-event](share-an-event.md) | ADR-0016 Amendment 1 | Blocked |
